@@ -454,7 +454,7 @@
   "set_default": "Установить по умолчанию",
   "support": "Поддержка",
   "support_plugin_development": "Поддержать разработку плагина",
-  "can_access_name_api": "- Может получить доступ к API **{name}**",
+  "can_access_name_api": "- Может получать доступ к API **{name}**",
   "do_you_want_to_install_this_plugin": "Вы хотите установить этот плагин?",
   "third_party_plugin_warning": "Этот плагин из стороннего репозитория. Пожалуйста, убедитесь, что вы доверяете источнику перед установкой.",
   "author": "Автор",
