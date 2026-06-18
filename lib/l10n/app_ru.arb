@@ -193,7 +193,7 @@
   "track_exists": "Трек {track} уже существует",
   "replace_downloaded_tracks": "Заменить все ранее скачанные треки",
   "skip_download_tracks": "Пропустить загрузку всех ранее скачанных треков",
-  "do_you_want_to_replace": "Хотите заменить существующий трек??",
+  "do_you_want_to_replace": "Хотите заменить существующий трек?",
   "replace": "Заменить",
   "skip": "Пропустить",
   "select_up_to_count_type": "Выберите до {count} {type}",
