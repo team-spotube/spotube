@@ -404,7 +404,7 @@
   "exported_n_out_of_m_files": "Экспортировано {filesExported} из {files} файлов",
   "playlist": "Плейлист",
   "no_loop": "Без повтора",
-  "generate": "Генерировать",
+  "generate": "Сгенерировать",
   "undo": "Отменить",
   "download_all": "Скачать все",
   "add_all_to_playlist": "Добавить все в плейлист",
