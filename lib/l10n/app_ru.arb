@@ -418,7 +418,7 @@
   "not_following_artists": "Вы не подписаны на авторов",
   "no_favorite_albums_yet": "Похоже, вы ещё не добавили ни одного альбома в избранное",
   "no_logs_found": "Логи не найдены",
-  "youtube_engine": "YouTube Движок",
+  "youtube_engine": "Движок YouTube",
   "youtube_engine_not_installed_title": "{engine} не установлен",
   "youtube_engine_not_installed_message": "{engine} не установлен в вашей системе.",
   "youtube_engine_set_path": "Убедитесь, что он доступен в переменной PATH или\nустановите абсолютный путь к исполнимому файлу {engine} ниже",
