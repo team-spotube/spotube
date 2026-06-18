@@ -368,7 +368,7 @@
   "streaming_fees_hypothetical": "*Рассчитано на основе выплат Spotify за стрим\nот $0.003 до $0.005. Это гипотетический\nрасчет, чтобы показать пользователю, сколько бы он\nзаплатил артистам, если бы слушал их песни на Spotify.",
   "count_mins": "{minutes} мин",
   "summary_minutes": "минуты",
-  "summary_listened_to_music": "Слушанная музыка",
+  "summary_listened_to_music": "Прослушанная музыка",
   "summary_songs": "песни",
   "summary_streamed_overall": "Всего стримов",
   "summary_owed_to_artists": "К выплате артистам\nв этом месяце",
