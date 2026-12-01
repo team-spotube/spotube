@@ -1,5 +1,49 @@
 # Changelog
 
+## [6.1.0](https://github.com/team-spotube/spotube/compare/v6.0.0...v6.1.0) (2026-12-01)
+
+### Features
+
+- **homebrew**: Add Homebrew support for Spotube with Apple silicon DMG
+- **publishing**: Enhance packaging version handling for releases and improve tag management
+- **macos**: Add Intel mac DMG build
+- **player**: Add copy button for the matched track URL in track details
+- **shortcuts**: Add in-app keyboard shortcuts
+- **theming**: Installable JSON theme packages with fonts, icons and full brush control
+- **theming**: Add the built-in Modern theme and warn about unknown theme properties
+- **theming**: Flat Modern hover/dock/dropdown/dialog, Lucide icons, global interaction style
+- **settings**: Themes are their own page on compact screens
+- **theming**: Theme parameters, user-adjustable settings a theme offers
+- **themes**: Millennium is one theme with an accent choice
+- **theming**: Themes can paint an app-wide background
+- **theming**: Icon packs restyle every icon
+- **theming**: Semver theme schema, JSON Schema and a GitHub topic link
+- **themes**: Icon packs from PNGs (schema 1.1.0), so any icon library works
+- **themes**: Discover themes on GitHub, update checks; Appearance page on compact screens
+- **themes**: Cleaner Appearance page
+- **themes**: Check the selected theme for updates automatically; bigger install button
+- **themes**: Theme the app's own components (schema 1.3.0)
+- **theme-discovery**: Implement GitHub rate limiting handling and add tests
+- **library**: Local playlists, albums and artists for on-device tracks
+- **plugin**: Expose NewPipe host API
+- **library**: Add local music file explorer
+- **theme**: Themable panel and bevel fills (schema 1.4.0)
+- **network**: Shared GitHubClient with persistent cache and rate limiting
+
+### Bug Fixes
+
+- **flatpak**: Enhance tray icon and media key support, add Discord Rich Presence integration
+- **remote**: Pick a reachable IPv4 address for discovered devices
+- **settings**: Theme rows react to hover, press and selection
+- **nav**: Register every route for state saving
+- **i18n**: Stop showing backslashes before quotes
+- **library**: Align local collections with shared collection layout
+- **library**: Align source filter with toolbar search field
+- **library**: Harden local file browser actions and indexing
+- **ios**: Compile local music browser on Kotlin/Native
+- Update website URL from spotube.cc to spotube.org across various files
+- **plugin**: Treat only major plugin API bumps as breaking
+
 ## [6.0.0](https://github.com/team-spotube/spotube/compare/v6.0.0-beta.0...v6.0.0) (2026-11-09)
 
 ### Features
