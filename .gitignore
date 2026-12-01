@@ -116,3 +116,4 @@ android/app/.cxx
 /bun.lock
 
 **/target/
+composeApp/bin/
