@@ -28,11 +28,15 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.takeFrom
 import org.koin.core.component.KoinComponent
+import org.spotube.spotube.core.network.github.GitHubClient
+import org.spotube.spotube.core.network.github.GitHubRateLimitedException
+import org.spotube.spotube.core.network.github.GitHubTtl
 
 class RealHttpClientAPI : HttpClientAPI, KoinComponent {
     val logger by injectLogger<RealHttpClientAPI>()
     private val httpClientFactory: HttpClientFactory by inject()
     private val httpClient get() = httpClientFactory.default
+    private val github: GitHubClient by inject()
 
     override suspend fun request(
         method: HttpMethod,
@@ -52,6 +56,8 @@ class RealHttpClientAPI : HttpClientAPI, KoinComponent {
                 }
             }
         }
+        if (method == HttpMethod.Get && isSharedGitHubRequest(url, requestHeaders)) return gitHubGet(url)
+
         val res = httpClient.request {
             this.method = when (method) {
                 HttpMethod.Get -> io.ktor.http.HttpMethod.Get
@@ -76,5 +82,41 @@ class RealHttpClientAPI : HttpClientAPI, KoinComponent {
             headers = res.headers.entries().associate { it.key to it.value.joinToString(",") },
             body = res.bodyAsText()
         )
+    }
+
+    /**
+     * Unauthenticated GitHub API reads (in practice: plugins checking their own releases for updates) share the app's
+     * [GitHubClient], so every plugin's check is cached for a day and counts against one tracked rate limit instead
+     * of each plugin spending the IP's 60 requests an hour on its own. Authenticated requests have their own limit and
+     * go out as they are.
+     */
+    private fun isSharedGitHubRequest(url: String, headers: Map<String, String>?): Boolean {
+        if (!GitHubClient.isApiUrl(url)) return false
+        val names = headers?.keys?.map { it.lowercase() }.orEmpty()
+        if ("authorization" in names) return false
+        val accept = headers?.entries?.firstOrNull { it.key.equals("accept", ignoreCase = true) }?.value
+        return accept == null || "json" in accept || accept == "*/*"
+    }
+
+    private suspend fun gitHubGet(url: String): HttpResponse {
+        val ttl = if ("/releases" in url) GitHubTtl.UPDATE_CHECK else GitHubTtl.PLUGIN_OTHER
+        return try {
+            val res = github.get(url, ttl, background = true)
+            HttpResponse(
+                statusCode = res.status,
+                headers = buildMap {
+                    put("Content-Type", "application/json; charset=utf-8")
+                    res.etag?.let { put("ETag", it) }
+                },
+                body = res.body,
+            )
+        } catch (e: GitHubRateLimitedException) {
+            logger.w { "Held back plugin GitHub request (rate limit, ${e.retryAfterSeconds}s): $url" }
+            HttpResponse(
+                statusCode = 429,
+                headers = mapOf("Content-Type" to "application/json", "Retry-After" to e.retryAfterSeconds.toString()),
+                body = """{"message":"API rate limit exceeded (held back by Spotube)"}""",
+            )
+        }
     }
 }

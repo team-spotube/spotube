@@ -25,6 +25,7 @@
 
 ## Networking
 - Never call `HttpClient(...)` directly. Inject `HttpClientFactory` (`commonMain/.../core/network/HttpClientFactory.kt`, a Koin single) and use `.default` / `.json` (shared, never close them) or `.create { ... }` for extra plugins (caller owns and may close it). It owns the one engine-backed client, so the platform default engine is used everywhere (Darwin on iOS, OkHttp on Android/desktop).
+- **GitHub API:** never call `api.github.com` directly. Use the `GitHubClient` Koin single (`core/network/github/`): one client, cached in `Database.githubCacheDataStore` (survives restarts), per-call TTLs (`GitHubTtl`), single-flight, rate-limit tracking per bucket with a block after 403/429, and a reserve `background = true` calls (automatic update checks) can't spend. Unauthenticated GitHub allows 60 requests/hour per IP. Plugins' unauthenticated GETs through `RealHttpClientAPI` are routed through it too. Tests: `GitHubClientTest`.
 - Do not add `ktor-client-cio`: on iOS it competes with Darwin as the default engine and has no TLS on Kotlin/Native, so every HTTPS request fails.
 
 ## Group Jam
