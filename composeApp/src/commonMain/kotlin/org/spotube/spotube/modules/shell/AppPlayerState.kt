@@ -20,6 +20,15 @@ package org.spotube.spotube.modules.shell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import org.spotube.millennium.composables.MillenniumCircularProgress
+import org.spotube.millennium.theme.MillenniumControlState
+import org.spotube.millennium.theme.MillenniumTheme
+import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxPause
+import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.LoopState
@@ -31,6 +40,8 @@ import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.player_fallback_artists
 import spotube.composeapp.generated.resources.player_fallback_title
+import spotube.composeapp.generated.resources.player_loading_content_description
+import spotube.composeapp.generated.resources.player_pause_content_description
 import spotube.composeapp.generated.resources.player_unknown_album
 
 internal data class PlayerArtist(
@@ -54,6 +65,7 @@ internal data class PlayerUiState(
     val volume: Float = 0f
 ) {
     val isPlaying: Boolean get() = playerState == PlayerState.PLAYING
+    val isBuffering: Boolean get() = playerState == PlayerState.BUFFERING
 
     val coverModel: Any? get() = currentQueueEntry?.artworkModel
     val displayDuration: Duration
@@ -153,5 +165,36 @@ private fun QueueEntry.durationInMilliseconds(): Long {
     return when (this) {
         is QueueEntry.StreamingTrack -> track.durationMs
         is QueueEntry.LocalTrack -> duration
+    }
+}
+
+/**
+ * The play/pause glyph of the player controls. While the track is still loading it shows a spinner
+ * instead, so tapping play on a track that takes a while to start never looks like nothing happened.
+ */
+@Composable
+internal fun PlayPauseIcon(
+    playerUiState: PlayerUiState,
+    playContentDescription: String,
+    size: Dp? = null,
+    tint: Color? = null,
+) {
+    if (playerUiState.isBuffering) {
+        MillenniumCircularProgress(
+            size = size ?: MillenniumTheme.iconTheme.states.resolve(MillenniumControlState.Default).size,
+            color = tint,
+            contentDescription = stringResource(Res.string.player_loading_content_description),
+        )
+    } else {
+        AppIcon(
+            if (playerUiState.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+            contentDescription = if (playerUiState.isPlaying) {
+                stringResource(Res.string.player_pause_content_description)
+            } else {
+                playContentDescription
+            },
+            tint = tint,
+            size = size,
+        )
     }
 }
