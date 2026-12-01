@@ -1238,7 +1238,8 @@
     <string name="plugin_error_builtin_remove">Built-in plugins can't be removed.</string>
     <string name="plugin_error_api_version_invalid">%1$s declares an invalid apiVersion (%2$s). Expected semantic versioning compatible with %3$s.</string>
     <string name="plugin_error_app_api_version_invalid">Spotube plugin API version %1$s is invalid.</string>
-    <string name="plugin_error_api_incompatible">%1$s targets plugin API %2$s, but Spotube supports breaking plugin API %3$s. Install a plugin built for the same breaking API version.</string>
+    <string name="plugin_error_api_incompatible">%1$s targets plugin API %2$s, but Spotube supports plugin API %3$s, which isn't compatible. Install a plugin built for the same major API version.</string>
+    <string name="plugin_error_api_too_new">%1$s needs plugin API %2$s, but this version of Spotube only supports %3$s. Update Spotube to use this plugin.</string>
     <string name="plugin_error_api_webview_outdated">%1$s targets plugin API %2$s, from before WebView plugins had to declare which sites they read cookies from. Install a version built for plugin API 0.1 or newer.</string>
     <string name="plugin_error_invalid_cookie_domains">%1$s declares invalid cookieDomains in plugin.json: %2$s. Use a host like example.com, or *.example.com for its subdomains. Shared suffixes such as *.co.uk or *.github.io aren't allowed.</string>
     <string name="plugin_error_suffix_list_unavailable">%1$s asks for cookies from every subdomain of %2$s. Spotube checks these against the public suffix list from publicsuffix.org, which hasn't been downloaded yet. Connect to the internet and try again.</string>

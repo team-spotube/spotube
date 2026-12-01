@@ -75,6 +75,7 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.plugin_action_install
 import spotube.composeapp.generated.resources.plugin_action_replace
 import spotube.composeapp.generated.resources.plugin_error_api_incompatible
+import spotube.composeapp.generated.resources.plugin_error_api_too_new
 import spotube.composeapp.generated.resources.plugin_error_api_webview_outdated
 import spotube.composeapp.generated.resources.plugin_error_api_version_invalid
 import spotube.composeapp.generated.resources.plugin_error_app_api_version_invalid
@@ -821,29 +822,25 @@ class PluginManager(
         val appApiVersion = parseSemVerOrNull(PLUGIN_API_VERSION)
             ?: return getString(Res.string.plugin_error_app_api_version_invalid, PLUGIN_API_VERSION)
 
-        val builtBeforeCookieDomains = pluginApiVersion.major == 0 && pluginApiVersion.minor == 0
-        if (builtBeforeCookieDomains && appApiVersion.major == 0 && appApiVersion.minor == 1) {
-            return if (PluginCapability.WEBVIEW in pluginEntry.capabilities) {
-                getString(Res.string.plugin_error_api_webview_outdated, pluginEntry.name, pluginEntry.apiVersion)
-            } else {
-                null
-            }
-        }
-
-        val compatible = if (pluginApiVersion.major == 0 || appApiVersion.major == 0) {
-            pluginApiVersion.major == appApiVersion.major && pluginApiVersion.minor == appApiVersion.minor
-        } else {
-            pluginApiVersion.major == appApiVersion.major
-        }
-
-        return if (compatible) {
-            null
-        } else {
-            getString(
+        // Only a major bump is breaking (0.x included): within a major, minor/patch
+        // releases only add host APIs, so older plugins keep working and a plugin
+        // built for a newer minor needs a newer app.
+        return when {
+            pluginApiVersion.major != appApiVersion.major -> getString(
                 Res.string.plugin_error_api_incompatible,
                 pluginEntry.name,
                 pluginEntry.apiVersion,
                 PLUGIN_API_VERSION)
+            pluginApiVersion.minor > appApiVersion.minor -> getString(
+                Res.string.plugin_error_api_too_new,
+                pluginEntry.name,
+                pluginEntry.apiVersion,
+                PLUGIN_API_VERSION)
+            // 0.0.x predates cookie-domain declarations, so its webview can't be scoped.
+            pluginApiVersion.major == 0 && pluginApiVersion.minor == 0 &&
+                PluginCapability.WEBVIEW in pluginEntry.capabilities ->
+                getString(Res.string.plugin_error_api_webview_outdated, pluginEntry.name, pluginEntry.apiVersion)
+            else -> null
         }
     }
 }
