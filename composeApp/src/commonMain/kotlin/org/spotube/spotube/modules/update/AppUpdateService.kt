@@ -17,14 +17,12 @@
 
 package org.spotube.spotube.modules.update
 
-import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
 import org.spotube.spotube.AppBuildInfo
 import org.spotube.spotube.modules.settings.SettingsRepository
-import io.ktor.client.call.body
-import io.ktor.client.request.get
-import io.ktor.client.request.header
-import io.ktor.http.HttpHeaders
+import kotlinx.serialization.json.Json
+import org.spotube.spotube.core.network.github.GitHubClient
+import org.spotube.spotube.core.network.github.GitHubTtl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,17 +37,18 @@ data class AvailableAppUpdate(
     val releaseNotesMarkdown: String)
 
 /**
- * Checks GitHub for a newer app release once on startup and exposes it for the UI to
+ * Checks GitHub for a newer app release on startup (through [GitHubClient], so the release list is fetched at most
+ * once a day, even across restarts) and exposes it for the UI to
  * surface via [org.spotube.spotube.modules.update.AppUpdateDialog]. This is an
  * app-scoped singleton (not a ViewModel) since the check runs once for the whole
  * process, independent of any screen's lifecycle.
  */
 class AppUpdateService(
     private val settingsRepository: SettingsRepository,
-    httpClientFactory: HttpClientFactory) : KoinComponent {
+    private val github: GitHubClient) : KoinComponent {
     private val logger = Logger.withTag("AppUpdateService")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val httpClient = httpClientFactory.json
+    private val json = Json { ignoreUnknownKeys = true }
 
     private val _availableUpdate = MutableStateFlow<AvailableAppUpdate?>(null)
     val availableUpdate: StateFlow<AvailableAppUpdate?> = _availableUpdate.asStateFlow()
@@ -70,10 +69,8 @@ class AppUpdateService(
             val currentVersion = AppReleaseSelector.parseTag(AppBuildInfo.VERSION)
                 ?: return logger.w { "Ignoring update check for invalid app version: ${AppBuildInfo.VERSION}" }
 
-            val releases = httpClient.get(AppBuildInfo.RELEASES_API_URL) {
-                header(HttpHeaders.Accept, "application/vnd.github+json")
-                header(HttpHeaders.UserAgent, "Spotube/${AppBuildInfo.VERSION}")
-            }.body<List<GitHubRelease>>()
+            val releases = json.decodeFromString<List<GitHubRelease>>(
+                github.get(AppBuildInfo.RELEASES_API_URL, GitHubTtl.UPDATE_CHECK, background = true).successBody())
 
             val release = AppReleaseSelector.select(currentVersion, releases, settings.ignoredAppUpdateVersion)
             if (release != null) {

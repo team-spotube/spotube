@@ -199,8 +199,15 @@ val sharedModules = module {
     // Updates
     single { AppUpdateService(get(), get()) } withOptions { createdAtStart() }
     single { PluginUpdateService(get(), get()) } withOptions { createdAtStart() }
-    // One GitHub theme client for discovery, release lists and update checks, so they share cache and rate-limit state.
-    single { org.spotube.spotube.modules.settings.ThemeGitHubRepository(get<HttpClientFactory>().json) }
+    // The one GitHub API client (persistent cache + rate-limit tracking) and the repositories built on it.
+    single {
+        org.spotube.spotube.core.network.github.GitHubClient(
+            httpClient = get<HttpClientFactory>().default,
+            store = org.spotube.spotube.core.network.github.GitHubCacheStore(get<Database>().githubCacheDataStore),
+            userAgent = "Spotube/${org.spotube.spotube.AppBuildInfo.VERSION}")
+    }
+    single { org.spotube.spotube.modules.settings.ThemeGitHubRepository(get()) }
+    single { org.spotube.spotube.modules.plugin.GitHubPluginRepository(get()) }
     single { org.spotube.spotube.modules.update.ThemeUpdateService(get(), get(), get()) } withOptions { createdAtStart() }
 
     // Downloads

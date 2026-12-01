@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.settings
 
+import org.spotube.spotube.core.network.github.isGitHubAssetUrl
+
 import org.spotube.spotube.core.ui.theming.engine.ThemeUpdateSource
 import org.spotube.spotube.core.ui.theming.engine.parseThemeDocument
 import org.spotube.spotube.modules.plugin.GitHubAsset

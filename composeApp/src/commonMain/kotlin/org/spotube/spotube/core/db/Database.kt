@@ -88,6 +88,17 @@ class Database(val paths: Paths) {
         )
     }
 
+    /**
+     * Cached GitHub API answers and rate-limit state ([org.spotube.spotube.core.network.github.GitHubClient]), so
+     * discovery and update checks don't spend the 60-requests-an-hour unauthenticated limit again after a restart.
+     * Rebuildable, so it is capped like the other caches.
+     */
+    val githubCacheDataStore: DataStore<Preferences> by lazy {
+        PreferenceDataStoreFactory.createWithPath(
+            produceFile = { dropIfOversized("${paths.getApplicationDataDirPath()}/spotube_github_cache.preferences_pb".toPath()) }
+        )
+    }
+
     val windowStateDataStore: DataStore<Preferences> by lazy {
         PreferenceDataStoreFactory.createWithPath(
             produceFile = { "${paths.getApplicationDataDirPath()}/spotube_window.preferences_pb".toPath() }

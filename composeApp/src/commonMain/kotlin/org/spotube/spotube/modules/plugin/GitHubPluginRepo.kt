@@ -17,17 +17,12 @@
 
 package org.spotube.spotube.modules.plugin
 
-import org.spotube.spotube.core.network.HttpClientFactory
-import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.request.get
-import io.ktor.client.request.headers
-import io.ktor.client.request.parameter
-import io.ktor.http.append
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.spotube.spotube.core.extras.kebabToTitleCase
+import org.spotube.spotube.core.network.github.GitHubClient
+import org.spotube.spotube.core.network.github.GitHubTtl
 
 @Serializable
 data class GitHubRepoSearchResponse(
@@ -75,49 +70,25 @@ data class GitHubAsset(
     val name: String,
     @SerialName("browser_download_url") val browserDownloadUrl: String)
 
-/** [httpClient] must have JSON content negotiation installed (see [HttpClientFactory.json]). */
-class GitHubPluginRepository(private val httpClient: HttpClient) {
+/** Plugin discovery and release lists, through the app-wide [GitHubClient] (cached, rate-limit aware). */
+class GitHubPluginRepository(private val github: GitHubClient) {
+    private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun searchSpotubePlugins(page: Int = 1, perPage: Int = 30): GitHubRepoSearchResponse {
-        return httpClient.get("https://api.github.com/search/repositories") {
-            headers {
-                append("Accept", "application/vnd.github+json")
-                append("X-GitHub-Api-Version", "2022-11-28")
-            }
-            parameter("q", "topic:spotube-zipline-plugin")
-            parameter("sort", "stars")
-            parameter("order", "desc")
-            parameter("page", page)
-            parameter("per_page", perPage)
-        }.body()
-    }
+    suspend fun searchSpotubePlugins(page: Int = 1, perPage: Int = 30, force: Boolean = false): GitHubRepoSearchResponse =
+        json.decodeFromString(
+            github.get(
+                "https://api.github.com/search/repositories", GitHubTtl.SEARCH, force,
+                params = listOf(
+                    "q" to "topic:spotube-zipline-plugin", "sort" to "stars", "order" to "desc",
+                    "page" to page.toString(), "per_page" to perPage.toString()),
+            ).successBody(),
+        )
 
-    suspend fun getLatestReleaseSmplugUrl(owner: String, repo: String): String? {
-        return try {
-            val release: GitHubRelease =
-                httpClient.get("https://api.github.com/repos/$owner/$repo/releases/latest") {
-                    headers {
-                        append("Accept", "application/vnd.github+json")
-                        append("X-GitHub-Api-Version", "2022-11-28")
-                    }
-                }.body()
-            release.assets.firstOrNull { it.name.endsWith(".smplug") }?.browserDownloadUrl
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    suspend fun getReleases(owner: String, repo: String, perPage: Int = 30): List<GitHubRelease> {
-        return try {
-            httpClient.get("https://api.github.com/repos/$owner/$repo/releases") {
-                headers {
-                    append("Accept", "application/vnd.github+json")
-                    append("X-GitHub-Api-Version", "2022-11-28")
-                }
-                parameter("per_page", perPage)
-            }.body()
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
+    suspend fun getReleases(owner: String, repo: String, perPage: Int = 30, force: Boolean = false): List<GitHubRelease> =
+        json.decodeFromString(
+            github.get(
+                "https://api.github.com/repos/$owner/$repo/releases", GitHubTtl.RELEASES, force,
+                params = listOf("per_page" to perPage.toString()),
+            ).successBody(),
+        )
 }
