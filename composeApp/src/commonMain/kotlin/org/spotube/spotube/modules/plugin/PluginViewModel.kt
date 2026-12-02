@@ -294,12 +294,15 @@ class PluginViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PluginUiState.Loading)
 
     private fun pluginAuthFlow(plugin: PluginEntry): Flow<PluginAuthState> {
-        return combine(pluginManager.state, pluginManager.ziplineServices) { state, services ->
+        // Observe the service registered for this plugin directly. Authentication must
+        // remain available even when another provider is selected for the same ability.
+        return combine(pluginManager.state, pluginManager.pluginServices) { state, services ->
             val data = state as? PluginManagerStates.Data
-            val ability = data?.selectedPlugins?.entries
-                ?.firstOrNull { (_, selected) -> selected.id == plugin.id }
-                ?.key
-            ability?.let { services?.get(it) }
+            if (data?.plugins?.any { it.id == plugin.id } == true) {
+                services?.get(plugin.id)
+            } else {
+                null
+            }
         }.distinctUntilChanged()
             .flatMapLatest { service ->
                 if (service == null) return@flatMapLatest flowOf(PluginAuthState())
@@ -328,16 +331,10 @@ class PluginViewModel(
         return if (FileSystem.SYSTEM.exists(path)) path else null
     }
 
-    private fun findAbilityForPlugin(pluginId: String): PluginAbility? {
-        val state = pluginManagerSnapshot.value.state as? PluginManagerStates.Data
-        return state?.selectedPlugins?.entries
-            ?.firstOrNull { (_, plugin) -> plugin.id == pluginId }
-            ?.key
-    }
-
     private fun findServiceForPlugin(pluginId: String): PluginService? {
-        val ability = findAbilityForPlugin(pluginId) ?: return null
-        return pluginManagerSnapshot.value.activeServices?.get(ability)
+        // Services are keyed by plugin ID, not by the currently selected ability.
+        // This lets users authenticate an installed provider before switching to it.
+        return pluginManager.pluginServices.value?.get(pluginId)
     }
 
     fun onUrlInputChange(input: String) {

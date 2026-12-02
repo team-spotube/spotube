@@ -32,6 +32,7 @@ import org.spotube.spotube.core.zipline.permissions.PublicSuffixListRepository
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.readRemaining
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +105,7 @@ import spotube.composeapp.generated.resources.plugin_permissions_update_adds
 import spotube.composeapp.generated.resources.plugin_prompt_update_message
 import spotube.composeapp.generated.resources.plugin_prompt_update_title
 import spotube.composeapp.generated.resources.update_action_update
+import kotlinx.coroutines.flow.combine
 
 /**
  * 0.1.0: WebView plugins must declare `cookieDomains`, and cookie reads and scripts are limited to
@@ -233,59 +235,121 @@ class PluginManager(
             started = SharingStarted.Eagerly,
             initialValue = PluginManagerStates.Loading
         )
-
+    /**
+     * Keeps one running service for every installed plugin, keyed by plugin ID.
+     *
+     * This is deliberately independent of selectedPlugins: changing the active
+     * provider must not stop another installed provider's authentication session.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val ziplineServices = state
+    val pluginServices: StateFlow<Map<String, PluginService>?> = state
         .filterIsInstance<PluginManagerStates.Data>()
-        .map { it.selectedPlugins to it.generation }
-        // Paired with generation so same-version replaces (structurally equal
-        // PluginEntry) still trigger a restart. Without it the DataStore skips
-        // the emission (identical JSON) and the flow stays alive with stale code.
+        .map { it.plugins to it.generation }
         .distinctUntilChanged()
-        .flatMapLatest { (plugins, gen) ->
-            logger.d { "ziplineServices: flow restarting with generation=$gen, selectedPlugins=${plugins.keys}" }
+        .flatMapLatest { (plugins, generation) ->
+            logger.d {
+                "pluginServices: starting generation=$generation, plugins=${plugins.map { it.id }}"
+            }
             flow {
-                val ziplineServices: MutableMap<PluginAbility, PluginService?> =
-                    mutableMapOf()
-                val ziplineServicesByPluginID = mutableMapOf<String, PluginService>()
+                val services = mutableMapOf<String, PluginService>()
                 try {
-                    for (ability in PluginAbility.entries) {
-                        val plugin = plugins[ability] ?: continue
+                    for (plugin in plugins) {
+                        logger.d {
+                            "pluginServices: creating service for ${plugin.name} (${plugin.id})"
+                        }
 
-                        if (ziplineServicesByPluginID.containsKey(plugin.id)) {
-                            ziplineServices[ability] = ziplineServicesByPluginID[plugin.id]
-                        } else {
-                            logger.d { "ziplineServices: creating service for ${plugin.name} (${plugin.id})" }
-                            val service = createService(plugin)
-                            ziplineServices[ability] = service
-                            ziplineServicesByPluginID[plugin.id] = service
-                            service.start()
+                        var service: PluginService? = null
+                        try {
+                            val createdService = createService(plugin)
+                            service = createdService
+                            createdService.start()
+                            services[plugin.id] = createdService
+                        } catch (e: CancellationException) {
+                            // A registry restart or shutdown must still cancel this flow.
+                            service?.let { partiallyStartedService ->
+                                withContext(NonCancellable) {
+                                    try {
+                                        partiallyStartedService.stop()
+                                    } catch (stopError: Exception) {
+                                        logger.e(stopError) {
+                                            "pluginServices: error cleaning up ${plugin.id} after cancellation"
+                                        }
+                                    }
+                                }
+                            }
+                            throw e
+                        } catch (e: Exception) {
+                            // One broken provider must not prevent other installed providers
+                            // from starting and remaining available.
+                            logger.e(e) {
+                                "pluginServices: failed to start ${plugin.name} (${plugin.id}); continuing with other plugins"
+                            }
+                            service?.let { failedService ->
+                                withContext(NonCancellable) {
+                                    try {
+                                        failedService.stop()
+                                    } catch (stopError: Exception) {
+                                        logger.e(stopError) {
+                                            "pluginServices: error cleaning up failed service ${plugin.id}"
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                    emit(ziplineServices)
-                    // Keep the flow alive until the next plugin is selected.
+
+                    emit(services.toMap())
+
+                    // Keep every installed plugin service alive until the
+                    // installed plugin list or generation changes.
                     awaitCancellation()
                 } finally {
                     withContext(NonCancellable) {
-                        logger.d { "ziplineServices: finally block stopping ${ziplineServicesByPluginID.size} services" }
-                        ziplineServicesByPluginID.forEach { (_, service) ->
+                        logger.d {
+                            "pluginServices: stopping ${services.size} services"
+                        }
+                        services.values.forEach { service ->
                             try {
                                 service.stop()
-                            } catch (_: Exception) {
-                                logger.e { "ziplineServices: error stopping service" }
+                            } catch (e: Exception) {
+                                logger.e(e) {
+                                    "pluginServices: error stopping ${service.pluginId}"
+                                }
                             }
                         }
-                        logger.d { "ziplineServices: all services stopped" }
+                        logger.d { "pluginServices: all services stopped" }
                     }
                 }
             }
         }
         .stateIn(
             scope = scope,
-            // Keep plugin runtime alive across screen/navigation transitions.
             started = SharingStarted.Eagerly,
             initialValue = null
         )
+
+    /**
+     * Exposes only the services selected for each ability.
+     *
+     * The underlying services are owned by pluginServices, so changing the
+     * selected provider does not restart or stop the other installed services.
+     */
+    val ziplineServices: StateFlow<Map<PluginAbility, PluginService?>?> =
+        combine(
+            state.filterIsInstance<PluginManagerStates.Data>(),
+            pluginServices
+        ) { data, services ->
+            services?.let { runningServices ->
+                data.selectedPlugins.mapValues { (_, plugin) ->
+                    runningServices[plugin.id]
+                }
+            }
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = null
+        )
+
 
     private fun createService(plugin: PluginEntry): PluginService =
         if (plugin.isBuiltIn) {
@@ -303,7 +367,9 @@ class PluginManager(
      * ask any installed plugin (e.g. for its support text) without making it a default.
      */
     suspend fun <T> withPluginService(plugin: PluginEntry, block: suspend PluginServiceScope.() -> T): T {
-        ziplineServices.value?.values?.firstOrNull { it?.pluginId == plugin.id }?.let { running ->
+        // Reuse the managed service even when this plugin is not currently selected.
+        // This keeps authentication state alive for every installed provider.
+        pluginServices.value?.get(plugin.id)?.let { running ->
             return running.use(block)
         }
         val service = createService(plugin)
@@ -646,7 +712,8 @@ class PluginManager(
             val newState = PluginManagerStates.Data(
                 plugins = updatedPlugins,
                 selectedPlugins = updatedSelectedPlugins,
-                generation = currentState.generation
+                // Force pluginServices to rebuild its registry after removal.
+                generation = currentState.generation + 1
             )
 
             withContext(Dispatchers.IO) {
