@@ -23,6 +23,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResul
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUser
+import org.spotube.spotube.core.zipline.PluginService
 import org.spotube.spotube.modules.plugin.PluginManager
 import io.github.reactivecircus.cache4k.Cache
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -47,7 +49,7 @@ class LibraryRepository(
         get() = pluginManager.selectedMetadataPlugin.value
 
     private val playlistCache =
-        Cache.Builder<PaginationStrategy, PaginationResult<MetadataPlaylist>>().build()
+        Cache.Builder<Triple<PluginService, Long, PaginationStrategy>, PaginationResult<MetadataPlaylist>>().build()
     private val albumCache =
         Cache.Builder<PaginationStrategy, PaginationResult<MetadataAlbum.Detailed>>().build()
     private val artistCache =
@@ -55,6 +57,10 @@ class LibraryRepository(
 
     private val savedPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
     val savedPlaylistIdsFlow: StateFlow<Set<String>> = savedPlaylistIds.asStateFlow()
+
+    // Fetching pages also populates savedPlaylistIds. Only mutations should reload the list.
+    private val _playlistRevision = MutableStateFlow(0L)
+    internal val playlistRevision = _playlistRevision.asStateFlow()
 
     private val savedAlbumIds = MutableStateFlow<Set<String>>(emptySet())
     val savedAlbumIdsFlow: StateFlow<Set<String>> = savedAlbumIds.asStateFlow()
@@ -89,14 +95,19 @@ class LibraryRepository(
     }
 
     suspend fun savedPlaylists(paginationStrategy: PaginationStrategy? = null) =
-        authPlugin?.let { plugin ->
+        plugin?.takeIf { it.loggedInFlow.value }?.let { plugin ->
+            val revision = playlistRevision.value
             playlistCache.get(
-                key = paginationStrategy ?: PaginationStrategy.Offset(0, 20)
+                key = Triple(plugin, revision, paginationStrategy ?: PaginationStrategy.Offset(0, 20))
             ) {
                 pluginManager.withScope {
                     plugin.use {
                         val result = metadataPlaylistAPI.savedPlaylists(paginationStrategy)
-                        savedPlaylistIds.value += result.items.map { it.id }.toSet()
+                        if (this@LibraryRepository.plugin === plugin && playlistRevision.value == revision &&
+                            plugin.loggedInFlow.value
+                        ) {
+                            savedPlaylistIds.update { ids -> ids + result.items.map { it.id } }
+                        }
                         result
                     }
                 }
@@ -168,6 +179,7 @@ class LibraryRepository(
             }
             playlistCache.invalidateAll()
             savedPlaylistIds.value += ids.toSet()
+            _playlistRevision.update { it + 1 }
         }
     }
 
@@ -180,6 +192,7 @@ class LibraryRepository(
             }
             playlistCache.invalidateAll()
             savedPlaylistIds.value -= ids.toSet()
+            _playlistRevision.update { it + 1 }
         }
     }
 
@@ -312,6 +325,7 @@ class LibraryRepository(
                         trackIds = trackIds)
                     playlistCache.invalidateAll()
                     savedPlaylistIds.value += result.id
+                    _playlistRevision.update { it + 1 }
                     result
                 }
             }
@@ -338,6 +352,7 @@ class LibraryRepository(
                         imageBase64 = imageBase64,
                         trackIds = trackIds)
                     playlistCache.invalidateAll()
+                    _playlistRevision.update { it + 1 }
                     result
                 }
             }
