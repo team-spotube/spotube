@@ -4,8 +4,8 @@
 package org.spotube.spotube.modules.library.playlist
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,7 +44,7 @@ fun LibraryPlaylistsScreen(
     Column(modifier) {
         Column(Modifier.weight(1f)) {
             val onlineError = data?.onlineError
-            if (onlineError != null && data?.items.isNullOrEmpty()) {
+            if (onlineError != null && data.items.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ErrorDisplay(errorMessage = onlineError, onRetry = viewModel::refresh)
                 }
