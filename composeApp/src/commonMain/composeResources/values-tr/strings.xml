@@ -33,9 +33,9 @@
     <string name="library_tab_artists">Sanatçılar</string>
     <string name="library_tab_local_tracks">Yerel parçalar</string>
     <string name="library_tab_downloads">İndirilenler</string>
-    <string name="library_filter_playlists">Kayıtlı çalma listelerinde ara…</string>
-    <string name="library_filter_albums">Kayıtlı albümlerde ara…</string>
-    <string name="library_filter_artists">Kayıtlı sanatçılarda ara…</string>
+    <string name="library_filter_playlists">Çalma listelerinde ara…</string>
+    <string name="library_filter_albums">Albümlerde ara…</string>
+    <string name="library_filter_artists">Sanatçılarda ara…</string>
     <string name="library_filter_local_tracks">Klasör veya parça ara…</string>
     <string name="library_action_search">Kitaplığı filtrele</string>
     <string name="library_action_close_search">Filtreyi kapat</string>
@@ -44,11 +44,21 @@
     <string name="library_action_grid_view">Izgara görünümüne geç</string>
     <string name="library_action_list_view">Liste görünümüne geç</string>
     <string name="library_playlists_empty">Kayıtlı çalma listesi yok</string>
+    <string name="library_playlists_empty_local">Henüz yerel çalma listesi yok</string>
     <string name="library_playlists_no_results">“%1$s” ile eşleşen çalma listesi yok</string>
     <string name="library_albums_empty">Kayıtlı albüm yok</string>
+    <string name="library_albums_empty_local">Henüz yerel albüm yok</string>
     <string name="library_albums_no_results">“%1$s” ile eşleşen albüm yok</string>
     <string name="library_artists_empty">Kayıtlı sanatçı yok</string>
+    <string name="library_artists_empty_local">Henüz yerel sanatçı yok</string>
     <string name="library_artists_no_results">“%1$s” ile eşleşen sanatçı yok</string>
+    <string name="library_filter_source_content_description">Kaynağa göre filtrele</string>
+    <string name="library_filter_source_all">Tümü</string>
+    <string name="library_filter_source_online">Çevrimiçi</string>
+    <string name="library_filter_source_local">Yerel</string>
+    <string name="library_online_hint_playlists">Çevrimiçi çalma listelerini görmek için müzik hesabına giriş yap.</string>
+    <string name="library_online_hint_albums">Çevrimiçi albümlerini görmek için müzik hesabına giriş yap.</string>
+    <string name="library_online_hint_artists">Çevrimiçi sanatçılarını görmek için müzik hesabına giriş yap.</string>
 
     <!-- Local media -->
     <string name="library_local_folders">Klasörler</string>
@@ -68,15 +78,122 @@
     <string name="library_local_permission_description">Cihazındaki müziklere göz atmak için ses erişimine izin ver.</string>
     <string name="library_local_grant_access">Erişim izni ver</string>
     <string name="library_local_empty_folders">Yerel klasör bulunamadı</string>
+    <string name="library_local_empty_folders_description">Hemen burada çalmak için müzik içeren bir klasör ekle. Eklenti gerekmez.</string>
+    <string name="library_local_add_folder">Klasör ekle</string>
     <string name="library_local_empty_tracks">Bu klasörde parça yok</string>
     <string name="library_local_no_results">Eşleşen klasör veya parça yok</string>
     <string name="library_local_refresh_failed">Yerel medya yenilenemedi</string>
+    <string name="library_browser_locations">Müzik konumları</string>
+    <string name="library_browser_home">Ana dizin</string>
+    <string name="library_browser_device_storage">Cihaz depolaması</string>
+    <string name="library_browser_external_storage">Harici depolama</string>
+    <string name="library_browser_private_data">Uygulama verilerindeki indirmeler</string>
+    <string name="library_browser_private_cache">Uygulama önbelleğindeki indirmeler</string>
+    <string name="library_browser_up">Bir üst klasöre çık</string>
+    <string name="library_browser_permission">Paylaşılan müzikleri görmek için ses erişimine izin ver. Uygulamaya özel indirmelere yine de göz atabilirsin.</string>
+    <string name="library_browser_empty">Burada klasör veya çalınabilir müzik yok.</string>
+    <string name="library_browser_edit">Meta veriyi düzenle</string>
+    <string name="library_browser_details">Dosya ayrıntıları</string>
+    <string name="library_browser_file_name">Dosya adı</string>
+    <string name="library_browser_path">Yol</string>
+    <string name="library_browser_format">Biçim</string>
+    <string name="library_browser_size">Boyut</string>
+    <string name="library_browser_size_bytes">%1$d bayt</string>
+    <string name="library_browser_modified">Son değiştirilme</string>
+    <string name="library_browser_access">Spotube'un dosya erişimi</string>
+    <string name="library_browser_access_summary">Okuma: %1$s • Yazma: %2$s • Silme: %3$s</string>
+    <string name="library_browser_access_allowed">İzin var</string>
+    <string name="library_browser_access_denied">İzin yok</string>
+    <string name="library_browser_details_failed">Bu parçanın ayrıntıları okunamadı.</string>
+    <string name="library_browser_cover">Parça kapağı</string>
+    <string name="library_browser_cover_add">Kapak ekle</string>
+    <string name="library_browser_cover_change">Kapağı değiştir</string>
+    <string name="library_browser_cover_failed">Kapak okunamadı. 20 MB'tan küçük bir görsel seç.</string>
+    <string name="library_browser_copy">Parçayı kopyala</string>
+    <string name="library_browser_move">Parçayı taşı</string>
+    <string name="library_browser_delete">Parçayı sil</string>
+    <string name="library_browser_delete_confirm">“%1$s” depolamadan kalıcı olarak silinsin mi?</string>
+    <plurals name="library_browser_delete_many_confirm">
+        <item quantity="one">%1$d parça depolamadan kalıcı olarak silinsin mi?</item>
+        <item quantity="other">%1$d parça depolamadan kalıcı olarak silinsin mi?</item>
+    </plurals>
+    <string name="library_browser_select">Parçayı seç</string>
+    <string name="library_browser_select_tracks">Parça seç</string>
+    <string name="library_browser_deselect">Parça seçimini kaldır</string>
+    <string name="library_browser_select_all">Görünen tüm parçaları seç</string>
+    <string name="library_browser_clear_selection">Seçimi temizle</string>
+    <string name="library_browser_copy_selected">Seçili parçaları kopyala</string>
+    <string name="library_browser_move_selected">Seçili parçaları taşı</string>
+    <string name="library_browser_delete_selected">Seçili parçaları sil</string>
+    <plurals name="library_browser_selected_count">
+        <item quantity="one">%1$d parça seçildi</item>
+        <item quantity="other">%1$d parça seçildi</item>
+    </plurals>
+    <plurals name="library_browser_copying_count">
+        <item quantity="one">%1$d parça kopyalanıyor</item>
+        <item quantity="other">%1$d parça kopyalanıyor</item>
+    </plurals>
+    <plurals name="library_browser_moving_count">
+        <item quantity="one">%1$d parça taşınıyor</item>
+        <item quantity="other">%1$d parça taşınıyor</item>
+    </plurals>
+    <string name="library_browser_batch_report">%1$d tamamlandı • %2$d atlandı (aynı adda dosya var) • %3$d başarısız</string>
+    <string name="library_browser_add_location">Müzik konumu ekle</string>
+    <string name="library_browser_new_folder">Yeni klasör</string>
+    <string name="library_browser_folder_name">Klasör adı</string>
+    <string name="library_browser_create_folder">Klasör oluştur</string>
+    <string name="library_browser_folder_name_invalid">Eğik çizgi veya ayrılmış başka karakterler içermeyen geçerli bir klasör adı gir.</string>
+    <string name="library_browser_create_folder_failed">Klasör oluşturulamadı. Spotube'un buraya yazabildiğini kontrol et.</string>
+    <string name="library_browser_folder_exists">Burada aynı adda bir öğe zaten var.</string>
+    <string name="library_browser_folder_created">Klasör oluşturuldu.</string>
+    <string name="library_browser_folder_created_hidden">Klasör oluşturuldu. Boş klasörler yalnızca kopyalama veya taşıma hedefi seçerken gösterilir.</string>
+    <string name="library_browser_artists">Sanatçılar (noktalı virgülle ayır)</string>
+    <string name="library_browser_actions">%1$s için parça işlemleri</string>
+    <string name="library_browser_move_to">“%1$s” taşınacak: Bir hedef klasör aç.</string>
+    <string name="library_browser_copy_to">“%1$s” kopyalanacak: Bir hedef klasör aç.</string>
+    <string name="library_browser_paste">Buraya yapıştır</string>
+    <string name="library_browser_open_failed">Bu klasör açılamadı.</string>
+    <string name="library_browser_edit_failed">Bu parçanın meta verisi okunamadı.</string>
+    <string name="library_browser_add_failed">Bu klasör eklenemedi. Spotube'un erişimi olduğunu kontrol et.</string>
+    <string name="library_browser_already_available">Bu klasör tarayıcıda zaten var.</string>
+    <string name="library_browser_folder_added">Klasör eklendi.</string>
+    <string name="library_browser_transfer_failed">Aktarım tamamlanamadı. Klasör erişimini ve boş alanı kontrol et.</string>
+    <string name="library_browser_file_exists">Burada aynı adda bir dosya zaten var. Hiçbir dosyanın üzerine yazılmadı.</string>
+    <string name="library_browser_moved">Parça taşındı.</string>
+    <string name="library_browser_copied">Parça kopyalandı.</string>
+    <string name="library_browser_delete_failed">Parça silinemedi. Spotube'un yazma erişimi olduğunu kontrol et.</string>
+    <string name="library_browser_deleted">Parça silindi.</string>
+    <string name="library_browser_invalid_tags">Bir başlık gir. Parça ve disk numaraları pozitif tam sayı olmalı veya boş bırakılmalı.</string>
+    <string name="library_browser_save_failed">Meta veri bu dosyaya kaydedilemedi. Düzenlemelerin hâlâ burada.</string>
+    <string name="library_browser_unsupported_embedded_tags">Spotube bu dosyayı çalabilir ancak bu biçime meta veri yazamaz. Dosya değiştirilmedi.</string>
+    <string name="library_browser_write_access_not_granted">Yazma izni verilmedi. Düzenlemelerin hâlâ burada; tekrar denemek için Kaydet'e dokun.</string>
+    <string name="library_browser_wrong_write_file">Yazma izni vermek için aynı parçayı seç. Hiçbir dosya değiştirilmedi.</string>
+    <string name="library_browser_tags_saved">Meta veri kaydedildi.</string>
+
+    <!-- Local playlists (on-device collections) -->
+    <string name="local_playlist_empty">Bu çalma listesinde henüz parça yok.</string>
+    <string name="local_playlist_empty_hint">Cihazının yerel kitaplığından parça ekle.</string>
+    <string name="local_playlist_not_found">Bu çalma listesi artık mevcut değil.</string>
+    <string name="local_playlist_add_tracks_title">Yerel Parça Ekle</string>
+    <string name="local_playlist_add_tracks_search_placeholder">Yerel parçalarda ara…</string>
+    <string name="local_playlist_add_tracks_empty">Yerel parça bulunamadı</string>
+    <string name="local_playlist_add_tracks_selected_count">Seçilen: %1$d</string>
+    <string name="local_playlist_remove_track">Bu çalma listesinden kaldır</string>
+    <string name="local_playlist_delete">Çalma listesini sil</string>
+    <string name="local_playlist_delete_title">Çalma listesi silinsin mi?</string>
+    <string name="local_playlist_delete_message">“%1$s” bu cihazdan kaldırılacak. Bu işlem geri alınamaz.</string>
+
+    <!-- Local albums & artists (grouped from local track metadata) -->
+    <string name="local_album_not_found">Bu albüm artık yerel kitaplığında değil.</string>
+    <string name="local_artist_not_found">Bu sanatçı artık yerel kitaplığında değil.</string>
+    <string name="local_album_subtitle">%1$s • %2$s</string>
 
     <!-- Downloads -->
     <string name="downloads_summary">%1$d etkin • %2$d tamamlandı</string>
+    <string name="downloads_saved_to">Kaydedildiği konum: %1$s</string>
     <string name="downloads_clear_completed">Tamamlananları temizle</string>
     <string name="downloads_empty">Henüz indirme yok</string>
-    <string name="downloads_status_downloading">İndiriliyor: %1$d%</string>
+    <string name="downloads_status_downloading">İndiriliyor: %%1$d</string>
     <string name="downloads_status_queued">Sırada</string>
     <string name="downloads_status_completed">Tamamlandı</string>
     <string name="downloads_status_cancelled">İptal edildi</string>
@@ -150,6 +267,75 @@
     <string name="settings_accent_rose_garden">Gül Bahçesi</string>
     <string name="settings_accent_midnight_blue">Gece Mavisi</string>
     <string name="settings_accent_metallic_slate">Metalik Arduvaz</string>
+    <string name="settings_themes_title">Temalar</string>
+    <string name="settings_themes_install">Tema yükle</string>
+    <string name="settings_theme_details">Ayrıntılar</string>
+    <string name="settings_themes_check_updates">Güncellemeleri denetle</string>
+    <string name="settings_themes_checking_updates">Denetleniyor…</string>
+    <string name="settings_themes_up_to_date">Güncel</string>
+    <string name="settings_themes_update_check_failed">Denetim başarısız</string>
+    <string name="settings_theme_update_available">%1$s sürümüne güncelle</string>
+    <string name="settings_themes_discover_title">GitHub'da keşfet</string>
+    <string name="settings_themes_discover_loading">Yükleniyor…</string>
+    <string name="settings_themes_discover_failed">Temalar yüklenemedi</string>
+    <string name="settings_themes_discover_rate_limited">GitHub şu anda istekleri sınırlıyor. Birkaç dakika sonra tekrar dene.</string>
+    <string name="settings_themes_discover_retry">Tekrar dene</string>
+    <string name="settings_themes_discover_empty">Tema bulunamadı</string>
+    <string name="settings_themes_discover_load_more">Daha fazla yükle</string>
+    <string name="settings_theme_stars">%1$d ★</string>
+    <string name="settings_theme_releases_loading">Sürümler yükleniyor…</string>
+    <string name="settings_theme_releases_failed">Sürümler yüklenemedi.</string>
+    <string name="settings_theme_releases_none">Sürümlerin hiçbirinde .zip tema paketi yok.</string>
+    <string name="settings_theme_release_prerelease">Ön sürüm</string>
+    <string name="settings_theme_downloading">İndiriliyor…</string>
+    <string name="settings_theme_download_failed">Dosya indirilemedi.</string>
+    <string name="settings_theme_millennium_name">Millennium</string>
+    <string name="settings_theme_accent_label">Vurgu rengi</string>
+    <string name="settings_theme_builtin_description">Yerleşik Millennium görünümü: parlak jel düğmeler ve inci dokulu yüzeyler.</string>
+    <string name="settings_theme_modern_name">Modern</string>
+    <string name="settings_theme_modern_description">shadcn/ui'den esinlenen nötr, düz ve minimal bir görünüm: dolu yüzeyler, ince kenarlıklar, parlaklık yok.</string>
+    <string name="settings_theme_customize">Özelleştir</string>
+    <string name="settings_theme_customize_reset">Varsayılanlara sıfırla</string>
+    <string name="settings_theme_customize_unselected">Değişiklikleri görmek için bu temayı seç. Her iki durumda da bu tema için kaydedilirler.</string>
+    <string name="settings_theme_color_hint">Onaltılık renk kodu, örneğin #3B82F6</string>
+    <string name="settings_theme_selected">Seçili</string>
+    <string name="settings_theme_select">Seç</string>
+    <string name="settings_theme_by_author">Geliştiren: %1$s</string>
+    <string name="settings_theme_version">v%1$s</string>
+    <string name="settings_theme_remove">Temayı kaldır</string>
+    <string name="settings_theme_close">Kapat</string>
+    <string name="settings_theme_link_repository">Depo</string>
+    <string name="settings_theme_link_report">Sorun bildir</string>
+    <string name="settings_theme_link_homepage">Ana sayfa</string>
+    <string name="settings_theme_link_contact">Geliştiriciyle iletişime geç</string>
+    <string name="settings_theme_license">Lisans</string>
+    <string name="settings_theme_license_show">Lisans metnini göster</string>
+    <string name="settings_theme_license_hide">Lisans metnini gizle</string>
+    <string name="settings_theme_contents">Paket</string>
+    <string name="settings_theme_contents_value">%1$d yazı tipi · %2$d simge</string>
+    <string name="settings_theme_warnings">Tema uyarıları</string>
+    <string name="settings_theme_install_title">“%1$s” yüklensin mi?</string>
+    <string name="settings_theme_update_title">“%1$s” güncellensin mi?</string>
+    <string name="settings_theme_replace_title">“%1$s” değiştirilsin mi?</string>
+    <string name="settings_theme_update_message">Daha eski bir sürüm yüklü (%1$s). %2$s sürümüne güncellensin mi?</string>
+    <string name="settings_theme_replace_same_version">%1$s sürümü zaten yüklü. Yüklü tema bu kopyayla değiştirilsin mi?</string>
+    <string name="settings_theme_replace_downgrade">Yüklü %1$s sürümü bundan (%2$s) daha yeni. Yine de değiştirilsin mi?</string>
+    <string name="settings_theme_replace_invalid_incoming">Bu tema geçersiz bir anlamsal sürüm (%1$s) kullanıyor ve yüklü olanla karşılaştırılamıyor. Yine de değiştirilsin mi?</string>
+    <string name="settings_theme_replace_invalid_installed">Yüklü sürüm (%1$s) anlamsal sürümlemeyle karşılaştırılamıyor. %2$s ile değiştirilsin mi?</string>
+    <string name="settings_theme_install_size">%1$d KB</string>
+    <string name="settings_theme_install_warning">Yazı tipleri ve görseller sistem kitaplıklarıyla çözülür; bu yüzden yalnızca güvendiğin kişilerin temalarını yükle.</string>
+    <string name="settings_theme_install_confirm">Yükle</string>
+    <string name="settings_theme_install_update">Güncelle</string>
+    <string name="settings_theme_install_replace">Değiştir</string>
+    <string name="settings_custom_theme_import_failed">Bu dosya geçerli bir Spotube teması değil.</string>
+    <string name="settings_custom_theme_error_unreadable">Dosya okunamadı.</string>
+    <string name="settings_custom_theme_error_too_large">Bu tema izin verilen boyuttan büyük.</string>
+    <string name="settings_custom_theme_error_corrupt">Bu arşiv hasarlı veya desteklenmeyen bir biçim kullanıyor.</string>
+    <string name="settings_custom_theme_error_unsafe">Bu arşiv güvenli olmayan dosya yolları içerdiği için reddedildi.</string>
+    <string name="settings_custom_theme_error_disallowed">Bu arşiv, bir temada bulunmasına izin verilmeyen dosyalar içeriyor. Yalnızca theme.json, bir logo, .ttf/.otf yazı tipleri ve .png görseller (ek olarak bir LICENSE) kullanılabilir.</string>
+    <string name="settings_custom_theme_error_font">Yazı tiplerinden biri geçerli bir TrueType/OpenType dosyası değil.</string>
+    <string name="settings_custom_theme_error_image">Görsellerden biri geçerli bir PNG değil (en fazla 512 x 512).</string>
+    <string name="settings_custom_theme_error_metadata">Tema; adını, sürümünü ve geliştiricisini theme.json içinde belirtmeli (eksik: %1$s).</string>
 
     <string name="settings_appearance_title">Görünüm ve tarz</string>
     <string name="settings_appearance_subtitle_current">Yüzey malzemesi ve vurgu. Geçerli: %1$s · %2$s</string>
@@ -171,8 +357,17 @@
 
     <string name="settings_download_folder_title">Özel indirme klasörü</string>
     <string name="settings_download_folder_current">Geçerli klasör: %1$s</string>
-    <string name="settings_download_folder_description">Varsayılan müzik klasörünü kullanmak için boş bırak.</string>
+    <string name="settings_download_folder_default_path">Geçerli klasör: %1$s (varsayılan)</string>
+    <string name="settings_download_folder_description">İndirmeleri paylaşılan klasörlerin dışında tutmak için uygulamaya özel depolamayı seç. Android, uygulama önbelleğini temizleyebilir.</string>
     <string name="settings_download_folder_placeholder">C:\Music\Spotube</string>
+    <string name="settings_download_folder_private_path">Geçerli klasör: %1$s (uygulamaya özel depolama)</string>
+    <string name="settings_download_storage_title">İndirme konumu</string>
+    <string name="settings_download_storage_public">Herkese açık</string>
+    <string name="settings_download_storage_app_data">Uygulama verileri</string>
+    <string name="settings_download_storage_app_cache">Uygulama önbelleği</string>
+    <string name="settings_download_storage_current_public">Geçerli: Herkese açık klasör</string>
+    <string name="settings_download_storage_current_app_data">Geçerli: Uygulamaya özel veriler</string>
+    <string name="settings_download_storage_current_app_cache">Geçerli: Uygulamaya özel önbellek (temizlenebilir)</string>
     <string name="settings_local_media_folders_title">Yerel medya klasörleri</string>
     <string name="settings_local_media_folders_subtitle_current">Masaüstünde taranacak özel klasörler. Eklenen: %1$d</string>
     <string name="settings_local_media_folders_subtitle_empty">Henüz özel klasör eklenmedi</string>
@@ -191,13 +386,13 @@
         <item quantity="one">%1$d klasör</item>
         <item quantity="other">%1$d klasör</item>
     </plurals>
-    <string name="settings_download_format_title">İndirme müzik biçimi</string>
+    <string name="settings_download_format_title">İndirilen müzik biçimi</string>
     <string name="settings_download_format_subtitle_current">İndirmeler için tercih edilen kodek ve kapsayıcı. Geçerli: %1$s</string>
-    <string name="settings_download_quality_title">İndirme müzik kalitesi</string>
+    <string name="settings_download_quality_title">İndirilen müzik kalitesi</string>
 
-    <string name="settings_streaming_format_title">Akış müzik biçimi</string>
+    <string name="settings_streaming_format_title">Müzik akışı biçimi</string>
     <string name="settings_streaming_format_subtitle_current">Müzik akışı için tercih edilen kodek ve kapsayıcı. Geçerli: %1$s</string>
-    <string name="settings_streaming_quality_title">Akış müzik kalitesi</string>
+    <string name="settings_streaming_quality_title">Müzik akışı kalitesi</string>
     <string name="settings_subtitle_current">Geçerli: %1$s</string>
     <string name="settings_enable_music_caching_title">Müzik önbelleğini etkinleştir</string>
     <string name="settings_enable_music_caching_subtitle">Tekrar çalmayı hızlandırmak için akışla gelen sesi cihazda sakla.</string>
@@ -254,16 +449,40 @@
     <string name="settings_plugins_clear_content_description">Temizle</string>
 
     <string name="plugin_configure_title">Yapılandır</string>
+    <string name="plugin_defaults_title">Kullanımda</string>
+    <string name="plugin_selection_none">Yok</string>
+    <string name="plugin_ability_metadata_caption">Şarkılar, albümler, sanatçılar ve arama</string>
+    <string name="plugin_ability_audio_caption">Müziği çalar</string>
+    <string name="plugin_ability_lyrics_caption">Senkronize sözler</string>
+    <string name="plugin_ability_scrobble_caption">Dinlediklerini kaydeder</string>
+    <string name="plugin_installed_title">Yüklü</string>
+    <string name="plugin_action_details">Eklenti ayrıntıları</string>
+    <string name="plugin_action_support">Destekle</string>
+    <string name="plugin_action_more">Diğer seçenekler</string>
     <string name="plugin_screen_title">Eklenti Yöneticisi</string>
     <string name="plugin_error_enter_url">Lütfen bir URL gir</string>
     <string name="plugin_error_url_scheme">URL, http:// veya https:// ile başlamalı</string>
     <string name="plugin_error_download_failed">Eklenti indirilemedi</string>
     <string name="plugin_empty_title">Henüz yüklü eklenti yok</string>
     <string name="plugin_empty_subtitle">Bir indirme URL'si yapıştır veya yukarıdan bir dosya seç.</string>
+    <string name="no_metadata_plugin_title">Meta veri eklentisi seçilmedi</string>
+    <string name="no_metadata_plugin_description_install">Spotube'un müziklerine göz atabilmesi, arama yapabilmesi ve onları gösterebilmesi için bir meta veri eklentisi gerekiyor. Başlamak için bir tane yükle.</string>
+    <string name="no_metadata_plugin_description_select">Yüklü eklentilerin var ama hiçbiri meta veri kaynağı olarak ayarlanmamış. Göz atmaya başlamak için birini seç.</string>
+    <string name="no_metadata_plugin_step_discover">Bir meta veri eklentisi keşfet</string>
+    <string name="no_metadata_plugin_step_install">İzinlerini incele ve yükle</string>
+    <string name="no_metadata_plugin_step_select">Meta veri kaynağın olarak seç</string>
+    <string name="no_metadata_plugin_action_install">Eklenti yükle</string>
+    <string name="no_metadata_plugin_action_select">Eklenti seç</string>
+    <string name="no_metadata_plugin_action_local">Yerel müzik çal</string>
+    <string name="no_metadata_plugin_local_hint">Yerel parçaların ve indirdiklerin eklentisiz de çalışır.</string>
     <plurals name="plugin_installed_plugins_count">
         <item quantity="one">%1$d eklenti yüklü</item>
         <item quantity="other">%1$d eklenti yüklü</item>
     </plurals>
+    <string name="plugin_install_sheet_subtitle">Bir bağlantıdan veya cihazındaki bir dosyadan eklenti ekle.</string>
+    <string name="plugin_install_file_hint">Cihazından bir .smplug dosyası seç</string>
+    <string name="plugin_install_or">veya</string>
+    <string name="plugin_info_dialog_title">Eklenti ayrıntıları</string>
     <string name="plugin_install_section_title">Eklenti Yükle</string>
     <string name="plugin_url_placeholder">https://example.com/plugin.smplug</string>
     <string name="plugin_action_download">İndir</string>
@@ -291,6 +510,13 @@
     <string name="plugin_permissions_capability_network_desc">İnternet üzerinden veri gönderme ve alma</string>
     <string name="plugin_permissions_capability_webview_title">WebView</string>
     <string name="plugin_permissions_capability_webview_desc">Uygulama içinde web içeriği görüntüleme</string>
+    <string name="plugin_permissions_capability_newpipe_title">NewPipe</string>
+    <string name="plugin_permissions_capability_newpipe_desc">NewPipe ile YouTube'da arama yapma, video ve ses akışlarını alma</string>
+    <string name="plugin_permissions_cookie_domains_title">Çerezlerini okuyabileceği siteler</string>
+    <string name="plugin_permissions_cookie_domains_none">Çerez erişimi yok</string>
+    <string name="plugin_permissions_cookie_domain_subdomains">%1$s alan adının tüm alt alan adları</string>
+    <string name="plugin_permissions_new_badge">Yeni</string>
+    <string name="plugin_permissions_update_adds">Bu güncelleme, yüklü sürümde olmayan izinler istiyor. Güncellemeden önce bunları incele.</string>
     <string name="settings_section_jam">Grup Jam</string>
     <string name="settings_jam_server_test">Bağlantıyı test et</string>
     <string name="settings_jam_server_testing">Test ediliyor…</string>
@@ -342,6 +568,143 @@
     <string name="jam_name_subtitle">Jam’deki diğer kişiler seni %1$s olarak görür</string>
     <string name="jam_name_description">Jam’deki herkese gösterilir. %1$s adını kullanmak için boş bırak. Yeni ad, bir sonraki oda açışında veya katılışında geçerli olur.</string>
     <string name="jam_name_too_long">En fazla %1$d karakter kullan.</string>
+
+    <!-- A generated name: adjective, then animal (e.g. "Mellow Otter"). Reorder for your language if needed. -->
+    <string name="jam_name_format">%1$s %2$s</string>
+
+    <!-- Word lists for generated jam names. Translations may use their own words and any number of them. -->
+    <string-array name="jam_name_adjectives">
+        <item>Cesur</item>
+        <item>Parlak</item>
+        <item>Sakin</item>
+        <item>Neşeli</item>
+        <item>Rahat</item>
+        <item>Zeki</item>
+        <item>Kozmik</item>
+        <item>Sıcacık</item>
+        <item>Meraklı</item>
+        <item>Şık</item>
+        <item>Hayalperest</item>
+        <item>Hevesli</item>
+        <item>Elektrikli</item>
+        <item>Süslü</item>
+        <item>Korkusuz</item>
+        <item>Köpüklü</item>
+        <item>Pofuduk</item>
+        <item>Sıradışı</item>
+        <item>Nazik</item>
+        <item>Havai</item>
+        <item>Işıltılı</item>
+        <item>Altın</item>
+        <item>Ritimli</item>
+        <item>Mutlu</item>
+        <item>Mütevazı</item>
+        <item>Cazcı</item>
+        <item>Şen</item>
+        <item>Zıpzıp</item>
+        <item>Kibar</item>
+        <item>Canlı</item>
+        <item>Şanslı</item>
+        <item>Aysal</item>
+        <item>Yumuşak</item>
+        <item>Keyifli</item>
+        <item>Kudretli</item>
+        <item>Puslu</item>
+        <item>Çevik</item>
+        <item>Enerjik</item>
+        <item>Gözüpek</item>
+        <item>Saygılı</item>
+        <item>Hızlı</item>
+        <item>Sessiz</item>
+        <item>Tez</item>
+        <item>Ahenkli</item>
+        <item>Pembe</item>
+        <item>Şapşal</item>
+        <item>Uykucu</item>
+        <item>Pürüzsüz</item>
+        <item>Atik</item>
+        <item>Duygulu</item>
+        <item>Pırıltılı</item>
+        <item>Süratli</item>
+        <item>Acılı</item>
+        <item>Güneşli</item>
+        <item>Yıldırım</item>
+        <item>Derli</item>
+        <item>Minik</item>
+        <item>Capcanlı</item>
+        <item>Dalgalı</item>
+        <item>Islıkçı</item>
+        <item>Nüktedan</item>
+        <item>Çılgın</item>
+        <item>Taptaze</item>
+        <item>Kıpır</item>
+    </string-array>
+    <string-array name="jam_name_animals">
+        <item>Alpaka</item>
+        <item>Porsuk</item>
+        <item>Kunduz</item>
+        <item>Bizon</item>
+        <item>Tavşan</item>
+        <item>Kapibara</item>
+        <item>Çita</item>
+        <item>Çizgilisincap</item>
+        <item>Kobra</item>
+        <item>Korgi</item>
+        <item>Çakal</item>
+        <item>Turna</item>
+        <item>Dingo</item>
+        <item>Yunus</item>
+        <item>Palaz</item>
+        <item>Kartal</item>
+        <item>Şahin</item>
+        <item>Gelincik</item>
+        <item>İspinoz</item>
+        <item>Flamingo</item>
+        <item>Tilki</item>
+        <item>Ceylan</item>
+        <item>Geko</item>
+        <item>Zürafa</item>
+        <item>Kirpi</item>
+        <item>Balıkçıl</item>
+        <item>Hipopotam</item>
+        <item>İbis</item>
+        <item>Jaguar</item>
+        <item>Koala</item>
+        <item>Lemur</item>
+        <item>Lama</item>
+        <item>Vaşak</item>
+        <item>Saksağan</item>
+        <item>Denizineği</item>
+        <item>Marmot</item>
+        <item>Mirket</item>
+        <item>Firavunfaresi</item>
+        <item>Geyik</item>
+        <item>Denizgergedanı</item>
+        <item>Oselo</item>
+        <item>Ahtapot</item>
+        <item>Katilbalina</item>
+        <item>Susamuru</item>
+        <item>Baykuş</item>
+        <item>Panda</item>
+        <item>Pangolin</item>
+        <item>Papağan</item>
+        <item>Pelikan</item>
+        <item>Penguen</item>
+        <item>Denizpapağanı</item>
+        <item>Kuokka</item>
+        <item>Rakun</item>
+        <item>Kuzgun</item>
+        <item>Kızılgerdan</item>
+        <item>Fok</item>
+        <item>Tembelhayvan</item>
+        <item>Serçe</item>
+        <item>Sincap</item>
+        <item>Tapir</item>
+        <item>Kaplan</item>
+        <item>Tukan</item>
+        <item>Mors</item>
+        <item>Vombat</item>
+    </string-array>
     <string name="jam_error_no_server">Jam sunucusu ayarlanmamış</string>
     <string name="jam_error_server_unreachable">Jam sunucusuna ulaşılamadı. Ağını veya Ayarlar → Grup Jam bölümündeki sunucu URL’sini kontrol et.</string>
     <string name="jam_error_server_incompatible">Jam sunucusu uyumsuz bir sürüm çalıştırıyor.</string>
@@ -363,6 +726,9 @@
     <string name="update_action_update">Güncelle</string>
     <string name="app_update_dialog_title">Spotube %1$s kullanıma sunuldu</string>
     <string name="app_update_dialog_no_notes">Bu sürümdeki yenilikleri Spotube indirme sayfasında gör.</string>
+    <string name="theme_update_dialog_title">%1$s %2$s kullanıma sunuldu</string>
+    <string name="theme_update_dialog_current_version">Şu an yüklü: %1$s</string>
+    <string name="theme_update_dialog_no_notes">Temanın GitHub sayfasında yenilikleri gör.</string>
     <string name="plugin_update_dialog_title">%1$s %2$s kullanıma sunuldu</string>
     <string name="plugin_update_dialog_current_version">Şu an yüklü: %1$s</string>
     <string name="plugin_update_dialog_no_notes">Bu güncellemedeki yenilikleri eklentinin sayfasında gör.</string>
@@ -391,7 +757,7 @@
     <string name="welcome_guide_title">Spotube nasıl kullanılır</string>
     <string name="welcome_guide_subtitle">Dört hızlı adım ve dinlemeye başlıyorsun.</string>
     <string name="welcome_guide_signin_title">Giriş yap</string>
-    <string name="welcome_guide_signin_desc">hesabını bağla veya kendi katalog eklentini seç.</string>
+    <string name="welcome_guide_signin_desc">Hesabını bağla veya kendi katalog eklentini seç.</string>
     <string name="welcome_guide_search_title">Ara ve çal</string>
     <string name="welcome_guide_search_desc">Herhangi bir şarkıyı, albümü veya sanatçıyı bul, sonra çal'a bas.</string>
     <string name="welcome_guide_offline_title">Çevrimdışı dinle</string>
@@ -401,7 +767,7 @@
 
     <!-- Page 1: branding -->
     <string name="welcome_brand_tagline">Senin müziğin. Senin kaynakların. Senin kuralların.</string>
-    <string name="welcome_brand_subtitle">Müziği sadece seven bir topluluğun geliştirdiği ücretsiz, açık kaynaklı bir müzik oynatıcı.</string>
+    <string name="welcome_brand_subtitle">Müziği gerçekten seven bir topluluğun geliştirdiği ücretsiz, açık kaynaklı bir müzik oynatıcı.</string>
     <string name="welcome_brand_chip_open_source">Açık kaynak</string>
     <string name="welcome_brand_chip_no_ads">Reklamsız</string>
     <string name="welcome_brand_chip_no_tracking">Telemetri yok</string>
@@ -490,6 +856,7 @@
     <!-- Devices: connection errors -->
     <string name="devices_error_connection_failed">Bağlantı başarısız</string>
     <string name="devices_error_connection_lost">Bağlantı kesildi</string>
+    <string name="devices_error_connection_denied">Diğer cihaz isteği reddetti veya uzaktan kontrol kapalı.</string>
     <string name="devices_error_send_failed">Gönderilemedi</string>
     <string name="devices_error_discovery_failed">Keşif başarısız: %1$s</string>
     <string name="devices_error_connect_failed">Bağlanılamadı: %1$s</string>
@@ -504,6 +871,13 @@
     <string name="devices_empty_hint">Diğer cihazın ayarlarında "Uzaktan kontrole izin ver" seçeneğinin açık olduğundan emin ol.</string>
     <string name="devices_unknown_device">Bilinmeyen Cihaz</string>
     <string name="devices_resolving">Çözümleniyor...</string>
+    <string name="devices_section_connected">Bağlı</string>
+    <string name="devices_section_available">Kullanılabilir cihazlar</string>
+    <string name="devices_section_this_device">Bu cihaz</string>
+    <string name="devices_status_connected">Bağlı</string>
+    <string name="devices_open_remote">Kumandayı aç</string>
+    <string name="devices_search_again">Tekrar ara</string>
+    <string name="devices_searching_more">Başka cihazlar da aranıyor...</string>
 
     <!-- Devices: remote control screen -->
     <string name="devices_remote_title">Uzaktan Kontrol</string>
@@ -514,6 +888,12 @@
     <string name="devices_remote_volume">Ses düzeyi</string>
     <string name="devices_remote_remove_from_queue">Sıradan kaldır</string>
     <string name="devices_remote_more_options">Diğer seçenekler</string>
+    <string name="devices_remote_playing_on">%1$s cihazında çalıyor</string>
+    <string name="devices_remote_connecting_hint">Sorulursa önce diğer Spotube'da bu cihaza izin ver.</string>
+    <string name="devices_remote_disconnected_hint">Artık diğer cihazı kontrol etmiyorsun. Yeniden bağlanmak için onu tekrar seç.</string>
+    <string name="devices_remote_back_to_devices">Cihazlara dön</string>
+    <string name="devices_remote_nothing_playing">Hiçbir şey çalmıyor</string>
+    <string name="devices_remote_nothing_playing_hint">Diğer cihazda bir şeyler başlat veya sırasından bir parça seç.</string>
 
     <!-- Group Jam: play destination picker -->
     <string name="jam_destination_title">Nerede Çalınsın?</string>
@@ -549,6 +929,7 @@
     <string name="search_start_typing">Aramak için yazmaya başla</string>
     <string name="search_start_typing_tracks">Parça aramak için yazmaya başla</string>
     <string name="search_no_results">Sonuç bulunamadı</string>
+    <string name="common_no_results">Sonuç yok</string>
     <string name="search_see_all">Tümünü gör</string>
     <string name="search_searching">Aranıyor</string>
     <string name="search_loading_tracks">Parçalar yükleniyor...</string>
@@ -601,6 +982,12 @@
     <!-- Media cards -->
     <string name="media_user">Kullanıcı</string>
     <string name="media_playlist">Çalma listesi</string>
+
+    <!-- Login required -->
+    <string name="login_required_title">Devam etmek için giriş yap</string>
+    <string name="login_required_description">Spotube'un bu bölümü için müzik sağlayıcında oturum açman gerekiyor. Bir kez giriş yap, her şey burada görünsün.</string>
+    <string name="login_required_description_plugin">%1$s bunu gösterebilmek için giriş yapmanı istiyor. Bir kez giriş yap, her şey burada görünsün.</string>
+    <string name="login_required_action">Giriş yap</string>
 
     <!-- Error display -->
     <string name="error_title">Gerçekten Üzgünüz</string>
@@ -671,6 +1058,9 @@
     <string name="downloads_error_no_metadata">Parça meta verisi yok</string>
     <string name="downloads_error_stream_unresolved_short">Akış URL'si çözümlenemedi</string>
     <string name="downloads_error_stream_unresolved">Akış URL'si çözümlenemedi. Önce parçayı çalmayı dene.</string>
+    <string name="downloads_error_http">Sunucu indirmeyi reddetti (HTTP %1$d)</string>
+    <string name="downloads_error_range_ignored">Sunucu eksik bir indirme gönderdi. Tekrar dene.</string>
+    <string name="downloads_error_video_only">Bu parça için yalnızca video olduğundan indirilmedi</string>
 
     <!-- Saved tracks -->
     <string name="saved_tracks_title">Kayıtlı Parçalar</string>
@@ -725,6 +1115,8 @@
     <string name="player_download_already_downloaded">Zaten indirildi</string>
     <string name="player_download_retrying">İndirme yeniden deneniyor...</string>
     <string name="player_download_started">%1$s indiriliyor</string>
+    <string name="player_download_completed">%1$s indirildi</string>
+    <string name="player_download_in_progress">İndirme zaten sürüyor</string>
     <string name="player_sleep_timer_remaining">Çalma %1$s sonra duraklatılacak.</string>
     <string name="player_sleep_timer_description">Seçilen dakika sayısından sonra çalmayı duraklat.</string>
     <string name="player_sleep_timer_minutes_label">Dakika</string>
@@ -753,11 +1145,12 @@
     <string name="player_track_details_album">Albüm</string>
     <string name="player_track_details_confidence">Eşleşme güveni</string>
     <string name="player_track_details_external_uri">Harici URI</string>
+    <string name="player_track_details_copy_url">URL'yi kopyala</string>
     <string name="player_track_details_album_id">Albüm kimliği</string>
     <string name="player_track_details_album_type">Albüm türü</string>
     <string name="player_track_details_album_release_date">Albüm çıkış tarihi</string>
     <string name="player_track_details_album_track_count">Albümdeki parça sayısı</string>
-    <string name="player_track_details_album_genres">Albüm türleri</string>
+    <string name="player_track_details_album_genres">Albümün müzik türleri</string>
     <string name="player_track_details_duration">Süre</string>
     <string name="player_track_details_track_number">Parça numarası</string>
     <string name="player_track_details_disc_number">Disk numarası</string>
@@ -774,7 +1167,7 @@
     <string name="alternative_track_no_track">Şu anda çalan parça yok</string>
     <string name="alternative_track_searching">Alternatif kaynaklar aranıyor...</string>
     <string name="alternative_track_empty">Alternatif kaynak bulunamadı</string>
-    <string name="alternative_track_confidence">Eşleşme: %1$d%</string>
+    <string name="alternative_track_confidence">Eşleşme: %%1$d</string>
     <string name="alternative_track_active_source">Etkin kaynak</string>
 
     <!-- Queue -->
@@ -825,10 +1218,16 @@
     <string name="library_playlist_form_no_image">Görsel yok</string>
     <string name="library_playlist_form_change_image">Görseli Değiştir</string>
     <string name="library_playlist_form_pick_image">Görsel Seç</string>
+    <string name="library_playlist_form_source_label">Kaydedileceği yer</string>
+    <string name="library_playlist_form_source_online">Çevrimiçi hesap</string>
+    <string name="library_playlist_form_source_online_description">Giriş yaptığın müzik hesabında oluşturulur.</string>
+    <string name="library_playlist_form_source_local">Bu cihazda</string>
+    <string name="library_playlist_form_source_local_description">Yerel parçalarınla birlikte bu cihazda kalır.</string>
 
     <!-- Plugin install / errors -->
     <string name="plugin_action_install">Yükle</string>
     <string name="plugin_action_replace">Değiştir</string>
+    <string name="plugin_error_unsafe_archive">Eklenti arşivi güvenli olmadığı veya çok büyük olduğu için reddedildi (%1$s).</string>
     <string name="plugin_error_plugin_json_missing">Zip dosyasında plugin.json bulunamadı</string>
     <string name="plugin_error_zipline_manifest_missing">Zip dosyasında manifest.zipline.json bulunamadı</string>
     <string name="plugin_error_invalid_plugin_json">Geçersiz plugin.json biçimi: %1$s</string>
@@ -840,10 +1239,16 @@
     <string name="plugin_error_builtin_remove">Yerleşik eklentiler kaldırılamaz.</string>
     <string name="plugin_error_api_version_invalid">%1$s geçersiz bir apiVersion (%2$s) bildiriyor. %3$s ile uyumlu anlamsal sürümleme bekleniyor.</string>
     <string name="plugin_error_app_api_version_invalid">Spotube eklenti API sürümü %1$s geçersiz.</string>
-    <string name="plugin_error_api_incompatible">%1$s, eklenti API'si %2$s hedefliyor ancak Spotube uyumsuz eklenti API'si %3$s destekliyor. Aynı ana API sürümü için derlenmiş bir eklenti yükle.</string>
+    <string name="plugin_error_api_incompatible">%1$s, %2$s eklenti API'sini hedefliyor ancak Spotube'un desteklediği %3$s eklenti API'si bununla uyumlu değil. Aynı ana API sürümü için derlenmiş bir eklenti yükle.</string>
+    <string name="plugin_error_api_too_new">%1$s için eklenti API'si %2$s gerekiyor ancak bu Spotube sürümü yalnızca %3$s sürümünü destekliyor. Bu eklentiyi kullanmak için Spotube'u güncelle.</string>
+    <string name="plugin_error_api_webview_outdated">%1$s, %2$s eklenti API'sini hedefliyor. Bu sürüm, WebView eklentilerinin hangi sitelerden çerez okuduğunu bildirmesi zorunlu olmadan önceye ait. 0.1 veya daha yeni bir eklenti API'si için derlenmiş bir sürüm yükle.</string>
+    <string name="plugin_error_invalid_cookie_domains">%1$s, plugin.json içinde geçersiz cookieDomains bildiriyor: %2$s. example.com gibi bir ana bilgisayar adı veya alt alan adları için *.example.com kullan. *.co.uk veya *.github.io gibi ortak son eklere izin verilmez.</string>
+    <string name="plugin_error_suffix_list_unavailable">%1$s, %2$s alan adının tüm alt alan adlarından çerez istiyor. Spotube bunları publicsuffix.org adresindeki genel son ek listesine göre denetler; liste henüz indirilmedi. İnternete bağlanıp tekrar dene.</string>
+    <string name="plugin_update_install_failed">Güncelleme yüklenemedi: %1$s</string>
 
     <!-- Plugin install prompts -->
     <string name="plugin_prompt_incompatible_title">Eklenti API'si uyumlu değil</string>
+    <string name="plugin_prompt_invalid_title">Eklenti yüklenemiyor</string>
     <string name="plugin_prompt_install_title">Eklenti yüklensin mi?</string>
     <string name="plugin_prompt_install_message">%1$s yüklü eklentilerine eklenecek.</string>
     <string name="plugin_prompt_update_title">Eklenti güncellensin mi?</string>
@@ -862,17 +1267,20 @@
     <string name="plugin_info_author">Geliştirici</string>
     <string name="plugin_info_license">Lisans</string>
     <string name="plugin_info_capabilities">Yetenekler</string>
+    <string name="plugin_info_cookie_domains">Çerez erişimi</string>
     <string name="plugin_info_abilities">İşlevler</string>
     <string name="plugin_info_repository">Depo</string>
     <string name="plugin_info_contact">İletişim</string>
     <string name="plugin_info_report_bugs">Hata Bildir</string>
     <string name="plugin_support_dialog_title">%1$s eklentisini destekle</string>
+    <string name="plugin_support_unavailable">Bu eklenti henüz destek olmanın bir yolunu paylaşmadı.</string>
 
     <!-- Plugin discovery -->
     <string name="plugin_discover_badge_official">Resmi</string>
     <string name="plugin_discover_badge_verified">Doğrulanmış</string>
     <string name="plugin_discover_stars_content_description">GitHub yıldızları</string>
     <string name="plugin_discover_repository_content_description">GitHub depo URL'si</string>
+    <string name="plugin_discover_repository_host">github.com</string>
 
     <!-- Plugin release install dialog -->
     <string name="plugin_install_no_releases">Sürüm bulunamadı</string>
@@ -887,6 +1295,14 @@
     <string name="nav_group_on_device">Cihazda</string>
     <string name="nav_group_connect">Bağlan</string>
     <string name="nav_devices">Cihazlar</string>
+    <plurals name="connect_jam_hosting">
+        <item quantity="one">Oda sahibisin · %1$d dinleyici</item>
+        <item quantity="other">Oda sahibisin · %1$d dinleyici</item>
+    </plurals>
+    <plurals name="connect_jam_joined">
+        <item quantity="one">Jam'desin · %1$d dinleyici</item>
+        <item quantity="other">Jam'desin · %1$d dinleyici</item>
+    </plurals>
 
     <!-- System tray (desktop) -->
     <string name="tray_hide_window">Pencereyi Gizle</string>
@@ -898,7 +1314,7 @@
     <string name="tray_loop_off">Tekrar: KAPALI</string>
     <string name="tray_loop_one">Tekrar: BİR</string>
     <string name="tray_loop_all">Tekrar: TÜMÜ</string>
-    <string name="tray_volume">Ses düzeyi: %1$d%</string>
+    <string name="tray_volume">Ses düzeyi: %%1$d</string>
     <string name="tray_volume_up">Ses +</string>
     <string name="tray_volume_down">Ses -</string>
     <string name="tray_mute">Sesi Kapat</string>
