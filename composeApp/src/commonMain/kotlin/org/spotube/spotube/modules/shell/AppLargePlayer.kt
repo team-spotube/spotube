@@ -56,10 +56,11 @@ import coil3.compose.AsyncImage
 import com.composeunstyled.AnchorSide
 import com.composeunstyled.Text
 import com.composeunstyled.LocalTextStyle
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.blurEffect
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.LoopState
@@ -238,17 +239,19 @@ fun AppLargePlayer(
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
         MillenniumSeparator(modifier = Modifier.fillMaxWidth())
+        val playerBlurStyle = remember(root.blurRadius, surfaceTint) {
+            HazeBlurStyle {
+                blurRadius(root.blurRadius)
+                colorEffects(listOf(HazeColorEffect.tint(surfaceTint)))
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .hazeEffect(state = hazeState) {
-                    blurEffect {
-                        blurRadius = root.blurRadius
-                        colorEffects = listOf(
-                            HazeColorEffect.tint(surfaceTint)
-                        )
-                    }
-                }
+                .hazeBlur(
+                    input = HazeInput.Sources(hazeState),
+                    style = playerBlurStyle,
+                )
         ) {
             Row(
                 modifier = Modifier

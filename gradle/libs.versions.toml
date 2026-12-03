@@ -15,56 +15,55 @@
 
 [versions]
 android-compileSdk = "37"
+android-compileSdkMinor = "1"
 android-minSdk = "28"
 android-targetSdk = "37"
-agp = "9.1.0"
+agp = "9.5.3"
 androidx-activity = "1.13.0"
-androidx-lifecycle = "2.10.0"
+androidx-lifecycle = "2.11.0"
 appdirs = "1.5.0"
 cache4k = "0.14.0"
 carApp = "1.7.0"
-composeHotReload = "1.2.0"
-composeMultiplatform = "1.12.2"
-coil = "3.5.0"
+composeHotReload = "1.3.0"
+composeMultiplatform = "1.13.0"
+coil = "3.6.3"
 composeShimmer = "1.5.0"
 desugar_jdk_libs = "2.1.5"
-haze = "2.0.0-alpha03"
-jna = "5.18.1"
-kermit = "2.1.0"
-kmpZip = "1.0.0"
+haze = "2.2.0"
+jna = "5.19.1"
+kermit = "2.2.0"
+kmpZip = "2.1.0"
 kotlin = "2.4.21"
 kotlinx-coroutines = "1.11.0"
-kotlinx-serialization-json = "1.11.0"
+kotlinx-serialization-json = "1.13.0"
 millennium = "0.2.0"
-multiplatformMarkdownRenderer = "0.45.0"
+multiplatformMarkdownRenderer = "0.46.0"
 murmurhash = "0.4.2"
-newpipeextractor = "v0.26.5"
+newpipeextractor = "v0.27.1"
 newpipeExtractorKmp = "1.3.0"
-nucleusNucleusApplication = "2.5.18"
+nucleusNucleusApplication = "3.0.1"
 semver = "2.1.0"
 vlcj = "4.12.1"
 vlcjNative = "4.12.0"
 ziplineVersion = "1.28.0"
-ktor = "3.5.1"
-dnssdkt = "1.1.0"
-filekit = "0.14.2"
-compose-webview = "0.1.0-SNAPSHOT"
-composeNativeTray = "2.1.6"
+ktor = "3.6.2"
+dnssdkt = "1.1.2"
+filekit = "0.17.1"
 koin = "4.2.2"
-multiplatform-nav3-ui = "1.1.1"
-compose-multiplatform-lifecycle = "2.10.0"
+multiplatform-nav3-ui = "1.2.0"
+compose-multiplatform-lifecycle = "2.11.0"
 feather-icons = "1.1.1"
 lucide = "2.2.1"
 kotlinx-datetime = "0.8.0"
-media3 = "1.10.1"
-androidx-datastore = "1.2.1"
-spotube-gradle = "0.1.2"
+media3 = "1.11.1"
+androidx-datastore = "1.3.0"
+spotube-gradle = "0.3.0"
 cryptography = "0.6.0"
 reorderable = "3.1.0"
 vlcjBundler = "0.2.1"
 vanniktechMavenPublish = "0.37.0"
 uniffi = "0.3.7"
-mokkery = "3.5.1"
+mokkery = "3.6.0"
 jmustache = "1.16"
 
 [libraries]
@@ -110,11 +109,12 @@ murmurhash = { module = "com.goncalossilva:murmurhash", version.ref = "murmurhas
 newpipe-extractor-kmp = { module = "io.github.yushosei:newpipe-extractor-kmp", version.ref = "newpipeExtractorKmp" }
 newpipeextractor = { module = "com.github.teamnewpipe:NewPipeExtractor", version.ref = "newpipeextractor" }
 nucleus-core-runtime = { module = "dev.nucleusframework:nucleus.core-runtime", version.ref = "nucleusNucleusApplication" }
-nucleus-decorated-window-tao = { module = "dev.nucleusframework:nucleus.decorated-window-tao", version.ref = "nucleusNucleusApplication" }
 nucleus-media-control = { module = "dev.nucleusframework:nucleus.media-control", version.ref = "nucleusNucleusApplication" }
 nucleus-darkmode-detector = { module = "dev.nucleusframework:nucleus.darkmode-detector", version.ref = "nucleusNucleusApplication" }
 nucleus-graalvm-runtime = { module = "dev.nucleusframework:nucleus.graalvm-runtime", version.ref = "nucleusNucleusApplication" }
 nucleus-nucleus-application = { module = "dev.nucleusframework:nucleus.nucleus-application", version.ref = "nucleusNucleusApplication" }
+nucleus-webview = { module = "dev.nucleusframework:nucleus.webview", version.ref = "nucleusNucleusApplication" }
+nucleus-tray = { module = "dev.nucleusframework:nucleus.tray", version.ref = "nucleusNucleusApplication" }
 semver = { module = "net.swiftzer.semver:semver", version.ref = "semver" }
 vlcj = { module = "uk.co.caprica:vlcj", version.ref = "vlcj" }
 vlcj-natives = { module = "uk.co.caprica:vlcj-natives", version.ref = "vlcjNative" }
@@ -135,8 +135,6 @@ kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", versio
 filekit-core = { group = "io.github.vinceglb", name = "filekit-core", version.ref = "filekit" }
 filekit-dialogs = { group = "io.github.vinceglb", name = "filekit-dialogs", version.ref = "filekit" }
 filekit-dialogs-compose = { group = "io.github.vinceglb", name = "filekit-dialogs-compose", version.ref = "filekit" }
-compose-webview = { module = "dev.nucleusframework:composewebview", version.ref = "compose-webview" }
-compose-native-tray = { module = "dev.nucleusframework:composenativetray", version.ref = "composeNativeTray" }
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
 koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", version.ref = "koin" }

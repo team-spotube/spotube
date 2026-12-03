@@ -183,7 +183,7 @@ kotlin {
     // Full migration support for applications will be available in AGP 9.0.0+
     androidTarget {
         compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_11)
+            jvmTarget.set(JvmTarget.JVM_17)
         }
     }
 
@@ -276,7 +276,7 @@ kotlin {
                 implementation(libs.cryptography.provider.optimal)
 
                 // webview
-                implementation(libs.compose.webview)
+                implementation(libs.nucleus.webview)
 
                 // blur
                 implementation(libs.haze)
@@ -364,8 +364,7 @@ kotlin {
                 implementation(libs.nucleus.core.runtime)
                 implementation(libs.nucleus.graalvm.runtime)
                 implementation(libs.nucleus.nucleus.application)
-                implementation(libs.nucleus.decorated.window.tao)
-                implementation(libs.compose.native.tray)
+                implementation(libs.nucleus.tray)
                 implementation(libs.nucleus.media.control)
                 implementation(libs.nucleus.darkmode.detector)
             }
@@ -376,6 +375,7 @@ kotlin {
 android {
     namespace = "org.spotube.spotube"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     defaultConfig {
         applicationId = bundleId
@@ -437,8 +437,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
 
@@ -606,16 +606,6 @@ tasks.withType<org.gradle.jvm.tasks.Jar>().matching { it.name.endsWith("UberJarF
                 }
             )
     }
-    // The locally built compose-webview SNAPSHOT carries stale CEF binaries (~1.3 GB unstripped
-    // libcef.so) that no code loads (Linux uses WebKitGTK).
-    exclude(
-        "nucleus/native/*/libcef.*",
-        "nucleus/native/*/libcompose_cef_*",
-        "nucleus/native/*/cef_subprocess*",
-        "nucleus/native/*/*.pak",
-        "nucleus/native/*/icudtl.dat",
-        "nucleus/native/*/v8_context_snapshot.bin",
-    )
 }
 
 // Linux: native-image emits 13 KB libjvm.so/libjava.so shims (the image itself provides the JVM
