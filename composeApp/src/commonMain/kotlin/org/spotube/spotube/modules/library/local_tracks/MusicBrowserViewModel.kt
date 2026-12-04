@@ -29,6 +29,7 @@ import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.paths.Paths
 import org.spotube.spotube.modules.library.LibraryState
 import org.spotube.spotube.modules.library.LibraryTab
+import org.spotube.spotube.modules.library.local.LocalPlaylist
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
 import org.spotube.spotube.modules.library.local.distinctLocalFiles
 import org.spotube.spotube.modules.library.local.indexByReferencePath
@@ -41,7 +42,7 @@ import kotlin.io.encoding.Base64
 
 internal data class BrowserFolder(val id: String, val name: String, val label: StringResource? = null)
 internal data class BrowserTrack(val id: String, val name: String, val subtitle: String?, val cover: ByteArray?)
-internal enum class TrackAction { Copy, Move, Delete, Edit, Details }
+internal enum class TrackAction { AddToPlaylist, Copy, Move, Delete, Edit, Details }
 internal data class TrackTransfer(val count: Int, val move: Boolean)
 internal data class DeleteTracks(val count: Int, val title: String?)
 internal data class FileBatchReport(val done: Int, val conflicts: Int, val errors: Int)
@@ -94,6 +95,8 @@ internal data class MusicBrowserState(
     val selected: Set<String> = emptySet(),
     val transfer: TrackTransfer? = null,
     val deleteRequest: DeleteTracks? = null,
+    val addToPlaylistTracks: List<String>? = null,
+    val localPlaylists: List<LocalPlaylist> = emptyList(),
     val newFolder: TextFieldState? = null,
     val details: MusicFileDetails? = null,
     val editor: TrackEditor? = null,
@@ -104,7 +107,7 @@ internal data class MusicBrowserState(
     val report: FileBatchReport? = null
 ) {
     val hasFileActions: Boolean get() = transfer != null || isSelecting
-    val hasDialog: Boolean get() = editor != null || deleteRequest != null || newFolder != null || details != null
+    val hasDialog: Boolean get() = editor != null || deleteRequest != null || newFolder != null || details != null || addToPlaylistTracks != null
     val canNavigateBack: Boolean
         get() = (breadcrumb.isNotEmpty() || isSelecting) && !busy && !hasDialog
 }
@@ -130,13 +133,20 @@ class LibraryLocalTracksViewModel(
     private var pendingFilePermission: CompletableDeferred<MusicWriteDecision>? = null
     private val writeAccessRequests = Channel<MusicWriteRequest>(Channel.BUFFERED)
     internal val writePermissionRequests = writeAccessRequests.receiveAsFlow()
+    private val toastChannel = Channel<StringResource>(Channel.BUFFERED)
+    internal val toastMessages = toastChannel.receiveAsFlow()
 
-    internal val state = combine(model, libraryState.queryFlow(LibraryTab.LocalTracks)) { ui, query ->
+    internal val state = combine(
+        model,
+        libraryState.queryFlow(LibraryTab.LocalTracks),
+        playlists.playlistsFlow
+    ) { ui, query, localPlaylists ->
         val term = query.trim()
         val visibleTracks = ui.tracks.filter { it.name.contains(term, true) || it.subtitle?.contains(term, true) == true }
         ui.copy(
             folders = ui.folders.filter { it.label != null || it.name.contains(term, true) },
             tracks = visibleTracks,
+            localPlaylists = localPlaylists,
             canPlay = visibleTracks.isNotEmpty()
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, model.value)
@@ -324,6 +334,12 @@ class LibraryLocalTracksViewModel(
 
     private fun batchAction(files: List<MusicFile>, action: TrackAction) {
         when (action) {
+            TrackAction.AddToPlaylist -> {
+                val trackPaths = files.map { it.playbackPath }.distinct()
+                if (trackPaths.isNotEmpty()) {
+                    model.update { it.copy(addToPlaylistTracks = trackPaths, message = null, report = null) }
+                }
+            }
             TrackAction.Copy, TrackAction.Move -> {
                 transferSources = files
                 model.update { it.copy(transfer = TrackTransfer(files.size, action == TrackAction.Move),
@@ -338,11 +354,26 @@ class LibraryLocalTracksViewModel(
         }
     }
 
+    internal fun addTracksToLocalPlaylist(playlistId: String) {
+        val trackPaths = model.value.addToPlaylistTracks?.takeIf { it.isNotEmpty() } ?: return
+        viewModelScope.launch {
+            playlists.addTracks(playlistId, trackPaths)
+            model.update {
+                it.copy(
+                    addToPlaylistTracks = null,
+                    isSelecting = false,
+                    selected = emptySet()
+                )
+            }
+            toastChannel.trySend(Res.string.library_browser_added_to_playlist)
+        }
+    }
+
     internal fun action(path: String, action: TrackAction) {
         if (model.value.busy || model.value.transfer != null) return
         val file = tracks.firstOrNull { it.path == path } ?: return
         when (action) {
-            TrackAction.Copy, TrackAction.Move, TrackAction.Delete -> batchAction(listOf(file), action)
+            TrackAction.AddToPlaylist, TrackAction.Copy, TrackAction.Move, TrackAction.Delete -> batchAction(listOf(file), action)
             TrackAction.Edit -> {
                 operate(Res.string.library_browser_edit_failed) {
                     val latest = file.location.root.withBrowserAccess { readLocalTrackTags(file.location.folder, file.file) }
@@ -413,7 +444,7 @@ class LibraryLocalTracksViewModel(
     private fun closeAction() {
         pendingTrack = null
         pendingDeletes = emptyList()
-        model.update { it.copy(editor = null, deleteRequest = null, details = null, newFolder = null, editorCover = null, isLoadingCover = false) }
+        model.update { it.copy(editor = null, deleteRequest = null, addToPlaylistTracks = null, details = null, newFolder = null, editorCover = null, isLoadingCover = false) }
     }
 
     internal fun delete() {

@@ -44,7 +44,9 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.library.local_tracks.media.rememberLocalMediaPermissionState
 import org.spotube.spotube.modules.library.local_tracks.media.rememberMusicWriteLauncher
 import org.spotube.spotube.resources.iconsax.IconsaxFolderAdd
+import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
+import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxFolderOpen
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
@@ -64,19 +66,26 @@ import spotube.composeapp.generated.resources.*
 fun LibraryLocalTracksScreen(
     modifier: Modifier = Modifier,
     viewModel: LibraryLocalTracksViewModel = koinViewModel(),
-    fileActionsInAppBar: Boolean = false
+    fileActionsInAppBar: Boolean = false,
+    topBarHidden: Boolean = false
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val permission = rememberLocalMediaPermissionState()
     val requestWriteAccess = rememberMusicWriteLauncher(viewModel::onWritePermissionResult)
+    val snackbarHostState = LocalAppSnackbarHostState.current
     LaunchedEffect(permission.isGranted) { viewModel.onPermissionChanged(permission.isGranted) }
     LaunchedEffect(viewModel) { viewModel.writePermissionRequests.collect { requestWriteAccess(it) } }
+    LaunchedEffect(viewModel, snackbarHostState) {
+        viewModel.toastMessages.collect { messageRes ->
+            snackbarHostState?.showSnackbar(getString(messageRes))
+        }
+    }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
         isBackEnabled = state.canNavigateBack,
         onBackCompleted = viewModel::back
     )
-    MusicBrowserContent(state, viewModel, permission.requestPermission, modifier, fileActionsInAppBar)
+    MusicBrowserContent(state, viewModel, permission.requestPermission, modifier, fileActionsInAppBar, topBarHidden)
 }
 
 @Composable

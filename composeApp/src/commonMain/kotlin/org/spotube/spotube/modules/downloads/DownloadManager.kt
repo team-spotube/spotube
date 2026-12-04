@@ -95,6 +95,22 @@ sealed interface DownloadStatus {
     data object Cancelled : DownloadStatus
 }
 
+internal fun DownloadStatus.sortOrder(): Int = when (this) {
+    DownloadStatus.Downloading -> 0
+    DownloadStatus.Queued -> 1
+    is DownloadStatus.Failed -> 2
+    DownloadStatus.Cancelled -> 3
+    DownloadStatus.Completed -> 4
+}
+
+internal val DownloadItemComparator: Comparator<DownloadItem> =
+    compareBy<DownloadItem>(
+        { it.status.sortOrder() },
+        { it.title.lowercase() },
+        { it.artists.lowercase() },
+        { it.id }
+    )
+
 class DownloadManager(
     private val settingsRepository: SettingsRepository,
     private val paths: Paths,
@@ -127,7 +143,7 @@ class DownloadManager(
     private val downloadsMap = MutableStateFlow<Map<String, DownloadItem>>(emptyMap())
 
     val downloadsFlow: StateFlow<List<DownloadItem>> = downloadsMap
-        .map { map -> map.values.sortedByDescending { it.id } }
+        .map { map -> map.values.toList() }
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Where downloads are saved right now, including private app storage when selected. */

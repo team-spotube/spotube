@@ -18,6 +18,10 @@
 <resources>
     <string name="queue_title">Queue</string>
     <string name="queue_clear_queue">Clear Queue</string>
+    <string name="queue_save_as_playlist">Save queue as playlist</string>
+    <string name="queue_play_now">Play now</string>
+    <string name="queue_play_next">Play next</string>
+    <string name="queue_go_to_artist">Go to artist</string>
     <string name="queue_filter_queue">Filter queue...</string>
     <string name="queue_no_queue_entries">No queue entries</string>
 
@@ -182,6 +186,10 @@
     <string name="local_playlist_delete">Delete playlist</string>
     <string name="local_playlist_delete_title">Delete playlist?</string>
     <string name="local_playlist_delete_message">“%1$s” will be removed from this device. This can't be undone.</string>
+    <string name="local_playlist_picker_title">Add to local playlist</string>
+    <string name="local_playlist_picker_empty">No local playlists yet. Create one in the Playlists tab.</string>
+    <string name="library_browser_added_to_playlist">Added to local playlist</string>
+    <string name="library_browser_add_to_playlist_selected">Add selected to playlist</string>
 
     <!-- Local albums & artists (grouped from local track metadata) -->
     <string name="local_album_not_found">This album isn't in your local library anymore.</string>
@@ -972,6 +980,7 @@
 
     <!-- Common -->
     <string name="common_back">Back</string>
+    <string name="common_open">Open</string>
     <string name="common_retry">Retry</string>
     <string name="common_close_dialog">Close dialog</string>
     <string name="common_loading">Loading...</string>
@@ -1163,6 +1172,9 @@
 
     <!-- Alternative track -->
     <string name="alternative_track_title">Alternative Sources</string>
+    <string name="alternative_track_search_placeholder">Search audio sources…</string>
+    <string name="alternative_track_search_action">Search</string>
+    <string name="alternative_track_search_clear">Clear search</string>
     <string name="alternative_track_no_track">No track currently playing</string>
     <string name="alternative_track_searching">Searching for alternative sources...</string>
     <string name="alternative_track_empty">No alternative sources found</string>

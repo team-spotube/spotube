@@ -4,6 +4,13 @@
 package org.spotube.spotube.modules.library.local_tracks
 
 import org.spotube.spotube.core.ui.theming.appPanelBrush
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -48,13 +55,21 @@ import org.spotube.spotube.resources.iconsax.*
 import spotube.composeapp.generated.resources.*
 import kotlin.math.roundToInt
 
+private data class BrowserPageSnapshot(
+    val pathKey: List<String>,
+    val folders: List<BrowserFolder>,
+    val tracks: List<BrowserTrack>,
+    val loading: Boolean
+)
+
 @Composable
 internal fun MusicBrowserContent(
     state: MusicBrowserState,
     viewModel: LibraryLocalTracksViewModel,
     requestPermission: () -> Unit,
     modifier: Modifier = Modifier,
-    fileActionsInAppBar: Boolean = false
+    fileActionsInAppBar: Boolean = false,
+    topBarHidden: Boolean = false
 ) {
     val picker = rememberDirectoryPickerLauncher { folder -> folder?.let(viewModel::addFolder) }
     val coverPicker = rememberFilePickerLauncher(type = FileKitType.Image) { file -> file?.let(viewModel::pickCover) }
@@ -62,7 +77,12 @@ internal fun MusicBrowserContent(
     val showFloatingFileActions = state.hasFileActions && !fileActionsInAppBar
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 960.dp).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (topBarHidden) Modifier.statusBarsPadding().padding(top = 8.dp, bottom = 4.dp) else Modifier),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (state.breadcrumb.isNotEmpty()) MillenniumIconButton(
                     onClick = viewModel::up, style = MillenniumIconButtonStyle.Quiet, enabled = !state.busy
                 ) {
@@ -95,32 +115,98 @@ internal fun MusicBrowserContent(
                 }
             }
             if (!state.hasDialog) BrowserMessage(state)
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = inset + if (showFloatingFileActions) 116.dp else 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(state.folders, key = { it.id }) { folder ->
-                    MillenniumListTile(
-                        onClick = { viewModel.openFolder(folder.id) },
-                        leading = { AppIcon(Iconsax.IconsaxFolderOpen, null, tint = AppTheme.colors.primary) },
-                        title = { Text(folder.label?.let { stringResource(it) } ?: folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        trailing = { AppIcon(FeatherIcons.ChevronRight, null) }
-                    )
-                }
-                items(state.tracks, key = { it.id }) { track ->
-                    BrowserTrackRow(track, selected = track.id in state.selected, selecting = state.isSelecting,
-                        actionsEnabled = state.transfer == null && !state.busy,
-                        onClick = { viewModel.clickTrack(track.id) }, onPlay = { viewModel.play(track.id) },
-                        onToggleSelection = { viewModel.toggleSelection(track.id) }, onAction = { viewModel.action(track.id, it) })
-                }
-                if (!state.loading && state.folders.isEmpty() && state.tracks.isEmpty()) item {
-                    Text(stringResource(Res.string.library_browser_empty), Modifier.padding(12.dp), style = AppTheme.typography.bodyMedium)
+            val pageSnapshot = BrowserPageSnapshot(
+                pathKey = state.breadcrumb.map { it.id },
+                folders = state.folders,
+                tracks = state.tracks,
+                loading = state.loading
+            )
+            AnimatedContent(
+                targetState = pageSnapshot,
+                contentKey = { it.pathKey },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    val forward = targetState.pathKey.size > initialState.pathKey.size
+                    val backward = targetState.pathKey.size < initialState.pathKey.size
+                    when {
+                        forward -> (slideInHorizontally(tween(200)) { it / 10 } + fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(tween(180)) { -it / 10 } + fadeOut(tween(140)))
+                        backward -> (slideInHorizontally(tween(200)) { -it / 10 } + fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(tween(180)) { it / 10 } + fadeOut(tween(140)))
+                        else -> fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+                    }
+                },
+                label = "local-browser-folder-transition"
+            ) { page ->
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = inset + if (showFloatingFileActions) 116.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(page.folders, key = { it.id }) { folder ->
+                        MillenniumListTile(
+                            onClick = { viewModel.openFolder(folder.id) },
+                            leading = { AppIcon(Iconsax.IconsaxFolderOpen, null, tint = AppTheme.colors.primary) },
+                            title = { Text(folder.label?.let { stringResource(it) } ?: folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            trailing = { AppIcon(FeatherIcons.ChevronRight, null) }
+                        )
+                    }
+                    items(page.tracks, key = { it.id }) { track ->
+                        BrowserTrackRow(track, selected = track.id in state.selected, selecting = state.isSelecting,
+                            actionsEnabled = state.transfer == null && !state.busy,
+                            onClick = { viewModel.clickTrack(track.id) }, onPlay = { viewModel.play(track.id) },
+                            onToggleSelection = { viewModel.toggleSelection(track.id) }, onAction = { viewModel.action(track.id, it) })
+                    }
+                    if (!page.loading && page.folders.isEmpty() && page.tracks.isEmpty()) item {
+                        Text(stringResource(Res.string.library_browser_empty), Modifier.padding(12.dp), style = AppTheme.typography.bodyMedium)
+                    }
                 }
             }
         }
         if (showFloatingFileActions) Box(Modifier.widthIn(max = 960.dp).fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
             BrowserFileActions(state, viewModel, Modifier.padding(end = 12.dp, bottom = inset + 12.dp))
+        }
+    }
+    state.addToPlaylistTracks?.let {
+        val title = stringResource(Res.string.local_playlist_picker_title)
+        AdaptiveDialogBottomSheet(
+            onDismiss = viewModel::dismissAction,
+            title = { Text(title, style = AppTheme.typography.titleMedium) },
+            dialogTitle = title
+        ) {
+            if (state.localPlaylists.isEmpty()) {
+                Text(
+                    stringResource(Res.string.local_playlist_picker_empty),
+                    style = AppTheme.typography.bodyMedium,
+                    color = AppTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    state.localPlaylists.forEach { playlist ->
+                        MillenniumListTile(
+                            onClick = { viewModel.addTracksToLocalPlaylist(playlist.id) },
+                            leading = {
+                                AppIcon(Iconsax.IconsaxMusicPlaylist, null, tint = AppTheme.colors.primary)
+                            },
+                            title = {
+                                Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            subtitle = {
+                                Text(
+                                    pluralStringResource(
+                                        Res.plurals.library_local_tracks_count,
+                                        playlist.trackPaths.size,
+                                        playlist.trackPaths.size
+                                    ),
+                                    style = AppTheme.typography.bodySmall,
+                                    color = AppTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
     state.deleteRequest?.let { request ->
@@ -206,6 +292,7 @@ internal fun BrowserTrackRow(
     val actions = listOf(
         AdaptiveMenuItem(FeatherIcons.CheckSquare, stringResource(if (selected) Res.string.library_browser_deselect else Res.string.library_browser_select),
             onClick = onToggleSelection),
+        AdaptiveMenuItem(Iconsax.IconsaxMusicPlaylist, stringResource(Res.string.track_options_add_to_playlist), onClick = { onAction(TrackAction.AddToPlaylist) }),
         AdaptiveMenuItem(FeatherIcons.Info, stringResource(Res.string.library_browser_details), onClick = { onAction(TrackAction.Details) }),
         AdaptiveMenuItem(FeatherIcons.Edit2, stringResource(Res.string.library_browser_edit), onClick = { onAction(TrackAction.Edit) }),
         AdaptiveMenuItem(FeatherIcons.Copy, stringResource(Res.string.library_browser_copy), onClick = { onAction(TrackAction.Copy) }),
@@ -239,6 +326,7 @@ internal fun BrowserTrackRow(
         cursor?.let { point ->
             AdaptiveDropdownBottomSheet(
                 expanded = menuOpen, onExpandedChange = { menuOpen = it; if (!it) cursor = null }, items = actions,
+                passThroughOutsideClicks = true,
                 modifier = Modifier.offset { IntOffset(point.x.roundToInt(), point.y.roundToInt()) },
                 trigger = { Spacer(Modifier.size(1.dp)) }
             )
@@ -300,6 +388,7 @@ internal fun BrowserFileActionButtons(
         } else {
             val hasSelection = enabled && state.selected.isNotEmpty()
             BrowserFileActionIcon(FeatherIcons.CheckSquare, stringResource(Res.string.library_browser_select_all), enabled, buttonModifier, onSelectAll)
+            BrowserFileActionIcon(Iconsax.IconsaxMusicPlaylist, stringResource(Res.string.library_browser_add_to_playlist_selected), hasSelection, buttonModifier) { onSelectionAction(TrackAction.AddToPlaylist) }
             BrowserFileActionIcon(FeatherIcons.Copy, stringResource(Res.string.library_browser_copy_selected), hasSelection, buttonModifier) { onSelectionAction(TrackAction.Copy) }
             BrowserFileActionIcon(FeatherIcons.Scissors, stringResource(Res.string.library_browser_move_selected), hasSelection, buttonModifier) { onSelectionAction(TrackAction.Move) }
             BrowserFileActionIcon(FeatherIcons.Trash2, stringResource(Res.string.library_browser_delete_selected), hasSelection, buttonModifier) { onSelectionAction(TrackAction.Delete) }

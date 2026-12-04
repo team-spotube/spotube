@@ -102,15 +102,32 @@ class MediaLibraryUiTest {
         assertEquals(2, state.activeCount)
         assertEquals(1, state.completedCount)
         assertTrue(state.canClearCompleted)
+        // Sorted: Downloading -> Queued -> Failed -> Completed
+        assertEquals(listOf("1", "4", "3", "2"), state.items.map { it.id })
         assertEquals(48, state.items[0].percent)
         assertEquals(DownloadRowAction.Cancel, state.items[0].action)
-        assertEquals(DownloadRowAction.Remove, state.items[1].action)
+        assertEquals(DownloadRowAction.Cancel, state.items[1].action)
         assertEquals(DownloadRowAction.Retry, state.items[2].action)
         assertEquals("Connection lost", state.items[2].error)
+        assertEquals(DownloadRowAction.Remove, state.items[3].action)
         assertEquals(
             0f,
             downloadsUiState(listOf(downloadItems[0].copy(progress = Float.NaN))).items.single().progress
         )
+    }
+
+    @Test
+    fun downloadRowsSortDownloadingAlphabeticallyThenQueuedAlphabetically() {
+        val unsorted = listOf(
+            DownloadItem("q2", "Zebra", "Artist", null, DownloadStatus.Queued),
+            DownloadItem("c1", "Alpha Completed", "Artist", null, DownloadStatus.Completed),
+            DownloadItem("d2", "Yellow", "Artist", null, DownloadStatus.Downloading, 0.2f),
+            DownloadItem("q1", "Apple", "Artist", null, DownloadStatus.Queued),
+            DownloadItem("d1", "Blue", "Artist", null, DownloadStatus.Downloading, 0.8f),
+            DownloadItem("f1", "Error Track", "Artist", null, DownloadStatus.Failed("err"))
+        )
+        val state = downloadsUiState(unsorted)
+        assertEquals(listOf("d1", "d2", "q1", "q2", "f1", "c1"), state.items.map { it.id })
     }
 
     @Test

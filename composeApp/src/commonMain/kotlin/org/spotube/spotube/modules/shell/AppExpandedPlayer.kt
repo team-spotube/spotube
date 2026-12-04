@@ -36,9 +36,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -226,8 +228,24 @@ fun AppExpandedPlayer(
     var isSeeking by remember { mutableStateOf(false) }
     var seekProgress by remember { mutableFloatStateOf(playerUiState.progress) }
     val moreOptionsSheetState = rememberModalBottomSheetState(
-        initialDetent = SheetDetent.FullyExpanded
+        initialDetent = SheetDetent.Hidden,
+        detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded)
     )
+    var moreOptionsWasExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(playerOptionsUiState.isMoreOptionsSheetOpen) {
+        moreOptionsSheetState.targetDetent =
+            if (playerOptionsUiState.isMoreOptionsSheetOpen) SheetDetent.FullyExpanded else SheetDetent.Hidden
+    }
+    LaunchedEffect(moreOptionsSheetState.currentDetent) {
+        if (moreOptionsSheetState.currentDetent != SheetDetent.Hidden) {
+            moreOptionsWasExpanded = true
+        } else if (moreOptionsWasExpanded) {
+            moreOptionsWasExpanded = false
+            if (playerOptionsUiState.isMoreOptionsSheetOpen) {
+                playerOptionsViewModel.dismissMoreOptionsSheet()
+            }
+        }
+    }
 
     PlayerOptionDialogs(viewModel = playerOptionsViewModel)
 
@@ -308,20 +326,20 @@ fun AppExpandedPlayer(
     }
 
     Box(modifier = modifier.fillMaxSize().appBackground()) {
-        if (playerOptionsUiState.isMoreOptionsSheetOpen) {
-            MillenniumModalBottomSheet(
-                state = moreOptionsSheetState,
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-                contentSpacing = 4.dp
+        MillenniumModalBottomSheet(
+            state = moreOptionsSheetState,
+            modifier = Modifier.statusBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+            contentSpacing = 4.dp
+        ) {
+            // Grid of Options
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding()
             ) {
-                // Grid of Options
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
                     item {
                         OptionTile(
                             icon = Iconsax.SwapHorizontal2,
@@ -419,7 +437,6 @@ fun AppExpandedPlayer(
                     }
                 }
             }
-        }
 
         val root = AppComponents.slot(PlayersSlots.ExpandedPlayerRoot)[AppState.Default]
         val art = AppComponents.slot(PlayersSlots.ExpandedPlayerArtwork)[AppState.Default]

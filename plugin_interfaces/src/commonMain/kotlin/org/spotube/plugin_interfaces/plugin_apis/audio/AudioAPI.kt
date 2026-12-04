@@ -26,4 +26,5 @@ interface AudioAPI: ZiplineService {
     val supportedQualities: List<AudioFormat>
     suspend fun getStreamsByTrack(track: MetadataTrack): List<AudioSource>
     suspend fun getStreamsOfAudioSource(source: AudioSource.Basic): List<AudioSource.Streamed>
+    suspend fun search(query: String): List<AudioSource> = emptyList()
 }
