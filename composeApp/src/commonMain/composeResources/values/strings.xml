@@ -433,6 +433,10 @@
     <string name="settings_download_quality_title">Download music quality</string>
 
     <string name="settings_equalizer_subtitle_off">Off</string>
+    <string name="settings_crossfade_title">Crossfade</string>
+    <string name="settings_crossfade_subtitle">Blend the end of each track into the next one</string>
+    <string name="settings_crossfade_off">Off</string>
+    <string name="settings_crossfade_seconds">%1$d s</string>
     <string name="settings_equalizer_subtitle_on">On · %1$s</string>
     <string name="settings_streaming_format_title">Streaming music format</string>
     <string name="settings_streaming_format_subtitle_current">Preferred codec and container for music streaming. Current: %1$s</string>

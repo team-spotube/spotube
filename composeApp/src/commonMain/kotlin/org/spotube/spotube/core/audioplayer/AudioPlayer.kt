@@ -18,6 +18,7 @@
 package org.spotube.spotube.core.audioplayer
 
 import kotlinx.coroutines.flow.Flow
+import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Duration
@@ -65,6 +66,9 @@ interface AudioPlayerInterface {
      */
     suspend fun setEqualizer(curve: EqualizerCurve?)
 
+    /** Hooks for `CrossfadeService`; null where the player can't crossfade. */
+    val crossfadeSupport: CrossfadeSupport? get() = null
+
     fun isDisposed(): Boolean
     fun dispose() // Clean up resources when done. The player should not be used after this is called.
 }
@@ -106,6 +110,7 @@ expect class AudioPlayer(context: Any) : AudioPlayerInterface {
     override suspend fun setVolume(volume: Float)
     override suspend fun setPlaybackSpeed(speed: Float)
     override suspend fun setEqualizer(curve: EqualizerCurve?)
+    override val crossfadeSupport: CrossfadeSupport?
     override fun isDisposed(): Boolean
     override fun dispose()
 }
