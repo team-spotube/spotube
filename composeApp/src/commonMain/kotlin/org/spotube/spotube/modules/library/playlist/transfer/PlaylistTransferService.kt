@@ -19,14 +19,20 @@ package org.spotube.spotube.modules.library.playlist.transfer
 
 import co.touchlab.kermit.Logger
 import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.name
+import io.github.vinceglb.filekit.readBytes
+import io.github.vinceglb.filekit.size
 import io.github.vinceglb.filekit.startAccessingSecurityScopedResource
 import io.github.vinceglb.filekit.stopAccessingSecurityScopedResource
 import io.github.vinceglb.filekit.writeString
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import okio.Path.Companion.toPath
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
 import org.spotube.spotube.modules.library.local.LocalPlaylist
@@ -37,9 +43,19 @@ import org.spotube.spotube.modules.library.playlist.LibraryPlaylistEntry
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSource
 import org.spotube.spotube.modules.playlist.PlaylistRepository
 import org.spotube.spotube.modules.search.SearchRepository
+import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.playlist_transfer_default_name
+
+class PlaylistFileTooLargeException(val sizeBytes: Long, val maxBytes: Long) :
+    IllegalArgumentException("Playlist file ($sizeBytes bytes) exceeds maximum allowed size ($maxBytes bytes)")
+
+data class PendingPlaylistExportFile(
+    val suggestedName: String,
+    val extension: String
+)
 
 data class PlaylistImportResult(
-    val playlistId: String?,
+    val playlistId: String,
     val playlistName: String,
     val totalTracks: Int,
     val matchedTracks: Int,
@@ -70,6 +86,11 @@ class PlaylistTransferService(
     private val playlistRepository: PlaylistRepository,
     private val searchRepository: SearchRepository
 ) {
+    companion object {
+        const val MAX_IMPORT_FILE_BYTES: Long = 10L * 1024L * 1024L
+        private const val MIN_ONLINE_MATCH_SCORE = 2
+    }
+
     private val logger = Logger.withTag("PlaylistTransferService")
 
     fun exportLocalPlaylist(
@@ -77,7 +98,7 @@ class PlaylistTransferService(
         format: PlaylistTransferFormat
     ): String {
         val byPath = localCollections.tracks.value.indexByReferencePath()
-        val resolvedTracks = playlist.trackPaths.mapNotNull { path ->
+        val resolvedTracks = playlist.trackPaths.map { path ->
             val track = byPath[path]
             if (track != null) {
                 TransferTrack(
@@ -125,45 +146,82 @@ class PlaylistTransferService(
         return PlaylistTransferCodec.encode(transfer, format)
     }
 
-    fun parseFile(bytes: ByteArray, fileName: String?): Pair<PlaylistTransferFormat, TransferPlaylist> =
-        PlaylistTransferCodec.decode(bytes.decodeToString(), fileName)
+    /** Fetches all remaining pages when [hasMore] is true so exported online playlists are never truncated. */
+    suspend fun exportOnlinePlaylistFull(
+        playlistId: String,
+        title: String,
+        description: String?,
+        loadedTracks: List<MetadataTrack>,
+        hasMore: Boolean,
+        format: PlaylistTransferFormat
+    ): String {
+        val allTracks = if (hasMore) {
+            fetchAllOnlinePlaylistTracks(playlistId).ifEmpty { loadedTracks }
+        } else {
+            loadedTracks
+        }
+        return exportOnlinePlaylist(title, description, allTracks, format)
+    }
+
+    suspend fun writeExportFile(file: PlatformFile, content: String) = withContext(Dispatchers.IO) {
+        file.writeString(content)
+    }
+
+    suspend fun readAndParseImportFile(file: PlatformFile): Pair<PlaylistTransferFormat, TransferPlaylist> {
+        val defaultTitle = getString(Res.string.playlist_transfer_default_name)
+        return withContext(Dispatchers.IO) {
+            val fileSize = runCatching { file.size() }.getOrDefault(-1L)
+            if (fileSize > MAX_IMPORT_FILE_BYTES) {
+                throw PlaylistFileTooLargeException(fileSize, MAX_IMPORT_FILE_BYTES)
+            }
+            val bytes = file.readBytes()
+            if (bytes.size.toLong() > MAX_IMPORT_FILE_BYTES) {
+                throw PlaylistFileTooLargeException(bytes.size.toLong(), MAX_IMPORT_FILE_BYTES)
+            }
+            PlaylistTransferCodec.decode(bytes.decodeToString(), file.name, defaultTitle)
+        }
+    }
 
     suspend fun importAsLocalPlaylist(
         playlist: TransferPlaylist,
         sourceDir: String? = null
-    ): PlaylistImportResult = withContext(Dispatchers.Default) {
-        val indexed = localCollections.tracks.value
-        val byPath = indexed.associateBy { normalizePath(it.path) }
-        val byFileName = indexed.groupBy { fileNameKey(it.path) }
-        val byTitle = indexed.groupBy { normalizeText(it.name) }
+    ): PlaylistImportResult {
+        val defaultTitle = getString(Res.string.playlist_transfer_default_name)
+        return withContext(Dispatchers.Default) {
+            val indexed = localCollections.tracks.value
+            val byPath = indexed.associateBy { normalizePath(it.path) }
+            val byFileName = indexed.groupBy { fileNameKey(it.path) }
+            val byTitle = indexed.groupBy { normalizeText(it.name) }
 
-        val matchedPaths = LinkedHashSet<String>()
-        for (track in playlist.tracks) {
-            val match = matchLocalTrack(track, sourceDir, byPath, byFileName, byTitle)
-            if (match != null) {
-                matchedPaths += match.path
+            val matchedPaths = LinkedHashSet<String>()
+            for (track in playlist.tracks) {
+                val match = matchLocalTrack(track, sourceDir, byPath, byFileName, byTitle)
+                if (match != null) {
+                    matchedPaths += match.path
+                }
             }
-        }
 
-        val created = localPlaylistRepository.create(
-            name = playlist.title.ifBlank { "Imported Playlist" },
-            description = playlist.description,
-            coverBase64 = null,
-            trackPaths = matchedPaths.toList()
-        )
-        PlaylistImportResult(
-            playlistId = created.id,
-            playlistName = created.name,
-            totalTracks = playlist.tracks.size,
-            matchedTracks = matchedPaths.size,
-            isLocal = true
-        )
+            val created = localPlaylistRepository.create(
+                name = playlist.title.ifBlank { defaultTitle },
+                description = playlist.description,
+                coverBase64 = null,
+                trackPaths = matchedPaths.toList()
+            )
+            PlaylistImportResult(
+                playlistId = created.id,
+                playlistName = created.name,
+                totalTracks = playlist.tracks.size,
+                matchedTracks = matchedPaths.size,
+                isLocal = true
+            )
+        }
     }
 
     suspend fun importAsOnlinePlaylist(
         playlist: TransferPlaylist,
         isPublic: Boolean = true
     ): PlaylistImportResult {
+        val defaultTitle = getString(Res.string.playlist_transfer_default_name)
         val matchedIds = LinkedHashSet<String>()
         for (track in playlist.tracks) {
             val matched = matchOnlineTrack(track)
@@ -172,16 +230,16 @@ class PlaylistTransferService(
             }
         }
         val created = libraryRepository.createPlaylist(
-            name = playlist.title.ifBlank { "Imported Playlist" },
+            name = playlist.title.ifBlank { defaultTitle },
             description = playlist.description,
             isPublic = isPublic,
             isCollaborating = false,
             imageBase64 = "",
             trackIds = matchedIds.toList()
-        )
+        ) ?: throw IllegalStateException("Unable to create online playlist; metadata plugin unavailable")
         return PlaylistImportResult(
-            playlistId = created?.id,
-            playlistName = created?.title ?: playlist.title,
+            playlistId = created.id,
+            playlistName = created.title,
             totalTracks = playlist.tracks.size,
             matchedTracks = matchedIds.size,
             isLocal = false
@@ -214,7 +272,7 @@ class PlaylistTransferService(
         try {
             entries.forEachIndexed { index, entry ->
                 onProgress(index, entries.size)
-                val ok = runCatching {
+                try {
                     val content = when (entry) {
                         is LibraryPlaylistEntry.Local -> exportLocalPlaylist(entry.playlist, format)
                         is LibraryPlaylistEntry.Online -> {
@@ -229,11 +287,15 @@ class PlaylistTransferService(
                         fileName = "$base ($suffix).${format.extension}"
                         suffix++
                     }
-                    PlatformFile(directory, fileName).writeString(content)
-                }.onFailure { e ->
+                    withContext(Dispatchers.IO) {
+                        PlatformFile(directory, fileName).writeString(content)
+                    }
+                    exported++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
                     logger.w(e) { "Failed to export playlist '${entry.title}'" }
-                }.isSuccess
-                if (ok) exported++
+                }
             }
             onProgress(entries.size, entries.size)
         } finally {
@@ -253,17 +315,17 @@ class PlaylistTransferService(
         items.forEachIndexed { index, item ->
             onProgress(index, items.size)
             totalTracks += item.playlist.tracks.size
-            val res = runCatching {
-                when (destination) {
+            try {
+                val res = when (destination) {
                     PlaylistFormSource.Local -> importAsLocalPlaylist(item.playlist, item.sourceDir)
                     PlaylistFormSource.Online -> importAsOnlinePlaylist(item.playlist)
                 }
-            }.onFailure { e ->
-                logger.w(e) { "Failed to import playlist '${item.playlist.title}'" }
-            }.getOrNull()
-            if (res != null) {
                 imported++
                 matchedTracks += res.matchedTracks
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.w(e) { "Failed to import playlist '${item.playlist.title}'" }
             }
         }
         onProgress(items.size, items.size)
@@ -319,25 +381,34 @@ class PlaylistTransferService(
         val wantedTitle = normalizeText(track.title)
         val wantedArtists = track.artists.map(::normalizeText).filter { it.isNotEmpty() }
         for (query in queries) {
-            val results = runCatching { searchRepository.searchTracks(query).items.map { it.data } }
-                .onFailure { logger.d(it) { "Search failed while importing '$query'" } }
-                .getOrDefault(emptyList())
+            val results = try {
+                searchRepository.searchTracks(query).items.map { it.data }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.d(e) { "Search failed while importing '$query'" }
+                emptyList()
+            }
             if (results.isEmpty()) continue
             val isrcMatch = track.isrc?.takeIf { it.isNotBlank() }?.let { isrc ->
                 results.firstOrNull { it.isrcCode.equals(isrc, ignoreCase = true) }
             }
             if (isrcMatch != null) return isrcMatch
-            val scored = results.maxByOrNull { candidate ->
-                var score = 0
-                val candTitle = normalizeText(candidate.title)
-                if (candTitle == wantedTitle) score += 4
-                else if (candTitle.contains(wantedTitle) || wantedTitle.contains(candTitle)) score += 2
-                val candArtists = candidate.artists.map { normalizeText(it.name) }
-                if (wantedArtists.any { w -> candArtists.any { it == w || it.contains(w) || w.contains(it) } }) score += 3
-                if (track.durationMs != null && kotlin.math.abs(candidate.durationMs - track.durationMs) <= 5_000L) score += 1
-                score
-            }
-            if (scored != null) return scored
+            val best = results
+                .map { candidate ->
+                    var score = 0
+                    val candTitle = normalizeText(candidate.title)
+                    if (wantedTitle.isNotEmpty()) {
+                        if (candTitle == wantedTitle) score += 4
+                        else if (candTitle.contains(wantedTitle) || wantedTitle.contains(candTitle)) score += 2
+                    }
+                    val candArtists = candidate.artists.map { normalizeText(it.name) }
+                    if (wantedArtists.any { w -> candArtists.any { it == w || it.contains(w) || w.contains(it) } }) score += 3
+                    if (track.durationMs != null && kotlin.math.abs(candidate.durationMs - track.durationMs) <= 5_000L) score += 1
+                    candidate to score
+                }
+                .maxByOrNull { it.second }
+            if (best != null && best.second >= MIN_ONLINE_MATCH_SCORE) return best.first
         }
         return null
     }

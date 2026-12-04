@@ -54,6 +54,7 @@ import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.modules.library.playlist.transfer.ParsedImportItem
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkExportDialogState
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkImportDialogState
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistFileTooLargeException
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistImportDialogState
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
@@ -320,22 +321,32 @@ class LibraryPlaylistsViewModel(
             return
         }
         viewModelScope.launch {
-            val parsedItems = withContext(Dispatchers.Default) {
-                files.mapNotNull { file ->
-                    runCatching {
-                        val (format, parsed) = playlistTransferService.parseFile(file.readBytes(), file.name)
-                        if (parsed.tracks.isEmpty()) null
-                        else {
-                            val sourceDir = file.path.replace('\\', '/').substringBeforeLast('/', "").takeIf { it.isNotBlank() }
-                            ParsedImportItem(format = format, playlist = parsed, sourceDir = sourceDir)
-                        }
-                    }.onFailure { e ->
-                        logger.w(e) { "Failed to parse '${file.name}'" }
-                    }.getOrNull()
+            var tooLarge = false
+            val parsedItems = files.mapNotNull { file ->
+                try {
+                    val (format, parsed) = playlistTransferService.readAndParseImportFile(file)
+                    if (parsed.tracks.isEmpty()) null
+                    else {
+                        val sourceDir = file.path.replace('\\', '/').substringBeforeLast('/', "").takeIf { it.isNotBlank() }
+                        ParsedImportItem(format = format, playlist = parsed, sourceDir = sourceDir)
+                    }
+                } catch (_: PlaylistFileTooLargeException) {
+                    tooLarge = true
+                    null
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.w(e) { "Failed to parse '${file.name}'" }
+                    null
                 }
             }
             if (parsedItems.isEmpty()) {
-                _toastMessages.trySend(getString(Res.string.playlist_transfer_import_empty))
+                _toastMessages.trySend(
+                    getString(
+                        if (tooLarge) Res.string.playlist_transfer_file_too_large
+                        else Res.string.playlist_transfer_import_empty
+                    )
+                )
                 return@launch
             }
             if (parsedItems.size == 1) {
@@ -490,13 +501,11 @@ class LibraryPlaylistsViewModel(
 
     fun onImportFilePicked(file: PlatformFile) {
         viewModelScope.launch {
-            runCatching {
-                val bytes = withContext(Dispatchers.Default) { file.readBytes() }
-                playlistTransferService.parseFile(bytes, file.name)
-            }.onSuccess { (format, parsed) ->
+            try {
+                val (format, parsed) = playlistTransferService.readAndParseImportFile(file)
                 if (parsed.tracks.isEmpty()) {
                     _toastMessages.trySend(getString(Res.string.playlist_transfer_import_empty))
-                    return@onSuccess
+                    return@launch
                 }
                 val sourceDir = file.path.replace('\\', '/').substringBeforeLast('/', "").takeIf { it.isNotBlank() }
                 val defaultDest = if (format != PlaylistTransferFormat.M3U8 && onlineAvailable.value) {
@@ -511,7 +520,11 @@ class LibraryPlaylistsViewModel(
                     editedName = parsed.title,
                     destination = defaultDest
                 )
-            }.onFailure { e ->
+            } catch (_: PlaylistFileTooLargeException) {
+                _toastMessages.trySend(getString(Res.string.playlist_transfer_file_too_large))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 logger.e(e) { "Failed to parse imported playlist file" }
                 _toastMessages.trySend(getString(Res.string.playlist_transfer_import_failed))
             }

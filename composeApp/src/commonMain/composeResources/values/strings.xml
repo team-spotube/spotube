@@ -207,6 +207,8 @@
     <string name="playlist_transfer_import_result">Imported “%1$s” (%2$d of %3$d tracks matched)</string>
     <string name="playlist_transfer_import_empty">No tracks found in the selected file</string>
     <string name="playlist_transfer_import_failed">Failed to import playlist</string>
+    <string name="playlist_transfer_default_name">Imported Playlist</string>
+    <string name="playlist_transfer_file_too_large">Selected file is too large to import</string>
     <string name="playlist_transfer_bulk_export_action">Export playlists</string>
     <string name="playlist_transfer_bulk_export_title">Bulk Export Playlists</string>
     <string name="playlist_transfer_bulk_export_choose_folder">Choose folder &amp; export (%1$d)</string>

@@ -101,14 +101,18 @@ object PlaylistTransferCodec {
         PlaylistTransferFormat.CSV -> encodeCsv(playlist)
     }
 
-    fun decode(rawContent: String, fileName: String? = null): Pair<PlaylistTransferFormat, TransferPlaylist> {
+    fun decode(
+        rawContent: String,
+        fileName: String? = null,
+        defaultTitle: String = ""
+    ): Pair<PlaylistTransferFormat, TransferPlaylist> {
         val content = rawContent.removePrefix("\uFEFF")
         val fallbackTitle = fileName
             ?.substringAfterLast('/')
             ?.substringAfterLast('\\')
             ?.substringBeforeLast('.')
             ?.takeIf { it.isNotBlank() }
-            ?: "Imported Playlist"
+            ?: defaultTitle
         val format = detectFormat(content, fileName)
         val parsed = when (format) {
             PlaylistTransferFormat.M3U8 -> decodeM3u8(content, fallbackTitle)
@@ -253,7 +257,7 @@ object PlaylistTransferCodec {
                 ?: return@mapNotNull null
             val artists = t.creator?.split(',', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
             val isrc = t.identifier.firstOrNull { it.startsWith("urn:isrc:", ignoreCase = true) }
-                ?.substringAfter("urn:isrc:")?.trim()?.takeIf { it.isNotEmpty() }
+                ?.drop("urn:isrc:".length)?.trim()?.takeIf { it.isNotEmpty() }
             val uri = t.identifier.firstOrNull { !it.startsWith("urn:isrc:", ignoreCase = true) }
                 ?: t.location.firstOrNull {
                     it.startsWith("http://", true) || it.startsWith("https://", true) || it.startsWith("spotify:", true)

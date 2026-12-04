@@ -100,4 +100,13 @@ class PlaylistTransferFormatsTest {
         assertEquals("USUG11600976", decoded.tracks[0].isrc)
         assertEquals("spotify:track:123", decoded.tracks[0].uri)
     }
+
+    @Test
+    fun decodesUppercaseUrnIsrcInJspf() {
+        val jspf = """
+            {"playlist":{"title":"Upper","track":[{"title":"Song","creator":"Artist","identifier":["URN:ISRC:GBAYE0601498"]}]}}
+        """.trimIndent()
+        val (_, decoded) = PlaylistTransferCodec.decode(jspf, "upper.jspf")
+        assertEquals("GBAYE0601498", decoded.tracks.single().isrc)
+    }
 }
