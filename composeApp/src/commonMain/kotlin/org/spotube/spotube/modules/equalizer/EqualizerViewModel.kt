@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.spotube.spotube.core.audioplayer.equalizer.EQUALIZER_BAND_FREQUENCIES
+import org.spotube.spotube.core.audioplayer.equalizer.EQUALIZER_CUSTOM_PRESET_ID
 import org.spotube.spotube.core.audioplayer.equalizer.EQUALIZER_GAIN_RANGE
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerPreset
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerService
@@ -77,6 +78,10 @@ data class EqualizerUiState(
     val canConfirmNewPreset: Boolean = false,
     /** False once [EQUALIZER_MAX_SAVED_PRESETS] presets are saved. */
     val canSaveMorePresets: Boolean = true,
+    /** The bands were edited by hand and match no preset: the Save button is emphasized. */
+    val hasUnsavedCurve: Boolean = false,
+    /** Hidden while the name row is open, which has its own Save. */
+    val showSavePresetButton: Boolean = true,
     val preampDb: Float = 0f,
     val preampLabel: String = formatGainDb(0f),
     val bands: List<EqualizerBandUi> = EqualizerSettings().toBandsUi(),
@@ -109,6 +114,7 @@ class EqualizerViewModel(
         val state = (pending ?: settings.equalizer).normalized().toUiState()
         state.copy(
             isNamingPreset = naming != null,
+            showSavePresetButton = naming == null,
             newPresetName = naming.orEmpty(),
             canConfirmNewPreset = !naming.isNullOrBlank() && state.canSaveMorePresets)
     }.stateIn(
@@ -199,6 +205,7 @@ private fun EqualizerSettings.toUiState(): EqualizerUiState {
         savedPresets = saved,
         selectedSavedPreset = saved.firstOrNull { it.id == presetId },
         canSaveMorePresets = savedPresets.size < EQUALIZER_MAX_SAVED_PRESETS,
+        hasUnsavedCurve = presetId == EQUALIZER_CUSTOM_PRESET_ID,
         preampDb = preampDb,
         preampLabel = formatGainDb(preampDb),
         bands = toBandsUi(),

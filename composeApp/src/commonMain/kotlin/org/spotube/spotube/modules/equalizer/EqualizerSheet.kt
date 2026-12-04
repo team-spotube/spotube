@@ -36,7 +36,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import org.spotube.millennium.composables.MillenniumTextField
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerSettings
-import org.spotube.spotube.resources.iconsax.IconsaxAdd
 import org.spotube.spotube.resources.iconsax.IconsaxTrash
 import spotube.composeapp.generated.resources.common_cancel
 import spotube.composeapp.generated.resources.player_equalizer_delete_preset
@@ -113,13 +112,37 @@ fun EqualizerSheet(
         title = { Text(title, style = AppTheme.typography.titleMedium) },
         dialogTitle = title,
         actions = {
-            MillenniumButton(
-                onClick = viewModel::reset,
-                enabled = state.canReset,
-                style = MillenniumButtonStyle.Quiet) { Text(stringResource(Res.string.player_equalizer_reset)) }
-            MillenniumButton(
-                onClick = dismiss,
-                style = MillenniumButtonStyle.Secondary) { Text(stringResource(Res.string.common_close)) }
+            // One row on both the dialog and the bottom sheet (which would otherwise stack them).
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                modifier = Modifier.fillMaxWidth()) {
+                state.selectedSavedPreset?.let { selected ->
+                    MillenniumButton(
+                        onClick = { viewModel.deleteSavedPreset(selected.id) },
+                        style = MillenniumButtonStyle.Quiet) {
+                        AppIcon(
+                            imageVector = Iconsax.IconsaxTrash,
+                            contentDescription = stringResource(Res.string.player_equalizer_delete_preset, selected.name),
+                            modifier = Modifier.size(16.dp))
+                    }
+                }
+                if (state.showSavePresetButton) {
+                    MillenniumButton(
+                        onClick = viewModel::startNamingPreset,
+                        enabled = state.canSaveMorePresets,
+                        style = if (state.hasUnsavedCurve) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary) {
+                        Text(stringResource(Res.string.player_equalizer_save_preset), maxLines = 1)
+                    }
+                }
+                MillenniumButton(
+                    onClick = viewModel::reset,
+                    enabled = state.canReset,
+                    style = MillenniumButtonStyle.Quiet) { Text(stringResource(Res.string.player_equalizer_reset)) }
+                MillenniumButton(
+                    onClick = dismiss,
+                    style = MillenniumButtonStyle.Secondary) { Text(stringResource(Res.string.common_close)) }
+            }
         }) {
         EqualizerContent(state = state, viewModel = viewModel)
     }
@@ -158,37 +181,22 @@ private fun EqualizerContent(state: EqualizerUiState, viewModel: EqualizerViewMo
 @Composable
 private fun PresetPicker(state: EqualizerUiState, viewModel: EqualizerViewModel) {
     val selectedLabel = state.selectedSavedPreset?.name ?: equalizerPresetLabel(state.selectedPreset)
-    val builtIn = state.presets.map { preset ->
-        AdaptiveMenuItem(
-            label = stringResource(preset.labelRes),
-            onClick = { viewModel.selectPreset(preset) },
-            selected = preset == state.selectedPreset)
-    }
-    val saved = state.savedPresets.mapIndexed { index, preset ->
+    // The user's own presets come first, so they never hide below the built-ins.
+    val saved = state.savedPresets.map { preset ->
         AdaptiveMenuItem(
             label = preset.name,
             onClick = { viewModel.selectSavedPreset(preset.id) },
-            selected = preset == state.selectedSavedPreset,
-            dividerBefore = index == 0)
+            selected = preset == state.selectedSavedPreset)
     }
-    val actions = buildList {
-        add(
-            AdaptiveMenuItem(
-                icon = Iconsax.IconsaxAdd,
-                label = stringResource(Res.string.player_equalizer_save_preset),
-                onClick = viewModel::startNamingPreset,
-                enabled = state.canSaveMorePresets,
-                dividerBefore = true))
-        state.selectedSavedPreset?.let { selected ->
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.IconsaxTrash,
-                    label = stringResource(Res.string.player_equalizer_delete_preset, selected.name),
-                    onClick = { viewModel.deleteSavedPreset(selected.id) }))
-        }
+    val builtIn = state.presets.mapIndexed { index, preset ->
+        AdaptiveMenuItem(
+            label = stringResource(preset.labelRes),
+            onClick = { viewModel.selectPreset(preset) },
+            selected = preset == state.selectedPreset,
+            dividerBefore = index == 0 && saved.isNotEmpty())
     }
     AdaptiveDropdownBottomSheet(
-        items = builtIn + saved + actions,
+        items = saved + builtIn,
         trigger = { onClick ->
             MillenniumButton(onClick = onClick, style = MillenniumButtonStyle.Secondary) {
                 Row(

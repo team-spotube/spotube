@@ -763,7 +763,7 @@
     <string name="player_equalizer_frequency_khz_short">%1$sk</string>
     <string name="player_equalizer_band_label">%1$s band</string>
     <string name="player_equalizer_preset_custom">Custom</string>
-    <string name="player_equalizer_save_preset">Save as preset…</string>
+    <string name="player_equalizer_save_preset">Save preset</string>
     <string name="player_equalizer_delete_preset">Delete “%1$s”</string>
     <string name="player_equalizer_preset_name">Preset name</string>
     <string name="player_equalizer_preset_name_placeholder">My preset</string>
