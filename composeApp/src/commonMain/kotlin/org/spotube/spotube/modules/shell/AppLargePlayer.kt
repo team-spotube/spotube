@@ -21,6 +21,7 @@ package org.spotube.spotube.modules.shell
 import org.spotube.millennium.composables.MillenniumDropdownMenuItem
 import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.resources.iconsax.IconsaxMoon
+import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
 import org.spotube.spotube.resources.iconsax.IconsaxInformation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -108,6 +109,7 @@ import org.spotube.millennium.composables.MillenniumSlider
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.player_go_to_album
 import spotube.composeapp.generated.resources.player_sleep_timer
+import spotube.composeapp.generated.resources.player_equalizer
 import spotube.composeapp.generated.resources.player_track_details
 import kotlin.time.Duration.Companion.milliseconds
 import spotube.composeapp.generated.resources.player_alternative_source_content_description
@@ -433,6 +435,7 @@ fun AppLargePlayer(
                         }
                         val goToAlbumLabel = stringResource(Res.string.player_go_to_album)
                         val sleepTimerLabel = stringResource(Res.string.player_sleep_timer)
+                        val equalizerLabel = stringResource(Res.string.player_equalizer)
                         val trackDetailsLabel = stringResource(Res.string.player_track_details)
                         MillenniumDropdownMenu(
                             expanded = playerOptionsUiState.isMoreOptionsMenuOpen,
@@ -469,6 +472,13 @@ fun AppLargePlayer(
                                 onClick = {
                                     playerOptionsViewModel.dismissMoreOptionsMenu()
                                     playerOptionsViewModel.showSleepTimerDialog()
+                                })
+                            MillenniumDropdownMenuItem(
+                                label = equalizerLabel,
+                                icon = Iconsax.IconsaxVerticalSetting,
+                                onClick = {
+                                    playerOptionsViewModel.dismissMoreOptionsMenu()
+                                    playerOptionsViewModel.showEqualizer()
                                 })
                             MillenniumDropdownMenuItem(
                                 label = trackDetailsLabel,

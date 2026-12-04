@@ -39,6 +39,7 @@ import uk.co.caprica.vlcj.factory.MediaPlayerFactory
 import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
 import uk.co.caprica.vlcj.medialist.MediaList
 import uk.co.caprica.vlcj.player.base.MediaPlayer
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import uk.co.caprica.vlcj.player.base.State
 import uk.co.caprica.vlcj.player.component.AudioListPlayerComponent
 import uk.co.caprica.vlcj.player.list.MediaListPlayer
@@ -62,6 +63,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     private var mediaListPlayer: MediaListPlayer
     private var mediaPlayer: MediaPlayer
+
+    /** The curve libVLC currently has, so repeats don't touch the audio pipeline. */
+    private var appliedEqualizer: EqualizerCurve? = null
     private var mediaList: MediaList
 
     private val originalPlaylist = mutableListOf<MediaItem>()
@@ -112,6 +116,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             "--aout=any",
             "--no-osd",
             "--no-snapshot-preview",
+            // VLC decodes this far ahead of the speakers, and the equalizer runs before that
+            // buffer: the default 1000 ms made equalizer changes audibly late.
+            "--network-caching=$VLC_CACHING_MS",
+            "--file-caching=$VLC_CACHING_MS",
             *vlcLogArgs
         )
         audioListPlayerComponent = object : AudioListPlayerComponent(mediaPlayerFactory) {
@@ -524,6 +532,23 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
+    actual override suspend fun setEqualizer(curve: EqualizerCurve?) {
+        lock.withLock {
+            if (disposed || curve == appliedEqualizer) return
+            appliedEqualizer = curve
+            if (curve == null) {
+                mediaPlayer.audio().setEqualizer(null)
+                return
+            }
+            // Filled in before it is attached: an attached vlcj Equalizer pushes every setter to
+            // libVLC on its own, which would apply each change several times.
+            val eq = mediaPlayerFactory.equalizer().newEqualizer()
+            eq.setPreamp(curve.libVlcPreampDb)
+            eq.setAmps(FloatArray(eq.bandCount()) { band -> curve.bandGainsDb.getOrElse(band) { 0f } })
+            mediaPlayer.audio().setEqualizer(eq)
+        }
+    }
+
     actual override fun isDisposed(): Boolean = disposed
 
     actual override fun dispose() {
@@ -614,5 +639,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         } else {
             (rawVolume / 100f).coerceIn(0f, 1f)
         }
+    }
+
+    private companion object {
+        /** Input buffering in ms; also the delay before an equalizer change is heard. */
+        const val VLC_CACHING_MS = 300
     }
 }

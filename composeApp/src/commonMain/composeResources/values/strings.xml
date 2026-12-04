@@ -432,6 +432,8 @@
     <string name="settings_download_format_subtitle_current">Preferred codec and container for downloads. Current: %1$s</string>
     <string name="settings_download_quality_title">Download music quality</string>
 
+    <string name="settings_equalizer_subtitle_off">Off</string>
+    <string name="settings_equalizer_subtitle_on">On · %1$s</string>
     <string name="settings_streaming_format_title">Streaming music format</string>
     <string name="settings_streaming_format_subtitle_current">Preferred codec and container for music streaming. Current: %1$s</string>
     <string name="settings_streaming_quality_title">Streaming music quality</string>
@@ -748,6 +750,36 @@
 
     <string name="player_go_to_album">Go to album</string>
     <string name="player_sleep_timer">Sleep timer</string>
+    <string name="player_equalizer">Equalizer</string>
+    <string name="player_equalizer_description">Shapes the sound on this device only. Remote devices and Jam guests use their own equalizer.</string>
+    <string name="player_equalizer_enable">Enable equalizer</string>
+    <string name="player_equalizer_preset_value">Preset: %1$s</string>
+    <string name="player_equalizer_preamp">Preamp</string>
+    <string name="player_equalizer_preamp_short">Pre</string>
+    <string name="player_equalizer_reset">Reset</string>
+    <string name="player_equalizer_gain_db">%1$s dB</string>
+    <string name="player_equalizer_frequency_hz">%1$s Hz</string>
+    <string name="player_equalizer_frequency_khz">%1$s kHz</string>
+    <string name="player_equalizer_frequency_khz_short">%1$sk</string>
+    <string name="player_equalizer_band_label">%1$s band</string>
+    <string name="player_equalizer_preset_custom">Custom</string>
+    <string name="player_equalizer_save_preset">Save preset</string>
+    <string name="player_equalizer_delete_preset">Delete “%1$s”</string>
+    <string name="player_equalizer_preset_name">Preset name</string>
+    <string name="player_equalizer_preset_name_placeholder">My preset</string>
+    <string name="player_equalizer_save">Save</string>
+    <string name="player_equalizer_preset_flat">Flat</string>
+    <string name="player_equalizer_preset_bass_boost">Bass boost</string>
+    <string name="player_equalizer_preset_bass_reducer">Bass reducer</string>
+    <string name="player_equalizer_preset_treble_boost">Treble boost</string>
+    <string name="player_equalizer_preset_vocal">Vocal</string>
+    <string name="player_equalizer_preset_rock">Rock</string>
+    <string name="player_equalizer_preset_pop">Pop</string>
+    <string name="player_equalizer_preset_jazz">Jazz</string>
+    <string name="player_equalizer_preset_classical">Classical</string>
+    <string name="player_equalizer_preset_electronic">Electronic</string>
+    <string name="player_equalizer_preset_hip_hop">Hip-hop</string>
+    <string name="player_equalizer_preset_acoustic">Acoustic</string>
     <string name="player_track_details">Track details</string>
     <string name="player_play_content_description">Play</string>
     <string name="player_pause_content_description">Pause</string>

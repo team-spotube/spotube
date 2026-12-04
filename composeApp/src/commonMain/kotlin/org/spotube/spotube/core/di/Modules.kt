@@ -101,6 +101,7 @@ import org.spotube.spotube.modules.settings.JamSettingsViewModel
 import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
 import org.spotube.spotube.modules.shell.AppShellViewModel
 import org.spotube.spotube.modules.shell.PlayerOptionsViewModel
+import org.spotube.spotube.modules.equalizer.EqualizerViewModel
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackContentViewModel
 import org.spotube.spotube.modules.shell.player_queue.PlayerQueueContentViewModel
 import org.spotube.spotube.modules.welcome.WelcomeRepository
@@ -127,6 +128,7 @@ val sharedModules = module {
     // Shell
     viewModelOf(::AppShellViewModel)
     viewModelOf(::PlayerOptionsViewModel)
+    viewModelOf(::EqualizerViewModel)
     viewModelOf(::PlayerQueueContentViewModel)
     viewModelOf(::AlternativeTrackContentViewModel)
 
@@ -339,6 +341,7 @@ val sharedModules = module {
     }
 
     single { DiscordRpcService(get(), get()) } withOptions { createdAtStart() }
+    single { org.spotube.spotube.core.audioplayer.equalizer.EqualizerService(get(), get()) } withOptions { createdAtStart() }
 
     // JSON theme engine: live player facts for `ctx.player.*`
     single { org.spotube.spotube.core.ui.theming.engine.ThemeContextService(get()) }

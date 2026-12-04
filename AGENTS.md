@@ -13,7 +13,7 @@
 ## High-value commands
 - Use Gradle wrapper (`./gradlew` or `./gradlew.bat`) only.
 - Run desktop: `:composeApp:run`
-- Build Android debug: `:composeApp:assembleStableDebug` (or `assembleNightlyDebug`). Android has `stable`/`nightly` product flavors (nightly = beta channel: `.nightly` applicationId suffix, own icons/name in `composeApp/src/nightly/res`). Desktop icons come from `composeApp/icons/{stable,nightly}`, chosen with `-Pnightly=true`.
+- Build Android debug: `:composeApp:assembleStableDebug` (or `assembleNightlyDebug`). Android has `stable`/`nightly` product flavors (nightly = beta channel: `.nightly` applicationId suffix, own icons/name in `composeApp/src/nightly/res`). The nightly versionCode is the CI run number (`-PbuildNumber`); for a local debug build to install over an installed nightly, put `buildNumber=<that nightly's number or higher>` in `composeApp/local.properties` (Android Studio's runner can't pass env vars or `-P` to Gradle). Desktop icons come from `composeApp/icons/{stable,nightly}`, chosen with `-Pnightly=true`.
 - Module checks: `:composeApp:check`, `:plugin_interfaces:check`, `:js_plugin_example:check`
 - Focused tests: `:composeApp:jvmTest`, `:composeApp:iosSimulatorArm64Test`, `:plugin_interfaces:jvmTest`, `:plugin_interfaces:jsTest`, `:js_plugin_example:jsTest`
 - No lint/typecheck/formatter tasks are configured; `:composeApp:check` is the only aggregated check.
@@ -36,6 +36,13 @@
 - A network drop must never crash the app: `JamRoomClient.pump` turns socket failures into a reconnect. `JamSessionSimulationTest.roomSurvivesNetworkLoss` cuts the network with `TcpProxy`.
 - Server URL setting: `UserSettings.jamServerUrl` (default `DEFAULT_JAM_SERVER_URL` in `SettingsModels.kt`).
 - Tests: `JamSyncTest` (pure), plus `JamRoomClientIntegrationTest` and `JamSessionSimulationTest`, which only run with `JAM_TEST_URL` set (run `npm run dev` in a jam-server checkout).
+
+## Equalizer (`core/audioplayer/equalizer/`)
+- One 10-band curve on every platform, at the ISO octave bands 31.25 Hz–16 kHz (`EQUALIZER_BAND_FREQUENCIES`): libVLC's equalizer API always uses its ISO table (the `equalizer-vlcfreqs` option only affects the CLI filter), so don't switch to the "VLC bands" 60–16k. Persisted as `UserSettings.equalizer` (`EqualizerSettings`, preset stored by id; always `normalized()` before use). User-saved presets live in `EqualizerSettings.savedPresets` (`SavedEqualizerPreset`, ids prefixed `user:` so they never collide with built-ins, bands only like the built-ins, capped at `EQUALIZER_MAX_SAVED_PRESETS`); deleting the selected one keeps its bands as a custom curve. `EqualizerService` (Koin, created at start) pushes `activeCurve()` (null = off or flat) into `AudioPlayerInterface.setEqualizer`; UI never calls the player directly.
+- Desktop: vlcj `Equalizer` on the media player. iOS: `NativePlayerEngine.setEqualizer` → a fresh `VLCAudioEqualizer` assigned to `VLCMediaPlayer.equalizer` (MobileVLCKit 3.7.5). Android: `EqualizerAudioProcessor` (Media3 audio processor running the pure `EqualizerDsp` biquads) in the `DefaultAudioSink` chain; not `android.media.audiofx.Equalizer`, whose bands differ per device.
+- Preamp: 0 dB means "as loud as with the equalizer off" on every platform. libVLC's filter runs the dry signal at -12 dB (`EQZ_IN_FACTOR` 0.25) and needs +12 dB preamp for unity, so desktop/iOS send `EqualizerCurve.libVlcPreampDb` (preamp + `LIBVLC_PREAMP_UNITY_DB`); never pass `preampDb` to libVLC directly. Presets only set bands (no preamp), and `EqualizerDsp` soft-limits peaks instead of hard-clipping.
+- Latency: edits are heard at once via `EqualizerService.preview` (saving is debounced separately). libVLC filters before its input buffer, so desktop/iOS set `network-caching`/`file-caching` to 300 ms (`VLC_CACHING_MS`, `VlcPlayerEngine.cachingMs`); raising them delays equalizer changes. vlcj Equalizers are filled before being attached (an attached one re-applies on every setter).
+- UI: `modules/equalizer/` (`EqualizerViewModel`, `EqualizerSheet`: vertical graphic EQ), opened from the player's more-options menu and Settings › Playback. Tests: `EqualizerTest` (presets, normalization, DSP frequency response and stability).
 
 ## Local library (on-device playlists, albums, artists)
 - Engine layer: `modules/library/local/`.

@@ -23,6 +23,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.spotube.spotube.modules.equalizer.EqualizerSheet
+import org.spotube.spotube.modules.equalizer.equalizerSelectionLabel
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Cast
@@ -101,6 +105,30 @@ internal fun LazyListScope.playbackSection(
                     }
                 }
             )
+        }
+        add {
+            val isEqualizerOpen by settingsViewModel.isEqualizerOpen.collectAsStateWithLifecycle()
+            val equalizerTitle = stringResource(Res.string.player_equalizer)
+            SettingCardItem(
+                title = equalizerTitle,
+                subtitle = if (settings.equalizer.enabled) {
+                    stringResource(
+                        Res.string.settings_equalizer_subtitle_on,
+                        equalizerSelectionLabel(settings.equalizer))
+                } else {
+                    stringResource(Res.string.settings_equalizer_subtitle_off)
+                },
+                icon = { SettingsItemIcon(FeatherIcons.Sliders, equalizerTitle) },
+                trailingContent = {
+                    AppIcon(
+                        imageVector = FeatherIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = AppTheme.colors.onSurfaceVariant)
+                },
+                onClick = settingsViewModel::showEqualizer)
+            if (isEqualizerOpen) {
+                EqualizerSheet(onDismiss = settingsViewModel::dismissEqualizer)
+            }
         }
         add {
             SwitchSettingCard(

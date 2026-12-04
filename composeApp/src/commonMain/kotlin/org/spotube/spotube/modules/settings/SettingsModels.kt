@@ -22,6 +22,7 @@ import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.spotube.millennium.theme.MillenniumPalette
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerSettings
 import org.spotube.spotube.core.paths.Paths
 
 @Serializable
@@ -64,6 +65,8 @@ data class UserSettings(
     val cacheSizeLimitMB: Long = -1L,
     val enableEndlessPlayback: Boolean = true,
     val playbackProxyServerPort: Int = 14769,
+    /** Applied to this device's own output by `EqualizerService`. */
+    val equalizer: EqualizerSettings = EqualizerSettings(),
 
     // Remote Control (LAN)
     val allowRemoteControl: Boolean = false,
