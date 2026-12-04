@@ -33,6 +33,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.snapshotFlow
 import org.spotube.millennium.composables.MillenniumTextField
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerSettings
@@ -131,7 +134,7 @@ fun EqualizerSheet(
                     MillenniumButton(
                         onClick = viewModel::startNamingPreset,
                         enabled = state.canSaveMorePresets,
-                        style = if (state.hasUnsavedCurve) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary) {
+                        style = MillenniumButtonStyle.Secondary) {
                         Text(stringResource(Res.string.player_equalizer_save_preset), maxLines = 1)
                     }
                 }
@@ -145,6 +148,9 @@ fun EqualizerSheet(
             }
         }) {
         EqualizerContent(state = state, viewModel = viewModel)
+    }
+    if (state.isNamingPreset) {
+        NewPresetDialog(state = state, viewModel = viewModel)
     }
 }
 
@@ -168,10 +174,6 @@ private fun EqualizerContent(state: EqualizerUiState, viewModel: EqualizerViewMo
                 label = stringResource(Res.string.player_equalizer_enable))
             Spacer(Modifier.weight(1f))
             PresetPicker(state = state, viewModel = viewModel)
-        }
-
-        if (state.isNamingPreset) {
-            NewPresetRow(state = state, viewModel = viewModel)
         }
 
         GraphicEqualizer(state = state, viewModel = viewModel)
@@ -212,28 +214,39 @@ private fun PresetPicker(state: EqualizerUiState, viewModel: EqualizerViewModel)
         })
 }
 
-/** Inline "name your preset" row: saves the current bands (not the preamp) as a new preset. */
+/** Asks for a name, then saves the current bands (not the preamp) as a new preset. */
 @Composable
-private fun NewPresetRow(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+private fun NewPresetDialog(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    val title = stringResource(Res.string.player_equalizer_save_preset)
     val nameState = rememberTextFieldState(state.newPresetName)
+    val focusRequester = remember { FocusRequester() }
     LaunchedEffect(nameState) {
         snapshotFlow { nameState.text.toString() }.collect(viewModel::updateNewPresetName)
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    AdaptiveDialogBottomSheet(
+        onDismiss = viewModel::cancelNamingPreset,
+        title = { Text(title, style = AppTheme.typography.titleMedium) },
+        dialogTitle = title,
+        actions = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                modifier = Modifier.fillMaxWidth()) {
+                MillenniumButton(
+                    onClick = viewModel::cancelNamingPreset,
+                    style = MillenniumButtonStyle.Quiet) { Text(stringResource(Res.string.common_cancel)) }
+                MillenniumButton(
+                    onClick = viewModel::confirmNewPreset,
+                    enabled = state.canConfirmNewPreset,
+                    style = MillenniumButtonStyle.Primary) { Text(stringResource(Res.string.player_equalizer_save)) }
+            }
+        }) {
         MillenniumTextField(
             state = nameState,
             label = stringResource(Res.string.player_equalizer_preset_name),
             placeholder = stringResource(Res.string.player_equalizer_preset_name_placeholder),
-            modifier = Modifier.weight(1f))
-        MillenniumButton(
-            onClick = viewModel::cancelNamingPreset,
-            style = MillenniumButtonStyle.Quiet) { Text(stringResource(Res.string.common_cancel)) }
-        MillenniumButton(
-            onClick = viewModel::confirmNewPreset,
-            enabled = state.canConfirmNewPreset) { Text(stringResource(Res.string.player_equalizer_save)) }
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester))
     }
 }
 

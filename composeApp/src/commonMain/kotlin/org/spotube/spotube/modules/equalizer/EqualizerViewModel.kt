@@ -71,17 +71,17 @@ data class EqualizerUiState(
     val savedPresets: List<SavedPresetUi> = emptyList(),
     /** The selected saved preset, if one is. */
     val selectedSavedPreset: SavedPresetUi? = null,
-    /** Whether the "name your preset" row is showing. */
+    /** Whether the "name your preset" dialog is open. */
     val isNamingPreset: Boolean = false,
     val newPresetName: String = "",
     val presetNameMaxLength: Int = EQUALIZER_PRESET_NAME_MAX_LENGTH,
     val canConfirmNewPreset: Boolean = false,
     /** False once [EQUALIZER_MAX_SAVED_PRESETS] presets are saved. */
     val canSaveMorePresets: Boolean = true,
-    /** The bands were edited by hand and match no preset: the Save button is emphasized. */
+    /** The bands were edited by hand and match no preset (built-in or saved). */
     val hasUnsavedCurve: Boolean = false,
-    /** Hidden while the name row is open, which has its own Save. */
-    val showSavePresetButton: Boolean = true,
+    /** Only a hand-edited curve can be saved: built-in and saved presets already are. */
+    val showSavePresetButton: Boolean = false,
     val preampDb: Float = 0f,
     val preampLabel: String = formatGainDb(0f),
     val bands: List<EqualizerBandUi> = EqualizerSettings().toBandsUi(),
@@ -114,7 +114,7 @@ class EqualizerViewModel(
         val state = (pending ?: settings.equalizer).normalized().toUiState()
         state.copy(
             isNamingPreset = naming != null,
-            showSavePresetButton = naming == null,
+            showSavePresetButton = state.hasUnsavedCurve,
             newPresetName = naming.orEmpty(),
             canConfirmNewPreset = !naming.isNullOrBlank() && state.canSaveMorePresets)
     }.stateIn(
