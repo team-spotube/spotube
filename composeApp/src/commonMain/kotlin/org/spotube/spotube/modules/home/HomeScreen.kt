@@ -106,7 +106,9 @@ import spotube.composeapp.generated.resources.cookie_regular
 fun HomeScreen(viewModel: HomeScreenViewModel) {
     val navigationCommands = koinInject<NavigationCommands>()
     val openSupport = LocalSupportPrompt.current
-    val isSmallScreen = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Medium
+    // AppSidebar (which holds the Jam/Devices tabs) only appears at Expanded+; show the
+    // top-bar actions whenever the sidebar is absent so Medium-width screens don't lose them (#3273).
+    val isSmallScreen = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
