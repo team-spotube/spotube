@@ -48,6 +48,7 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
 import org.spotube.spotube.core.audioplayer.crossfade.libVlcVolumeForGain
@@ -197,7 +198,15 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 volume: Float
             ) {
                 // While a crossfade scales the output, libVLC reports the faded volume: not the user's.
-                if (fadeGain < 1f) return
+                // A new audio stream may come up at PulseAudio's remembered volume instead: put the
+                // fade's back right away (off libVLC's event thread, as vlcj requires).
+                if (fadeGain < 1f) {
+                    val expected = fadedVlcVolume()
+                    if (abs(normalizeVlcVolume(volume) * 100 - expected) > 1) {
+                        mediaPlayer.submit { if (!disposed && fadeGain < 1f) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
+                    }
+                    return
+                }
                 userVolume = normalizeVlcVolume(volume)
                 _volume.tryEmit(userVolume)
             }
@@ -571,10 +580,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         override suspend fun setMainFadeGain(gain: Float) {
             lock.withLock {
                 if (disposed) return
-                val clamped = gain.coerceIn(0f, 1f)
-                if (clamped == fadeGain) return
-                fadeGain = clamped
-                mediaPlayer.audio().setVolume(vlcVolume(userVolume * libVlcVolumeForGain(clamped)))
+                // Sent on every step, not only on change: each new track opens a new PulseAudio
+                // stream, which only gets libVLC's volume if one was set while no stream existed.
+                // Otherwise PulseAudio restores the last VLC stream volume (usually full) and the
+                // incoming track spikes until the next change.
+                fadeGain = gain.coerceIn(0f, 1f)
+                mediaPlayer.audio().setVolume(fadedVlcVolume())
             }
         }
 
@@ -722,6 +733,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private fun MediaItem.toMrl(): String {
         return url
     }
+
+    /** The main player's libVLC volume for the user's volume and the crossfade gain. */
+    private fun fadedVlcVolume(): Int = vlcVolume(userVolume * libVlcVolumeForGain(fadeGain))
 
     private fun vlcVolume(volume: Float): Int = (volume.coerceIn(0f, 1f) * 100).roundToInt()
 
