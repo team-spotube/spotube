@@ -32,6 +32,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,14 +59,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -206,8 +220,37 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     }
 
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var isSearchFieldFocused by remember { mutableStateOf(false) }
+    // Only while the on-screen keyboard is up: Android's keyboard already closes on back by
+    // itself, and desktop has no on-screen keyboard, so neither should change behaviour.
+    val isKeyboardUp = isSearchFieldFocused && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val isKeyboardUpState = rememberUpdatedState(isKeyboardUp)
+
+    // iPhone keyboards have no dismiss key, so give the search field the usual ways out:
+    // back, scrolling the results, tapping empty space, or picking a track.
+    fun dismissKeyboard() {
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = isKeyboardUp,
+        onBackCompleted = ::dismissKeyboard
+    )
+
+    val dismissKeyboardOnScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && isKeyboardUpState.value) dismissKeyboard()
+                return Offset.Zero
+            }
+        }
+    }
 
     fun playSingleTrack(track: MetadataTrack) {
+        dismissKeyboard()
         scope.launch {
             audioPlayerQueue.load(
                 entries = listOf(QueueEntry.StreamingTrack(track = track, url = "")),
@@ -338,6 +381,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                     viewModel.clearAllRecentSearches()
                     focusManager.clearFocus()
                 },
+                onFocusChanged = { isSearchFieldFocused = it },
             )
         } else {
             ApplicationMainBar(backButton = false)
@@ -346,6 +390,8 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .nestedScroll(dismissKeyboardOnScroll)
+                .pointerInput(Unit) { detectTapGestures { dismissKeyboard() } }
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth()
@@ -362,7 +408,8 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                         onClearAllRecentSearches = {
                             viewModel.clearAllRecentSearches()
                             focusManager.clearFocus()
-                        }
+                        },
+                        onFocusChanged = { isSearchFieldFocused = it },
                     )
                 }
 
@@ -528,7 +575,8 @@ private fun SearchBar(
     onQueryChange: (String) -> Unit,
     recentSearchSuggestions: List<String>,
     onRecentSearchClick: (String) -> Unit,
-    onClearAllRecentSearches: () -> Unit
+    onClearAllRecentSearches: () -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
 ) {
     val hasRecentSearchSuggestions = recentSearchSuggestions.isNotEmpty()
     val searchState = rememberTextFieldState(query)
@@ -559,7 +607,8 @@ private fun SearchBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp),
+            .padding(bottom = 8.dp)
+            .onFocusChanged { onFocusChanged(it.hasFocus) },
         menuHeader = if (hasRecentSearchSuggestions) {
             {
                 MillenniumListTile(
