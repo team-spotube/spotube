@@ -44,6 +44,7 @@ import org.spotube.spotube.resources.iconsax.IconsaxMusicPlay
 import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
 import io.github.vinceglb.filekit.path
+import org.spotube.spotube.modules.downloads.persistDownloadFolderPermission
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.settings_download_folder_current
@@ -190,6 +191,7 @@ private fun DownloadFolderSettingCard(
 ) {
     val pickerLauncher = rememberDirectoryPickerLauncher { directory ->
         if (directory != null) {
+            persistDownloadFolderPermission(directory)
             val normalized = normalizePath(directory.path)
             if (normalized.isNotEmpty()) {
                 onFolderSelected(normalized)

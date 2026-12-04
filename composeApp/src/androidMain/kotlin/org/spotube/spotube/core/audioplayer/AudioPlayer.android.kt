@@ -19,6 +19,10 @@ package org.spotube.spotube.core.audioplayer
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes as PlatformAudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -64,13 +68,97 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
+    private val audioManager: AudioManager =
+        appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private var userVolume: Float = 1.0f
+    private var isDucked: Boolean = false
+    private var pausedByTransientFocusLoss: Boolean = false
+    private var audioFocusRequest: AudioFocusRequest? = null
+
+    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        scope.launch {
+            if (disposed) return@launch
+            when (focusChange) {
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    if (isDucked) {
+                        isDucked = false
+                        exoPlayer.volume = userVolume
+                    } else if (exoPlayer.volume != userVolume) {
+                        exoPlayer.volume = userVolume
+                    }
+                    if (pausedByTransientFocusLoss) {
+                        pausedByTransientFocusLoss = false
+                        exoPlayer.play()
+                    }
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    if (exoPlayer.isPlaying) {
+                        isDucked = true
+                        exoPlayer.volume = (userVolume * DUCK_VOLUME_MULTIPLIER).coerceIn(0f, 1f)
+                    }
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    if (exoPlayer.isPlaying) {
+                        pausedByTransientFocusLoss = true
+                        exoPlayer.pause()
+                    }
+                }
+                AudioManager.AUDIOFOCUS_LOSS -> {
+                    pausedByTransientFocusLoss = false
+                    isDucked = false
+                    exoPlayer.volume = userVolume
+                    exoPlayer.pause()
+                }
+            }
+        }
+    }
+
+    private fun requestAudioFocus(): Boolean {
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    PlatformAudioAttributes.Builder()
+                        .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
+                        .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                .build()
+                .also { audioFocusRequest = it }
+            audioManager.requestAudioFocus(request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                audioFocusChangeListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN
+            )
+        }
+        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    private fun abandonAudioFocus() {
+        isDucked = false
+        pausedByTransientFocusLoss = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(audioFocusChangeListener)
+        }
+    }
+
     private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .setUsage(C.USAGE_MEDIA)
                 .build(),
-            true
+            // Managed explicitly above so transient screen lock/unlock sounds never leave volume
+            // stuck or jumping on devices with wired/DAC outputs (#3182).
+            false
         )
         .setHandleAudioBecomingNoisy(true)
         .build()
@@ -142,7 +230,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             }
 
             override fun onVolumeChanged(volume: Float) {
-                _volume.tryEmit(volume)
+                if (!isDucked) {
+                    userVolume = volume
+                    _volume.tryEmit(volume)
+                }
             }
         })
 
@@ -212,12 +303,18 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun play() {
         withContext(Dispatchers.Main) {
             ensureServiceStarted()
-            exoPlayer.play()
+            if (requestAudioFocus()) {
+                isDucked = false
+                pausedByTransientFocusLoss = false
+                exoPlayer.volume = userVolume
+                exoPlayer.play()
+            }
         }
     }
 
     actual override suspend fun pause() {
         withContext(Dispatchers.Main) {
+            pausedByTransientFocusLoss = false
             exoPlayer.pause()
         }
     }
@@ -225,6 +322,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun stop() {
         withContext(Dispatchers.Main) {
             exoPlayer.stop()
+            abandonAudioFocus()
             _playerState.tryEmit(PlayerState.IDLE)
         }
     }
@@ -324,7 +422,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
             if (autoPlay) {
                 ensureServiceStarted()
-                exoPlayer.playWhenReady = true
+                if (requestAudioFocus()) {
+                    isDucked = false
+                    pausedByTransientFocusLoss = false
+                    exoPlayer.volume = userVolume
+                    exoPlayer.playWhenReady = true
+                }
             }
 
             _currentMediaItem.tryEmit(playlist[safeIndex])
@@ -415,7 +518,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun setVolume(volume: Float) {
         withContext(Dispatchers.Main) {
             val clamped = volume.coerceIn(0f, 1f)
-            exoPlayer.setVolume(clamped)
+            userVolume = clamped
+            exoPlayer.setVolume(if (isDucked) (clamped * DUCK_VOLUME_MULTIPLIER).coerceIn(0f, 1f) else clamped)
             _volume.tryEmit(clamped)
         }
     }
@@ -432,6 +536,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     actual override fun dispose() {
         disposed = true
+        abandonAudioFocus()
         exoPlayer.release()
         currentPlaylist.clear()
         originalPlaylist.clear()
@@ -443,5 +548,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         _duration.tryEmit(Duration.ZERO)
         _position.tryEmit(Duration.ZERO)
         _bufferingPosition.tryEmit(Duration.ZERO)
+    }
+
+    private companion object {
+        const val DUCK_VOLUME_MULTIPLIER = 0.2f
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 
@@ -220,13 +221,15 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
                     }
                 }
         )
-        WebView(
-            state = state,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            navigator = navigator,
-            webViewJsBridge = webViewBridge,
-            onCreated = { webView ->
-                navigator.evaluateJavaScript(bridgeBootstrapScript)
-            })
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            WebView(
+                state = state,
+                modifier = Modifier.fillMaxSize(),
+                navigator = navigator,
+                webViewJsBridge = webViewBridge,
+                onCreated = { webView ->
+                    navigator.evaluateJavaScript(bridgeBootstrapScript)
+                })
+        }
     }
 }

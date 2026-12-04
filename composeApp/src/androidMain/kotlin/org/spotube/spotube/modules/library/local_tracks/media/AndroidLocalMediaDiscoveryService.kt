@@ -32,9 +32,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import org.spotube.spotube.core.di.injectLogger
 import org.koin.core.component.KoinComponent
 import java.io.File
@@ -295,26 +294,40 @@ class AndroidLocalMediaDiscoveryService(
     }
 
     private suspend fun buildFolders(pending: List<PendingTrack>): List<LocalMediaFolder> {
-        val permits = Semaphore(4)
-        val tracks = coroutineScope {
-            pending.map { item ->
-                async(Dispatchers.IO) {
-                    val tag = permits.withPermit { readTags(item) }
-                    // Ambiguous containers can be video-only; keep them only when the tag reader
-                    // proved the file has an audio stream (or a download sidecar supplied tags).
-                    val extension = item.filePath?.substringAfterLast('.', "")?.lowercase(Locale.getDefault())
-                    if (tag == null && extension in mixedMusicExtensions) return@async null
-                    item.folderPath to LocalMediaTrack(
-                        path = item.uri,
-                        name = tag?.title?.takeIf { it.isNotBlank() } ?: item.fallbackName,
-                        artists = tag?.artists?.takeIf { it.isNotEmpty() } ?: item.mediaStoreArtists,
-                        durationMs = tag?.durationMs?.takeIf { it > 0 } ?: item.mediaStoreDurationMs,
-                        album = tag?.album?.takeIf { it.isNotBlank() } ?: item.mediaStoreAlbum,
-                        coverBytes = tag?.cover,
-                        browserPath = item.filePath)
-                }
-            }.awaitAll().filterNotNull()
+        if (pending.isEmpty()) {
+            tagCache.clear()
+            return emptyList()
         }
+        val nextIndex = AtomicInteger(0)
+        val seenKeys = ConcurrentHashMap.newKeySet<String>()
+        val workerCount = minOf(4, pending.size)
+        val tracks = coroutineScope {
+            List(workerCount) {
+                async(Dispatchers.IO) {
+                    val local = mutableListOf<Pair<String, LocalMediaTrack>>()
+                    while (true) {
+                        val idx = nextIndex.getAndIncrement()
+                        if (idx >= pending.size) break
+                        val item = pending[idx]
+                        val tag = readTags(item, seenKeys)
+                        // Ambiguous containers can be video-only; keep them only when the tag reader
+                        // proved the file has an audio stream (or a download sidecar supplied tags).
+                        val extension = item.filePath?.substringAfterLast('.', "")?.lowercase(Locale.getDefault())
+                        if (tag == null && extension in mixedMusicExtensions) continue
+                        local += item.folderPath to LocalMediaTrack(
+                            path = item.uri,
+                            name = tag?.title?.takeIf { it.isNotBlank() } ?: item.fallbackName,
+                            artists = tag?.artists?.takeIf { it.isNotEmpty() } ?: item.mediaStoreArtists,
+                            durationMs = tag?.durationMs?.takeIf { it > 0 } ?: item.mediaStoreDurationMs,
+                            album = tag?.album?.takeIf { it.isNotBlank() } ?: item.mediaStoreAlbum,
+                            coverBytes = tag?.cover,
+                            browserPath = item.filePath)
+                    }
+                    local
+                }
+            }.awaitAll().flatten()
+        }
+        tagCache.keys.retainAll(seenKeys)
         return tracks.groupBy({ it.first }, { it.second })
             .map { (path, list) ->
                 LocalMediaFolder(
@@ -325,7 +338,7 @@ class AndroidLocalMediaDiscoveryService(
             .sortedBy { it.name.lowercase(Locale.getDefault()) }
     }
 
-    private suspend fun readTags(item: PendingTrack): TagInfo? {
+    private suspend fun readTags(item: PendingTrack, seenKeys: MutableSet<String>): TagInfo? {
         val path = item.filePath ?: return null
         val file = File(path)
         if (!file.isFile || !file.canRead()) return null
@@ -333,6 +346,7 @@ class AndroidLocalMediaDiscoveryService(
         val folder = PlatformFile(parent)
         val sidecar = File(parent, ".${file.name}.spotube-tags.json")
         val key = "$path:${file.lastModified()}:${sidecar.lastModified()}"
+        seenKeys.add(key)
         tagCache[key]?.let { return it }
         val info = try {
             val meta = readLocalTrackTags(folder, PlatformFile(file)) ?: return null
@@ -347,7 +361,7 @@ class AndroidLocalMediaDiscoveryService(
             logger.d { "readTags: failed path=$path reason=${t.message}" }
             null
         }
-        if (info != null) tagCache[key] = info
+        if (info != null && tagCache.size < MAX_TAG_CACHE_ENTRIES) tagCache[key] = info
         return info
     }
 
@@ -385,5 +399,9 @@ class AndroidLocalMediaDiscoveryService(
                 }
             }
         }
+    }
+
+    companion object {
+        private const val MAX_TAG_CACHE_ENTRIES = 1000
     }
 }

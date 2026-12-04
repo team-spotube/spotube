@@ -38,7 +38,8 @@ internal data class LocalTrackTags(
     val durationMs: Long = 0,
     val track: Int? = null,
     val disc: Int? = null,
-    val cover: ByteArray? = null
+    val cover: ByteArray? = null,
+    val year: Int? = null
 ) {
     fun toTrack(path: String) = LocalMediaTrack(
         path, title, artists.split(';').map(String::trim).filter(String::isNotBlank),
@@ -85,20 +86,35 @@ internal fun AudioMetadata.toLocalTrackTags() = LocalTrackTags(title.orEmpty(), 
 internal expect fun readPlatformTrackTags(path: String): LocalTrackTags?
 internal expect fun encodeTrackCover(bytes: ByteArray): ByteArray?
 
+/**
+ * MP4/M4A `covr` atoms (and many audio players) only accept JPEG or PNG artwork; streaming
+ * thumbnails are frequently WebP, which lofty rejects or drops (#3238). Re-encode non-JPEG/PNG
+ * covers to JPEG before embedding.
+ */
+internal fun normalizeCoverForAudioTag(bytes: ByteArray?): ByteArray? {
+    if (bytes == null || bytes.size < 4) return null
+    val isJpeg = bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()
+    val isPng = bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+        bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+    if (isJpeg || isPng) return bytes
+    return encodeTrackCover(bytes)
+}
+
 /** Use native tags where supported; preserve metadata for otherwise untaggable downloads. */
 internal suspend fun saveDownloadedTrackTags(folder: PlatformFile, file: PlatformFile, tags: LocalTrackTags) {
     val sidecar = trackTagFile(folder, file.name)
+    val embeddedCover = normalizeCoverForAudioTag(tags.cover)
     // Keep an existing sidecar authoritative. Android document URIs are not native file paths.
     if (!file.path.startsWith("content:") && !sidecar.exists()) {
         try {
             writeAudioMetadata(file.path, tags.title, tags.artists, tags.album.takeIf(String::isNotBlank),
-                tags.track, tags.disc, tags.cover)
+                tags.track, tags.disc, tags.year, embeddedCover)
             return
         } catch (_: Exception) {
             // Some supported playback containers are not supported by the native tag writer.
         }
     }
-    val compact = tags.copy(cover = tags.cover?.let { cover ->
+    val compact = tags.copy(cover = (embeddedCover ?: tags.cover)?.let { cover ->
         cover.takeIf { it.size <= 384 * 1024 }
             ?: encodeLocalCoverThumbnail(cover)?.takeIf { it.size <= 384 * 1024 }
     })
@@ -110,7 +126,7 @@ internal suspend fun saveDownloadedTrackTags(folder: PlatformFile, file: Platfor
 /** The metadata editor only succeeds after writing to the audio file itself. */
 internal suspend fun MusicFile.saveEmbeddedTags(tags: LocalTrackTags, write: () -> Unit = {
     writeAudioMetadata(path, tags.title, tags.artists, tags.album.takeIf(String::isNotBlank),
-        tags.track, tags.disc, tags.cover)
+        tags.track, tags.disc, tags.year, normalizeCoverForAudioTag(tags.cover))
 }) = location.root.withBrowserAccess {
     write()
     // Retire old app-generated sidecars after migration. A per-file Android grant may not let
