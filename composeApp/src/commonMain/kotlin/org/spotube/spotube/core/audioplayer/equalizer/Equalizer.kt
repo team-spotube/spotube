@@ -73,14 +73,32 @@ enum class EqualizerPreset(val id: String, val bandGainsDb: List<Float>) {
     }
 }
 
+/** Prefix of [SavedEqualizerPreset.id]s, so they never collide with a built-in [EqualizerPreset.id]. */
+const val SAVED_EQUALIZER_PRESET_ID_PREFIX = "user:"
+
+/** Longest name a saved preset keeps. */
+const val EQUALIZER_PRESET_NAME_MAX_LENGTH = 40
+
+/** Most saved presets kept; saving more is refused. */
+const val EQUALIZER_MAX_SAVED_PRESETS = 50
+
+/** A band curve the user saved under a name. Like the built-ins it carries no preamp. */
+@Serializable
+data class SavedEqualizerPreset(
+    /** `user:<random hex>`. */
+    val id: String,
+    val name: String,
+    val bandGainsDb: List<Float>)
+
 /** The user's equalizer, persisted in `UserSettings.equalizer`. Run it through [normalized] before use. */
 @Serializable
 data class EqualizerSettings(
     val enabled: Boolean = false,
-    /** An [EqualizerPreset.id], or [EQUALIZER_CUSTOM_PRESET_ID]. */
+    /** An [EqualizerPreset.id], a [SavedEqualizerPreset.id], or [EQUALIZER_CUSTOM_PRESET_ID]. */
     val presetId: String = EqualizerPreset.Flat.id,
     val preampDb: Float = 0f,
-    val bandGainsDb: List<Float> = FLAT_GAINS)
+    val bandGainsDb: List<Float> = FLAT_GAINS,
+    val savedPresets: List<SavedEqualizerPreset> = emptyList())
 
 /**
  * What a player has to apply: a preamp and one gain per [EQUALIZER_BAND_FREQUENCIES] entry, in dB.
@@ -95,12 +113,51 @@ private fun Float.clampGain(): Float = if (isFinite()) coerceIn(EQUALIZER_GAIN_R
 
 private fun Float.clampPreamp(): Float = if (isFinite()) coerceIn(EQUALIZER_PREAMP_RANGE) else 0f
 
-/** Repairs a stored value: exactly [EQUALIZER_BAND_COUNT] finite gains within range, a known preset id. */
+private fun List<Float>.normalizedGains(): List<Float> =
+    List(EQUALIZER_BAND_COUNT) { index -> getOrNull(index)?.clampGain() ?: 0f }
+
+private fun String.normalizedPresetName(): String = trim().take(EQUALIZER_PRESET_NAME_MAX_LENGTH).trim()
+
+/**
+ * Repairs a stored value: exactly [EQUALIZER_BAND_COUNT] finite gains within range, saved presets
+ * with valid ids, names and gains (duplicates and extras dropped), and a preset id that exists.
+ */
 fun EqualizerSettings.normalized(): EqualizerSettings {
-    val gains = List(EQUALIZER_BAND_COUNT) { index -> bandGainsDb.getOrNull(index)?.clampGain() ?: 0f }
-    val preset = presetId.takeIf { EqualizerPreset.fromId(it) != null } ?: EQUALIZER_CUSTOM_PRESET_ID
-    return copy(presetId = preset, preampDb = preampDb.clampPreamp(), bandGainsDb = gains)
+    val saved = savedPresets
+        .filter { it.id.startsWith(SAVED_EQUALIZER_PRESET_ID_PREFIX) && it.name.isNotBlank() }
+        .distinctBy { it.id }
+        .take(EQUALIZER_MAX_SAVED_PRESETS)
+        .map { it.copy(name = it.name.normalizedPresetName(), bandGainsDb = it.bandGainsDb.normalizedGains()) }
+    val known = EqualizerPreset.fromId(presetId) != null || saved.any { it.id == presetId }
+    return copy(
+        presetId = if (known) presetId else EQUALIZER_CUSTOM_PRESET_ID,
+        preampDb = preampDb.clampPreamp(),
+        bandGainsDb = bandGainsDb.normalizedGains(),
+        savedPresets = saved)
 }
+
+/** Switches the bands to the saved preset [id]; unchanged if there is none. The preamp stays. */
+fun EqualizerSettings.withSavedPreset(id: String): EqualizerSettings {
+    val preset = savedPresets.firstOrNull { it.id == id } ?: return this
+    return copy(presetId = preset.id, bandGainsDb = preset.bandGainsDb.normalizedGains())
+}
+
+/**
+ * Saves the current bands as a new preset named [name] with [id] (a [SAVED_EQUALIZER_PRESET_ID_PREFIX]
+ * id) and selects it. Null when the name is blank or [EQUALIZER_MAX_SAVED_PRESETS] is reached.
+ */
+fun EqualizerSettings.withNewSavedPreset(id: String, name: String): EqualizerSettings? {
+    val cleanName = name.normalizedPresetName()
+    if (cleanName.isEmpty() || savedPresets.size >= EQUALIZER_MAX_SAVED_PRESETS) return null
+    require(id.startsWith(SAVED_EQUALIZER_PRESET_ID_PREFIX)) { "Saved preset ids start with $SAVED_EQUALIZER_PRESET_ID_PREFIX" }
+    val preset = SavedEqualizerPreset(id = id, name = cleanName, bandGainsDb = bandGainsDb.normalizedGains())
+    return copy(presetId = id, savedPresets = savedPresets + preset)
+}
+
+/** Deletes the saved preset [id]. If it was selected the bands stay, as a custom curve. */
+fun EqualizerSettings.withoutSavedPreset(id: String): EqualizerSettings = copy(
+    presetId = if (presetId == id) EQUALIZER_CUSTOM_PRESET_ID else presetId,
+    savedPresets = savedPresets.filterNot { it.id == id })
 
 /** Switches the bands to [preset]; the preamp is the user's and stays. */
 fun EqualizerSettings.withPreset(preset: EqualizerPreset): EqualizerSettings =

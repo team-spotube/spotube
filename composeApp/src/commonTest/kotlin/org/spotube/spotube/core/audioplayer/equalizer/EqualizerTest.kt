@@ -67,6 +67,54 @@ class EqualizerTest {
     }
 
     @Test
+    fun savedPresetsKeepTheBandsAndCanBeSelectedAndDeleted() {
+        val edited = EqualizerSettings(enabled = true).withPreamp(-2f).withBandGain(0, 4f)
+        val saved = assertNotNull(edited.withNewSavedPreset("user:a1", "  Car stereo  "))
+        assertEquals("user:a1", saved.presetId)
+        assertEquals("Car stereo", saved.savedPresets.single().name)
+        assertEquals(edited.bandGainsDb, saved.savedPresets.single().bandGainsDb)
+
+        // Picking another preset and back restores the saved bands; the preamp is untouched.
+        val back = saved.withPreset(EqualizerPreset.Rock).withSavedPreset("user:a1")
+        assertEquals(edited.bandGainsDb, back.bandGainsDb)
+        assertEquals(-2f, back.preampDb)
+        assertEquals("user:a1", back.normalized().presetId)
+
+        // Deleting the selected preset keeps the sound, as a custom curve.
+        val deleted = back.withoutSavedPreset("user:a1")
+        assertEquals(EQUALIZER_CUSTOM_PRESET_ID, deleted.presetId)
+        assertEquals(edited.bandGainsDb, deleted.bandGainsDb)
+        assertTrue(deleted.savedPresets.isEmpty())
+    }
+
+    @Test
+    fun savingNeedsANameAndRespectsTheLimit() {
+        assertNull(EqualizerSettings().withNewSavedPreset("user:a", "   "))
+        val full = EqualizerSettings(savedPresets = List(EQUALIZER_MAX_SAVED_PRESETS) {
+            SavedEqualizerPreset("user:$it", "P$it", List(EQUALIZER_BAND_COUNT) { 0f })
+        })
+        assertNull(full.withNewSavedPreset("user:new", "One more"))
+        val longName = assertNotNull(EqualizerSettings().withNewSavedPreset("user:b", "x".repeat(100)))
+        assertEquals(EQUALIZER_PRESET_NAME_MAX_LENGTH, longName.savedPresets.single().name.length)
+    }
+
+    @Test
+    fun normalizedRepairsSavedPresets() {
+        val stored = EqualizerSettings(
+            presetId = "user:gone",
+            savedPresets = listOf(
+                SavedEqualizerPreset("user:ok", "Fine", listOf(30f)),
+                SavedEqualizerPreset("user:ok", "Duplicate", emptyList()),
+                SavedEqualizerPreset("flat", "Hijacks a built-in id", emptyList()),
+                SavedEqualizerPreset("user:blank", "  ", emptyList())))
+        val fixed = stored.normalized()
+        assertEquals(listOf("user:ok"), fixed.savedPresets.map { it.id })
+        assertEquals(12f, fixed.savedPresets.single().bandGainsDb.first())
+        assertEquals(EQUALIZER_BAND_COUNT, fixed.savedPresets.single().bandGainsDb.size)
+        assertEquals(EQUALIZER_CUSTOM_PRESET_ID, fixed.presetId)
+    }
+
+    @Test
     fun activeCurveIsNullWhenOffOrFlat() {
         assertNull(EqualizerSettings(enabled = false).withPreset(EqualizerPreset.Rock).activeCurve())
         assertNull(EqualizerSettings(enabled = true).activeCurve())

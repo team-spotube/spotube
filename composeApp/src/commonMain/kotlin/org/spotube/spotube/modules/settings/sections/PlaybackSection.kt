@@ -25,9 +25,8 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.spotube.spotube.core.audioplayer.equalizer.EqualizerPreset
 import org.spotube.spotube.modules.equalizer.EqualizerSheet
-import org.spotube.spotube.modules.equalizer.equalizerPresetLabel
+import org.spotube.spotube.modules.equalizer.equalizerSelectionLabel
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Cast
@@ -115,7 +114,7 @@ internal fun LazyListScope.playbackSection(
                 subtitle = if (settings.equalizer.enabled) {
                     stringResource(
                         Res.string.settings_equalizer_subtitle_on,
-                        equalizerPresetLabel(EqualizerPreset.fromId(settings.equalizer.presetId)))
+                        equalizerSelectionLabel(settings.equalizer))
                 } else {
                     stringResource(Res.string.settings_equalizer_subtitle_off)
                 },

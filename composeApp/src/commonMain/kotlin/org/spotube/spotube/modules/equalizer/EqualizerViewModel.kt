@@ -33,7 +33,13 @@ import org.spotube.spotube.core.audioplayer.equalizer.EQUALIZER_BAND_FREQUENCIES
 import org.spotube.spotube.core.audioplayer.equalizer.EQUALIZER_GAIN_RANGE
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerPreset
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerService
+import org.spotube.spotube.core.audioplayer.equalizer.EQUALIZER_MAX_SAVED_PRESETS
+import org.spotube.spotube.core.audioplayer.equalizer.EQUALIZER_PRESET_NAME_MAX_LENGTH
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerSettings
+import org.spotube.spotube.core.audioplayer.equalizer.SAVED_EQUALIZER_PRESET_ID_PREFIX
+import org.spotube.spotube.core.audioplayer.equalizer.withNewSavedPreset
+import org.spotube.spotube.core.audioplayer.equalizer.withSavedPreset
+import org.spotube.spotube.core.audioplayer.equalizer.withoutSavedPreset
 import org.spotube.spotube.core.audioplayer.equalizer.normalized
 import org.spotube.spotube.core.audioplayer.equalizer.withBandGain
 import org.spotube.spotube.core.audioplayer.equalizer.withPreamp
@@ -41,6 +47,7 @@ import org.spotube.spotube.core.audioplayer.equalizer.withPreset
 import org.spotube.spotube.modules.settings.SettingsRepository
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
 data class EqualizerBandUi(
@@ -53,11 +60,23 @@ data class EqualizerBandUi(
     /** Signed gain with one decimal, e.g. "+3.5", "0.0". */
     val gainLabel: String)
 
+data class SavedPresetUi(val id: String, val name: String)
+
 data class EqualizerUiState(
     val enabled: Boolean = false,
     val presets: List<EqualizerPreset> = EqualizerPreset.entries,
-    /** Null when the curve was edited by hand. */
+    /** The selected built-in preset; null for a saved preset or a hand-edited curve. */
     val selectedPreset: EqualizerPreset? = EqualizerPreset.Flat,
+    val savedPresets: List<SavedPresetUi> = emptyList(),
+    /** The selected saved preset, if one is. */
+    val selectedSavedPreset: SavedPresetUi? = null,
+    /** Whether the "name your preset" row is showing. */
+    val isNamingPreset: Boolean = false,
+    val newPresetName: String = "",
+    val presetNameMaxLength: Int = EQUALIZER_PRESET_NAME_MAX_LENGTH,
+    val canConfirmNewPreset: Boolean = false,
+    /** False once [EQUALIZER_MAX_SAVED_PRESETS] presets are saved. */
+    val canSaveMorePresets: Boolean = true,
     val preampDb: Float = 0f,
     val preampLabel: String = formatGainDb(0f),
     val bands: List<EqualizerBandUi> = EqualizerSettings().toBandsUi(),
@@ -83,8 +102,15 @@ class EqualizerViewModel(
     /** Unsaved edits; null once there are none pending. */
     private val draft = MutableStateFlow<EqualizerSettings?>(null)
 
-    val uiState: StateFlow<EqualizerUiState> = combine(settingsRepository.userSettings, draft) { settings, pending ->
-        (pending ?: settings.equalizer).normalized().toUiState()
+    /** The name typed for a new preset; null while not naming one. Never persisted. */
+    private val newPresetName = MutableStateFlow<String?>(null)
+
+    val uiState: StateFlow<EqualizerUiState> = combine(settingsRepository.userSettings, draft, newPresetName) { settings, pending, naming ->
+        val state = (pending ?: settings.equalizer).normalized().toUiState()
+        state.copy(
+            isNamingPreset = naming != null,
+            newPresetName = naming.orEmpty(),
+            canConfirmNewPreset = !naming.isNullOrBlank() && state.canSaveMorePresets)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -105,6 +131,34 @@ class EqualizerViewModel(
     fun setPreamp(preampDb: Float) = edit { withPreamp(preampDb.snapToStep()) }
 
     fun reset() = edit { withPreset(EqualizerPreset.Flat).withPreamp(0f) }
+
+    fun selectSavedPreset(id: String) = edit { withSavedPreset(id).copy(enabled = true) }
+
+    fun startNamingPreset() {
+        newPresetName.value = ""
+    }
+
+    fun updateNewPresetName(name: String) {
+        if (newPresetName.value != null) newPresetName.value = name.take(EQUALIZER_PRESET_NAME_MAX_LENGTH)
+    }
+
+    fun cancelNamingPreset() {
+        newPresetName.value = null
+    }
+
+    /** Saves the current bands under the typed name and selects the new preset. */
+    fun confirmNewPreset() {
+        val name = newPresetName.value ?: return
+        val current = (draft.value ?: settingsRepository.userSettings.value.equalizer).normalized()
+        val id = SAVED_EQUALIZER_PRESET_ID_PREFIX + Random.nextBytes(8).joinToString("") { byte ->
+            (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
+        val next = current.withNewSavedPreset(id, name) ?: return
+        edit { next }
+        newPresetName.value = null
+    }
+
+    fun deleteSavedPreset(id: String) = edit { withoutSavedPreset(id) }
 
     /** Saves a pending drag right away, e.g. when the sheet closes. */
     fun flush() {
@@ -138,9 +192,13 @@ private fun Float.snapToStep(): Float = (this / EQUALIZER_GAIN_STEP_DB).roundToI
 
 private fun EqualizerSettings.toUiState(): EqualizerUiState {
     val preset = EqualizerPreset.fromId(presetId)
+    val saved = savedPresets.map { SavedPresetUi(it.id, it.name) }
     return EqualizerUiState(
         enabled = enabled,
         selectedPreset = preset,
+        savedPresets = saved,
+        selectedSavedPreset = saved.firstOrNull { it.id == presetId },
+        canSaveMorePresets = savedPresets.size < EQUALIZER_MAX_SAVED_PRESETS,
         preampDb = preampDb,
         preampLabel = formatGainDb(preampDb),
         bands = toBandsUi(),

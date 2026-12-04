@@ -31,6 +31,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import org.spotube.millennium.composables.MillenniumTextField
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerSettings
+import org.spotube.spotube.resources.iconsax.IconsaxAdd
+import org.spotube.spotube.resources.iconsax.IconsaxTrash
+import spotube.composeapp.generated.resources.common_cancel
+import spotube.composeapp.generated.resources.player_equalizer_delete_preset
+import spotube.composeapp.generated.resources.player_equalizer_preset_name
+import spotube.composeapp.generated.resources.player_equalizer_preset_name_placeholder
+import spotube.composeapp.generated.resources.player_equalizer_save
+import spotube.composeapp.generated.resources.player_equalizer_save_preset
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,7 +144,11 @@ private fun EqualizerContent(state: EqualizerUiState, viewModel: EqualizerViewMo
                 onCheckedChange = viewModel::setEnabled,
                 label = stringResource(Res.string.player_equalizer_enable))
             Spacer(Modifier.weight(1f))
-            PresetPicker(state = state, onSelect = viewModel::selectPreset)
+            PresetPicker(state = state, viewModel = viewModel)
+        }
+
+        if (state.isNamingPreset) {
+            NewPresetRow(state = state, viewModel = viewModel)
         }
 
         GraphicEqualizer(state = state, viewModel = viewModel)
@@ -139,21 +156,45 @@ private fun EqualizerContent(state: EqualizerUiState, viewModel: EqualizerViewMo
 }
 
 @Composable
-private fun PresetPicker(state: EqualizerUiState, onSelect: (EqualizerPreset) -> Unit) {
-    val selectedLabel = equalizerPresetLabel(state.selectedPreset)
-    AdaptiveDropdownBottomSheet(
-        items = state.presets.map { preset ->
+private fun PresetPicker(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    val selectedLabel = state.selectedSavedPreset?.name ?: equalizerPresetLabel(state.selectedPreset)
+    val builtIn = state.presets.map { preset ->
+        AdaptiveMenuItem(
+            label = stringResource(preset.labelRes),
+            onClick = { viewModel.selectPreset(preset) },
+            selected = preset == state.selectedPreset)
+    }
+    val saved = state.savedPresets.mapIndexed { index, preset ->
+        AdaptiveMenuItem(
+            label = preset.name,
+            onClick = { viewModel.selectSavedPreset(preset.id) },
+            selected = preset == state.selectedSavedPreset,
+            dividerBefore = index == 0)
+    }
+    val actions = buildList {
+        add(
             AdaptiveMenuItem(
-                label = stringResource(preset.labelRes),
-                onClick = { onSelect(preset) },
-                selected = preset == state.selectedPreset)
-        },
+                icon = Iconsax.IconsaxAdd,
+                label = stringResource(Res.string.player_equalizer_save_preset),
+                onClick = viewModel::startNamingPreset,
+                enabled = state.canSaveMorePresets,
+                dividerBefore = true))
+        state.selectedSavedPreset?.let { selected ->
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.IconsaxTrash,
+                    label = stringResource(Res.string.player_equalizer_delete_preset, selected.name),
+                    onClick = { viewModel.deleteSavedPreset(selected.id) }))
+        }
+    }
+    AdaptiveDropdownBottomSheet(
+        items = builtIn + saved + actions,
         trigger = { onClick ->
             MillenniumButton(onClick = onClick, style = MillenniumButtonStyle.Secondary) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(Res.string.player_equalizer_preset_value, selectedLabel))
+                    Text(stringResource(Res.string.player_equalizer_preset_value, selectedLabel), maxLines = 1)
                     AppIcon(
                         imageVector = Iconsax.IconsaxArrowDown4,
                         contentDescription = null,
@@ -161,6 +202,31 @@ private fun PresetPicker(state: EqualizerUiState, onSelect: (EqualizerPreset) ->
                 }
             }
         })
+}
+
+/** Inline "name your preset" row: saves the current bands (not the preamp) as a new preset. */
+@Composable
+private fun NewPresetRow(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    val nameState = rememberTextFieldState(state.newPresetName)
+    LaunchedEffect(nameState) {
+        snapshotFlow { nameState.text.toString() }.collect(viewModel::updateNewPresetName)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MillenniumTextField(
+            state = nameState,
+            label = stringResource(Res.string.player_equalizer_preset_name),
+            placeholder = stringResource(Res.string.player_equalizer_preset_name_placeholder),
+            modifier = Modifier.weight(1f))
+        MillenniumButton(
+            onClick = viewModel::cancelNamingPreset,
+            style = MillenniumButtonStyle.Quiet) { Text(stringResource(Res.string.common_cancel)) }
+        MillenniumButton(
+            onClick = viewModel::confirmNewPreset,
+            enabled = state.canConfirmNewPreset) { Text(stringResource(Res.string.player_equalizer_save)) }
+    }
 }
 
 /**
@@ -334,7 +400,12 @@ private val EqualizerPreset.labelRes: StringResource
         EqualizerPreset.Acoustic -> Res.string.player_equalizer_preset_acoustic
     }
 
-/** Label of the equalizer's current preset, for summaries such as the settings row. */
 @Composable
-fun equalizerPresetLabel(preset: EqualizerPreset?): String =
+private fun equalizerPresetLabel(preset: EqualizerPreset?): String =
     preset?.let { stringResource(it.labelRes) } ?: stringResource(Res.string.player_equalizer_preset_custom)
+
+/** Name of the selected preset (built-in or saved), or "Custom", for summaries such as the settings row. */
+@Composable
+fun equalizerSelectionLabel(settings: EqualizerSettings): String =
+    settings.savedPresets.firstOrNull { it.id == settings.presetId }?.name
+        ?: equalizerPresetLabel(EqualizerPreset.fromId(settings.presetId))
