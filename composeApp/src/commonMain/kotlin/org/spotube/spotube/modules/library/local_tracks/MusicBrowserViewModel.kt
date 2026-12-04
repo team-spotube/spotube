@@ -142,9 +142,25 @@ class LibraryLocalTracksViewModel(
         playlists.playlistsFlow
     ) { ui, query, localPlaylists ->
         val term = query.trim()
-        val visibleTracks = ui.tracks.filter { it.name.contains(term, true) || it.subtitle?.contains(term, true) == true }
+        val matchingFolders = if (term.isEmpty()) {
+            ui.folders
+        } else {
+            ui.folders.filter { it.name.contains(term, true) }
+        }
+        val visibleTracks = if (term.isEmpty()) {
+            ui.tracks
+        } else if (ui.breadcrumb.isEmpty()) {
+            browserIndex.listings.values
+                .asSequence()
+                .flatMap { it.trackRows.asSequence() }
+                .distinctBy { it.id }
+                .filter { it.name.contains(term, true) || it.subtitle?.contains(term, true) == true }
+                .toList()
+        } else {
+            ui.tracks.filter { it.name.contains(term, true) || it.subtitle?.contains(term, true) == true }
+        }
         ui.copy(
-            folders = ui.folders.filter { it.label != null || it.name.contains(term, true) },
+            folders = matchingFolders,
             tracks = visibleTracks,
             localPlaylists = localPlaylists,
             canPlay = visibleTracks.isNotEmpty()
@@ -287,9 +303,13 @@ class LibraryLocalTracksViewModel(
         Res.string.library_browser_folder_added
     }
 
+    private fun allAvailableTracks(): List<MusicFile> =
+        if (trail.isEmpty()) browserIndex.listings.values.flatMap { it.tracks }.distinctBy { it.path }
+        else tracks
+
     internal fun play(path: String? = null) {
         val visible = state.value.tracks.map { it.id }.toSet()
-        val playable = tracks.filter { it.path in visible }
+        val playable = allAvailableTracks().filter { it.path in visible }
         val start = if (path == null) 0 else playable.indexOfFirst { it.path == path }
         if (playable.isEmpty() || start < 0) return
         viewModelScope.launch {
@@ -328,7 +348,7 @@ class LibraryLocalTracksViewModel(
 
     internal fun selectionAction(action: TrackAction) {
         if (model.value.busy || model.value.transfer != null) return
-        val selected = tracks.filter { it.path in model.value.selected }
+        val selected = allAvailableTracks().filter { it.path in model.value.selected }
         if (selected.isNotEmpty()) batchAction(selected, action)
     }
 
@@ -371,7 +391,7 @@ class LibraryLocalTracksViewModel(
 
     internal fun action(path: String, action: TrackAction) {
         if (model.value.busy || model.value.transfer != null) return
-        val file = tracks.firstOrNull { it.path == path } ?: return
+        val file = allAvailableTracks().firstOrNull { it.path == path } ?: return
         when (action) {
             TrackAction.AddToPlaylist, TrackAction.Copy, TrackAction.Move, TrackAction.Delete -> batchAction(listOf(file), action)
             TrackAction.Edit -> {

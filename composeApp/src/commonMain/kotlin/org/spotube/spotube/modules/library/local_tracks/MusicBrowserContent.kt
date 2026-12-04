@@ -115,8 +115,9 @@ internal fun MusicBrowserContent(
                 }
             }
             if (!state.hasDialog) BrowserMessage(state)
+            val currentPathKey = state.breadcrumb.map { it.id }
             val pageSnapshot = BrowserPageSnapshot(
-                pathKey = state.breadcrumb.map { it.id },
+                pathKey = currentPathKey,
                 folders = state.folders,
                 tracks = state.tracks,
                 loading = state.loading
@@ -138,12 +139,18 @@ internal fun MusicBrowserContent(
                 },
                 label = "local-browser-folder-transition"
             ) { page ->
+                // Active page reads live state so filtering/selection updates immediately;
+                // exiting page keeps its snapshot while sliding & fading out.
+                val isCurrent = page.pathKey == currentPathKey
+                val folders = if (isCurrent) state.folders else page.folders
+                val tracks = if (isCurrent) state.tracks else page.tracks
+                val loading = if (isCurrent) state.loading else page.loading
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = inset + if (showFloatingFileActions) 116.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(page.folders, key = { it.id }) { folder ->
+                    items(folders, key = { it.id }) { folder ->
                         MillenniumListTile(
                             onClick = { viewModel.openFolder(folder.id) },
                             leading = { AppIcon(Iconsax.IconsaxFolderOpen, null, tint = AppTheme.colors.primary) },
@@ -151,13 +158,13 @@ internal fun MusicBrowserContent(
                             trailing = { AppIcon(FeatherIcons.ChevronRight, null) }
                         )
                     }
-                    items(page.tracks, key = { it.id }) { track ->
+                    items(tracks, key = { it.id }) { track ->
                         BrowserTrackRow(track, selected = track.id in state.selected, selecting = state.isSelecting,
                             actionsEnabled = state.transfer == null && !state.busy,
                             onClick = { viewModel.clickTrack(track.id) }, onPlay = { viewModel.play(track.id) },
                             onToggleSelection = { viewModel.toggleSelection(track.id) }, onAction = { viewModel.action(track.id, it) })
                     }
-                    if (!page.loading && page.folders.isEmpty() && page.tracks.isEmpty()) item {
+                    if (!loading && folders.isEmpty() && tracks.isEmpty()) item {
                         Text(stringResource(Res.string.library_browser_empty), Modifier.padding(12.dp), style = AppTheme.typography.bodyMedium)
                     }
                 }
