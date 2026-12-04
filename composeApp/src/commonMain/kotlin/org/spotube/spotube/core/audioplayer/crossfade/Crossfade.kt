@@ -24,6 +24,7 @@ import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Crossfade lengths offered in Settings, in seconds; 0 is off. */
@@ -49,11 +50,28 @@ interface CrossfadeSupport {
 
     /** A new, silent player carrying the current equalizer and speed. The caller releases it. */
     suspend fun newTailPlayer(): CrossfadeTailPlayer
+
+    /** How long before the hand-over point the service calls [handOver]: time to get the tail going. */
+    val handOverLead: Duration get() = Duration.ZERO
+
+    /**
+     * Runs the hand-over to the parked [tail] (at [at] of a track ending at [end]) for players whose
+     * gain can't follow live calls, i.e. Android: it's applied to decoded audio that is queued ahead
+     * of what's heard, and the output volume isn't honoured on every device. Such a player lines the
+     * tail up with the main player itself, schedules both by position (the tail then fades out to
+     * [end], the next track fades in over its first [fadeIn]) and only takes `setMainFadeGain(1f)`
+     * and `release()` afterwards.
+     *
+     * Returns null to let the service drive it with live gains (the default), true once the main
+     * player is silent and the tail can be heard (the service then moves to the next track), false
+     * if it couldn't (the main player plays on as before).
+     */
+    suspend fun handOver(tail: CrossfadeTailPlayer, at: Duration, end: Duration, fadeIn: Duration): Boolean? = null
 }
 
 /** A throwaway player that plays the end of a track while the main player fades the next one in. */
 interface CrossfadeTailPlayer {
-    /** Opens [item] at [start] and plays it at gain 0. */
+    /** Opens [item] at [start] and plays it at gain 0 (or, if it can, stays ready there, silent). */
     suspend fun start(item: MediaItem, start: Duration)
     suspend fun pause()
     suspend fun resume()
@@ -112,3 +130,9 @@ fun canCrossfade(duration: Duration, fade: Duration): Boolean =
 
 /** How long before the fade starts the tail player is opened. */
 val CROSSFADE_PREPARE_LEAD: Duration = 6.seconds
+
+/**
+ * How long the tail and the main player overlap on the same audio when the tail takes over: the
+ * main player ducks under the tail, hiding the small timing difference between them.
+ */
+val CROSSFADE_HAND_OVER: Duration = 150.milliseconds

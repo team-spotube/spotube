@@ -178,16 +178,17 @@ class CrossfadeService(
             tail.setGain(0f)
             val handOverAt = tail.position()
 
-            // Wait for the main player to reach the tail.
+            // Wait for the main player to reach the tail (or, for players that need it, to get close).
+            val lead = support.handOverLead
             while (true) {
                 if (audioPlayer.currentMediaItemFlow.value?.url != current.url) return true
                 val position = support.mainPosition()
-                if (position >= handOverAt) break
+                if (position >= handOverAt - lead) break
                 if (position < fadeStart - CROSSFADE_PREPARE_LEAD - SEEK_TOLERANCE) {
                     log.d { "Seeked back before the crossfade of ${current.title}, preparing again later" }
                     return true
                 }
-                val remaining = handOverAt - position
+                val remaining = handOverAt - lead - position
                 delay(if (remaining > 1.seconds) (remaining - 500.milliseconds).coerceAtMost(IDLE_POLL) else FAST_POLL)
             }
             if (support.mainPosition() > handOverAt + SEEK_TOLERANCE) {
@@ -197,7 +198,17 @@ class CrossfadeService(
 
             val next = audioPlayer.playlistFlow.value.getOrNull(nextIndex) ?: return false
             _outgoing.value = CrossfadeOutgoing(current, handOverAt, duration)
-            handOverTo(support, tail, next, nextIndex)
+            when (support.handOver(tail, handOverAt, duration, fade)) {
+                null -> handOverTo(support, tail, next, nextIndex)
+                true -> {
+                    log.d { "Crossfading into ${next.title}" }
+                    audioPlayer.jumpTo(nextIndex)
+                }
+                false -> {
+                    log.w { "Hand-over to the tail failed, playing ${current.title} out without a crossfade" }
+                    return false
+                }
+            }
             handedOver = true
             // The outgoing track fades out over what is left of it, so it reaches silence right as
             // its audio ends even when the tail parked a little late.
@@ -220,12 +231,12 @@ class CrossfadeService(
     }
 
     /**
-     * The hand-over: both players play the same audio for [HAND_OVER] while the main one ducks under
+     * The hand-over: both players play the same audio for [CROSSFADE_HAND_OVER] while the main one ducks under
      * the tail, which hides the small timing difference between them; then the main player moves on.
      */
     private suspend fun handOverTo(support: CrossfadeSupport, tail: CrossfadeTailPlayer, next: MediaItem, nextIndex: Int) {
         tail.resume()
-        val steps = (HAND_OVER / FAST_POLL).toInt().coerceAtLeast(1)
+        val steps = (CROSSFADE_HAND_OVER / FAST_POLL).toInt().coerceAtLeast(1)
         for (step in 1..steps) {
             val progress = step.toFloat() / steps
             tail.setGain(crossfadeInGain(progress))
@@ -319,7 +330,6 @@ class CrossfadeService(
         val RUNNING_STATES = setOf(PlayerState.PLAYING, PlayerState.BUFFERING, PlayerState.READY)
         val IDLE_POLL = 500.milliseconds
         val FAST_POLL = 25.milliseconds
-        val HAND_OVER = 150.milliseconds
         val ABORT_FADE = 300.milliseconds
         val SEEK_TOLERANCE = 1.seconds
         val TAIL_START_TIMEOUT = 8.seconds

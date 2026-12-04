@@ -32,6 +32,10 @@ import java.nio.ByteBuffer
  *
  * It stays active for 16-bit and float PCM even while the equalizer is off (then it only copies),
  * so turning it on takes effect immediately instead of at the next track.
+ *
+ * It also applies the crossfade's gain ([GainEnvelope]), by the media position of each sample. Gain
+ * set any other way is either heard late (ExoPlayer queues processed audio up to ~0.75 s ahead) or,
+ * for the player's output volume, ignored on some devices: both tracks then played at full volume.
  */
 @UnstableApi
 internal class EqualizerAudioProcessor : BaseAudioProcessor() {
@@ -46,6 +50,44 @@ internal class EqualizerAudioProcessor : BaseAudioProcessor() {
 
     /** The curve last set, for a crossfade's tail player to copy. */
     val curve: EqualizerCurve? get() = pendingCurve
+
+    /** Gain for the current stream; replaced at every flush (seek, track change). */
+    @Volatile
+    private var envelope: GainEnvelope? = null
+
+    /** Gain for the next stream that starts at the beginning of a track, see [armForNextTrack]. */
+    @Volatile
+    private var armed: GainEnvelope? = null
+
+    /** Gain kept across flushes, for a tail player: it only ever plays the end of one track. */
+    @Volatile
+    private var fixedEnvelope: GainEnvelope? = null
+
+    /** Media position of the first sample after the last flush. Audio thread only. */
+    private var streamStartUs = 0L
+    private var framesSinceFlush = 0L
+
+    /** Applies [envelope] to the stream playing now (until the next flush). */
+    fun setEnvelope(envelope: GainEnvelope?) {
+        this.envelope = envelope
+    }
+
+    /** Applies [envelope] to the streams that start within the first half second of a track. */
+    fun armForNextTrack(envelope: GainEnvelope?) {
+        armed = envelope
+    }
+
+    /** Applies [envelope] to everything from now on, flushes included. */
+    fun setFixedEnvelope(envelope: GainEnvelope?) {
+        fixedEnvelope = envelope
+    }
+
+    /** Back to plain playback: no crossfade gain. */
+    fun clearEnvelopes() {
+        armed = null
+        envelope = null
+        fixedEnvelope = null
+    }
 
     fun setCurve(curve: EqualizerCurve?) {
         pendingCurve = curve
@@ -64,20 +106,30 @@ internal class EqualizerAudioProcessor : BaseAudioProcessor() {
         if (remaining == 0) return
         val output = replaceOutputBuffer(remaining)
         val dsp = currentDsp()
-        if (dsp.isBypassed) {
+        val gainEnvelope = fixedEnvelope ?: envelope
+        val channels = dsp.channelCount
+        val sampleRate = inputAudioFormat.sampleRate
+        if (dsp.isBypassed && gainEnvelope == null) {
+            framesSinceFlush += remaining / (inputAudioFormat.bytesPerFrame.coerceAtLeast(1))
             output.put(inputBuffer)
         } else if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) {
             var channel = 0
+            var gain = 1f
             while (inputBuffer.remaining() >= Float.SIZE_BYTES) {
-                output.putFloat(dsp.process(inputBuffer.getFloat(), channel))
-                channel = (channel + 1) % dsp.channelCount
+                if (channel == 0) gain = gainAt(gainEnvelope, sampleRate)
+                val sample = inputBuffer.getFloat()
+                output.putFloat((if (dsp.isBypassed) sample else dsp.process(sample, channel)) * gain)
+                channel = (channel + 1) % channels
             }
         } else {
             var channel = 0
+            var gain = 1f
             while (inputBuffer.remaining() >= Short.SIZE_BYTES) {
+                if (channel == 0) gain = gainAt(gainEnvelope, sampleRate)
                 val sample = inputBuffer.getShort() / PCM_16_SCALE
-                output.putShort((dsp.process(sample, channel) * Short.MAX_VALUE).toInt().toShort())
-                channel = (channel + 1) % dsp.channelCount
+                val processed = (if (dsp.isBypassed) sample else dsp.process(sample, channel)) * gain
+                output.putShort((processed * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+                channel = (channel + 1) % channels
             }
         }
         // A trailing partial sample can't be filtered; pass it through so no bytes are lost.
@@ -100,15 +152,45 @@ internal class EqualizerAudioProcessor : BaseAudioProcessor() {
         return current
     }
 
-    override fun onFlush() {
+    /**
+     * The envelope's gain for the next frame, advancing the frame count. Evaluated once every
+     * [GAIN_BLOCK_FRAMES] frames (~1 ms): fine enough for any fade, cheap enough for the audio thread.
+     */
+    private var blockGain = 1f
+
+    private fun gainAt(envelope: GainEnvelope?, sampleRate: Int): Float {
+        val frame = framesSinceFlush++
+        if (envelope == null) return 1f
+        if (frame % GAIN_BLOCK_FRAMES == 0L) {
+            blockGain = envelope.gainAt(streamStartUs + frame * 1_000_000L / sampleRate.coerceAtLeast(1)).coerceIn(0f, 1f)
+        }
+        return blockGain
+    }
+
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         dsp?.reset()
+        framesSinceFlush = 0
+        streamStartUs = streamMetadata.positionOffsetUs.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(0) ?: 0
+        // A new stream: the old one's gain doesn't apply to it, except the armed fade-in, which
+        // belongs to the start of the next track. It stays armed (ExoPlayer flushes more than once
+        // when it jumps to a track) until the crossfade ends with clearEnvelopes().
+        envelope = armed?.takeIf { streamStartUs < ARMED_START_LIMIT_US }
     }
 
     override fun onReset() {
         dsp = null
+        framesSinceFlush = 0
+        streamStartUs = 0
     }
 
     private companion object {
         const val PCM_16_SCALE = 32768f
+        const val GAIN_BLOCK_FRAMES = 48L
+        const val ARMED_START_LIMIT_US = 500_000L
     }
+}
+
+/** A gain (0..1) for each media position, in microseconds from the start of the track. */
+internal fun interface GainEnvelope {
+    fun gainAt(positionUs: Long): Float
 }
