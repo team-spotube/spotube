@@ -434,8 +434,7 @@
 
     <string name="settings_equalizer_subtitle_off">Off</string>
     <string name="settings_crossfade_title">Crossfade</string>
-    <string name="settings_crossfade_subtitle_off">Off: each track plays to its end</string>
-    <string name="settings_crossfade_subtitle_on">Tracks blend over %1$s</string>
+    <string name="settings_crossfade_subtitle">Blend the end of each track into the next one</string>
     <string name="settings_crossfade_off">Off</string>
     <string name="settings_crossfade_seconds">%1$d s</string>
     <string name="settings_equalizer_subtitle_on">On · %1$s</string>
