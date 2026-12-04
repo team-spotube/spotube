@@ -60,6 +60,7 @@ import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import dev.nucleusframework.webview.jsbridge.IJsMessageHandler
 import dev.nucleusframework.webview.jsbridge.JsMessage
 import dev.nucleusframework.webview.jsbridge.rememberWebViewJsBridge
+import dev.nucleusframework.webview.web.LoadingState
 import dev.nucleusframework.webview.web.WebView
 import dev.nucleusframework.webview.web.WebViewNavigator
 import dev.nucleusframework.webview.web.WebViewState
@@ -109,28 +110,43 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
     val bridgeBootstrapScript = remember {
         """
         (function() {
-            if (typeof window.sendMessage !== "function") {
-                window.sendMessage = function(message) {
-                    if (typeof message !== "string") {
-                        throw new TypeError("[window.sendMessage] Message must be a string");
+            function initBridge(attemptsLeft) {
+                if (typeof window.kmpJsBridge === "undefined") {
+                    if (attemptsLeft > 0) {
+                        setTimeout(function() { initBridge(attemptsLeft - 1); }, 100);
                     }
-                    window.kmpJsBridge.callNative("sendMessage", message);
-                };
+                    return;
+                }
+                if (typeof window.sendMessage !== "function") {
+                    window.sendMessage = function(message) {
+                        if (typeof message !== "string") {
+                            throw new TypeError("[window.sendMessage] Message must be a string");
+                        }
+                        window.kmpJsBridge.callNative("sendMessage", message);
+                    };
+                }
+                if (!window.bridgeReady) {
+                    const event = new CustomEvent("onBridgeReady");
+                    window.dispatchEvent(event);
+                    window.bridgeReady = true;
+                }
             }
-
-            if (!window.bridgeReady) {
-                const event = new CustomEvent("onBridgeReady");
-                window.dispatchEvent(event);
-                window.bridgeReady = true;
-            }
+            initBridge(30);
         })();
         """.trimIndent()
     }
 
     LaunchedEffect(state) {
-        snapshotFlow { state.lastLoadedUrl }.collect { url ->
-            if (url != null) {
+        var lastEmittedUrl: String? = null
+        snapshotFlow { state.loadingState to state.lastLoadedUrl }.collect { (loadingState, url) ->
+            if (url != null && url != lastEmittedUrl) {
+                lastEmittedUrl = url
                 webViewController.emitUrlChange(url)
+                navigator.evaluateJavaScript(bridgeBootstrapScript)
+                webViewController.emitWebViewCreated()
+            } else if (loadingState is LoadingState.Finished) {
+                // HTML data pages (e.g. Last.fm login form on Linux WebKitGTK) may leave
+                // lastLoadedUrl null/unchanged; still bootstrap the JS bridge on finish (#3236).
                 navigator.evaluateJavaScript(bridgeBootstrapScript)
                 webViewController.emitWebViewCreated()
             }
