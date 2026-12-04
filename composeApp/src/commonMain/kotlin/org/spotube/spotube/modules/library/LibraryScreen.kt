@@ -89,8 +89,10 @@ import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumTextField
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.Download
 import compose.icons.feathericons.Grid
 import compose.icons.feathericons.List
+import compose.icons.feathericons.Upload
 import spotube.composeapp.generated.resources.*
 
 @Composable
@@ -155,6 +157,8 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
                                 libraryState.closeSearch()
                             },
                             onCreatePlaylist = libraryState::showCreatePlaylist,
+                            onImportPlaylist = libraryState::requestImportPlaylist,
+                            onExportPlaylists = libraryState::requestBulkExportPlaylists,
                             onFilterSource = { libraryState.setSourceFilter(state.currentTab, it) },
                             onRefresh = libraryState::refreshLocalTracks,
                             onToggleView = { libraryState.toggleViewMode(isCompact) },
@@ -239,6 +243,8 @@ internal fun RowScope.LibraryToolbarActions(
     onCloseSearch: () -> Unit,
     onCreatePlaylist: () -> Unit,
     onRefresh: () -> Unit,
+    onImportPlaylist: () -> Unit = {},
+    onExportPlaylists: () -> Unit = {},
     onFilterSource: (LibrarySourceFilter) -> Unit = {},
     onToggleView: () -> Unit = {},
     viewMode: LibraryViewMode = state.viewModeOverride ?: defaultLibraryViewMode(!expandedDesktop),
@@ -276,6 +282,20 @@ internal fun RowScope.LibraryToolbarActions(
             LibrarySourceFilterMenu(state, onFilterSource, actionModifier, expandedDesktop)
         }
         if (state.canCreatePlaylist) {
+            MillenniumIconButton(
+                icon = FeatherIcons.Upload,
+                contentDescription = stringResource(Res.string.playlist_transfer_import_action),
+                onClick = onImportPlaylist,
+                modifier = actionModifier,
+                style = MillenniumIconButtonStyle.Quiet
+            )
+            MillenniumIconButton(
+                icon = FeatherIcons.Download,
+                contentDescription = stringResource(Res.string.playlist_transfer_bulk_export_action),
+                onClick = onExportPlaylists,
+                modifier = actionModifier,
+                style = MillenniumIconButtonStyle.Quiet
+            )
             MillenniumIconButton(
                 icon = Iconsax.IconsaxAddSquare,
                 contentDescription = stringResource(Res.string.library_action_create_playlist),

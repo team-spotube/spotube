@@ -79,6 +79,7 @@ fun CollectionView(
     onFollowClick: () -> Unit = {},
     showFollowButton: Boolean = true,
     onEdit: (() -> Unit)? = null,
+    extraActions: (@Composable () -> Unit)? = null,
     sharedElementKey: String? = null,
     isLoading: Boolean = false,
     error: String? = null,
@@ -199,6 +200,7 @@ fun CollectionView(
                             onFollowClick = onFollowClick,
                             showFollowButton = showFollowButton,
                             onEdit = onEdit,
+                            extraActions = extraActions,
                             sharedElementKey = sharedElementKey,
                             isJamGuest = isJamGuest,
                             onAddToJam = { onAddToJam(tracks) })

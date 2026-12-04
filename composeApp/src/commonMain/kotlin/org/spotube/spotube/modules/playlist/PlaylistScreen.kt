@@ -32,14 +32,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.Download
+import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
+import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
+import io.github.vinceglb.filekit.writeString
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
+import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
@@ -49,13 +59,15 @@ import org.spotube.spotube.core.ui.component.CollectionView
 import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSheet
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistExportDialog
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferCodec
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
+import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
 import org.jetbrains.compose.resources.stringResource
-import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.playlist_add_tracks_button
-import spotube.composeapp.generated.resources.playlist_loading_title
-import spotube.composeapp.generated.resources.playlist_owner_unknown
+import spotube.composeapp.generated.resources.*
 
 @Composable
 fun PlaylistScreen(
@@ -79,7 +91,29 @@ fun PlaylistScreen(
     val trackOptionsContext by viewModel.trackOptionsContext.collectAsStateWithLifecycle()
     val showAddToPlaylistPicker by viewModel.showAddToPlaylistPicker.collectAsStateWithLifecycle()
     val editPlaylistFormState by viewModel.editPlaylistFormState.collectAsStateWithLifecycle()
+    val transferService: PlaylistTransferService = koinInject()
+    val snackbarHostState = LocalAppSnackbarHostState.current
+    val scope = rememberCoroutineScope()
     var showAddTracksDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var pendingExportContent by remember { mutableStateOf<String?>(null) }
+    val fileSaver = rememberFileSaverLauncher(
+        dialogSettings = FileKitDialogSettings.createDefault()
+    ) { file ->
+        val payload = pendingExportContent
+        pendingExportContent = null
+        if (file != null && payload != null) {
+            scope.launch {
+                val saved = runCatching { file.writeString(payload) }.isSuccess
+                snackbarHostState?.showSnackbar(
+                    getString(
+                        if (saved) Res.string.playlist_transfer_export_success
+                        else Res.string.playlist_transfer_export_failed
+                    )
+                )
+            }
+        }
+    }
 
     val dataState = state as? PlaylistScreenState.Data
     val playlist = dataState?.playlist
@@ -136,6 +170,19 @@ fun PlaylistScreen(
         onFollowClick = viewModel::toggleSavedPlaylist,
         showFollowButton = playlistId != "saved_tracks",
         onEdit = if (isOwner) viewModel::showEditPlaylist else null,
+        extraActions = if (dataState != null && dataState.tracks.isNotEmpty()) {
+            {
+                MillenniumIconButton(
+                    onClick = { showExportDialog = true },
+                    style = MillenniumIconButtonStyle.Quiet
+                ) {
+                    AppIcon(
+                        imageVector = FeatherIcons.Download,
+                        contentDescription = stringResource(Res.string.playlist_transfer_export_action)
+                    )
+                }
+            }
+        } else null,
         isLoading = isLoading,
         error = errorMessage,
         onRetry = { viewModel.refresh() },
@@ -190,5 +237,26 @@ fun PlaylistScreen(
                     showAddTracksDialog = false
                     viewModel.refresh()
                 })
+
+            PlaylistExportDialog(
+                visible = showExportDialog,
+                playlistTitle = playlist?.title ?: stringResource(Res.string.playlist_loading_title),
+                formats = listOf(PlaylistTransferFormat.JSPF, PlaylistTransferFormat.CSV, PlaylistTransferFormat.M3U8),
+                onDismiss = { showExportDialog = false },
+                onFormatSelected = { format ->
+                    showExportDialog = false
+                    val exportTitle = playlist?.title ?: "Playlist"
+                    pendingExportContent = transferService.exportOnlinePlaylist(
+                        title = exportTitle,
+                        description = playlist?.description,
+                        tracks = dataState?.tracks.orEmpty(),
+                        format = format
+                    )
+                    fileSaver.launch(
+                        suggestedName = PlaylistTransferCodec.sanitizeFileName(exportTitle),
+                        extension = format.extension
+                    )
+                }
+            )
         })
 }

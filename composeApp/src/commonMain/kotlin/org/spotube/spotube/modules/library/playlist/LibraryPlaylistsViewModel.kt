@@ -29,21 +29,35 @@ import org.spotube.spotube.modules.library.LibraryTab
 import org.spotube.spotube.modules.library.local.LocalPlaylist
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
 import org.spotube.spotube.modules.library.local.reencodeLocalCoverBase64
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.name
+import io.github.vinceglb.filekit.path
+import io.github.vinceglb.filekit.readBytes
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.i18n.getString
-import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.common_unknown_error
+import org.spotube.spotube.modules.library.playlist.transfer.ParsedImportItem
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkExportDialogState
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkImportDialogState
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistImportDialogState
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
+import spotube.composeapp.generated.resources.*
 
 /** One row of the merged Playlists tab: a plugin (online) playlist or a user-created local one. */
 sealed interface LibraryPlaylistEntry {
@@ -148,7 +162,8 @@ private fun playlistMatchesQuery(title: String, description: String?, query: Str
 class LibraryPlaylistsViewModel(
     private val repository: LibraryRepository,
     private val libraryState: LibraryState,
-    private val localPlaylistRepository: LocalPlaylistRepository
+    private val localPlaylistRepository: LocalPlaylistRepository,
+    private val playlistTransferService: PlaylistTransferService
 ) : ViewModel(), KoinComponent {
     private val logger by injectLogger<LibraryPlaylistsViewModel>()
 
@@ -156,6 +171,18 @@ class LibraryPlaylistsViewModel(
 
     /** False while no metadata plugin is selected or it isn't logged in; drives the sign-in hint. */
     private val onlineAvailable = MutableStateFlow(false)
+
+    private val _importDialogState = MutableStateFlow<PlaylistImportDialogState?>(null)
+    val importDialogState: StateFlow<PlaylistImportDialogState?> = _importDialogState.asStateFlow()
+
+    private val _bulkImportDialogState = MutableStateFlow<PlaylistBulkImportDialogState?>(null)
+    val bulkImportDialogState: StateFlow<PlaylistBulkImportDialogState?> = _bulkImportDialogState.asStateFlow()
+
+    private val _bulkExportDialogState = MutableStateFlow<PlaylistBulkExportDialogState?>(null)
+    val bulkExportDialogState: StateFlow<PlaylistBulkExportDialogState?> = _bulkExportDialogState.asStateFlow()
+
+    private val _toastMessages = Channel<String>(Channel.BUFFERED)
+    val toastMessages = _toastMessages.receiveAsFlow()
 
     val uiState: StateFlow<LibraryPlaylistsState> = combine(
         _state,
@@ -283,6 +310,261 @@ class LibraryPlaylistsViewModel(
         viewModelScope.launch {
             repository.invalidateCaches()
             loadInitialData()
+        }
+    }
+
+    fun onImportFilesPicked(files: List<PlatformFile>) {
+        if (files.isEmpty()) return
+        if (files.size == 1) {
+            onImportFilePicked(files.first())
+            return
+        }
+        viewModelScope.launch {
+            val parsedItems = withContext(Dispatchers.Default) {
+                files.mapNotNull { file ->
+                    runCatching {
+                        val (format, parsed) = playlistTransferService.parseFile(file.readBytes(), file.name)
+                        if (parsed.tracks.isEmpty()) null
+                        else {
+                            val sourceDir = file.path.replace('\\', '/').substringBeforeLast('/', "").takeIf { it.isNotBlank() }
+                            ParsedImportItem(format = format, playlist = parsed, sourceDir = sourceDir)
+                        }
+                    }.onFailure { e ->
+                        logger.w(e) { "Failed to parse '${file.name}'" }
+                    }.getOrNull()
+                }
+            }
+            if (parsedItems.isEmpty()) {
+                _toastMessages.trySend(getString(Res.string.playlist_transfer_import_empty))
+                return@launch
+            }
+            if (parsedItems.size == 1) {
+                val item = parsedItems.first()
+                val defaultDest = if (item.format != PlaylistTransferFormat.M3U8 && onlineAvailable.value) {
+                    PlaylistFormSource.Online
+                } else {
+                    PlaylistFormSource.Local
+                }
+                _importDialogState.value = PlaylistImportDialogState(
+                    format = item.format,
+                    playlist = item.playlist,
+                    sourceDir = item.sourceDir,
+                    editedName = item.playlist.title,
+                    destination = defaultDest
+                )
+            } else {
+                val allM3u8 = parsedItems.all { it.format == PlaylistTransferFormat.M3U8 }
+                val defaultDest = if (!allM3u8 && onlineAvailable.value) {
+                    PlaylistFormSource.Online
+                } else {
+                    PlaylistFormSource.Local
+                }
+                _bulkImportDialogState.value = PlaylistBulkImportDialogState(
+                    items = parsedItems,
+                    destination = defaultDest
+                )
+            }
+        }
+    }
+
+    fun updateBulkImportDestination(destination: PlaylistFormSource) {
+        _bulkImportDialogState.update { it?.copy(destination = destination) }
+    }
+
+    fun dismissBulkImport() {
+        if (_bulkImportDialogState.value?.isImporting == true) return
+        _bulkImportDialogState.value = null
+    }
+
+    fun confirmBulkImport() {
+        val current = _bulkImportDialogState.value ?: return
+        if (current.isImporting || current.items.isEmpty()) return
+        _bulkImportDialogState.update {
+            it?.copy(isImporting = true, progressCompleted = 0, progressTotal = current.items.size)
+        }
+        viewModelScope.launch {
+            runCatching {
+                val result = playlistTransferService.importPlaylists(
+                    items = current.items,
+                    destination = current.destination,
+                    onProgress = { done, total ->
+                        _bulkImportDialogState.update {
+                            it?.copy(progressCompleted = done, progressTotal = total)
+                        }
+                    }
+                )
+                if (current.destination == PlaylistFormSource.Online) {
+                    repository.invalidateCaches()
+                    loadInitialData()
+                }
+                result
+            }.onSuccess { result ->
+                _bulkImportDialogState.value = null
+                _toastMessages.trySend(
+                    getString(
+                        Res.string.playlist_transfer_bulk_import_result,
+                        result.importedPlaylists,
+                        result.matchedTracks,
+                        result.totalTracks
+                    )
+                )
+            }.onFailure { e ->
+                logger.e(e) { "Failed bulk playlist import" }
+                _bulkImportDialogState.update { it?.copy(isImporting = false) }
+                _toastMessages.trySend(getString(Res.string.playlist_transfer_import_failed))
+            }
+        }
+    }
+
+    fun openBulkExport() {
+        val entries = (uiState.value as? LibraryPlaylistsState.Data)?.items.orEmpty()
+        if (entries.isEmpty()) return
+        val hasOnlyLocal = entries.all { it is LibraryPlaylistEntry.Local }
+        _bulkExportDialogState.value = PlaylistBulkExportDialogState(
+            entries = entries,
+            format = if (hasOnlyLocal) PlaylistTransferFormat.M3U8 else PlaylistTransferFormat.JSPF
+        )
+    }
+
+    fun toggleBulkExportPlaylist(id: String) {
+        _bulkExportDialogState.update { state ->
+            state?.copy(
+                selectedIds = if (id in state.selectedIds) state.selectedIds - id else state.selectedIds + id
+            )
+        }
+    }
+
+    fun toggleBulkExportAll() {
+        _bulkExportDialogState.update { state ->
+            if (state == null) return@update null
+            val allSelected = state.selectedIds.size == state.entries.size
+            state.copy(selectedIds = if (allSelected) emptySet() else state.entries.map { it.id }.toSet())
+        }
+    }
+
+    fun updateBulkExportFormat(format: PlaylistTransferFormat) {
+        _bulkExportDialogState.update { it?.copy(format = format) }
+    }
+
+    fun dismissBulkExport() {
+        if (_bulkExportDialogState.value?.isExporting == true) return
+        _bulkExportDialogState.value = null
+    }
+
+    fun exportSelectedPlaylistsToDirectory(directory: PlatformFile) {
+        val current = _bulkExportDialogState.value ?: return
+        if (current.isExporting) return
+        val selected = current.entries.filter { it.id in current.selectedIds }
+        if (selected.isEmpty()) return
+        _bulkExportDialogState.update {
+            it?.copy(isExporting = true, progressCompleted = 0, progressTotal = selected.size)
+        }
+        viewModelScope.launch {
+            runCatching {
+                playlistTransferService.exportPlaylistsToDirectory(
+                    directory = directory,
+                    entries = selected,
+                    format = current.format,
+                    onProgress = { done, total ->
+                        _bulkExportDialogState.update {
+                            it?.copy(progressCompleted = done, progressTotal = total)
+                        }
+                    }
+                )
+            }.onSuccess { result ->
+                _bulkExportDialogState.value = null
+                _toastMessages.trySend(
+                    getString(
+                        Res.string.playlist_transfer_bulk_export_result,
+                        result.exportedCount,
+                        result.totalCount
+                    )
+                )
+            }.onFailure { e ->
+                logger.e(e) { "Failed bulk playlist export" }
+                _bulkExportDialogState.update { it?.copy(isExporting = false) }
+                _toastMessages.trySend(getString(Res.string.playlist_transfer_export_failed))
+            }
+        }
+    }
+
+    fun onImportFilePicked(file: PlatformFile) {
+        viewModelScope.launch {
+            runCatching {
+                val bytes = withContext(Dispatchers.Default) { file.readBytes() }
+                playlistTransferService.parseFile(bytes, file.name)
+            }.onSuccess { (format, parsed) ->
+                if (parsed.tracks.isEmpty()) {
+                    _toastMessages.trySend(getString(Res.string.playlist_transfer_import_empty))
+                    return@onSuccess
+                }
+                val sourceDir = file.path.replace('\\', '/').substringBeforeLast('/', "").takeIf { it.isNotBlank() }
+                val defaultDest = if (format != PlaylistTransferFormat.M3U8 && onlineAvailable.value) {
+                    PlaylistFormSource.Online
+                } else {
+                    PlaylistFormSource.Local
+                }
+                _importDialogState.value = PlaylistImportDialogState(
+                    format = format,
+                    playlist = parsed,
+                    sourceDir = sourceDir,
+                    editedName = parsed.title,
+                    destination = defaultDest
+                )
+            }.onFailure { e ->
+                logger.e(e) { "Failed to parse imported playlist file" }
+                _toastMessages.trySend(getString(Res.string.playlist_transfer_import_failed))
+            }
+        }
+    }
+
+    fun updateImportName(name: String) {
+        _importDialogState.update { it?.copy(editedName = name) }
+    }
+
+    fun updateImportDestination(destination: PlaylistFormSource) {
+        _importDialogState.update { it?.copy(destination = destination) }
+    }
+
+    fun dismissImport() {
+        if (_importDialogState.value?.isImporting == true) return
+        _importDialogState.value = null
+    }
+
+    fun confirmImport() {
+        val current = _importDialogState.value ?: return
+        if (current.isImporting || current.editedName.isBlank()) return
+        _importDialogState.update { it?.copy(isImporting = true) }
+        val playlistToImport = current.playlist.copy(title = current.editedName.trim())
+        viewModelScope.launch {
+            runCatching {
+                when (current.destination) {
+                    PlaylistFormSource.Local -> playlistTransferService.importAsLocalPlaylist(
+                        playlist = playlistToImport,
+                        sourceDir = current.sourceDir
+                    )
+                    PlaylistFormSource.Online -> {
+                        val res = playlistTransferService.importAsOnlinePlaylist(playlistToImport)
+                        repository.invalidateCaches()
+                        loadInitialData()
+                        res
+                    }
+                }
+            }.onSuccess { result ->
+                _importDialogState.value = null
+                _toastMessages.trySend(
+                    getString(
+                        Res.string.playlist_transfer_import_result,
+                        result.playlistName,
+                        result.matchedTracks,
+                        result.totalTracks
+                    )
+                )
+            }.onFailure { e ->
+                logger.e(e) { "Failed to import playlist" }
+                _importDialogState.update { it?.copy(isImporting = false) }
+                _toastMessages.trySend(getString(Res.string.playlist_transfer_import_failed))
+            }
         }
     }
 }

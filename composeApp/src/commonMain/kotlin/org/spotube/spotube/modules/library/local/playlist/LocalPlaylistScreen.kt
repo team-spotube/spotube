@@ -12,19 +12,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composeunstyled.Text
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.Download
+import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
+import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
+import io.github.vinceglb.filekit.writeString
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.spotube.millennium.composables.MillenniumAlertDialog
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.composables.MillenniumCircularProgress
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.theming.AppIcon
@@ -35,6 +47,11 @@ import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSheet
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSource
 import org.spotube.spotube.modules.library.playlist.PlaylistFormUiState
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistExportDialog
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferCodec
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
+import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
 import org.spotube.spotube.resources.iconsax.IconsaxMusic
@@ -61,6 +78,28 @@ fun LocalPlaylistScreen(
         }
         is LocalPlaylistUiState.Loaded -> {
             val playlist = current.playlist
+            val transferService: PlaylistTransferService = koinInject()
+            val snackbarHostState = LocalAppSnackbarHostState.current
+            val scope = rememberCoroutineScope()
+            var showExportDialog by remember { mutableStateOf(false) }
+            var pendingExportContent by remember { mutableStateOf<String?>(null) }
+            val fileSaver = rememberFileSaverLauncher(
+                dialogSettings = FileKitDialogSettings.createDefault()
+            ) { file ->
+                val payload = pendingExportContent
+                pendingExportContent = null
+                if (file != null && payload != null) {
+                    scope.launch {
+                        val saved = runCatching { file.writeString(payload) }.isSuccess
+                        snackbarHostState?.showSnackbar(
+                            getString(
+                                if (saved) Res.string.playlist_transfer_export_success
+                                else Res.string.playlist_transfer_export_failed
+                            )
+                        )
+                    }
+                }
+            }
             LocalCollectionScreen(
                 title = playlist.name,
                 description = playlist.description?.takeIf { it.isNotBlank() }
@@ -78,6 +117,12 @@ fun LocalPlaylistScreen(
                 onEdit = viewModel::showEdit,
                 sharedElementKey = "local_playlist_art_${playlist.id}",
                 extraActions = {
+                    MillenniumIconButton(
+                        onClick = { showExportDialog = true },
+                        style = MillenniumIconButtonStyle.Quiet
+                    ) {
+                        AppIcon(FeatherIcons.Download, stringResource(Res.string.playlist_transfer_export_action))
+                    }
                     MillenniumIconButton(onClick = viewModel::confirmDelete, style = MillenniumIconButtonStyle.Quiet) {
                         AppIcon(Iconsax.IconsaxTrash, stringResource(Res.string.local_playlist_delete))
                     }
@@ -97,6 +142,20 @@ fun LocalPlaylistScreen(
                             color = AppTheme.colors.onSurfaceVariant
                         )
                     }
+                }
+            )
+            PlaylistExportDialog(
+                visible = showExportDialog,
+                playlistTitle = playlist.name,
+                formats = listOf(PlaylistTransferFormat.M3U8, PlaylistTransferFormat.JSPF, PlaylistTransferFormat.CSV),
+                onDismiss = { showExportDialog = false },
+                onFormatSelected = { format ->
+                    showExportDialog = false
+                    pendingExportContent = transferService.exportLocalPlaylist(playlist, format)
+                    fileSaver.launch(
+                        suggestedName = PlaylistTransferCodec.sanitizeFileName(playlist.name),
+                        extension = format.extension
+                    )
                 }
             )
             PlaylistFormSheet(
