@@ -35,6 +35,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
+import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.media.PlaybackService
 import kotlinx.coroutines.CoroutineScope
@@ -78,6 +80,21 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private var userVolume: Float = 1.0f
+
+    /** Crossfade gain on top of the user's volume; below 1 only while `CrossfadeService` fades. */
+    private var fadeGain: Float = 1.0f
+
+    /** The last volume [applyVolume] gave ExoPlayer, to tell our changes from the user's. */
+    private var appliedVolume: Float = 1.0f
+
+    /** User volume, ducking and crossfade gain combined. Main thread. */
+    private fun outputVolume(gain: Float): Float =
+        (userVolume * gain * if (isDucked) DUCK_VOLUME_MULTIPLIER else 1f).coerceIn(0f, 1f)
+
+    private fun applyVolume() {
+        appliedVolume = outputVolume(fadeGain)
+        exoPlayer.volume = appliedVolume
+    }
     private var isDucked: Boolean = false
     private var pausedByTransientFocusLoss: Boolean = false
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -87,12 +104,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (disposed) return@launch
             when (focusChange) {
                 AudioManager.AUDIOFOCUS_GAIN -> {
-                    if (isDucked) {
-                        isDucked = false
-                        exoPlayer.volume = userVolume
-                    } else if (exoPlayer.volume != userVolume) {
-                        exoPlayer.volume = userVolume
-                    }
+                    isDucked = false
+                    applyVolume()
                     if (pausedByTransientFocusLoss) {
                         pausedByTransientFocusLoss = false
                         exoPlayer.play()
@@ -101,7 +114,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                     if (exoPlayer.isPlaying) {
                         isDucked = true
-                        exoPlayer.volume = (userVolume * DUCK_VOLUME_MULTIPLIER).coerceIn(0f, 1f)
+                        applyVolume()
                     }
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -113,7 +126,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     pausedByTransientFocusLoss = false
                     isDucked = false
-                    exoPlayer.volume = userVolume
+                    applyVolume()
                     exoPlayer.pause()
                 }
             }
@@ -253,7 +266,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             }
 
             override fun onVolumeChanged(volume: Float) {
-                if (!isDucked) {
+                // Our own ducking and crossfade changes aren't the user's volume.
+                if (!isDucked && fadeGain >= 1f && volume != appliedVolume) {
                     userVolume = volume
                     _volume.tryEmit(volume)
                 }
@@ -329,7 +343,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (requestAudioFocus()) {
                 isDucked = false
                 pausedByTransientFocusLoss = false
-                exoPlayer.volume = userVolume
+                applyVolume()
                 exoPlayer.play()
             }
         }
@@ -448,7 +462,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 if (requestAudioFocus()) {
                     isDucked = false
                     pausedByTransientFocusLoss = false
-                    exoPlayer.volume = userVolume
+                    applyVolume()
                     exoPlayer.playWhenReady = true
                 }
             }
@@ -542,7 +556,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         withContext(Dispatchers.Main) {
             val clamped = volume.coerceIn(0f, 1f)
             userVolume = clamped
-            exoPlayer.setVolume(if (isDucked) (clamped * DUCK_VOLUME_MULTIPLIER).coerceIn(0f, 1f) else clamped)
+            applyVolume()
             _volume.tryEmit(clamped)
         }
     }
@@ -558,6 +572,94 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     @OptIn(UnstableApi::class)
     actual override suspend fun setEqualizer(curve: EqualizerCurve?) {
         equalizerProcessor.setCurve(curve)
+    }
+
+    actual override val crossfadeSupport: CrossfadeSupport? = object : CrossfadeSupport {
+        override suspend fun mainPosition(): Duration = withContext(Dispatchers.Main) {
+            if (disposed) Duration.ZERO else exoPlayer.currentPosition.coerceAtLeast(0).milliseconds
+        }
+
+        override suspend fun setMainFadeGain(gain: Float) {
+            withContext(Dispatchers.Main) {
+                if (disposed) return@withContext
+                fadeGain = gain.coerceIn(0f, 1f)
+                applyVolume()
+            }
+        }
+
+        @OptIn(UnstableApi::class)
+        override suspend fun newTailPlayer(): CrossfadeTailPlayer = withContext(Dispatchers.Main) {
+            ExoTailPlayer(equalizerProcessor.curve, exoPlayer.playbackParameters.speed)
+        }
+    }
+
+    /**
+     * A second ExoPlayer for the end of a crossfaded track (see `CrossfadeService`). It has its own
+     * equalizer and takes no audio focus: the main player holds it. Main thread only.
+     */
+    @OptIn(UnstableApi::class)
+    private inner class ExoTailPlayer(curve: EqualizerCurve?, speed: Float) : CrossfadeTailPlayer {
+        private val equalizer = EqualizerAudioProcessor().also { it.setCurve(curve) }
+        private val player: ExoPlayer = ExoPlayer.Builder(
+            appContext,
+            object : DefaultRenderersFactory(appContext) {
+                override fun buildAudioSink(
+                    context: Context,
+                    enableFloatOutput: Boolean,
+                    enableAudioOutputPlaybackParams: Boolean
+                ): AudioSink = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .setAudioProcessors(arrayOf(equalizer))
+                    .build()
+            })
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .setUsage(C.USAGE_MEDIA)
+                    .build(),
+                false)
+            .build()
+            .also {
+                it.volume = 0f
+                it.setPlaybackSpeed(speed)
+            }
+        private var released = false
+
+        override suspend fun start(item: MediaItem, start: Duration) = withContext(Dispatchers.Main) {
+            if (released) return@withContext
+            player.setMediaItem(item.toExoMediaItem(), start.inWholeMilliseconds)
+            player.prepare()
+            player.playWhenReady = true
+        }
+
+        override suspend fun pause() = withContext(Dispatchers.Main) {
+            if (!released) player.pause()
+        }
+
+        override suspend fun resume() = withContext(Dispatchers.Main) {
+            if (!released) player.play()
+        }
+
+        override suspend fun position(): Duration = withContext(Dispatchers.Main) {
+            if (released) Duration.ZERO else player.currentPosition.coerceAtLeast(0).milliseconds
+        }
+
+        override suspend fun isPlaying(): Boolean = withContext(Dispatchers.Main) { !released && player.isPlaying }
+
+        override suspend fun isFinished(): Boolean = withContext(Dispatchers.Main) {
+            released || player.playbackState == Player.STATE_ENDED || player.playerError != null
+        }
+
+        override suspend fun setGain(gain: Float) = withContext(Dispatchers.Main) {
+            if (!released) player.volume = outputVolume(gain.coerceIn(0f, 1f))
+        }
+
+        override fun release() {
+            if (released) return
+            released = true
+            scope.launch { player.release() }
+        }
     }
 
     actual override fun isDisposed(): Boolean = disposed

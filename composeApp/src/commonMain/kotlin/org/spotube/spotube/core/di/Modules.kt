@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.core.di
 
+import kotlinx.coroutines.flow.map
+import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeService
 import org.koin.core.module.dsl.onClose
 import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
@@ -342,6 +344,9 @@ val sharedModules = module {
 
     single { DiscordRpcService(get(), get()) } withOptions { createdAtStart() }
     single { org.spotube.spotube.core.audioplayer.equalizer.EqualizerService(get(), get()) } withOptions { createdAtStart() }
+    single {
+        CrossfadeService(get(), get(), jamActive = get<JamRoomService>().role.map { it != null })
+    } withOptions { createdAtStart() }
 
     // JSON theme engine: live player facts for `ctx.player.*`
     single { org.spotube.spotube.core.ui.theming.engine.ThemeContextService(get()) }

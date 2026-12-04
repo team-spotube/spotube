@@ -44,6 +44,9 @@ internal class EqualizerAudioProcessor : BaseAudioProcessor() {
 
     private var dsp: EqualizerDsp? = null
 
+    /** The curve last set, for a crossfade's tail player to copy. */
+    val curve: EqualizerCurve? get() = pendingCurve
+
     fun setCurve(curve: EqualizerCurve?) {
         pendingCurve = curve
         curveChanged = true

@@ -1,0 +1,270 @@
+/*
+ * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.spotube.spotube.core.audioplayer.crossfade
+
+import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.audioplayer.MediaItem
+import org.spotube.spotube.core.audioplayer.PlayerState
+import org.spotube.spotube.modules.settings.UserSettingsSource
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/**
+ * Crossfades from one track into the next when a track ends by itself (Koin, created at start).
+ *
+ * The main player never plays two tracks at once. Instead, shortly before the fade, a muted
+ * [CrossfadeTailPlayer] opens the same track at the point where the fade will start and waits there.
+ * When the main player reaches that point the tail takes over the outgoing track (a short overlap
+ * hides the hand-over), the main player jumps to the next track at gain 0, and the two cross over
+ * with equal-power curves: the tail fades out, the main player fades in. Queue, media session, Jam
+ * and remote control only ever see an ordinary track change.
+ *
+ * Only natural track ends crossfade: skips, seeks, pauses and Jam sessions behave as before, and
+ * anything unexpected (a skip mid-fade, a seek past the fade, a failing tail) cancels the fade
+ * without touching playback. Nothing runs unless crossfade is on and the player is playing.
+ */
+class CrossfadeService(
+    private val audioPlayer: AudioPlayerInterface,
+    settings: UserSettingsSource,
+    /** True while in a Jam room: guests follow the host's clock, so neither side crossfades. */
+    jamActive: Flow<Boolean>?,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
+    private val log = Logger.withTag("CrossfadeService")
+    private val support: CrossfadeSupport? = audioPlayer.crossfadeSupport
+
+    /** The running fade; a new one is never prepared while it lasts. */
+    private var fadeJob: Job? = null
+
+    init {
+        if (support != null) {
+            scope.launch {
+                combine(
+                    settings.userSettings,
+                    jamActive ?: flowOf(false),
+                    audioPlayer.playerStateFlow) { s, jam, state ->
+                    if (jam || state != PlayerState.PLAYING) Duration.ZERO else crossfadeDuration(s.crossfadeSeconds)
+                }.distinctUntilChanged().collectLatest { fade ->
+                    if (fade > Duration.ZERO) watch(support, fade)
+                }
+            }
+        }
+    }
+
+    /** Waits for the current track to near its end, then hands over to [crossfade]. Cancelled on pause. */
+    private suspend fun watch(support: CrossfadeSupport, fade: Duration) {
+        // A track whose fade was given up on (a seek past it, a tail that never started) just ends.
+        var skippedUrl: String? = null
+        while (scope.isActive) {
+            if (fadeJob?.isActive == true) {
+                delay(IDLE_POLL)
+                continue
+            }
+            val current = audioPlayer.currentMediaItemFlow.value
+            val duration = audioPlayer.durationFlow.value.takeIf { it > Duration.ZERO } ?: current?.duration ?: Duration.ZERO
+            val nextIndex = naturalNextIndex(audioPlayer.playlistFlow.value, current, audioPlayer.loopStateFlow.value)
+            if (current == null || nextIndex == null || current.url == skippedUrl || !canCrossfade(duration, fade)) {
+                delay(IDLE_POLL)
+                continue
+            }
+            val fadeStart = duration - fade
+            val position = support.mainPosition()
+            val untilPrepare = fadeStart - CROSSFADE_PREPARE_LEAD - position
+            when {
+                untilPrepare > Duration.ZERO -> delay(untilPrepare.coerceAtMost(IDLE_POLL))
+                position >= fadeStart -> {
+                    // Already inside the fade window (e.g. a seek near the end): let it end normally.
+                    skippedUrl = current.url
+                }
+                else -> if (!crossfade(support, current, nextIndex, fadeStart, fade)) skippedUrl = current.url
+            }
+        }
+    }
+
+    /**
+     * Prepares a tail player at [fadeStart] and, once the main player gets there, starts the fade.
+     * Returns false when the fade was given up on for this track.
+     */
+    private suspend fun crossfade(
+        support: CrossfadeSupport,
+        current: MediaItem,
+        nextIndex: Int,
+        fadeStart: Duration,
+        fade: Duration): Boolean {
+        val tail = support.newTailPlayer()
+        var handedOver = false
+        try {
+            tail.start(current, fadeStart)
+            val ready = withTimeoutOrNull(TAIL_START_TIMEOUT) {
+                while (!tail.isPlaying()) {
+                    if (tail.isFinished()) return@withTimeoutOrNull false
+                    delay(FAST_POLL)
+                }
+                true
+            } == true
+            if (!ready) {
+                log.w { "Tail player didn't start, playing ${current.title} out without a crossfade" }
+                return false
+            }
+            tail.pause()
+            tail.setGain(0f)
+            val handOverAt = tail.position()
+
+            // Wait for the main player to reach the tail.
+            while (true) {
+                if (audioPlayer.currentMediaItemFlow.value?.url != current.url) return true
+                val position = support.mainPosition()
+                if (position >= handOverAt) break
+                if (position < fadeStart - CROSSFADE_PREPARE_LEAD - SEEK_TOLERANCE) return true // seeked back: try again later
+                val remaining = handOverAt - position
+                delay(if (remaining > 1.seconds) (remaining - 500.milliseconds).coerceAtMost(IDLE_POLL) else FAST_POLL)
+            }
+            if (support.mainPosition() > handOverAt + SEEK_TOLERANCE) return false // seeked past it
+
+            val next = audioPlayer.playlistFlow.value.getOrNull(nextIndex) ?: return false
+            handOverTo(support, tail, next, nextIndex)
+            handedOver = true
+            fadeJob = scope.launch { runFade(support, tail, next, handOverAt, fade) }
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.w(e) { "Crossfade failed, playing on without it" }
+            return false
+        } finally {
+            if (!handedOver) {
+                tail.release()
+                // A pause during the hand-over cancels it with the main player partly ducked.
+                withContext(NonCancellable) { support.setMainFadeGain(1f) }
+            }
+        }
+    }
+
+    /**
+     * The hand-over: both players play the same audio for [HAND_OVER] while the main one ducks under
+     * the tail, which hides the small timing difference between them; then the main player moves on.
+     */
+    private suspend fun handOverTo(support: CrossfadeSupport, tail: CrossfadeTailPlayer, next: MediaItem, nextIndex: Int) {
+        tail.resume()
+        val steps = (HAND_OVER / FAST_POLL).toInt().coerceAtLeast(1)
+        for (step in 1..steps) {
+            val progress = step.toFloat() / steps
+            tail.setGain(crossfadeInGain(progress))
+            support.setMainFadeGain(crossfadeOutGain(progress))
+            delay(FAST_POLL)
+        }
+        log.d { "Crossfading into ${next.title}" }
+        audioPlayer.jumpTo(nextIndex)
+    }
+
+    /** Fades the tail out by its own position and the main player in by the new track's position. */
+    private suspend fun runFade(
+        support: CrossfadeSupport,
+        tail: CrossfadeTailPlayer,
+        next: MediaItem,
+        handOverAt: Duration,
+        fade: Duration) {
+        var tailGain = 1f
+        var tailDone = false
+        // Right after the jump some players still report the old track's position for a moment;
+        // the new track counts as started once its position is back near 0 (or after a while,
+        // in case the user seeked it straight away).
+        var mainStarted = false
+        val handedOverAt = TimeSource.Monotonic.markNow()
+        try {
+            withTimeoutOrNull(fade * 2 + FADE_TIMEOUT_SLACK) {
+                while (true) {
+                    if (audioPlayer.currentMediaItemFlow.value?.url != next.url) break // skipped mid-fade
+                    val state = audioPlayer.playerStateFlow.value
+                    if (!tailDone) {
+                        when {
+                            tail.isFinished() -> tailDone = true
+                            state == PlayerState.PAUSED -> if (tail.isPlaying()) tail.pause()
+                            else -> {
+                                if (!tail.isPlaying()) tail.resume()
+                                val progress = ((tail.position() - handOverAt) / fade).toFloat()
+                                tailGain = crossfadeOutGain(progress)
+                                tail.setGain(tailGain)
+                                if (progress >= 1f) tailDone = true
+                            }
+                        }
+                        if (tailDone) tail.release()
+                    }
+                    val mainPosition = support.mainPosition()
+                    if (!mainStarted) {
+                        mainStarted = mainPosition < handOverAt - fade || handedOverAt.elapsedNow() > MAIN_START_GRACE
+                    }
+                    val mainProgress = if (mainStarted) (mainPosition / fade).toFloat() else 0f
+                    support.setMainFadeGain(crossfadeInGain(mainProgress))
+                    if (tailDone && mainProgress >= 1f) break
+                    delay(FAST_POLL)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.w(e) { "Crossfade interrupted" }
+        } finally {
+            withContext(NonCancellable) {
+                if (!tailDone) fadeOutAndRelease(tail, tailGain)
+                support.setMainFadeGain(1f)
+            }
+        }
+    }
+
+    /** Ends an interrupted tail with a quick fade instead of a click. */
+    private suspend fun fadeOutAndRelease(tail: CrossfadeTailPlayer, from: Float) {
+        runCatching {
+            val steps = (ABORT_FADE / FAST_POLL).toInt().coerceAtLeast(1)
+            for (step in 1..steps) {
+                tail.setGain(from * (1f - step.toFloat() / steps))
+                delay(FAST_POLL)
+            }
+        }
+        tail.release()
+    }
+
+    private companion object {
+        val IDLE_POLL = 500.milliseconds
+        val FAST_POLL = 25.milliseconds
+        val HAND_OVER = 150.milliseconds
+        val ABORT_FADE = 300.milliseconds
+        val SEEK_TOLERANCE = 1.seconds
+        val TAIL_START_TIMEOUT = 8.seconds
+        val MAIN_START_GRACE = 5.seconds
+        val FADE_TIMEOUT_SLACK = 30.seconds
+    }
+}

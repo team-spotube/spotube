@@ -48,6 +48,9 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.math.roundToInt
+import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
+import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 
 @Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
 actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface, KoinComponent {
@@ -66,6 +69,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     /** The curve libVLC currently has, so repeats don't touch the audio pipeline. */
     private var appliedEqualizer: EqualizerCurve? = null
+
+    /** The volume the user chose (0..1); what libVLC gets is this times [fadeGain]. */
+    private var userVolume = 1f
+
+    /** Crossfade gain on top of [userVolume]; below 1 only while `CrossfadeService` fades. */
+    private var fadeGain = 1f
     private var mediaList: MediaList
 
     private val originalPlaylist = mutableListOf<MediaItem>()
@@ -186,7 +195,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 mediaPlayer: MediaPlayer,
                 volume: Float
             ) {
-                _volume.tryEmit(normalizeVlcVolume(volume))
+                // While a crossfade scales the output, libVLC reports the faded volume: not the user's.
+                if (fadeGain < 1f) return
+                userVolume = normalizeVlcVolume(volume)
+                _volume.tryEmit(userVolume)
             }
 
             override fun error(mediaPlayer: MediaPlayer) {
@@ -514,7 +526,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         lock.withLock {
             if (disposed) return
             val clamped = volume.coerceIn(0f, 1f)
-            mediaPlayer.audio().setVolume((clamped * 100).toInt())
+            userVolume = clamped
+            mediaPlayer.audio().setVolume(vlcVolume(clamped * fadeGain))
             _volume.tryEmit(clamped)
         }
     }
@@ -546,6 +559,78 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             eq.setPreamp(curve.libVlcPreampDb)
             eq.setAmps(FloatArray(eq.bandCount()) { band -> curve.bandGainsDb.getOrElse(band) { 0f } })
             mediaPlayer.audio().setEqualizer(eq)
+        }
+    }
+
+    actual override val crossfadeSupport: CrossfadeSupport? = object : CrossfadeSupport {
+        override suspend fun mainPosition(): Duration = lock.withLock {
+            if (disposed) Duration.ZERO else mediaPlayer.status().time().coerceAtLeast(0).milliseconds
+        }
+
+        override suspend fun setMainFadeGain(gain: Float) {
+            lock.withLock {
+                if (disposed) return
+                val clamped = gain.coerceIn(0f, 1f)
+                if (clamped == fadeGain) return
+                fadeGain = clamped
+                mediaPlayer.audio().setVolume(vlcVolume(userVolume * clamped))
+            }
+        }
+
+        override suspend fun newTailPlayer(): CrossfadeTailPlayer = lock.withLock {
+            VlcTailPlayer(appliedEqualizer, _playbackSpeed.value)
+        }
+    }
+
+    /** A bare libVLC player for the end of a crossfaded track; see `CrossfadeService`. */
+    private inner class VlcTailPlayer(curve: EqualizerCurve?, private val speed: Float) : CrossfadeTailPlayer {
+        private val player: MediaPlayer = mediaPlayerFactory.mediaPlayers().newMediaPlayer()
+        private var released = false
+
+        init {
+            // Silent before any media is opened: libVLC keeps the volume for the output it creates.
+            player.audio().setVolume(0)
+            if (curve != null) {
+                val eq = mediaPlayerFactory.equalizer().newEqualizer()
+                eq.setPreamp(curve.libVlcPreampDb)
+                eq.setAmps(FloatArray(eq.bandCount()) { band -> curve.bandGainsDb.getOrElse(band) { 0f } })
+                player.audio().setEqualizer(eq)
+            }
+        }
+
+        override suspend fun start(item: MediaItem, start: Duration) {
+            if (released) return
+            val seconds = start.inWholeMilliseconds / 1000.0
+            player.media().play(item.toMrl(), ":start-time=$seconds")
+        }
+
+        override suspend fun pause() {
+            if (!released) player.controls().setPause(true)
+        }
+
+        override suspend fun resume() {
+            if (released) return
+            player.controls().setPause(false)
+            if (speed != 1f) player.controls().setRate(speed)
+        }
+
+        override suspend fun position(): Duration =
+            if (released) Duration.ZERO else player.status().time().coerceAtLeast(0).milliseconds
+
+        override suspend fun isPlaying(): Boolean = !released && player.status().isPlaying
+
+        override suspend fun isFinished(): Boolean =
+            released || player.status().state().let { it == State.ENDED || it == State.ERROR || it == State.STOPPED }
+
+        override suspend fun setGain(gain: Float) {
+            if (!released) player.audio().setVolume(vlcVolume(userVolume * gain.coerceIn(0f, 1f)))
+        }
+
+        override fun release() {
+            if (released) return
+            released = true
+            runCatching { player.controls().stop() }
+            runCatching { player.release() }
         }
     }
 
@@ -632,6 +717,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private fun MediaItem.toMrl(): String {
         return url
     }
+
+    private fun vlcVolume(volume: Float): Int = (volume.coerceIn(0f, 1f) * 100).roundToInt()
 
     private fun normalizeVlcVolume(rawVolume: Float): Float {
         return if (rawVolume <= 1f) {

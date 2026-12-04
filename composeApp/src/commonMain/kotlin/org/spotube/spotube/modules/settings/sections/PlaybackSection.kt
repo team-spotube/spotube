@@ -18,6 +18,14 @@
 package org.spotube.spotube.modules.settings.sections
 
 
+import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_MAX_SECONDS
+import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_SECONDS_OPTIONS
+import org.spotube.spotube.resources.iconsax.IconsaxSound
+import spotube.composeapp.generated.resources.settings_crossfade_off
+import spotube.composeapp.generated.resources.settings_crossfade_seconds
+import spotube.composeapp.generated.resources.settings_crossfade_subtitle_off
+import spotube.composeapp.generated.resources.settings_crossfade_subtitle_on
+import spotube.composeapp.generated.resources.settings_crossfade_title
 import org.spotube.spotube.core.ui.theming.AppIcon
 import androidx.compose.foundation.lazy.LazyListScope
 
@@ -129,6 +137,33 @@ internal fun LazyListScope.playbackSection(
             if (isEqualizerOpen) {
                 EqualizerSheet(onDismiss = settingsViewModel::dismissEqualizer)
             }
+        }
+        add {
+            val crossfadeTitle = stringResource(Res.string.settings_crossfade_title)
+            val crossfadeSeconds = settings.crossfadeSeconds.coerceIn(0, CROSSFADE_MAX_SECONDS)
+            SelectionSettingCard(
+                title = crossfadeTitle,
+                subtitle = if (crossfadeSeconds > 0) {
+                    stringResource(
+                        Res.string.settings_crossfade_subtitle_on,
+                        stringResource(Res.string.settings_crossfade_seconds, crossfadeSeconds))
+                } else {
+                    stringResource(Res.string.settings_crossfade_subtitle_off)
+                },
+                icon = { SettingsItemIcon(Iconsax.IconsaxSound, crossfadeTitle) },
+                selectedOption = crossfadeSeconds,
+                options = CROSSFADE_SECONDS_OPTIONS,
+                optionLabel = { seconds ->
+                    if (seconds == 0) {
+                        stringResource(Res.string.settings_crossfade_off)
+                    } else {
+                        stringResource(Res.string.settings_crossfade_seconds, seconds)
+                    }
+                },
+                onOptionSelected = { seconds ->
+                    settingsViewModel.updateSettings { copy(crossfadeSeconds = seconds) }
+                }
+            )
         }
         add {
             SwitchSettingCard(

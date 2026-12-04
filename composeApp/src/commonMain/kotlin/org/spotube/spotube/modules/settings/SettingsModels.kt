@@ -67,6 +67,8 @@ data class UserSettings(
     val playbackProxyServerPort: Int = 14769,
     /** Applied to this device's own output by `EqualizerService`. */
     val equalizer: EqualizerSettings = EqualizerSettings(),
+    /** Seconds the end of a track overlaps the next (`CrossfadeService`); 0 is off. */
+    val crossfadeSeconds: Int = 0,
 
     // Remote Control (LAN)
     val allowRemoteControl: Boolean = false,
