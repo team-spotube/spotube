@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.core.di
 
+import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
 import kotlinx.coroutines.flow.map
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeService
 import org.koin.core.module.dsl.onClose
@@ -347,6 +348,7 @@ val sharedModules = module {
     single {
         CrossfadeService(get(), get(), jamActive = get<JamRoomService>().role.map { it != null })
     } withOptions { createdAtStart() }
+    single { NowPlayingDisplay(get(), get(), get()) }
 
     // JSON theme engine: live player facts for `ctx.player.*`
     single { org.spotube.spotube.core.ui.theming.engine.ThemeContextService(get()) }

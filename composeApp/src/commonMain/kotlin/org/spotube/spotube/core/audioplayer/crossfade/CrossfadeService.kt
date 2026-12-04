@@ -26,6 +26,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -68,6 +71,15 @@ class CrossfadeService(
 
     /** The running fade; a new one is never prepared while it lasts. */
     private var fadeJob: Job? = null
+
+    private val _outgoing = MutableStateFlow<CrossfadeOutgoing?>(null)
+
+    /**
+     * The track fading out, until the incoming one becomes the louder of the two. Display only:
+     * player screens keep showing it meanwhile (`NowPlayingDisplay`); everything else follows the
+     * main player, which already moved on.
+     */
+    val outgoing: StateFlow<CrossfadeOutgoing?> = _outgoing.asStateFlow()
 
     init {
         if (support != null) {
@@ -184,6 +196,7 @@ class CrossfadeService(
             }
 
             val next = audioPlayer.playlistFlow.value.getOrNull(nextIndex) ?: return false
+            _outgoing.value = CrossfadeOutgoing(current, handOverAt, duration)
             handOverTo(support, tail, next, nextIndex)
             handedOver = true
             // The outgoing track fades out over what is left of it, so it reaches silence right as
@@ -198,6 +211,7 @@ class CrossfadeService(
             return false
         } finally {
             if (!handedOver) {
+                _outgoing.value = null
                 tail.release()
                 // A pause during the hand-over cancels it with the main player partly ducked.
                 withContext(NonCancellable) { support.setMainFadeGain(1f) }
@@ -232,6 +246,7 @@ class CrossfadeService(
         fade: Duration) {
         var tailGain = 1f
         var tailDone = false
+        var tailPosition = handOverAt
         // Right after the jump some players still report the old track's position for a moment;
         // the new track counts as started once its position is back near 0 (or after a while,
         // in case the user seeked it straight away).
@@ -248,7 +263,8 @@ class CrossfadeService(
                             state == PlayerState.PAUSED -> if (tail.isPlaying()) tail.pause()
                             else -> {
                                 if (!tail.isPlaying()) tail.resume()
-                                val progress = ((tail.position() - handOverAt) / fadeOut).toFloat()
+                                tailPosition = tail.position()
+                                val progress = ((tailPosition - handOverAt) / fadeOut).toFloat()
                                 tailGain = crossfadeOutGain(progress)
                                 tail.setGain(tailGain)
                                 if (progress >= 1f) tailDone = true
@@ -261,7 +277,15 @@ class CrossfadeService(
                         mainStarted = mainPosition < handOverAt - fade || handedOverAt.elapsedNow() > MAIN_START_GRACE
                     }
                     val mainProgress = if (mainStarted) (mainPosition / fade).toFloat() else 0f
-                    support.setMainFadeGain(crossfadeInGain(mainProgress))
+                    val mainGain = crossfadeInGain(mainProgress)
+                    support.setMainFadeGain(mainGain)
+                    _outgoing.value?.let { shown ->
+                        _outgoing.value = when {
+                            tailDone || mainGain >= tailGain -> null // past the midpoint: show the new track
+                            tailPosition - shown.position >= DISPLAY_STEP -> shown.copy(position = tailPosition)
+                            else -> shown
+                        }
+                    }
                     if (tailDone && mainProgress >= 1f) break
                     delay(FAST_POLL)
                 }
@@ -271,6 +295,7 @@ class CrossfadeService(
         } catch (e: Exception) {
             log.w(e) { "Crossfade interrupted" }
         } finally {
+            _outgoing.value = null
             withContext(NonCancellable) {
                 if (!tailDone) fadeOutAndRelease(tail, tailGain)
                 support.setMainFadeGain(1f)
@@ -301,6 +326,12 @@ class CrossfadeService(
         val MAIN_START_GRACE = 5.seconds
         val TAIL_SEEK_AFTER = 750.milliseconds
         val MIN_FADE_OUT = 1.seconds
+
+        /** How often the outgoing track's shown position moves on; like the players' own updates. */
+        val DISPLAY_STEP = 250.milliseconds
         val FADE_TIMEOUT_SLACK = 30.seconds
     }
 }
+
+/** The track a crossfade is fading out, as player screens show it: see [CrossfadeService.outgoing]. */
+data class CrossfadeOutgoing(val item: MediaItem, val position: Duration, val duration: Duration)

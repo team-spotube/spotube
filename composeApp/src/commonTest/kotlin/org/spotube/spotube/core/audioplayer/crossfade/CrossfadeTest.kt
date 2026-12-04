@@ -115,6 +115,34 @@ class CrossfadeTest {
     }
 
     @Test
+    fun theOutgoingTrackStaysOnScreenUntilTheMidpoint() = runTest {
+        val sim = Sim(this, fadeSeconds = 6)
+        sim.player.startPlaying(listOf(item("a"), item("b")))
+        advanceTimeBy(53.seconds)
+        assertNull(sim.service.outgoing.value)
+
+        advanceTimeBy(2.seconds) // 55 s: player already on b, screen still on a
+        assertEquals("b", sim.player.currentMediaItemFlow.value?.title)
+        val shown = sim.service.outgoing.value
+        assertEquals("a", shown?.item?.title)
+        assertTrue(shown!!.position in 54.seconds..55.5.seconds, "shows a's position, was ${shown.position}")
+        assertEquals(60.seconds, shown.duration)
+
+        advanceTimeBy(3.seconds) // 58 s: b is now the louder one
+        assertNull(sim.service.outgoing.value)
+    }
+
+    @Test
+    fun aSkipMidFadeShowsTheNewTrackAtOnce() = runTest {
+        val sim = Sim(this, fadeSeconds = 6)
+        sim.player.startPlaying(listOf(item("a"), item("b"), item("c")))
+        advanceTimeBy(55.seconds)
+        sim.player.userJump(2)
+        advanceTimeBy(100.milliseconds)
+        assertNull(sim.service.outgoing.value)
+    }
+
+    @Test
     fun handOverStartsWhereTheTailWaits() = runTest {
         val sim = Sim(this, fadeSeconds = 6)
         sim.player.startPlaying(listOf(item("a"), item("b")))
@@ -219,8 +247,10 @@ class CrossfadeTest {
             SimTail(now, tailStarts, tailHonoursStart).also { tails += it }
         }
 
+        val service: CrossfadeService
+
         init {
-            CrossfadeService(
+            service = CrossfadeService(
                 player,
                 object : UserSettingsSource {
                     override val userSettings: StateFlow<UserSettings> = MutableStateFlow(UserSettings(crossfadeSeconds = fadeSeconds))

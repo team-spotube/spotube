@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.shell
 
+import org.koin.compose.koinInject
+import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,13 +86,15 @@ internal data class PlayerUiState(
 @Composable
 internal fun rememberPlayerUiState(
     audioPlayer: AudioPlayerInterface,
-    audioPlayerQueue: AudioPlayerQueue
+    audioPlayerQueue: AudioPlayerQueue,
+    nowPlaying: NowPlayingDisplay = koinInject()
 ): PlayerUiState {
     val queue by audioPlayerQueue.queueFlow.collectAsState(initial = emptyList())
-    val currentQueueEntry by audioPlayerQueue.currentQueueEntryFlow.collectAsState(initial = null)
+    // Track and progress as shown: a crossfade keeps the outgoing track up until its midpoint.
+    val currentQueueEntry by nowPlaying.entry.collectAsState()
     val playerState by audioPlayer.playerStateFlow.collectAsState()
-    val position by audioPlayer.positionFlow.collectAsState()
-    val duration by audioPlayer.durationFlow.collectAsState()
+    val position by nowPlaying.position.collectAsState()
+    val duration by nowPlaying.duration.collectAsState()
     val loopState by audioPlayer.loopStateFlow.collectAsState()
     val isShuffling by audioPlayer.shuffleModeFlow.collectAsState()
     val volume by audioPlayer.volumeFlow.collectAsState()
