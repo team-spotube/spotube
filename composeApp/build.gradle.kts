@@ -56,8 +56,18 @@ val buildNumber = 48
 // Desktop icon channel; Android picks its icons via the stable/nightly product flavor. Use -Pnightly=true.
 val isNightly = providers.gradleProperty("nightly").map { it.toBoolean() }.getOrElse(false)
 val desktopIconDir = if (isNightly) "icons/nightly" else "icons/stable"
+// Per-machine, git-ignored settings (signing, and buildNumber below).
+val localProps = Properties().apply {
+    val propertiesFile = project.file("local.properties")
+    if (propertiesFile.exists()) {
+        FileInputStream(propertiesFile).use { load(it) }
+    }
+}
 // Nightlies are numbered by the CI run (-PbuildNumber=<run>, or GITHUB_RUN_NUMBER) so every build is traceable to its run.
+// Locally, put buildNumber=<installed nightly's number or higher> in composeApp/local.properties so a
+// debug build (e.g. from Android Studio) installs over the nightly instead of failing as a downgrade.
 val nightlyBuildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull()
+    ?: localProps.getProperty("buildNumber")?.trim()?.toIntOrNull()
     ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
     ?: buildNumber
 // Production = shipping artifacts (installers, distributables, native images). Size/speed
@@ -403,12 +413,7 @@ android {
         }
     }
 
-    val secretProps = Properties().apply {
-        val propertiesFile = project.file("local.properties")
-        if (propertiesFile.exists()) {
-            load(FileInputStream(propertiesFile))
-        }
-    }
+    val secretProps = localProps
 
     signingConfigs {
         create("release") {
