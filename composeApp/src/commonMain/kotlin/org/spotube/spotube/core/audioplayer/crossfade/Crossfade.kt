@@ -56,6 +56,9 @@ interface CrossfadeTailPlayer {
     suspend fun start(item: MediaItem, start: Duration)
     suspend fun pause()
     suspend fun resume()
+
+    /** Only used when the player didn't honour the start offset of [start]. */
+    suspend fun seekTo(position: Duration)
     suspend fun position(): Duration
     suspend fun isPlaying(): Boolean
 

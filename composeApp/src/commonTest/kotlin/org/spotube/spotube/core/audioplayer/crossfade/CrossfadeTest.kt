@@ -116,6 +116,17 @@ class CrossfadeTest {
     }
 
     @Test
+    fun aTailThatIgnoresTheStartOffsetIsSeekedThere() = runTest {
+        // libVLC reports "playing" at 0 s before (or instead of) applying :start-time.
+        val sim = Sim(this, fadeSeconds = 6, tailHonoursStart = false)
+        sim.player.startPlaying(listOf(item("a"), item("b")))
+        advanceTimeBy(56.seconds)
+        assertEquals(listOf(1), sim.player.jumps)
+        val jumpAt = sim.player.jumpTimes.single()
+        assertTrue(jumpAt in 54_000L..54_500L, "jumped at $jumpAt ms")
+    }
+
+    @Test
     fun offLastTrackLoopOneAndJamDontCrossfade() = runTest {
         val off = Sim(this, fadeSeconds = 0)
         off.player.startPlaying(listOf(item("a"), item("b")))
@@ -190,10 +201,11 @@ class CrossfadeTest {
         fadeSeconds: Int,
         loop: LoopState = LoopState.NONE,
         jam: Boolean = false,
-        tailStarts: Boolean = true) {
+        tailStarts: Boolean = true,
+        tailHonoursStart: Boolean = true) {
         val tails = mutableListOf<SimTail>()
         val player = SimPlayer({ scope.testScheduler.currentTime }, loop) { now ->
-            SimTail(now, tailStarts).also { tails += it }
+            SimTail(now, tailStarts, tailHonoursStart).also { tails += it }
         }
 
         init {
@@ -207,7 +219,10 @@ class CrossfadeTest {
         }
     }
 
-    private class SimTail(private val now: () -> Long, private val starts: Boolean) : CrossfadeTailPlayer {
+    private class SimTail(
+        private val now: () -> Long,
+        private val starts: Boolean,
+        private val honoursStart: Boolean) : CrossfadeTailPlayer {
         var gain = 0f
         var released = false
         var startedAt: Duration = Duration.ZERO
@@ -228,7 +243,7 @@ class CrossfadeTest {
         override suspend fun start(item: MediaItem, start: Duration) {
             this.item = item
             startedAt = start
-            basePosMs = start.inWholeMilliseconds
+            basePosMs = if (honoursStart) start.inWholeMilliseconds else 0L
             if (starts) openAt = now() + 300 // opening latency
         }
 
@@ -240,6 +255,12 @@ class CrossfadeTest {
 
         override suspend fun resume() {
             if (playingSince == null) playingSince = now()
+        }
+
+        override suspend fun seekTo(position: Duration) {
+            open()
+            basePosMs = position.inWholeMilliseconds
+            if (playingSince != null) playingSince = now()
         }
 
         override suspend fun position(): Duration {

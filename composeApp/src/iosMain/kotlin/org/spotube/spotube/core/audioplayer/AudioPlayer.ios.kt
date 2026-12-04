@@ -553,6 +553,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (!released) tail.play()
         }
 
+        override suspend fun seekTo(position: Duration) {
+            if (released) return
+            clock.report(position.inWholeMilliseconds)
+            tail.seekTo(position.inWholeMilliseconds)
+        }
+
         override suspend fun position(): Duration = (clock.now(speed) ?: 0L).milliseconds
 
         override suspend fun isPlaying(): Boolean = !released && state == NativePlayerState.PLAYING

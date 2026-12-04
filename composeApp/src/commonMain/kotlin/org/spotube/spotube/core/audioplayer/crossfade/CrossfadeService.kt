@@ -76,7 +76,9 @@ class CrossfadeService(
                     settings.userSettings,
                     jamActive ?: flowOf(false),
                     audioPlayer.playerStateFlow) { s, jam, state ->
-                    if (jam || state != PlayerState.PLAYING) Duration.ZERO else crossfadeDuration(s.crossfadeSeconds)
+                    // Buffering/ready blips (libVLC reports them all the time while playing) must not
+                    // restart the watch: that would drop a prepared tail. Only a real stop does.
+                    if (jam || state !in RUNNING_STATES) Duration.ZERO else crossfadeDuration(s.crossfadeSeconds)
                 }.distinctUntilChanged().collectLatest { fade ->
                     if (fade > Duration.ZERO) watch(support, fade)
                 }
@@ -139,6 +141,26 @@ class CrossfadeService(
                 log.w { "Tail player didn't start, playing ${current.title} out without a crossfade" }
                 return false
             }
+            // "Playing" can come before the start offset shows in the position (libVLC), and a
+            // player may ignore the offset altogether: wait for it, seeking there once if needed.
+            val inPlace = withTimeoutOrNull(TAIL_START_TIMEOUT) {
+                var waited = Duration.ZERO
+                var sought = false
+                while (tail.position() < fadeStart - SEEK_TOLERANCE) {
+                    if (tail.isFinished()) return@withTimeoutOrNull false
+                    if (!sought && waited > TAIL_SEEK_AFTER) {
+                        tail.seekTo(fadeStart)
+                        sought = true
+                    }
+                    delay(FAST_POLL)
+                    waited += FAST_POLL
+                }
+                true
+            } == true
+            if (!inPlace) {
+                log.w { "Tail player never reached ${fadeStart}, playing ${current.title} out without a crossfade" }
+                return false
+            }
             tail.pause()
             tail.setGain(0f)
             val handOverAt = tail.position()
@@ -148,11 +170,17 @@ class CrossfadeService(
                 if (audioPlayer.currentMediaItemFlow.value?.url != current.url) return true
                 val position = support.mainPosition()
                 if (position >= handOverAt) break
-                if (position < fadeStart - CROSSFADE_PREPARE_LEAD - SEEK_TOLERANCE) return true // seeked back: try again later
+                if (position < fadeStart - CROSSFADE_PREPARE_LEAD - SEEK_TOLERANCE) {
+                    log.d { "Seeked back before the crossfade of ${current.title}, preparing again later" }
+                    return true
+                }
                 val remaining = handOverAt - position
                 delay(if (remaining > 1.seconds) (remaining - 500.milliseconds).coerceAtMost(IDLE_POLL) else FAST_POLL)
             }
-            if (support.mainPosition() > handOverAt + SEEK_TOLERANCE) return false // seeked past it
+            if (support.mainPosition() > handOverAt + SEEK_TOLERANCE) {
+                log.d { "Seeked past the crossfade of ${current.title}" }
+                return false
+            }
 
             val next = audioPlayer.playlistFlow.value.getOrNull(nextIndex) ?: return false
             handOverTo(support, tail, next, nextIndex)
@@ -258,6 +286,7 @@ class CrossfadeService(
     }
 
     private companion object {
+        val RUNNING_STATES = setOf(PlayerState.PLAYING, PlayerState.BUFFERING, PlayerState.READY)
         val IDLE_POLL = 500.milliseconds
         val FAST_POLL = 25.milliseconds
         val HAND_OVER = 150.milliseconds
@@ -265,6 +294,7 @@ class CrossfadeService(
         val SEEK_TOLERANCE = 1.seconds
         val TAIL_START_TIMEOUT = 8.seconds
         val MAIN_START_GRACE = 5.seconds
+        val TAIL_SEEK_AFTER = 750.milliseconds
         val FADE_TIMEOUT_SLACK = 30.seconds
     }
 }

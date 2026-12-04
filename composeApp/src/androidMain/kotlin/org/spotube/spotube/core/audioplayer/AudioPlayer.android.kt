@@ -641,6 +641,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (!released) player.play()
         }
 
+        override suspend fun seekTo(position: Duration) = withContext(Dispatchers.Main) {
+            if (!released) player.seekTo(position.inWholeMilliseconds)
+        }
+
         override suspend fun position(): Duration = withContext(Dispatchers.Main) {
             if (released) Duration.ZERO else player.currentPosition.coerceAtLeast(0).milliseconds
         }
