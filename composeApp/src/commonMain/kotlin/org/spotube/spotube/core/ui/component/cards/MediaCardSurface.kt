@@ -5,8 +5,10 @@ package org.spotube.spotube.core.ui.component.cards
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,7 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.lerp
 import androidx.compose.foundation.layout.width
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
@@ -41,12 +48,15 @@ import org.spotube.millennium.theme.millenniumSurface
  * [AppState.Default] (or [AppState.Error] when blacklisted) and the lit props are Hovered/Focused/Pressed. A single
  * animated fraction interpolates between the two, so no theme work happens per frame.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MediaCardSurface(
     modifier: Modifier,
     onClick: (() -> Unit)?,
     interactive: Boolean = onClick != null,
     isBlacklisted: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onRightClick: ((Offset) -> Unit)? = null,
     content: @Composable (highlighted: Boolean) -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -92,12 +102,36 @@ internal fun MediaCardSurface(
             .focusGroup()
             .hoverable(interaction, enabled = interactive)
             .then(
-                if (onClick != null) Modifier.millenniumActionPointer().clickable(
-                    interactionSource = interaction,
-                    indication = LocalIndication.current,
-                    role = Role.Button,
-                    onClick = onClick
-                ) else Modifier
+                if (onRightClick != null) Modifier.pointerInput(onRightClick) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                val pos = event.changes.firstOrNull()?.position ?: Offset.Zero
+                                event.changes.forEach { it.consume() }
+                                onRightClick(pos)
+                            }
+                        }
+                    }
+                } else Modifier
+            )
+            .then(
+                when {
+                    onLongClick != null -> Modifier.millenniumActionPointer().combinedClickable(
+                        interactionSource = interaction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = { onClick?.invoke() },
+                        onLongClick = onLongClick
+                    )
+                    onClick != null -> Modifier.millenniumActionPointer().clickable(
+                        interactionSource = interaction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = onClick
+                    )
+                    else -> Modifier
+                }
             )
     ) { content(hovered || focused || groupFocused) }
 }

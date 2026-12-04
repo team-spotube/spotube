@@ -241,6 +241,34 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
         return fallback
     }
 
+    override suspend fun search(query: String): List<AudioSource> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val results = linkedMapOf<String, AudioSource.Basic>()
+        for (kind in listOf(SearchKind.SONGS, SearchKind.VIDEOS)) {
+            val found = runCatching { newPipeService.searchVideos(trimmed, kind) }.getOrDefault(emptyList())
+            for (video in found) {
+                if (video.id in results) continue
+                results[video.id] = AudioSource.Basic(
+                    id = video.id,
+                    title = video.title,
+                    artist = video.uploader,
+                    album = null,
+                    thumbnails = listOf(
+                        Thumbnail(
+                            url = video.thumbnailUrl,
+                            width = 300,
+                            height = 300
+                        )
+                    ),
+                    externalUri = "https://www.youtube.com/watch?v=${video.id}",
+                    confidence = 1f
+                )
+            }
+        }
+        return results.values.take(20)
+    }
+
     override suspend fun getStreamsOfAudioSource(source: AudioSource.Basic): List<AudioSource.Streamed> {
         return newPipeService.getVideoInfo(source.id).let { videoInfo ->
             listOf(

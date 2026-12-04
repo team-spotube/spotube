@@ -17,7 +17,47 @@
 
 package org.spotube.spotube.modules.library.local_tracks.media
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/**
+ * Encodes a [ByteArray] as a compact Base64 string instead of a JSON integer array (which is ~4x
+ * larger and caused OOMs on Android when serializing large local libraries, #3260), while still
+ * decoding legacy JSON number arrays written by earlier builds.
+ */
+@OptIn(ExperimentalEncodingApi::class)
+internal object CompactByteArraySerializer : KSerializer<ByteArray> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("CompactByteArray", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: ByteArray) {
+        encoder.encodeString(Base64.encode(value))
+    }
+
+    override fun deserialize(decoder: Decoder): ByteArray {
+        if (decoder is JsonDecoder) {
+            return when (val element = decoder.decodeJsonElement()) {
+                is JsonPrimitive -> Base64.decode(element.content)
+                is JsonArray -> ByteArray(element.size) { index ->
+                    (element[index] as JsonPrimitive).int.toByte()
+                }
+                else -> ByteArray(0)
+            }
+        }
+        return Base64.decode(decoder.decodeString())
+    }
+}
 
 @Serializable
 data class LocalMediaTrack(
@@ -26,6 +66,7 @@ data class LocalMediaTrack(
     val artists: List<String>,
     val durationMs: Long,
     val album: String? = null,
+    @Serializable(with = CompactByteArraySerializer::class)
     val coverBytes: ByteArray? = null,
     /** Filesystem location for browsing and file actions, even if playback uses a MediaStore URI. */
     val browserPath: String? = null,

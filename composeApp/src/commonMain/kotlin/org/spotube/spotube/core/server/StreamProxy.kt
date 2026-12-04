@@ -40,6 +40,7 @@ import io.ktor.http.encodeURLParameter
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import io.ktor.util.cio.ChannelWriteException
+import io.ktor.utils.io.ClosedByteChannelException
 import io.ktor.utils.io.ClosedWriteChannelException
 import io.ktor.utils.io.copyTo
 import io.ktor.utils.io.readAvailable
@@ -312,7 +313,7 @@ internal class StreamProxy(
 
         call.respond(object : OutgoingContent.WriteChannelContent() {
             override val status: HttpStatusCode = response.status
-            override val headers: Headers = downstreamHeaders
+            override val headers: Headers = downstreamHeaders.passthroughForPlayer()
             override val contentLength: Long? = downstreamContentLength
             override val contentType: ContentType? =
                 downstreamHeaders[HttpHeaders.ContentType]?.let(ContentType.Companion::parse)
@@ -458,7 +459,11 @@ internal class StreamProxy(
                     writeBody(channel)
                     logger.i { "[Req] finished writing body for $trackId in ${writeStart.elapsedNow()}" }
                 } catch (e: Throwable) {
-                    logger.i(e) { "[Req] body write for $trackId aborted after ${writeStart.elapsedNow()}: ${e::class.simpleName}: ${e.message}" }
+                    if (e.isClientDisconnect()) {
+                        logger.d { "[Req] body write for $trackId aborted after ${writeStart.elapsedNow()} (player closed connection)" }
+                    } else {
+                        logger.i(e) { "[Req] body write for $trackId aborted after ${writeStart.elapsedNow()}: ${e::class.simpleName}: ${e.message}" }
+                    }
                     throw e
                 }
             }
@@ -612,7 +617,7 @@ internal class StreamProxy(
      */
     private fun Throwable.isClientDisconnect(): Boolean =
         generateSequence(this) { it.cause }.take(10).any {
-            it is ChannelWriteException || it is ClosedWriteChannelException ||
+            it is ChannelWriteException || it is ClosedWriteChannelException || it is ClosedByteChannelException ||
                 (it is IOException && it.message?.contains("Broken pipe", ignoreCase = true) == true)
         }
 

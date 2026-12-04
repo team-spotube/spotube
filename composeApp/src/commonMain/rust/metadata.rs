@@ -4,6 +4,7 @@ use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::picture::{Picture, PictureType};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, Tag, TagExt};
+use lofty::tag::items::Timestamp;
 use std::path::Path;
 
 #[derive(uniffi::Record)]
@@ -84,7 +85,10 @@ fn extract_audio_metadata(tagged_file: &TaggedFile) -> AudioMetadata {
         disc_number = tag.disk();
 
         if let Some(pic) = tag.pictures().first() {
-            cover_bytes = Some(pic.data().to_vec());
+            // Skip absurdly large/corrupt embedded pictures so they cannot OOM the JVM/Android heap (#3260).
+            if pic.data().len() <= 16 * 1024 * 1024 {
+                cover_bytes = Some(pic.data().to_vec());
+            }
         }
     }
 
@@ -107,6 +111,7 @@ pub fn write_audio_metadata(
     album: Option<String>,
     track_number: Option<i32>,
     disc_number: Option<i32>,
+    year: Option<i32>,
     cover_bytes: Option<Vec<u8>>,
 ) -> Result<(), AudioTagError> {
     let path = Path::new(&file_path);
@@ -119,7 +124,7 @@ pub fn write_audio_metadata(
         .read()
         .map_err(|e| tag_format_error(e, false))?;
 
-    let tag = updated_audio_tag(tagged_file, title, artists, album, track_number, disc_number, cover_bytes)?;
+    let tag = updated_audio_tag(tagged_file, title, artists, album, track_number, disc_number, year, cover_bytes)?;
     tag.save_to_path(path, WriteOptions::default())
         .map_err(|e| tag_format_error(e, true))
 }
@@ -150,6 +155,7 @@ pub fn write_audio_metadata_to_descriptor(
     album: Option<String>,
     track_number: Option<i32>,
     disc_number: Option<i32>,
+    year: Option<i32>,
     cover_bytes: Option<Vec<u8>>,
 ) -> Result<(), AudioTagError> {
     #[cfg(unix)]
@@ -157,14 +163,14 @@ pub fn write_audio_metadata_to_descriptor(
         use std::io::Seek;
         let mut file = duplicate_audio_descriptor(descriptor)?;
         let info = read_descriptor_tags(&mut file, &display_name)?;
-        let tag = updated_audio_tag(info, title, artists, album, track_number, disc_number, cover_bytes)?;
+        let tag = updated_audio_tag(info, title, artists, album, track_number, disc_number, year, cover_bytes)?;
         file.rewind().map_err(|e| AudioTagError::WriteError { reason: e.to_string() })?;
         tag.save_to(&mut file, WriteOptions::default())
             .map_err(|e| tag_format_error(e, true))
     }
     #[cfg(not(unix))]
     {
-        let _ = (descriptor, display_name, title, artists, album, track_number, disc_number, cover_bytes);
+        let _ = (descriptor, display_name, title, artists, album, track_number, disc_number, year, cover_bytes);
         Err(AudioTagError::WriteError { reason: "File descriptors are not supported on this platform".into() })
     }
 }
@@ -213,6 +219,7 @@ fn updated_audio_tag(
     album: Option<String>,
     track_number: Option<i32>,
     disc_number: Option<i32>,
+    year: Option<i32>,
     cover_bytes: Option<Vec<u8>>,
 ) -> Result<Tag, AudioTagError> {
     // An old MP3 can have only ID3v1. Updating that tag truncates titles and cannot save art.
@@ -245,6 +252,10 @@ fn updated_audio_tag(
         tag.remove_disk();
     }
 
+    if let Some(y) = year.and_then(|v| u16::try_from(v).ok()).filter(|&v| v > 0) {
+        tag.set_date(Timestamp { year: y, ..Timestamp::default() });
+    }
+
     if let Some(bytes) = cover_bytes {
         let mut picture = Picture::from_reader(&mut bytes.as_slice()).map_err(|_| AudioTagError::UnsupportedCover)?;
         picture.set_pic_type(PictureType::CoverFront);
@@ -273,7 +284,7 @@ mod tests {
         // One 16-bit mono sample at 8 kHz, enough for a valid waveform container.
         file.write_all(b"RIFF\x26\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x02\x00\x00\x00\x00\x00").unwrap();
         let result = write_audio_metadata_to_descriptor(file.as_raw_fd(), "test.wav".into(),
-            "Permission test".into(), "Spotube".into(), None, None, None, None);
+            "Permission test".into(), "Spotube".into(), None, None, None, None, None);
         let observed = read_audio_metadata(path.to_string_lossy().into_owned());
         let from_descriptor = read_audio_metadata_from_descriptor(file.as_raw_fd(), "test.wav".into());
         let handle_still_open = file.rewind().is_ok();
@@ -291,10 +302,11 @@ mod tests {
         use lofty::tag::TagType;
         let file = TaggedFile::new(FileType::Mpeg, FileProperties::default(), vec![Tag::new(TagType::Id3v1)]);
         let title = "This is a full-length title that does not fit in ID3v1";
-        let tag = updated_audio_tag(file, title.into(), "Artist".into(), Some("Album".into()), Some(2), Some(1), None).unwrap();
+        let tag = updated_audio_tag(file, title.into(), "Artist".into(), Some("Album".into()), Some(2), Some(1), Some(2024), None).unwrap();
         assert_eq!(tag.tag_type(), TagType::Id3v2);
         assert_eq!(tag.title().as_deref(), Some(title));
         assert_eq!(tag.disk(), Some(1));
+        assert_eq!(tag.date().map(|d| d.year), Some(2024));
     }
 
     #[test]
@@ -305,7 +317,7 @@ mod tests {
         let mut file = OpenOptions::new().read(true).write(true).create_new(true).open(&path).unwrap();
         file.write_all(original).unwrap();
         let result = write_audio_metadata_to_descriptor(file.as_raw_fd(), "test.wma".into(),
-            "Permission test".into(), "Spotube".into(), None, None, None, None);
+            "Permission test".into(), "Spotube".into(), None, None, None, None, None);
         let observed = std::fs::read(&path).unwrap();
         std::fs::remove_file(path).unwrap();
 

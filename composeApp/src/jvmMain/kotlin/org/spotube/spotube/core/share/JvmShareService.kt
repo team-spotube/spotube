@@ -17,13 +17,51 @@
 
 package org.spotube.spotube.core.share
 
-import org.spotube.spotube.core.share.ShareService
+import co.touchlab.kermit.Logger
+import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.util.concurrent.TimeUnit
 
 class JvmShareService : ShareService {
+    private val logger = Logger.withTag("JvmShareService")
+
     override fun share(url: String, title: String) {
-        val selection = StringSelection(url)
-        Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, null)
+        if (!GraphicsEnvironment.isHeadless()) {
+            val copied = runCatching {
+                Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(url), null)
+                true
+            }.getOrDefault(false)
+            if (copied) return
+        }
+
+        // Nucleus runs with headless AWT (Tao/Wry); run native OS clipboard tools off the UI thread.
+        Thread({
+            val os = System.getProperty("os.name").orEmpty().lowercase()
+            val commands: List<List<String>> = when {
+                os.contains("mac") -> listOf(listOf("pbcopy"))
+                os.contains("win") -> listOf(listOf("clip"))
+                else -> listOf(
+                    listOf("wl-copy"),
+                    listOf("xclip", "-selection", "clipboard"),
+                    listOf("xsel", "--clipboard", "--input")
+                )
+            }
+            for (cmd in commands) {
+                val ok = runCatching {
+                    val process = ProcessBuilder(cmd)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .start()
+                    process.outputStream.use { it.write(url.toByteArray(Charsets.UTF_8)) }
+                    process.waitFor(2, TimeUnit.SECONDS) && process.exitValue() == 0
+                }.getOrDefault(false)
+                if (ok) return@Thread
+            }
+            logger.w { "Unable to copy share URL to clipboard on this desktop environment" }
+        }, "spotube-clipboard").apply {
+            isDaemon = true
+            start()
+        }
     }
 }

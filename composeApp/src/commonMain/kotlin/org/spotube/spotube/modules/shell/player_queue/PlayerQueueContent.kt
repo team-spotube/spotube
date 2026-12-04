@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,28 +50,43 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
 import org.spotube.spotube.core.jam.JamParticipant
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
+import org.spotube.spotube.core.ui.component.AdaptiveDropdownBottomSheet
+import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.PlayersSlots
+import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
+import org.spotube.spotube.modules.library.playlist.PlaylistFormSheet
+import org.spotube.spotube.modules.library.playlist.PlaylistFormSource
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
+import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
+import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.resources.iconsax.IconsaxDragHandle
+import org.spotube.spotube.resources.iconsax.IconsaxMusicPlaylist
 import org.spotube.spotube.resources.iconsax.IconsaxMusicSquareRemove
+import org.spotube.spotube.resources.iconsax.IconsaxNext
+import org.spotube.spotube.resources.iconsax.IconsaxPlay
+import org.spotube.spotube.resources.iconsax.IconsaxShare
 import org.spotube.spotube.resources.iconsax.IconsaxTrash
 import org.spotube.spotube.resources.iconsax.IconsaxUserRemove
+import org.spotube.spotube.resources.iconsax.User
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
-import org.spotube.millennium.composables.MillenniumDropdownMenu
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
@@ -80,22 +96,7 @@ import org.spotube.millennium.composables.MillenniumTextField
 import org.spotube.millennium.composables.MillenniumTooltip
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.queue_clear_queue
-import spotube.composeapp.generated.resources.queue_filter_queue
-import spotube.composeapp.generated.resources.queue_no_queue_entries
-import spotube.composeapp.generated.resources.queue_title
-import spotube.composeapp.generated.resources.jam_participants_ban
-import spotube.composeapp.generated.resources.jam_participants_host
-import spotube.composeapp.generated.resources.player_more_options_content_description
-import spotube.composeapp.generated.resources.queue_item_subtitle_added_by
-import spotube.composeapp.generated.resources.queue_participant_ban_description
-import spotube.composeapp.generated.resources.queue_participant_kick
-import spotube.composeapp.generated.resources.queue_participant_kick_description
-import spotube.composeapp.generated.resources.queue_participant_remove_suggestions
-import spotube.composeapp.generated.resources.queue_participant_remove_suggestions_description
-import spotube.composeapp.generated.resources.queue_remove_from_queue
-import spotube.composeapp.generated.resources.queue_reorder_content_description
+import spotube.composeapp.generated.resources.*
 
 @Composable
 fun PlayerQueueContent(
@@ -103,6 +104,7 @@ fun PlayerQueueContent(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.queueContentUiState.collectAsState()
+    val saveQueueFormState by viewModel.saveQueueFormState.collectAsState()
     val displayItems = state.displayItems
     val filterQuery = state.filterQuery
     val isFiltered = state.isFiltered
@@ -144,6 +146,19 @@ fun PlayerQueueContent(
                     placeholder = stringResource(Res.string.queue_filter_queue),
                     modifier = Modifier.weight(1f)
                 )
+                if (state.canSaveAsPlaylist) {
+                    MillenniumTooltip(stringResource(Res.string.queue_save_as_playlist)) {
+                        MillenniumIconButton(
+                            onClick = viewModel::openSaveQueueDialog,
+                            style = MillenniumIconButtonStyle.Quiet
+                        ) {
+                            AppIcon(
+                                Iconsax.IconsaxMusicPlaylist,
+                                contentDescription = stringResource(Res.string.queue_save_as_playlist)
+                            )
+                        }
+                    }
+                }
                 if (!isReadOnly) {
                     MillenniumTooltip(stringResource(Res.string.queue_clear_queue)) {
                         MillenniumIconButton(
@@ -177,10 +192,20 @@ fun PlayerQueueContent(
                                 item = item,
                                 reorderScope = if (isFiltered || isReadOnly) null else this,
                                 onPlayClick = { viewModel.playQueueItem(item.originalIndex) },
+                                onPlayNextClick = { viewModel.moveQueueItemNext(item.originalIndex) },
+                                onAddToPlaylistClick = { viewModel.openAddToPlaylist(item) },
+                                onDownloadClick = { item.streamingTrack?.let(viewModel::downloadTrack) },
+                                onGoToAlbumClick = {
+                                    item.streamingTrack?.album?.id?.takeIf { it.isNotBlank() }?.let(viewModel::goToAlbum)
+                                },
+                                onGoToArtistClick = {
+                                    item.streamingTrack?.artists?.firstOrNull { it.id.isNotBlank() }?.id?.let(viewModel::goToArtist)
+                                },
+                                onShareClick = { item.streamingTrack?.let(viewModel::shareTrack) },
                                 onRemoveClick = { viewModel.removeQueueItem(item.originalIndex) },
                                 onDragStarted = { viewModel.onDragStart() },
                                 onDragStopped = { viewModel.onDragStop() },
-                                showOptions = !isReadOnly,
+                                isReadOnly = isReadOnly,
                                 enabled = !isReadOnly,
                                 onParticipantClick = { selectedParticipant = it })
                         }
@@ -196,6 +221,64 @@ fun PlayerQueueContent(
                     onKick = { viewModel.kickParticipant(participant.id) },
                     onBan = { viewModel.banParticipant(participant.id) },
                     onRemoveSuggestions = { viewModel.removeParticipantTracks(participant.id) })
+            }
+
+            PlaylistFormSheet(
+                visible = state.showSaveQueueDialog,
+                formState = saveQueueFormState,
+                onDismiss = viewModel::dismissSaveQueueDialog,
+                onSubmit = viewModel::saveQueueAsPlaylist,
+                onImagePicked = viewModel::onSaveQueueImagePicked,
+                showSourceChoice = state.hasStreamingTracks && state.hasLocalTracks,
+                defaultSource = if (state.hasStreamingTracks) PlaylistFormSource.Online else PlaylistFormSource.Local
+            )
+
+            AddToPlaylistPicker(
+                visible = state.trackForOnlinePlaylistPicker != null,
+                currentUserId = state.currentUserId,
+                onDismiss = viewModel::dismissAddToPlaylist,
+                onPlaylistSelected = viewModel::addTrackToOnlinePlaylist
+            )
+
+            if (state.trackPathForLocalPlaylistPicker != null) {
+                val title = stringResource(Res.string.local_playlist_picker_title)
+                AdaptiveDialogBottomSheet(
+                    onDismiss = viewModel::dismissAddToPlaylist,
+                    title = { Text(title, style = AppTheme.typography.titleMedium) },
+                    dialogTitle = title
+                ) {
+                    if (state.localPlaylists.isEmpty()) {
+                        Text(
+                            stringResource(Res.string.local_playlist_picker_empty),
+                            style = AppTheme.typography.bodyMedium,
+                            color = AppTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            state.localPlaylists.forEach { playlist ->
+                                MillenniumListTile(
+                                    onClick = { viewModel.addTrackToLocalPlaylist(playlist.id) },
+                                    leading = {
+                                        AppIcon(Iconsax.IconsaxMusicPlaylist, null, tint = AppTheme.colors.primary)
+                                    },
+                                    title = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    subtitle = {
+                                        Text(
+                                            pluralStringResource(
+                                                Res.plurals.library_local_tracks_count,
+                                                playlist.trackPaths.size,
+                                                playlist.trackPaths.size
+                                            ),
+                                            style = AppTheme.typography.bodySmall,
+                                            color = AppTheme.colors.onSurfaceVariant
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -308,18 +391,110 @@ private fun QueueItemRow(
     item: QueueItemUi,
     reorderScope: sh.calvin.reorderable.ReorderableCollectionItemScope?,
     onPlayClick: () -> Unit,
+    onPlayNextClick: () -> Unit,
+    onAddToPlaylistClick: () -> Unit,
+    onDownloadClick: () -> Unit,
+    onGoToAlbumClick: () -> Unit,
+    onGoToArtistClick: () -> Unit,
+    onShareClick: () -> Unit,
     onRemoveClick: () -> Unit,
     onDragStarted: () -> Unit,
     onDragStopped: () -> Unit,
-    showOptions: Boolean = true,
+    isReadOnly: Boolean = false,
     enabled: Boolean = true,
     onParticipantClick: (JamParticipant) -> Unit = {}
 ) {
-    var showMenu by remember { mutableStateOf(false) }
     val row = AppComponents.slot(PlayersSlots.PlayerQueueRow)[if (item.isCurrent) AppState.Selected else AppState.Default]
+    var buttonMenuOpen by remember { mutableStateOf(false) }
+    var contextMenuOpen by remember { mutableStateOf(false) }
+    var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
 
+    val hasMenuActions = !isReadOnly || item.streamingTrack != null || item.localTrackPath != null
+    val menuItems = if ((buttonMenuOpen || contextMenuOpen) && hasMenuActions) {
+        buildList {
+            if (!isReadOnly && !item.isCurrent) {
+                add(
+                    AdaptiveMenuItem(
+                        icon = Iconsax.IconsaxPlay,
+                        label = stringResource(Res.string.queue_play_now),
+                        onClick = onPlayClick
+                    )
+                )
+                add(
+                    AdaptiveMenuItem(
+                        icon = Iconsax.IconsaxNext,
+                        label = stringResource(Res.string.queue_play_next),
+                        onClick = onPlayNextClick
+                    )
+                )
+            }
+            if (item.streamingTrack != null || item.localTrackPath != null) {
+                add(
+                    AdaptiveMenuItem(
+                        icon = Iconsax.IconsaxMusicPlaylist,
+                        label = stringResource(Res.string.track_options_add_to_playlist),
+                        onClick = onAddToPlaylistClick
+                    )
+                )
+            }
+            item.streamingTrack?.let { track ->
+                add(
+                    AdaptiveMenuItem(
+                        icon = Iconsax.IconsaxDirectboxReceive,
+                        label = stringResource(Res.string.track_options_download),
+                        onClick = onDownloadClick
+                    )
+                )
+                if (track.album?.id?.isNotBlank() == true) {
+                    add(
+                        AdaptiveMenuItem(
+                            icon = Iconsax.IconsaxCd,
+                            label = stringResource(Res.string.player_go_to_album),
+                            onClick = onGoToAlbumClick
+                        )
+                    )
+                }
+                if (track.artists.any { it.id.isNotBlank() }) {
+                    add(
+                        AdaptiveMenuItem(
+                            icon = Iconsax.User,
+                            label = stringResource(Res.string.queue_go_to_artist),
+                            onClick = onGoToArtistClick
+                        )
+                    )
+                }
+                if (!track.externalUri.isNullOrBlank()) {
+                    add(
+                        AdaptiveMenuItem(
+                            icon = Iconsax.IconsaxShare,
+                            label = stringResource(Res.string.track_options_share),
+                            onClick = onShareClick
+                        )
+                    )
+                }
+            }
+            if (!isReadOnly) {
+                add(
+                    AdaptiveMenuItem(
+                        icon = Iconsax.IconsaxMusicSquareRemove,
+                        label = stringResource(Res.string.queue_remove_from_queue),
+                        dividerBefore = isNotEmpty(),
+                        onClick = onRemoveClick
+                    )
+                )
+            }
+        }
+    } else {
+        emptyList()
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
     MillenniumListTile(
         onClick = onPlayClick,
+        onRightClick = if (hasMenuActions) ({ point ->
+            contextMenuOffset = point
+            contextMenuOpen = true
+        }) else null,
         enabled = enabled,
         selected = item.isCurrent,
         modifier = Modifier,
@@ -411,13 +586,14 @@ private fun QueueItemRow(
                 Spacer(modifier = Modifier.width(row.trailingSpacing))
             }
 
-            if (showOptions) {
-                MillenniumDropdownMenu(
-                    expanded = showMenu,
-                    onExpandedChange = { showMenu = it },
-                    anchor = {
+            if (hasMenuActions) {
+                AdaptiveDropdownBottomSheet(
+                    expanded = buttonMenuOpen,
+                    onExpandedChange = { buttonMenuOpen = it },
+                    items = menuItems,
+                    trigger = { onClick ->
                         MillenniumIconButton(
-                            onClick = { showMenu = true },
+                            onClick = onClick,
                             style = MillenniumIconButtonStyle.Quiet
                         ) {
                             AppIcon(
@@ -425,17 +601,23 @@ private fun QueueItemRow(
                                 contentDescription = stringResource(Res.string.player_more_options_content_description)
                             )
                         }
-                    }) {
-                    MillenniumDropdownMenuItem(
-                        label = stringResource(Res.string.queue_remove_from_queue),
-                        icon = Iconsax.IconsaxMusicSquareRemove,
-                        destructive = true,
-                        onClick = {
-                            onRemoveClick()
-                            showMenu = false
-                        })
-                }
+                    }
+                )
             }
         }
     )
+    contextMenuOffset?.let { point ->
+        AdaptiveDropdownBottomSheet(
+            expanded = contextMenuOpen,
+            onExpandedChange = {
+                contextMenuOpen = it
+                if (!it) contextMenuOffset = null
+            },
+            items = menuItems,
+            passThroughOutsideClicks = true,
+            modifier = Modifier.offset { IntOffset(point.x.roundToInt(), point.y.roundToInt()) },
+            trigger = { Spacer(Modifier.size(1.dp)) }
+        )
+    }
+    }
 }

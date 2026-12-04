@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,6 +82,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -93,7 +95,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
@@ -296,11 +300,15 @@ fun TrackList(
                     }
                 },
                 onLongClick = {
-                    if (!useDropdownForOptions && !isSelectionMode) {
+                    if (!isSelectionMode) {
                         isSelectionMode = true
                         selectedTrackIds = setOf(track.id)
-                    } else if (!useDropdownForOptions) {
-                        selectedTrackForOptions = track
+                    } else {
+                        selectedTrackIds = if (selectedTrackIds.contains(track.id)) {
+                            selectedTrackIds - track.id
+                        } else {
+                            selectedTrackIds + track.id
+                        }
                     }
                 },
                 onSelectionToggle = { checked ->
@@ -513,12 +521,20 @@ fun TrackList(
     }
 
     if (scrollable) {
-        Box(modifier = modifier.fillMaxWidth()) {
+        val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val listContentPadding = PaddingValues(
+            start = contentPadding.calculateLeftPadding(layoutDirection),
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            end = contentPadding.calculateRightPadding(layoutDirection),
+            bottom = contentPadding.calculateBottomPadding()
+        )
+        Box(modifier = modifier.fillMaxWidth().clipToBounds()) {
           Box(
               modifier = Modifier
                   .widthIn(max = 1280.dp)
                   .align(Alignment.TopCenter)
-                  .padding(horizontal = if (isCompact) 6.dp else 16.dp, vertical = 8.dp)) {
+                  .clipToBounds()
+                  .padding(horizontal = if (isCompact) 6.dp else 16.dp)) {
             // Rows are separate lazy items (only on-screen ones are composed, #3200), so the card
             // they sit on is drawn once behind the list, spanning the card's laid-out items.
             MillenniumCard(
@@ -530,7 +546,7 @@ fun TrackList(
             // gaps around the card are applied to the items before and after it instead.
             LazyColumn(
                 state = listState,
-                contentPadding = contentPadding) {
+                contentPadding = listContentPadding) {
                 if (headerContent != null) {
                     item {
                         Box(Modifier.padding(bottom = 2.dp)) { headerContent() }
@@ -654,12 +670,25 @@ private fun TrackListRow(
         }
     ]
 
-    MillenniumListTile(
-        modifier = modifier,
-        selected = isSelected || isCurrentTrack,
-        background = look.background,
-        selectedBackground = look.selectedBackground,
-        onClick = onTrackClick,
+    var contextMenuOpen by remember { mutableStateOf(false) }
+    var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
+
+    Box(modifier = modifier) {
+        MillenniumListTile(
+            modifier = Modifier.combinedClickable(
+                interactionSource = rowInteractionSource,
+                indication = null,
+                onClick = onTrackClick,
+                onLongClick = onLongClick
+            ),
+            selected = isSelected || isCurrentTrack,
+            background = look.background,
+            selectedBackground = look.selectedBackground,
+            onClick = null,
+            onRightClick = { point ->
+                contextMenuOffset = point
+                contextMenuOpen = true
+            },
         title = {
             TextWithShimmer(
                 text = track.title,
@@ -810,6 +839,30 @@ private fun TrackListRow(
                 }
             }
         })
+
+        contextMenuOffset?.let { point ->
+            AdaptiveDropdownBottomSheet(
+                expanded = contextMenuOpen,
+                onExpandedChange = {
+                    contextMenuOpen = it
+                    if (!it) contextMenuOffset = null
+                },
+                items = buildTrackMenuItems(
+                    track = track,
+                    state = trackOptionsState,
+                    onAction = onTrackOptionsAction,
+                    onAlbumClick = { track.album?.let { onAlbumClick(it) } },
+                    isInJam = isInJam,
+                    isJamGuest = isJamGuest
+                ),
+                headerDisplayMode = HeaderDisplayMode.OnlyInBottomSheet,
+                header = { TrackOptionsSheetHeader(track = track) },
+                passThroughOutsideClicks = true,
+                modifier = Modifier.offset { IntOffset(point.x.roundToInt(), point.y.roundToInt()) },
+                trigger = { Spacer(Modifier.size(1.dp)) }
+            )
+        }
+    }
 }
 
 @Composable

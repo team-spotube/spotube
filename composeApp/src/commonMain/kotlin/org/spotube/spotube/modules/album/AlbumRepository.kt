@@ -72,7 +72,12 @@ class AlbumRepository(
             pluginManager.withScope {
                 plugin.use {
                     val album = metadataAlbumAPI.getAlbum(albumId)
-                    val isSaved = libraryRepository.isSavedAlbums(listOf(albumId)).firstOrNull() ?: false
+                    val isSaved = if (isLoggedIn) {
+                        runCatching { libraryRepository.isSavedAlbums(listOf(albumId)).firstOrNull() ?: false }
+                            .getOrDefault(false)
+                    } else {
+                        false
+                    }
                     album to isSaved
                 }
             }
@@ -80,7 +85,7 @@ class AlbumRepository(
     }
 
     suspend fun getAlbumTracks(albumId: String, paginationStrategy: PaginationStrategy? = null) =
-        authPlugin?.let { plugin ->
+        plugin?.let { plugin ->
             albumTracksCache.get(albumId to (paginationStrategy ?: PaginationStrategy.Offset(0, 20))) {
                 pluginManager.withScope {
                     plugin.use {

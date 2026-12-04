@@ -19,10 +19,20 @@ package org.spotube.spotube.modules.shell.player_queue
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
@@ -87,24 +97,36 @@ internal fun BottomSheetContent(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    if (!isVisible) return
     // Show the whole sheet and cap the content instead: a detent that reveals only part of a
     // full-height sheet leaves the bottom of the queue list off-screen and unreachable.
     val sheetState = rememberModalBottomSheetState(
-        initialDetent = SheetDetent.FullyExpanded,
+        initialDetent = SheetDetent.Hidden,
         detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded)
     )
+    var wasExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(isVisible) {
+        sheetState.targetDetent = if (isVisible) SheetDetent.FullyExpanded else SheetDetent.Hidden
+    }
     LaunchedEffect(sheetState.bottomSheetState.currentDetent) {
-        if (sheetState.bottomSheetState.currentDetent == SheetDetent.Hidden) {
-            onDismiss()
+        if (sheetState.bottomSheetState.currentDetent != SheetDetent.Hidden) {
+            wasExpanded = true
+        } else if (wasExpanded) {
+            wasExpanded = false
+            if (isVisible) onDismiss()
         }
     }
     MillenniumModalBottomSheet(
         state = sheetState,
+        modifier = Modifier.statusBarsPadding(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         contentSpacing = 8.dp
     ) {
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.85f)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.85f)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+        ) {
             content()
         }
     }
