@@ -20,10 +20,13 @@ package org.spotube.spotube.modules.library.local.playlist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -46,8 +49,14 @@ import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaTrack
 import org.spotube.spotube.modules.library.playlist.PlaylistFormController
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormUiState
+import org.spotube.spotube.modules.library.playlist.transfer.PendingPlaylistExportFile
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferCodec
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.media_unknown_artist
+import spotube.composeapp.generated.resources.playlist_transfer_export_failed
+import spotube.composeapp.generated.resources.playlist_transfer_export_success
 
 /** One resolved track of a local playlist, in playlist order; missing paths are skipped upstream. */
 data class LocalPlaylistTrackUi(
@@ -128,9 +137,21 @@ class LocalPlaylistViewModel(
     private val collectionsRepository: LocalMediaCollectionsRepository,
     private val audioPlayerQueue: AudioPlayerQueue,
     private val navigationCommands: NavigationCommands,
-    private val audioPlayer: AudioPlayerInterface
+    private val audioPlayer: AudioPlayerInterface,
+    private val playlistTransferService: PlaylistTransferService
 ) : ViewModel(), KoinComponent {
     private val logger by injectLogger<LocalPlaylistViewModel>()
+
+    private val _showExportDialog = MutableStateFlow(false)
+    val showExportDialog: StateFlow<Boolean> = _showExportDialog.asStateFlow()
+
+    private val _exportSaveRequests = Channel<PendingPlaylistExportFile>(Channel.BUFFERED)
+    val exportSaveRequests = _exportSaveRequests.receiveAsFlow()
+
+    private val _toastMessages = Channel<String>(Channel.BUFFERED)
+    val toastMessages = _toastMessages.receiveAsFlow()
+
+    private var pendingExportContent: String? = null
 
     /** Dialog/sheet flags plus the add-tracks picker state; merged into [uiState]. */
     private data class TransientState(
@@ -284,6 +305,43 @@ class LocalPlaylistViewModel(
         viewModelScope.launch {
             localPlaylistRepository.delete(playlistId)
             navigationCommands.pop()
+        }
+    }
+
+    // ---------- Export ----------
+
+    fun showExport() {
+        _showExportDialog.value = true
+    }
+
+    fun dismissExport() {
+        _showExportDialog.value = false
+    }
+
+    fun requestExport(format: PlaylistTransferFormat) {
+        val loaded = uiState.value as? LocalPlaylistUiState.Loaded ?: return
+        _showExportDialog.value = false
+        pendingExportContent = playlistTransferService.exportLocalPlaylist(loaded.playlist, format)
+        _exportSaveRequests.trySend(
+            PendingPlaylistExportFile(
+                suggestedName = PlaylistTransferCodec.sanitizeFileName(loaded.playlist.name),
+                extension = format.extension
+            )
+        )
+    }
+
+    fun onExportFileSelected(file: PlatformFile?) {
+        val payload = pendingExportContent
+        pendingExportContent = null
+        if (file == null || payload == null) return
+        viewModelScope.launch {
+            val saved = runCatching { playlistTransferService.writeExportFile(file, payload) }.isSuccess
+            _toastMessages.trySend(
+                getString(
+                    if (saved) Res.string.playlist_transfer_export_success
+                    else Res.string.playlist_transfer_export_failed
+                )
+            )
         }
     }
 

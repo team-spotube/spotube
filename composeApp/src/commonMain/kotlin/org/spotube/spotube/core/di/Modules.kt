@@ -60,6 +60,7 @@ import org.spotube.spotube.modules.home.HomeScreenRepository
 import org.spotube.spotube.modules.home.HomeScreenViewModel
 import org.spotube.spotube.modules.plugin.MetadataAuthViewModel
 import org.spotube.spotube.modules.library.LibraryRepository
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
 import org.spotube.spotube.modules.library.LibraryState
 import org.spotube.spotube.modules.library.album.LibraryAlbumsViewModel
 import org.spotube.spotube.modules.library.artist.LibraryArtistsViewModel
@@ -141,6 +142,7 @@ val sharedModules = module {
     // Library
     singleOf(::LibraryState)
     singleOf(::LibraryRepository)
+    singleOf(::PlaylistTransferService)
     singleOf(::LocalMediaCacheRepository)
     singleOf(::LocalMediaFoldersConfig)
     singleOf(::LocalMediaLibraryCoordinator)
@@ -158,7 +160,8 @@ val sharedModules = module {
             collectionsRepository = get(),
             audioPlayerQueue = get(),
             navigationCommands = get(),
-            audioPlayer = get())
+            audioPlayer = get(),
+            playlistTransferService = get())
     }
     viewModel { (albumName: String) -> LocalAlbumViewModel(albumName, get(), get(), get()) }
     viewModel { (artistName: String) -> LocalArtistViewModel(artistName, get(), get()) }
@@ -227,7 +230,8 @@ val sharedModules = module {
             blacklistRepository = get(),
             shareService = get(),
             downloadManager = get(),
-            remotePlaybackController = get())
+            remotePlaybackController = get(),
+            playlistTransferService = get())
     }
     viewModel { (playlistId: String) -> AddTracksToPlaylistViewModel(playlistId, get(), get()) }
 
