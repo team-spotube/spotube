@@ -122,6 +122,7 @@ import org.spotube.spotube.resources.iconsax.IconsaxRepeateMusic
 import org.spotube.spotube.resources.iconsax.IconsaxRepeateOne
 import org.spotube.spotube.resources.iconsax.IconsaxShuffle
 import org.spotube.spotube.resources.iconsax.InconsaxClock
+import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
 import org.spotube.spotube.resources.iconsax.SwapHorizontal2
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -163,6 +164,7 @@ import spotube.composeapp.generated.resources.player_play_content_description
 import spotube.composeapp.generated.resources.player_previous_content_description
 import spotube.composeapp.generated.resources.player_seek_label
 import spotube.composeapp.generated.resources.player_sleep_timer
+import spotube.composeapp.generated.resources.player_equalizer
 import spotube.composeapp.generated.resources.player_track_details
 import spotube.composeapp.generated.resources.queue_title
 
@@ -410,6 +412,15 @@ fun AppExpandedPlayer(
                                 playerOptionsViewModel.dismissMoreOptionsSheet()
                                 playerOptionsViewModel.showSleepTimerDialog()
                                 onSleepTimer()
+                            })
+                    }
+                    item {
+                        OptionTile(
+                            icon = Iconsax.IconsaxVerticalSetting,
+                            label = stringResource(Res.string.player_equalizer),
+                            onClick = {
+                                playerOptionsViewModel.dismissMoreOptionsSheet()
+                                playerOptionsViewModel.showEqualizer()
                             })
                     }
                     item {

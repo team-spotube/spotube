@@ -33,6 +33,7 @@ import kotlinx.coroutines.sync.withLock
 import okio.Path.Companion.toPath
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.modules.settings.SettingsRepository
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -453,6 +454,17 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             val clamped = speed.coerceIn(0.25f, 4f)
             engine.setRate(clamped)
             _playbackSpeed.tryEmit(clamped)
+        }
+    }
+
+    actual override suspend fun setEqualizer(curve: EqualizerCurve?) {
+        lock.withLock {
+            if (disposed) return
+            if (curve == null) {
+                engine.setEqualizer(enabled = false, preampDb = 0f, bandGainsDb = FloatArray(0))
+            } else {
+                engine.setEqualizer(enabled = true, preampDb = curve.libVlcPreampDb, bandGainsDb = curve.bandGainsDb.toFloatArray())
+            }
         }
     }
 

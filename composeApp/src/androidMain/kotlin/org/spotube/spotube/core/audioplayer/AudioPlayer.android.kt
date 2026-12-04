@@ -18,6 +18,7 @@
 package org.spotube.spotube.core.audioplayer
 
 import android.content.Context
+import androidx.annotation.OptIn
 import android.content.Intent
 import android.media.AudioAttributes as PlatformAudioAttributes
 import android.media.AudioFocusRequest
@@ -29,7 +30,12 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.media.PlaybackService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -150,7 +156,24 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
-    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext)
+    @OptIn(UnstableApi::class)
+    private val equalizerProcessor = EqualizerAudioProcessor()
+
+    /** The default renderers, with [equalizerProcessor] in the audio sink's processing chain. */
+    @OptIn(UnstableApi::class)
+    private val renderersFactory = object : DefaultRenderersFactory(appContext) {
+        override fun buildAudioSink(
+            context: Context,
+            enableFloatOutput: Boolean,
+            enableAudioOutputPlaybackParams: Boolean
+        ): AudioSink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+            .setAudioProcessors(arrayOf(equalizerProcessor))
+            .build()
+    }
+
+    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderersFactory)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -530,6 +553,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             exoPlayer.setPlaybackSpeed(clamped)
             _playbackSpeed.tryEmit(clamped)
         }
+    }
+
+    @OptIn(UnstableApi::class)
+    actual override suspend fun setEqualizer(curve: EqualizerCurve?) {
+        equalizerProcessor.setCurve(curve)
     }
 
     actual override fun isDisposed(): Boolean = disposed

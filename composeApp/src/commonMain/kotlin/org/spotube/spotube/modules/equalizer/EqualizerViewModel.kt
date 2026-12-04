@@ -1,0 +1,175 @@
+/*
+ * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.spotube.spotube.modules.equalizer
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.spotube.spotube.core.audioplayer.equalizer.EQUALIZER_BAND_FREQUENCIES
+import org.spotube.spotube.core.audioplayer.equalizer.EQUALIZER_GAIN_RANGE
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerPreset
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerService
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerSettings
+import org.spotube.spotube.core.audioplayer.equalizer.normalized
+import org.spotube.spotube.core.audioplayer.equalizer.withBandGain
+import org.spotube.spotube.core.audioplayer.equalizer.withPreamp
+import org.spotube.spotube.core.audioplayer.equalizer.withPreset
+import org.spotube.spotube.modules.settings.SettingsRepository
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+
+data class EqualizerBandUi(
+    val index: Int,
+    /** The number shown under the slider: "31", "125", "1", "16"... (see [kilohertz]). */
+    val frequency: String,
+    /** Whether [frequency] is in kHz rather than Hz. */
+    val kilohertz: Boolean,
+    val gainDb: Float,
+    /** Signed gain with one decimal, e.g. "+3.5", "0.0". */
+    val gainLabel: String)
+
+data class EqualizerUiState(
+    val enabled: Boolean = false,
+    val presets: List<EqualizerPreset> = EqualizerPreset.entries,
+    /** Null when the curve was edited by hand. */
+    val selectedPreset: EqualizerPreset? = EqualizerPreset.Flat,
+    val preampDb: Float = 0f,
+    val preampLabel: String = formatGainDb(0f),
+    val bands: List<EqualizerBandUi> = EqualizerSettings().toBandsUi(),
+    val gainRange: ClosedFloatingPointRange<Float> = EQUALIZER_GAIN_RANGE,
+    /** Slider steps for [gainRange] in [EQUALIZER_GAIN_STEP_DB] increments. */
+    val gainSteps: Int = EQUALIZER_GAIN_SLIDER_STEPS,
+    val canReset: Boolean = false)
+
+/** Slider resolution in dB. */
+const val EQUALIZER_GAIN_STEP_DB = 0.5f
+
+private val EQUALIZER_GAIN_SLIDER_STEPS =
+    ((EQUALIZER_GAIN_RANGE.endInclusive - EQUALIZER_GAIN_RANGE.start) / EQUALIZER_GAIN_STEP_DB).roundToInt() - 1
+
+/**
+ * Edits `UserSettings.equalizer`. Every edit is heard at once through [EqualizerService.preview];
+ * saving is debounced, so the settings store isn't rewritten for every frame of a drag.
+ */
+@OptIn(FlowPreview::class)
+class EqualizerViewModel(
+    private val settingsRepository: SettingsRepository,
+    private val equalizerService: EqualizerService) : ViewModel() {
+    /** Unsaved edits; null once there are none pending. */
+    private val draft = MutableStateFlow<EqualizerSettings?>(null)
+
+    val uiState: StateFlow<EqualizerUiState> = combine(settingsRepository.userSettings, draft) { settings, pending ->
+        (pending ?: settings.equalizer).normalized().toUiState()
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        settingsRepository.userSettings.value.equalizer.normalized().toUiState())
+
+    init {
+        viewModelScope.launch {
+            draft.filterNotNull().debounce(SAVE_DEBOUNCE).collect { save(it) }
+        }
+    }
+
+    fun setEnabled(enabled: Boolean) = edit { copy(enabled = enabled) }
+
+    fun selectPreset(preset: EqualizerPreset) = edit { withPreset(preset).copy(enabled = true) }
+
+    fun setBandGain(index: Int, gainDb: Float) = edit { withBandGain(index, gainDb.snapToStep()) }
+
+    fun setPreamp(preampDb: Float) = edit { withPreamp(preampDb.snapToStep()) }
+
+    fun reset() = edit { withPreset(EqualizerPreset.Flat).withPreamp(0f) }
+
+    /** Saves a pending drag right away, e.g. when the sheet closes. */
+    fun flush() {
+        val pending = draft.value ?: return
+        viewModelScope.launch { save(pending) }
+    }
+
+    private fun edit(transform: EqualizerSettings.() -> EqualizerSettings) {
+        val current = draft.value ?: settingsRepository.userSettings.value.equalizer
+        val next = current.normalized().transform()
+        draft.value = next
+        equalizerService.preview(next)
+    }
+
+    private suspend fun save(settings: EqualizerSettings) {
+        val current = settingsRepository.getCurrentSettings()
+        if (current.equalizer != settings) settingsRepository.updateSettings(current.copy(equalizer = settings))
+        // Hand over from the preview only once the saved value is visible, or the player would
+        // briefly fall back to the old curve. Newer edits made meanwhile are kept.
+        settingsRepository.userSettings.first { it.equalizer == settings }
+        draft.compareAndSet(settings, null)
+        equalizerService.endPreview(settings)
+    }
+
+    private companion object {
+        val SAVE_DEBOUNCE = 400.milliseconds
+    }
+}
+
+private fun Float.snapToStep(): Float = (this / EQUALIZER_GAIN_STEP_DB).roundToInt() * EQUALIZER_GAIN_STEP_DB
+
+private fun EqualizerSettings.toUiState(): EqualizerUiState {
+    val preset = EqualizerPreset.fromId(presetId)
+    return EqualizerUiState(
+        enabled = enabled,
+        selectedPreset = preset,
+        preampDb = preampDb,
+        preampLabel = formatGainDb(preampDb),
+        bands = toBandsUi(),
+        canReset = preset != EqualizerPreset.Flat || preampDb != 0f)
+}
+
+private fun EqualizerSettings.toBandsUi(): List<EqualizerBandUi> = EQUALIZER_BAND_FREQUENCIES.mapIndexed { index, hz ->
+    val gain = bandGainsDb.getOrElse(index) { 0f }
+    EqualizerBandUi(
+        index = index,
+        frequency = if (hz >= 1_000) formatKilohertz(hz) else hz.toInt().toString(),
+        kilohertz = hz >= 1_000,
+        gainDb = gain,
+        gainLabel = formatGainDb(gain))
+}
+
+private fun formatKilohertz(hz: Double): String {
+    val tenths = (hz / 100).roundToInt()
+    return if (tenths % 10 == 0) (tenths / 10).toString() else "${tenths / 10}.${tenths % 10}"
+}
+
+/** "+3.5", "-12.0", "0.0". */
+internal fun formatGainDb(db: Float): String {
+    val tenths = (db * 10).roundToInt()
+    val sign = when {
+        tenths > 0 -> "+"
+        tenths < 0 -> "-"
+        else -> ""
+    }
+    val magnitude = abs(tenths)
+    return "$sign${magnitude / 10}.${magnitude % 10}"
+}

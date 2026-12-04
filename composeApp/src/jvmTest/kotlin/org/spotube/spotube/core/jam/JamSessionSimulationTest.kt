@@ -589,6 +589,8 @@ class JamSessionSimulationTest {
             buffer()
         }
 
+        override suspend fun setEqualizer(curve: org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve?) = Unit
+
         override suspend fun setPlaybackSpeed(speed: Float) {
             rebase()
             this.speed = speed

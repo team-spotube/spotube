@@ -35,6 +35,9 @@ final class VlcPlayerEngineFactory: NSObject, NativePlayerEngineFactory {
 ///
 /// Every VLC call is made on the main queue, in the order the Kotlin side issued it.
 final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegate {
+    /// Input buffering in ms; also the delay before an equalizer change is heard.
+    private static let cachingMs = 300
+
     private let player = VLCMediaPlayer()
     private let audioSession = AVAudioSession.sharedInstance()
     private var listener: NativePlayerListener?
@@ -45,6 +48,8 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     private var lastReportedDurationMs: Int64 = 0
     private var lastReportedState: NativePlayerState?
     private var scopedFolder: URL?
+    /// The curve last sent from Kotlin, or nil while the equalizer is off.
+    private var equalizerCurve: (preamp: Float, gains: [Float])?
 
     override init() {
         super.init()
@@ -102,6 +107,10 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
             }
             self.scopedFolder = nextScope
             let media = VLCMedia(url: mediaUrl)
+            // VLC decodes this far ahead of the speakers and the equalizer runs before that buffer;
+            // the default 1000 ms made equalizer changes audibly late.
+            media.addOption(":network-caching=\(Self.cachingMs)")
+            media.addOption(":file-caching=\(Self.cachingMs)")
             if startPositionMs > 0 {
                 media.addOption(":start-time=\(Double(startPositionMs) / 1000.0)")
             }
@@ -154,6 +163,18 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
         onMain {
             self.rate = rate
             self.player.rate = rate
+        }
+    }
+
+    func setEqualizer(enabled: Bool, preampDb: Float, bandGainsDb: KotlinFloatArray) {
+        var gains: [Float] = []
+        for index in 0..<bandGainsDb.size {
+            gains.append(bandGainsDb.get(index: index))
+        }
+        onMain {
+            guard !self.released else { return }
+            self.equalizerCurve = enabled ? (preampDb, gains) : nil
+            self.applyEqualizer()
         }
     }
 
@@ -254,6 +275,21 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     private func applyPlaybackSettings() {
         player.audio?.volume = volumePercent
         if player.rate != rate { player.rate = rate }
+    }
+
+    /// Installs a fresh `VLCAudioEqualizer` built from `equalizerCurve` (assigning one applies it to
+    /// the player right away and it stays across media), or removes it.
+    private func applyEqualizer() {
+        guard let curve = equalizerCurve else {
+            player.equalizer = nil
+            return
+        }
+        let equalizer = VLCAudioEqualizer()
+        equalizer.preAmplification = curve.preamp
+        for band in equalizer.bands where Int(band.index) < curve.gains.count {
+            band.amplification = curve.gains[Int(band.index)]
+        }
+        player.equalizer = equalizer
     }
 
     /// MobileVLCKit has no length callback, so the length is read from the media as it plays.

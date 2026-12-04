@@ -70,6 +70,7 @@ import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxCheckCircle
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.core.server.CacheEntry
+import org.spotube.spotube.modules.equalizer.EqualizerSheet
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.library_tab_artists
@@ -128,6 +129,10 @@ fun PlayerOptionDialogs(viewModel: PlayerOptionsViewModel) {
             onStart = viewModel::startSleepTimer,
             onCancelTimer = viewModel::cancelSleepTimer,
             onDismiss = viewModel::dismissSleepTimerDialog)
+    }
+
+    if (uiState.isEqualizerOpen) {
+        EqualizerSheet(onDismiss = viewModel::dismissEqualizer)
     }
 
     uiState.trackDetails?.let { details ->
