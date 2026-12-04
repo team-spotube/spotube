@@ -480,7 +480,13 @@ internal fun CompactPlayerOverlay(
                                 .zeroSizeUnless(floatingPlayerVisible)
                                 .graphicsLayer {
                                     alpha = viewModel.floatingPlayerAlpha(progress)
-                                })
+                                }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = floatingPlayerVisible,
+                                    onClick = { scope.launch { sheetState.animateTo(SheetDetent.FullyExpanded) } }
+                                ))
                     }
                 }
             }

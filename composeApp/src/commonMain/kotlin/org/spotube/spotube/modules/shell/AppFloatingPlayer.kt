@@ -28,6 +28,8 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,7 @@ import org.spotube.spotube.core.ui.theming.engine.AppSlots
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +89,7 @@ internal val FloatingPlayerBottomBleed = 16.dp
 @Composable
 fun AppFloatingPlayer(
     modifier: Modifier = Modifier,
+    onExpand: (() -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     audioPlayer: AudioPlayerInterface = koinInject(),
@@ -113,6 +117,7 @@ fun AppFloatingPlayer(
     FloatingPlayerContent(
         playerUiState = playerUiState,
         modifier = modifier,
+        onExpand = onExpand,
         albumArtModifier = albumArtModifier,
         onPlayPause = ::onPlayPause,
         heartButton = {
@@ -128,6 +133,7 @@ fun AppFloatingPlayer(
 internal fun FloatingPlayerContent(
     playerUiState: PlayerUiState,
     modifier: Modifier = Modifier,
+    onExpand: (() -> Unit)? = null,
     albumArtModifier: Modifier = Modifier,
     onPlayPause: () -> Unit,
     heartButton: @Composable () -> Unit
@@ -148,6 +154,17 @@ internal fun FloatingPlayerContent(
                 borderColor = root.borderColor,
                 borderWidth = root.borderWidth,
                 shadowElevation = root.shadowElevation,
+            )
+            .then(
+                if (onExpand != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onExpand
+                    )
+                } else {
+                    Modifier
+                }
             )
     ) {
         Column(

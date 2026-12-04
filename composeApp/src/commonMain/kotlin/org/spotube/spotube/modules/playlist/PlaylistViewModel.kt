@@ -386,7 +386,17 @@ class PlaylistViewModel(
     }
 
     fun downloadTracks(tracks: List<MetadataTrack>) {
-        tracks.forEach { track -> downloadManager.enqueue(track) }
+        val data = _state.value as? PlaylistScreenState.Data
+        if (data != null && tracks.size == data.tracks.size && data.nextPagination != null) {
+            viewModelScope.launch {
+                val all = runCatching {
+                    playbackHelper.resolveCollectionTracks(RemoteCollectionType.Playlist, playlistId)
+                }.getOrDefault(tracks).ifEmpty { tracks }
+                all.forEach { track -> downloadManager.enqueue(track) }
+            }
+        } else {
+            tracks.forEach { track -> downloadManager.enqueue(track) }
+        }
     }
 
     fun isTrackBlacklisted(track: MetadataTrack): Boolean {

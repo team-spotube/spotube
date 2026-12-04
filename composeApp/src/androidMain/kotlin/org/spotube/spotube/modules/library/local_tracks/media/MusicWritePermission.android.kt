@@ -98,7 +98,8 @@ internal actual suspend fun saveMusicFileTags(file: MusicFile, tags: LocalTrackT
         descriptor.use { handle ->
             file.saveEmbeddedTags(tags) {
                 writeAudioMetadataToDescriptor(handle.fd, file.file.name, tags.title, tags.artists,
-                    tags.album.takeIf(String::isNotBlank), tags.track, tags.disc, tags.cover)
+                    tags.album.takeIf(String::isNotBlank), tags.track, tags.disc, tags.year,
+                    normalizeCoverForAudioTag(tags.cover))
             }
         }
         return null

@@ -38,9 +38,40 @@ class LocalMediaCacheRepository(private val database: Database) {
     }
 
     suspend fun save(cache: LocalMediaCache) {
+        val bounded = boundCacheCovers(cache)
         database.localMediaDataStore.edit { prefs ->
-            prefs[DatabaseKeys.LOCAL_MEDIA_CACHE_STATE_KEY] = json.encodeToString(cache)
+            prefs[DatabaseKeys.LOCAL_MEDIA_CACHE_STATE_KEY] = json.encodeToString(bounded)
             prefs[DatabaseKeys.LOCAL_MEDIA_LAST_SCAN_AT_KEY] = cache.indexedAtEpochMs
         }
     }
+
+    companion object {
+        internal const val MAX_PERSISTED_COVER_BYTES = 2L * 1024 * 1024
+    }
+}
+
+/**
+ * DataStore reads the whole preferences file into heap at once (and drops files over 8 MB).
+ * Cap persisted embedded cover bytes so large libraries never OOM when saving or loading (#3260).
+ */
+internal fun boundCacheCovers(
+    cache: LocalMediaCache,
+    maxCoverBytes: Long = LocalMediaCacheRepository.MAX_PERSISTED_COVER_BYTES
+): LocalMediaCache {
+    var used = 0L
+    val trimmedFolders = cache.folders.map { folder ->
+        val trimmedTracks = folder.tracks.map { track ->
+            val cover = track.coverBytes
+            if (cover == null) {
+                track
+            } else if (used + cover.size <= maxCoverBytes) {
+                used += cover.size
+                track
+            } else {
+                track.copy(coverBytes = null)
+            }
+        }
+        folder.copy(tracks = trimmedTracks)
+    }
+    return cache.copy(folders = trimmedFolders)
 }
