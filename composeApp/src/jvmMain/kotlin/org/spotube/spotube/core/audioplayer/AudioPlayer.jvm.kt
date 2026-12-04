@@ -72,11 +72,19 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     /** The curve libVLC currently has, so repeats don't touch the audio pipeline. */
     private var appliedEqualizer: EqualizerCurve? = null
 
+    // Written under `lock`, read from libVLC's event thread and vlcj's submit queue too.
+
     /** The volume the user chose (0..1); what libVLC gets is this times [fadeGain]. */
+    @Volatile
     private var userVolume = 1f
 
     /** Crossfade gain on top of [userVolume]; below 1 only while `CrossfadeService` fades. */
+    @Volatile
     private var fadeGain = 1f
+
+    /** When the last crossfade gave the main player back its full volume (System.nanoTime()). */
+    @Volatile
+    private var fadeEndedAtNanos = 0L
     private var mediaList: MediaList
 
     private val originalPlaylist = mutableListOf<MediaItem>()
@@ -205,6 +213,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     if (abs(normalizeVlcVolume(volume) * 100 - expected) > 1) {
                         mediaPlayer.submit { if (!disposed && fadeGain < 1f) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
                     }
+                    return
+                }
+                // libVLC's volume events lag: one from the fade's last steps can arrive after the
+                // fade ended. It isn't the user's either; put the user's volume back.
+                if (System.nanoTime() - fadeEndedAtNanos < FADE_SETTLE_NANOS &&
+                    abs(normalizeVlcVolume(volume) * 100 - vlcVolume(userVolume)) > 1) {
+                    mediaPlayer.submit { if (!disposed && fadeGain >= 1f) mediaPlayer.audio().setVolume(vlcVolume(userVolume)) }
                     return
                 }
                 userVolume = normalizeVlcVolume(volume)
@@ -584,7 +599,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 // stream, which only gets libVLC's volume if one was set while no stream existed.
                 // Otherwise PulseAudio restores the last VLC stream volume (usually full) and the
                 // incoming track spikes until the next change.
+                val wasFading = fadeGain < 1f
                 fadeGain = gain.coerceIn(0f, 1f)
+                if (wasFading && fadeGain >= 1f) fadeEndedAtNanos = System.nanoTime()
                 mediaPlayer.audio().setVolume(fadedVlcVolume())
             }
         }
@@ -750,5 +767,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private companion object {
         /** Input buffering in ms; also the delay before an equalizer change is heard. */
         const val VLC_CACHING_MS = 300
+
+        /** How long after a crossfade libVLC volume events may still be the fade's. */
+        private const val FADE_SETTLE_NANOS = 1_000_000_000L
     }
 }

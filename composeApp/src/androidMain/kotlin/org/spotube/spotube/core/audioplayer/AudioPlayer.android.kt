@@ -625,7 +625,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 delay(OFFSET_SAMPLE_INTERVAL)
             }
             val offsetMs = offsets.sorted()[offsets.size / 2]
-            val mainCrossMs = withContext(Dispatchers.Main) { exoPlayer.currentPosition } + SCHEDULE_AHEAD_MS
+            val scheduledAtMs = withContext(Dispatchers.Main) { exoPlayer.currentPosition }
+            val mainCrossMs = scheduledAtMs + SCHEDULE_AHEAD_MS
+            // Too close to the end (a slow tail on a short fade): the track would end by itself
+            // before the crossing, with the next track's fade-in already armed.
+            if (mainCrossMs + CROSSFADE_HAND_OVER.inWholeMilliseconds + offsetMs.coerceAtLeast(0) >= end.inWholeMilliseconds) {
+                return false
+            }
             val mainCrossUs = mainCrossMs * 1000
             val tailCrossUs = (mainCrossMs + offsetMs) * 1000
             val handOverUs = CROSSFADE_HAND_OVER.inWholeMicroseconds.toFloat()
@@ -645,8 +651,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             Log.d("AudioPlayer", "Crossfade hand-over: tail $offsetMs ms ahead, crossing at $mainCrossMs ms")
             // Done once the main player has ducked out.
             val doneMs = mainCrossMs + CROSSFADE_HAND_OVER.inWholeMilliseconds
-            while (withContext(Dispatchers.Main) { exoPlayer.currentPosition } < doneMs) {
-                if (!mainStillOn()) return false
+            while (true) {
+                val position = withContext(Dispatchers.Main) { exoPlayer.currentPosition }
+                if (position >= doneMs) break
+                // Seeked back, or the tail died: the scheduled crossing will never come.
+                if (!mainStillOn() || position < scheduledAtMs - SEEK_BACK_TOLERANCE_MS || exoTail.isFinished()) return false
                 delay(OFFSET_SAMPLE_INTERVAL)
             }
             return true
@@ -773,5 +782,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
         /** Further ahead than ExoPlayer ever queues processed audio (at most ~0.75 s). */
         const val SCHEDULE_AHEAD_MS = 1_000L
+        const val SEEK_BACK_TOLERANCE_MS = 500L
     }
 }

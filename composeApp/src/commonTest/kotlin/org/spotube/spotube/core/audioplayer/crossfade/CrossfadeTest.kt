@@ -231,6 +231,45 @@ class CrossfadeTest {
         assertEquals(1f, sim.player.fadeGain)
     }
 
+    @Test
+    fun repeatOneTurnedOnBeforeTheFadeIsHonoured() = runTest {
+        val sim = Sim(this, fadeSeconds = 6)
+        sim.player.startPlaying(listOf(item("a"), item("b")))
+        advanceTimeBy(51.seconds) // the tail is being prepared
+        assertEquals(1, sim.tails.size)
+        sim.player.setLoop(LoopState.ONE)
+        advanceTimeBy(8.seconds)
+        assertTrue(sim.player.jumps.isEmpty(), "repeat one plays the track out, jumped to ${sim.player.jumps}")
+        assertTrue(sim.tails.single().released)
+        assertEquals(1f, sim.player.fadeGain)
+    }
+
+    @Test
+    fun aQueueReorderedBeforeTheFadeCrossfadesIntoTheNewNextTrack() = runTest {
+        val sim = Sim(this, fadeSeconds = 6)
+        val (a, b, c) = listOf(item("a"), item("b"), item("c"))
+        sim.player.startPlaying(listOf(a, b, c))
+        advanceTimeBy(51.seconds)
+        sim.player.reorder(listOf(c, a, b)) // a moved to index 1: what follows it is now index 2
+        advanceTimeBy(4.seconds)
+        assertEquals(listOf(2), sim.player.jumps)
+        assertEquals("b", sim.player.currentMediaItemFlow.value?.title)
+    }
+
+    @Test
+    fun stoppingMidFadeEndsTheTail() = runTest {
+        val sim = Sim(this, fadeSeconds = 6)
+        sim.player.startPlaying(listOf(item("a"), item("b")))
+        advanceTimeBy(55.seconds)
+        assertEquals(listOf(1), sim.player.jumps)
+        sim.player.stopPlayback()
+        advanceTimeBy(500.milliseconds)
+        assertTrue(!sim.tails.single().released, "a moment of idle (a player loading) doesn't end it")
+        advanceTimeBy(1.seconds)
+        assertTrue(sim.tails.single().released, "the tail doesn't play on after a stop")
+        assertEquals(1f, sim.player.fadeGain)
+    }
+
     private fun item(name: String, length: Duration = 60.seconds) =
         MediaItem(title = name, artist = "", album = "", duration = length, coverURL = "", url = "test://$name")
 
@@ -347,7 +386,8 @@ class CrossfadeTest {
         override val durationFlow: StateFlow<Duration> = duration
         override val positionFlow: StateFlow<Duration> = MutableStateFlow(Duration.ZERO)
         override val bufferingPositionFlow: StateFlow<Duration> = MutableStateFlow(Duration.ZERO)
-        override val loopStateFlow: StateFlow<LoopState> = MutableStateFlow(loop)
+        private val loopState = MutableStateFlow(loop)
+        override val loopStateFlow: StateFlow<LoopState> = loopState
         override val shuffleModeFlow: StateFlow<Boolean> = MutableStateFlow(false)
         override val playbackSpeedFlow: StateFlow<Float> = MutableStateFlow(1f)
         override val volumeFlow: StateFlow<Float> = MutableStateFlow(1f)
@@ -366,6 +406,22 @@ class CrossfadeTest {
             basePosMs = posMs()
             playingSince = if (paused) null else now()
             state.value = if (paused) PlayerState.PAUSED else PlayerState.PLAYING
+        }
+
+        fun setLoop(loop: LoopState) {
+            loopState.value = loop
+        }
+
+        /** The queue reordered (or shuffled) by the user: same current item, new order. */
+        fun reorder(items: List<MediaItem>) {
+            playlist.value = items
+        }
+
+        /** Stopped: like the real players, the current item stays while the state goes idle. */
+        fun stopPlayback() {
+            basePosMs = posMs()
+            playingSince = null
+            state.value = PlayerState.IDLE
         }
 
         /** A skip by the user, which isn't recorded as a crossfade jump. */

@@ -123,7 +123,7 @@ class CrossfadeService(
                     // Already inside the fade window (e.g. a seek near the end): let it end normally.
                     skippedUrl = current.url
                 }
-                else -> if (!crossfade(support, current, nextIndex, fadeStart, fade, duration)) skippedUrl = current.url
+                else -> if (!crossfade(support, current, fadeStart, fade, duration)) skippedUrl = current.url
             }
         }
     }
@@ -135,7 +135,6 @@ class CrossfadeService(
     private suspend fun crossfade(
         support: CrossfadeSupport,
         current: MediaItem,
-        nextIndex: Int,
         fadeStart: Duration,
         fade: Duration,
         duration: Duration): Boolean {
@@ -196,14 +195,16 @@ class CrossfadeService(
                 return false
             }
 
-            val next = audioPlayer.playlistFlow.value.getOrNull(nextIndex) ?: return false
+            // Read again: repeat, shuffle or the queue may have changed while the tail was prepared.
+            val planned = resolveNext(current)
+            if (planned == null) {
+                log.d { "${current.title} no longer moves on to another track, playing it out" }
+                return false
+            }
             _outgoing.value = CrossfadeOutgoing(current, handOverAt, duration)
-            when (support.handOver(tail, handOverAt, duration, fade)) {
-                null -> handOverTo(support, tail, next, nextIndex)
-                true -> {
-                    log.d { "Crossfading into ${next.title}" }
-                    audioPlayer.jumpTo(nextIndex)
-                }
+            val next = when (support.handOver(tail, handOverAt, duration, fade)) {
+                null -> handOverTo(support, tail, current, planned)
+                true -> jumpToNext(current, planned)
                 false -> {
                     log.w { "Hand-over to the tail failed, playing ${current.title} out without a crossfade" }
                     return false
@@ -234,7 +235,11 @@ class CrossfadeService(
      * The hand-over: both players play the same audio for [CROSSFADE_HAND_OVER] while the main one ducks under
      * the tail, which hides the small timing difference between them; then the main player moves on.
      */
-    private suspend fun handOverTo(support: CrossfadeSupport, tail: CrossfadeTailPlayer, next: MediaItem, nextIndex: Int) {
+    private suspend fun handOverTo(
+        support: CrossfadeSupport,
+        tail: CrossfadeTailPlayer,
+        current: MediaItem,
+        planned: Pair<Int, MediaItem>): MediaItem {
         tail.resume()
         val steps = (CROSSFADE_HAND_OVER / FAST_POLL).toInt().coerceAtLeast(1)
         for (step in 1..steps) {
@@ -243,8 +248,29 @@ class CrossfadeService(
             support.setMainFadeGain(crossfadeOutGain(progress))
             delay(FAST_POLL)
         }
+        return jumpToNext(current, planned)
+    }
+
+    /**
+     * Where [current] goes when it ends, read now. Null when it doesn't move on (repeat one, or the
+     * last track without repeat all).
+     */
+    private fun resolveNext(current: MediaItem): Pair<Int, MediaItem>? {
+        val playlist = audioPlayer.playlistFlow.value
+        val index = naturalNextIndex(playlist, current, audioPlayer.loopStateFlow.value) ?: return null
+        return playlist.getOrNull(index)?.let { index to it }
+    }
+
+    /**
+     * Moves the main player on once it is silent and the tail carries the outgoing track. The next
+     * track is read once more (the hand-over takes a moment); if nothing follows any more, the
+     * planned one still plays, since the main player can't stay silent.
+     */
+    private suspend fun jumpToNext(current: MediaItem, planned: Pair<Int, MediaItem>): MediaItem {
+        val (index, next) = resolveNext(current) ?: planned
         log.d { "Crossfading into ${next.title}" }
-        audioPlayer.jumpTo(nextIndex)
+        audioPlayer.jumpTo(index)
+        return next
     }
 
     /** Fades the tail out by its own position and the main player in by the new track's position. */
@@ -263,11 +289,21 @@ class CrossfadeService(
         // in case the user seeked it straight away).
         var mainStarted = false
         val handedOverAt = TimeSource.Monotonic.markNow()
+        var stoppedFor = Duration.ZERO
         try {
             withTimeoutOrNull(fade * 2 + FADE_TIMEOUT_SLACK) {
                 while (true) {
                     if (audioPlayer.currentMediaItemFlow.value?.url != next.url) break // skipped mid-fade
                     val state = audioPlayer.playerStateFlow.value
+                    // Stopped, or the new track failed or ended: the tail goes too. Players pass
+                    // through these states for a moment while they load the next track, so only a
+                    // lasting one counts.
+                    if (state == PlayerState.IDLE || state == PlayerState.COMPLETED) {
+                        if (stoppedFor >= STOP_GRACE) break
+                        stoppedFor += FAST_POLL // at least: each turn also waits for the player
+                    } else {
+                        stoppedFor = Duration.ZERO
+                    }
                     if (!tailDone) {
                         when {
                             tail.isFinished() -> tailDone = true
@@ -330,6 +366,7 @@ class CrossfadeService(
         val RUNNING_STATES = setOf(PlayerState.PLAYING, PlayerState.BUFFERING, PlayerState.READY)
         val IDLE_POLL = 500.milliseconds
         val FAST_POLL = 25.milliseconds
+        val STOP_GRACE = 750.milliseconds
         val ABORT_FADE = 300.milliseconds
         val SEEK_TOLERANCE = 1.seconds
         val TAIL_START_TIMEOUT = 8.seconds

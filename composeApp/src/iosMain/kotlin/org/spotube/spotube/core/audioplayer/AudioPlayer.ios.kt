@@ -40,6 +40,7 @@ import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.modules.settings.SettingsRepository
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
 
 /**
@@ -266,7 +267,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             } else {
                 position.inWholeMilliseconds.coerceAtLeast(0)
             }
-            if (engineHasMedia) engine.seekTo(targetMs) else pendingStartMs = targetMs
+            if (engineHasMedia) {
+                engine.seekTo(targetMs)
+                // Crossfade reads the extrapolated clock: don't let it run on from before the seek.
+                positionClock.report(targetMs)
+            } else {
+                pendingStartMs = targetMs
+            }
             _position.tryEmit(targetMs.milliseconds)
         }
     }
@@ -510,8 +517,15 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private inner class EngineTailPlayer(curve: EqualizerCurve?, private val speed: Float) : CrossfadeTailPlayer {
         private val tail: NativePlayerEngine = engineFactory.create()
         private val clock = EngineClock()
+
+        // Set from VLC callbacks on the main queue, read by CrossfadeService on another thread.
+        @Volatile
         private var state = NativePlayerState.IDLE
+
+        @Volatile
         private var failed = false
+
+        @Volatile
         private var released = false
 
         init {
@@ -608,27 +622,35 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
  * so a crossfade can line two players up more finely than that.
  */
 private class EngineClock {
-    private var reportedMs: Long? = null
-    private var reportedAt: TimeSource.Monotonic.ValueTimeMark = TimeSource.Monotonic.markNow()
+    /**
+     * One immutable reading, swapped whole: written from the main queue (VLC callbacks) and the
+     * player, read from `CrossfadeService` on another thread, so the position and the time it was
+     * taken at can never be mixed from two different reports.
+     */
+    private class Reading(val positionMs: Long?, val at: TimeSource.Monotonic.ValueTimeMark, val running: Boolean)
+
+    @Volatile
+    private var reading = Reading(null, TimeSource.Monotonic.markNow(), false)
 
     /** Whether the media is advancing (playing). */
-    var running = false
+    var running: Boolean
+        get() = reading.running
         set(value) {
             // Restart the extrapolation from where it stands, so a pause doesn't count as playing.
-            reportedMs?.let { reportedMs = now(1f) }
-            reportedAt = TimeSource.Monotonic.markNow()
-            field = value
+            val current = reading
+            reading = Reading(current.positionMs?.let { now(current, 1f) }, TimeSource.Monotonic.markNow(), value)
         }
 
     fun report(positionMs: Long) {
-        reportedMs = positionMs
-        reportedAt = TimeSource.Monotonic.markNow()
+        reading = Reading(positionMs, TimeSource.Monotonic.markNow(), reading.running)
     }
 
     /** The position now, or null before the first report. */
-    fun now(speed: Float): Long? {
-        val base = reportedMs ?: return null
-        if (!running) return base
-        return base + (reportedAt.elapsedNow().inWholeMilliseconds * speed).toLong()
+    fun now(speed: Float): Long? = now(reading, speed)
+
+    private fun now(reading: Reading, speed: Float): Long? {
+        val base = reading.positionMs ?: return null
+        if (!reading.running) return base
+        return base + (reading.at.elapsedNow().inWholeMilliseconds * speed).toLong()
     }
 }

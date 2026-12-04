@@ -38,6 +38,11 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     /// Input buffering in ms; also the delay before an equalizer change is heard.
     private static let cachingMs = 300
 
+    /// Engines not destroyed yet (main queue only). The audio session is shared by the whole app,
+    /// and a crossfade runs a second engine next to the main one: only the last engine to go may
+    /// deactivate it, or ending a crossfade would cut off the main player.
+    private static var liveEngines = 0
+
     private let player = VLCMediaPlayer()
     private let audioSession = AVAudioSession.sharedInstance()
     private var listener: NativePlayerListener?
@@ -54,6 +59,7 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     override init() {
         super.init()
         player.delegate = self
+        onMain { VlcPlayerEngine.liveEngines += 1 }
     }
 
     // MARK: NativePlayerEngine
@@ -186,10 +192,13 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
             self.player.stop()
             self.player.media = nil
             self.releaseFolderAccess()
-            do {
-                try self.audioSession.setActive(false, options: .notifyOthersOnDeactivation)
-            } catch {
-                self.listener?.onError(message: "Could not deactivate audio session: \(error.localizedDescription)")
+            VlcPlayerEngine.liveEngines -= 1
+            if VlcPlayerEngine.liveEngines <= 0 {
+                do {
+                    try self.audioSession.setActive(false, options: .notifyOthersOnDeactivation)
+                } catch {
+                    self.listener?.onError(message: "Could not deactivate audio session: \(error.localizedDescription)")
+                }
             }
             self.listener = nil
         }
