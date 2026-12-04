@@ -34,6 +34,7 @@ import okio.Path.Companion.toPath
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
+import org.spotube.spotube.core.audioplayer.crossfade.libVlcVolumeForGain
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.modules.settings.SettingsRepository
@@ -462,7 +463,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (disposed) return
             val clamped = volume.coerceIn(0f, 1f)
             userVolume = clamped
-            engine.setVolume(clamped * fadeGain)
+            engine.setVolume(clamped * libVlcVolumeForGain(fadeGain))
             _volume.tryEmit(clamped)
         }
     }
@@ -496,7 +497,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             lock.withLock {
                 if (disposed) return
                 fadeGain = gain.coerceIn(0f, 1f)
-                engine.setVolume(userVolume * fadeGain)
+                engine.setVolume(userVolume * libVlcVolumeForGain(fadeGain))
             }
         }
 
@@ -566,7 +567,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         override suspend fun isFinished(): Boolean = released || failed || state == NativePlayerState.ENDED
 
         override suspend fun setGain(gain: Float) {
-            if (!released) tail.setVolume(userVolume * gain.coerceIn(0f, 1f))
+            if (!released) tail.setVolume(userVolume * libVlcVolumeForGain(gain))
         }
 
         override fun release() {

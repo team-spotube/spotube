@@ -50,6 +50,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.math.roundToInt
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
+import org.spotube.spotube.core.audioplayer.crossfade.libVlcVolumeForGain
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 
 @Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
@@ -527,7 +528,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (disposed) return
             val clamped = volume.coerceIn(0f, 1f)
             userVolume = clamped
-            mediaPlayer.audio().setVolume(vlcVolume(clamped * fadeGain))
+            mediaPlayer.audio().setVolume(vlcVolume(clamped * libVlcVolumeForGain(fadeGain)))
             _volume.tryEmit(clamped)
         }
     }
@@ -573,7 +574,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 val clamped = gain.coerceIn(0f, 1f)
                 if (clamped == fadeGain) return
                 fadeGain = clamped
-                mediaPlayer.audio().setVolume(vlcVolume(userVolume * clamped))
+                mediaPlayer.audio().setVolume(vlcVolume(userVolume * libVlcVolumeForGain(clamped)))
             }
         }
 
@@ -627,7 +628,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             released || player.status().state().let { it == State.ENDED || it == State.ERROR || it == State.STOPPED }
 
         override suspend fun setGain(gain: Float) {
-            if (!released) player.audio().setVolume(vlcVolume(userVolume * gain.coerceIn(0f, 1f)))
+            if (!released) player.audio().setVolume(vlcVolume(userVolume * libVlcVolumeForGain(gain)))
         }
 
         override fun release() {

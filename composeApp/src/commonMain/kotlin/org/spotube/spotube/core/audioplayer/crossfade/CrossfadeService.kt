@@ -111,7 +111,7 @@ class CrossfadeService(
                     // Already inside the fade window (e.g. a seek near the end): let it end normally.
                     skippedUrl = current.url
                 }
-                else -> if (!crossfade(support, current, nextIndex, fadeStart, fade)) skippedUrl = current.url
+                else -> if (!crossfade(support, current, nextIndex, fadeStart, fade, duration)) skippedUrl = current.url
             }
         }
     }
@@ -125,7 +125,8 @@ class CrossfadeService(
         current: MediaItem,
         nextIndex: Int,
         fadeStart: Duration,
-        fade: Duration): Boolean {
+        fade: Duration,
+        duration: Duration): Boolean {
         val tail = support.newTailPlayer()
         var handedOver = false
         try {
@@ -185,7 +186,10 @@ class CrossfadeService(
             val next = audioPlayer.playlistFlow.value.getOrNull(nextIndex) ?: return false
             handOverTo(support, tail, next, nextIndex)
             handedOver = true
-            fadeJob = scope.launch { runFade(support, tail, next, handOverAt, fade) }
+            // The outgoing track fades out over what is left of it, so it reaches silence right as
+            // its audio ends even when the tail parked a little late.
+            val fadeOut = (duration - handOverAt).coerceAtLeast(MIN_FADE_OUT)
+            fadeJob = scope.launch { runFade(support, tail, next, handOverAt, fadeOut, fade) }
             return true
         } catch (e: CancellationException) {
             throw e
@@ -224,6 +228,7 @@ class CrossfadeService(
         tail: CrossfadeTailPlayer,
         next: MediaItem,
         handOverAt: Duration,
+        fadeOut: Duration,
         fade: Duration) {
         var tailGain = 1f
         var tailDone = false
@@ -243,7 +248,7 @@ class CrossfadeService(
                             state == PlayerState.PAUSED -> if (tail.isPlaying()) tail.pause()
                             else -> {
                                 if (!tail.isPlaying()) tail.resume()
-                                val progress = ((tail.position() - handOverAt) / fade).toFloat()
+                                val progress = ((tail.position() - handOverAt) / fadeOut).toFloat()
                                 tailGain = crossfadeOutGain(progress)
                                 tail.setGain(tailGain)
                                 if (progress >= 1f) tailDone = true
@@ -295,6 +300,7 @@ class CrossfadeService(
         val TAIL_START_TIMEOUT = 8.seconds
         val MAIN_START_GRACE = 5.seconds
         val TAIL_SEEK_AFTER = 750.milliseconds
+        val MIN_FADE_OUT = 1.seconds
         val FADE_TIMEOUT_SLACK = 30.seconds
     }
 }

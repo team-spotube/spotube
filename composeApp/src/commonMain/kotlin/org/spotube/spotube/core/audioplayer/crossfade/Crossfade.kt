@@ -20,6 +20,7 @@ package org.spotube.spotube.core.audioplayer.crossfade
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.MediaItem
 import kotlin.math.PI
+import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.time.Duration
@@ -78,6 +79,14 @@ fun crossfadeInGain(progress: Float): Float = sin(progress.coerceIn(0f, 1f) * PI
 
 /** Equal-power fade-out, the counterpart of [crossfadeInGain]: together they keep loudness steady. */
 fun crossfadeOutGain(progress: Float): Float = cos(progress.coerceIn(0f, 1f) * PI.toFloat() / 2f)
+
+/**
+ * libVLC volume that plays at the linear amplitude [gain]. libVLC's volume is perceptual, not
+ * linear: its software volume and its PulseAudio output both amplify by volume³. Fading the volume
+ * itself with the equal-power curves left a loudness hole mid-fade (0.71 became 0.35) and kept the
+ * incoming track near silent until the end, so libVLC players send the cube root of the gain.
+ */
+fun libVlcVolumeForGain(gain: Float): Float = cbrt(gain.coerceIn(0f, 1f))
 
 /**
  * The index the player moves to when [current] ends by itself, or null when playback stops there

@@ -57,6 +57,17 @@ class CrossfadeTest {
     }
 
     @Test
+    fun libVlcVolumeUndoesItsCubicCurve() {
+        // libVLC plays volume v at amplitude v³: the half-way point must still be 0.71 of each track.
+        val mid = crossfadeInGain(0.5f)
+        val v = libVlcVolumeForGain(mid)
+        assertTrue(abs(v * v * v - mid) < 1e-4f)
+        assertEquals(0f, libVlcVolumeForGain(0f))
+        assertEquals(1f, libVlcVolumeForGain(1f), 1e-6f)
+        assertEquals(1f, libVlcVolumeForGain(3f), 1e-6f)
+    }
+
+    @Test
     fun nextIndexFollowsLoopMode() {
         val list = listOf(item("a"), item("b"), item("c"))
         assertEquals(1, naturalNextIndex(list, list[0], LoopState.NONE))
