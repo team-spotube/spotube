@@ -83,8 +83,6 @@ import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.resources.iconsax.IconsaxMusic
 import org.spotube.spotube.resources.iconsax.IconsaxMusicFilter
 import org.spotube.spotube.resources.iconsax.IconsaxNext
-import org.spotube.spotube.resources.iconsax.IconsaxPause
-import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.spotube.spotube.resources.iconsax.IconsaxPrevious
 import org.spotube.spotube.resources.iconsax.IconsaxRepeatMusic
 import org.spotube.spotube.resources.iconsax.IconsaxRepeateMusic
@@ -123,7 +121,6 @@ import spotube.composeapp.generated.resources.player_lyrics
 import spotube.composeapp.generated.resources.player_more_options_content_description
 import spotube.composeapp.generated.resources.player_mute_content_description
 import spotube.composeapp.generated.resources.player_next_content_description
-import spotube.composeapp.generated.resources.player_pause_content_description
 import spotube.composeapp.generated.resources.player_play_or_pause_content_description
 import spotube.composeapp.generated.resources.player_previous_content_description
 import spotube.composeapp.generated.resources.player_seek_label
@@ -366,9 +363,9 @@ fun AppLargePlayer(
                             onClick = ::onPlayPause,
                             style = MillenniumIconButtonStyle.Primary
                         ) {
-                            AppIcon(
-                                if (playerUiState.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                                contentDescription = stringResource(if (playerUiState.isPlaying) Res.string.player_pause_content_description else Res.string.player_play_or_pause_content_description),
+                            PlayPauseIcon(
+                                playerUiState = playerUiState,
+                                playContentDescription = stringResource(Res.string.player_play_or_pause_content_description),
                                 tint = LocalTextStyle.current.color
                             )
                         }
