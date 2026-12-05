@@ -20,6 +20,7 @@ package org.spotube.spotube.core.audioplayer.analysis
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.MediaItem
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.server.wholeFileRangeRequest
 import org.spotube.spotube.core.server.wholeFileRangeTotal
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,6 +73,14 @@ class TrackAnalysisTargetsTest {
         assertNull(wholeFileRangeTotal("bytes 100-6482353/6482354"))
         assertNull(wholeFileRangeTotal("bytes 0-6482353/*"))
         assertNull(wholeFileRangeTotal(null))
+    }
+
+    @Test
+    fun onlyRequestsFromTheFirstByteWaitForTheCache() {
+        assertTrue(wholeFileRangeRequest("bytes=0-"))
+        assertTrue(wholeFileRangeRequest("bytes=0-1000"))
+        assertTrue(!wholeFileRangeRequest("bytes=3235840-"))
+        assertTrue(!wholeFileRangeRequest("bytes=10-20"))
     }
 }
 

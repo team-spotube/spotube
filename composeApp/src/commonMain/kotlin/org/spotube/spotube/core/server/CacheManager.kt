@@ -112,6 +112,10 @@ class CacheManager(
             val entry = index.entries.firstOrNull { it.trackId == trackId } ?: return null
             val filePath = resolveCacheDir() / entry.filename.toPath()
             if (!fileSystem.exists(filePath)) return null
+            // A file that doesn't match its entry (cut off, overwritten) would make players wait for
+            // bytes that never come: treat it as not cached, the next download replaces it.
+            val size = fileSystem.metadataOrNull(filePath)?.size
+            if (size != null && size != entry.sizeBytes) return null
             // A stale SAF grant or a read-only custom folder must not prevent upstream playback.
             fileSystem.source(filePath).close()
             filePath to entry
