@@ -30,6 +30,69 @@ import kotlin.test.assertTrue
 
 class EqualizerTest {
     @Test
+    fun perOutputProfilesKeepTheirOwnCurve() {
+        val base = EqualizerSettings(enabled = true).withPreset(EqualizerPreset.Rock)
+        // Turning it on copies the curve heard now, so nothing changes audibly.
+        val on = base.withPerOutput(true, "headphones", "Headphones")
+        assertEquals(base.bandGainsDb, on.forOutput("headphones").bandGainsDb)
+
+        val edited = on.withOutputEdits("headphones", "Headphones", on.forOutput("headphones").withBandGain(0, 6f))
+        assertEquals(6f, edited.forOutput("headphones").bandGainsDb[0])
+        // Other outputs and the shared curve are untouched.
+        assertEquals(base.bandGainsDb, edited.forOutput("speaker").bandGainsDb)
+        assertEquals(base.bandGainsDb, edited.bandGainsDb)
+
+        // Off: everything plays the shared curve again, and the profile is kept for later.
+        val off = edited.withPerOutput(false, "headphones", "Headphones")
+        assertEquals(base.bandGainsDb, off.forOutput("headphones").bandGainsDb)
+        assertEquals(6f, off.withPerOutput(true, "headphones", "Headphones").forOutput("headphones").bandGainsDb[0])
+    }
+
+    @Test
+    fun perOutputEditsWithoutAnOutputChangeTheSharedCurve() {
+        val on = EqualizerSettings(enabled = true).withPerOutput(true, null, "")
+        val edited = on.withOutputEdits(null, "", on.forOutput(null).withBandGain(3, -4f))
+        assertEquals(-4f, edited.bandGainsDb[3])
+        assertTrue(edited.outputProfiles.isEmpty())
+        assertTrue(edited.perOutput)
+    }
+
+    @Test
+    fun savingAPresetAloneCreatesNoProfile() {
+        val on = EqualizerSettings(enabled = true).copy(perOutput = true)
+        val view = on.forOutput("usb").withBandGain(1, 2f)
+        val saved = assertNotNull(view.withNewSavedPreset("${SAVED_EQUALIZER_PRESET_ID_PREFIX}ab", "Mine"))
+        // The bands changed (a profile), and the preset is shared by every output.
+        val next = on.withOutputEdits("usb", "USB", saved)
+        assertEquals(1, next.savedPresets.size)
+        assertEquals("${SAVED_EQUALIZER_PRESET_ID_PREFIX}ab", next.forOutput("usb").presetId)
+        // Deleting it from another output's view changes no curve and adds no profile there.
+        val deleted = next.withOutputEdits("hdmi", "TV", next.forOutput("hdmi").withoutSavedPreset("${SAVED_EQUALIZER_PRESET_ID_PREFIX}ab"))
+        assertTrue(deleted.savedPresets.isEmpty())
+        assertEquals(setOf("usb"), deleted.outputProfiles.keys)
+        // The usb profile pointed at it: normalizing turns it into a custom curve with the same bands.
+        assertEquals(EQUALIZER_CUSTOM_PRESET_ID, deleted.normalized().forOutput("usb").presetId)
+        assertEquals(2f, deleted.normalized().forOutput("usb").bandGainsDb[1])
+    }
+
+    @Test
+    fun normalizationRepairsAndCapsProfiles() {
+        val bad = EqualizerOutputProfile(true, "nope", 99f, listOf(Float.NaN, 100f), "X")
+        val many = (0 until EQUALIZER_MAX_OUTPUT_PROFILES + 5).associate { "out$it" to bad }
+        val normalized = EqualizerSettings(perOutput = true, outputProfiles = many + ("" to bad)).normalized()
+        assertEquals(EQUALIZER_MAX_OUTPUT_PROFILES, normalized.outputProfiles.size)
+        assertTrue("" !in normalized.outputProfiles)
+        // The newest kept, the oldest dropped.
+        assertTrue("out${EQUALIZER_MAX_OUTPUT_PROFILES + 4}" in normalized.outputProfiles)
+        assertTrue("out0" !in normalized.outputProfiles)
+        val profile = normalized.outputProfiles.values.first()
+        assertEquals(EQUALIZER_CUSTOM_PRESET_ID, profile.presetId)
+        assertEquals(EQUALIZER_BAND_COUNT, profile.bandGainsDb.size)
+        assertEquals(0f, profile.bandGainsDb[0])
+        assertTrue(profile.preampDb <= EQUALIZER_PREAMP_RANGE.endInclusive)
+    }
+
+    @Test
     fun everyPresetHasOneGainPerBandWithinRange() {
         EqualizerPreset.entries.forEach { preset ->
             assertEquals(EQUALIZER_BAND_COUNT, preset.bandGainsDb.size, preset.id)

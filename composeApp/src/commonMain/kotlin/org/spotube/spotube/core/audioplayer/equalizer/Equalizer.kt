@@ -98,7 +98,26 @@ data class EqualizerSettings(
     val presetId: String = EqualizerPreset.Flat.id,
     val preampDb: Float = 0f,
     val bandGainsDb: List<Float> = FLAT_GAINS,
-    val savedPresets: List<SavedEqualizerPreset> = emptyList())
+    val savedPresets: List<SavedEqualizerPreset> = emptyList(),
+    /**
+     * Whether each output (`AudioOutput.id`) keeps its own curve in [outputProfiles]. An output
+     * without one uses the fields above, which are also the curve while this is off.
+     */
+    val perOutput: Boolean = false,
+    val outputProfiles: Map<String, EqualizerOutputProfile> = emptyMap())
+
+/** One output's curve while [EqualizerSettings.perOutput] is on. Saved presets are shared by all outputs. */
+@Serializable
+data class EqualizerOutputProfile(
+    val enabled: Boolean,
+    val presetId: String,
+    val preampDb: Float,
+    val bandGainsDb: List<Float>,
+    /** The output's name when the profile was last edited, for showing it while disconnected. */
+    val outputName: String = "")
+
+/** Most output profiles kept; the oldest edits are dropped first. */
+const val EQUALIZER_MAX_OUTPUT_PROFILES = 32
 
 /**
  * What a player has to apply: a preamp and one gain per [EQUALIZER_BAND_FREQUENCIES] entry, in dB.
@@ -128,12 +147,65 @@ fun EqualizerSettings.normalized(): EqualizerSettings {
         .distinctBy { it.id }
         .take(EQUALIZER_MAX_SAVED_PRESETS)
         .map { it.copy(name = it.name.normalizedPresetName(), bandGainsDb = it.bandGainsDb.normalizedGains()) }
-    val known = EqualizerPreset.fromId(presetId) != null || saved.any { it.id == presetId }
+    fun known(id: String) = EqualizerPreset.fromId(id) != null || saved.any { it.id == id }
+    val profiles = outputProfiles.entries
+        .filter { it.key.isNotBlank() }
+        .toList()
+        .takeLast(EQUALIZER_MAX_OUTPUT_PROFILES)
+        .associate { (id, profile) ->
+            id to profile.copy(
+                presetId = if (known(profile.presetId)) profile.presetId else EQUALIZER_CUSTOM_PRESET_ID,
+                preampDb = profile.preampDb.clampPreamp(),
+                bandGainsDb = profile.bandGainsDb.normalizedGains())
+        }
     return copy(
-        presetId = if (known) presetId else EQUALIZER_CUSTOM_PRESET_ID,
+        presetId = if (known(presetId)) presetId else EQUALIZER_CUSTOM_PRESET_ID,
         preampDb = preampDb.clampPreamp(),
         bandGainsDb = bandGainsDb.normalizedGains(),
-        savedPresets = saved)
+        savedPresets = saved,
+        outputProfiles = profiles)
+}
+
+/**
+ * The settings as heard on [outputId]: its profile's curve when [EqualizerSettings.perOutput] is
+ * on and it has one, otherwise the shared curve. Edit the result and store it with [withOutputEdits].
+ */
+fun EqualizerSettings.forOutput(outputId: String?): EqualizerSettings {
+    if (!perOutput || outputId == null) return this
+    val profile = outputProfiles[outputId] ?: return this
+    return copy(
+        enabled = profile.enabled,
+        presetId = profile.presetId,
+        preampDb = profile.preampDb,
+        bandGainsDb = profile.bandGainsDb)
+}
+
+/**
+ * Stores [edited] (this [forOutput] [outputId] view, changed) back: into [outputId]'s profile while
+ * per-output profiles are on, else as the shared curve. Saved presets always come from [edited];
+ * the per-output switch and the profiles never do (see [withPerOutput]).
+ */
+fun EqualizerSettings.withOutputEdits(outputId: String?, outputName: String, edited: EqualizerSettings): EqualizerSettings {
+    if (!perOutput || outputId == null) return edited.copy(perOutput = perOutput, outputProfiles = outputProfiles)
+    val view = forOutput(outputId)
+    val curveChanged = view.enabled != edited.enabled || view.presetId != edited.presetId ||
+        view.preampDb != edited.preampDb || view.bandGainsDb != edited.bandGainsDb
+    // Saving or deleting a preset alone must not create a profile.
+    if (!curveChanged) return copy(savedPresets = edited.savedPresets)
+    val profile = EqualizerOutputProfile(edited.enabled, edited.presetId, edited.preampDb, edited.bandGainsDb, outputName)
+    // Re-inserting moves the profile last, so the cap drops the longest-unedited ones.
+    return copy(savedPresets = edited.savedPresets, outputProfiles = (outputProfiles - outputId) + (outputId to profile))
+}
+
+/**
+ * Turns per-output profiles on or off. Profiles are kept while off. Turning it on starts
+ * [outputId] (where audio goes now) with the curve it was hearing, so nothing changes audibly.
+ */
+fun EqualizerSettings.withPerOutput(on: Boolean, outputId: String?, outputName: String): EqualizerSettings {
+    if (!on) return copy(perOutput = false)
+    if (outputId == null || outputId in outputProfiles) return copy(perOutput = true)
+    val profile = EqualizerOutputProfile(enabled, presetId, preampDb, bandGainsDb, outputName)
+    return copy(perOutput = true, outputProfiles = outputProfiles + (outputId to profile))
 }
 
 /** Switches the bands to the saved preset [id]; unchanged if there is none. The preamp stays. */

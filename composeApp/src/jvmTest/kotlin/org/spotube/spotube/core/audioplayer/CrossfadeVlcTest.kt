@@ -74,7 +74,7 @@ class CrossfadeVlcTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         CrossfadeService(player, object : UserSettingsSource {
             override val userSettings: StateFlow<UserSettings> = MutableStateFlow(UserSettings(crossfadeSeconds = 4))
-        }, MutableStateFlow(false), scope)
+        }, MutableStateFlow(false), scope = scope)
         player.setVolume(0f)
         player.load(listOf(
             MediaItem("A", "", "", 20.seconds, "", a.absolutePath),

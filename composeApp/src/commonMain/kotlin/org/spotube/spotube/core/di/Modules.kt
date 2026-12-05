@@ -20,6 +20,9 @@ package org.spotube.spotube.core.di
 import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
 import kotlinx.coroutines.flow.map
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeService
+import org.spotube.spotube.core.audioplayer.analysis.TrackAnalysisRepository
+import org.spotube.spotube.core.audioplayer.analysis.TrackAnalysisService
+import org.spotube.spotube.core.audioplayer.analysis.NormalizationService
 import org.koin.core.module.dsl.onClose
 import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
@@ -104,6 +107,7 @@ import org.spotube.spotube.modules.settings.JamSettingsViewModel
 import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
 import org.spotube.spotube.modules.shell.AppShellViewModel
 import org.spotube.spotube.modules.shell.PlayerOptionsViewModel
+import org.spotube.spotube.modules.shell.output.AudioOutputViewModel
 import org.spotube.spotube.modules.equalizer.EqualizerViewModel
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackContentViewModel
 import org.spotube.spotube.modules.shell.player_queue.PlayerQueueContentViewModel
@@ -132,6 +136,7 @@ val sharedModules = module {
     viewModelOf(::AppShellViewModel)
     viewModelOf(::PlayerOptionsViewModel)
     viewModelOf(::EqualizerViewModel)
+    viewModelOf(::AudioOutputViewModel)
     viewModelOf(::PlayerQueueContentViewModel)
     viewModelOf(::AlternativeTrackContentViewModel)
 
@@ -344,9 +349,13 @@ val sharedModules = module {
     }
 
     single { DiscordRpcService(get(), get()) } withOptions { createdAtStart() }
-    single { org.spotube.spotube.core.audioplayer.equalizer.EqualizerService(get(), get()) } withOptions { createdAtStart() }
+    single { org.spotube.spotube.core.audioplayer.equalizer.EqualizerService(get(), get(), get()) } withOptions { createdAtStart() }
+    single { org.spotube.spotube.core.audioplayer.output.AudioOutputService(get(), get()) } withOptions { createdAtStart() }
+    single { TrackAnalysisRepository(get<Database>().trackAnalysisDataStore) }
+    single { TrackAnalysisService(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
+    single { NormalizationService(get(), get(), get(), get()) } withOptions { createdAtStart() }
     single {
-        CrossfadeService(get(), get(), jamActive = get<JamRoomService>().role.map { it != null })
+        CrossfadeService(get(), get(), jamActive = get<JamRoomService>().role.map { it != null }, hints = get<TrackAnalysisService>())
     } withOptions { createdAtStart() }
     single { NowPlayingDisplay(get(), get(), get()) }
 

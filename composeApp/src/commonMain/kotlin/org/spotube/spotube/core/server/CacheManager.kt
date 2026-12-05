@@ -60,6 +60,11 @@ class CacheManager(
     private val cacheMutex: Mutex = Mutex()
     private val json: Json = Json { ignoreUnknownKeys = true }
 
+    private val _committed = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    /** Ids of tracks whose audio was just stored completely (track analysis picks them up). */
+    val committed: kotlinx.coroutines.flow.SharedFlow<String> = _committed
+
     companion object {
         private val cacheIndexFileName = "cache_index.json".toPath()
     }
@@ -176,6 +181,7 @@ class CacheManager(
                 entries = index.entries.filter { it.trackId != trackId } + entry
             ))
         }
+        _committed.tryEmit(trackId)
     }
 
     suspend fun serveCacheHead(call: ApplicationCall, entry: CacheEntry) {

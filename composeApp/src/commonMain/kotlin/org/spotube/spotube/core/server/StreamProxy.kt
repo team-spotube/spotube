@@ -377,7 +377,8 @@ internal class StreamProxy(
             if (failure != null) {
                 if (failure is CancellationException) throw failure
                 if (failure.isClientDisconnect()) {
-                    logger.i(failure) { "[Req] player closed the connection while streaming track $trackId" }
+                    // Expected (skips, seeks, crossfade tails): no stack trace.
+                    logger.d { "[Req] player closed the connection while streaming track $trackId" }
                     return
                 }
                 logger.w(failure) { "Failed to fetch upstream stream for track $trackId" }
@@ -432,9 +433,15 @@ internal class StreamProxy(
             return
         }
 
-        // Only a full 200 response can be cached; 206 partial responses must not be stored as the whole track
+        // Only the whole track can be cached: a 200, or a 206 that covers every byte (players ask for
+        // `Range: bytes=0-`, and YouTube answers that with a 206). Other partial responses are never stored.
+        val wholeFileRangeTotal = if (upstream.status == HttpStatusCode.PartialContent) {
+            wholeFileRangeTotal(downstreamHeaders[HttpHeaders.ContentRange])
+        } else {
+            null
+        }
         val doCache = requestMethod == HttpMethod.Get && isCachingEnabled() &&
-                upstream.status == HttpStatusCode.OK
+                (upstream.status == HttpStatusCode.OK || wholeFileRangeTotal != null)
         val cacheTrack = if (doCache) getTrackMetadata(trackId) else null
         val cacheFilename = if (cacheTrack != null) {
             cacheManager.resolveCacheFilename(cacheTrack, downstreamHeaders[HttpHeaders.ContentType])
@@ -442,7 +449,7 @@ internal class StreamProxy(
             null
         }
         val trackIdForCache = trackId
-        val expectedLength = downstreamContentLength
+        val expectedLength = downstreamContentLength ?: wholeFileRangeTotal
         val cacheContentType = downstreamHeaders[HttpHeaders.ContentType] ?: "application/octet-stream"
 
         call.respond(object : OutgoingContent.WriteChannelContent() {
@@ -664,4 +671,16 @@ internal fun Headers.passthroughForPlayer(): Headers {
             upstream.getAll(name)?.forEach { value -> append(name, value) }
         }
     }.build()
+}
+
+/**
+ * The file size if [contentRange] covers the whole file (`bytes 0-(n-1)/n`, the answer to
+ * `Range: bytes=0-`), else null: such a 206 carries the complete track and can be cached.
+ */
+internal fun wholeFileRangeTotal(contentRange: String?): Long? {
+    val match = Regex("""bytes\s+0-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
+        .matchEntire(contentRange?.trim() ?: return null) ?: return null
+    val end = match.groupValues[1].toLongOrNull() ?: return null
+    val total = match.groupValues[2].toLongOrNull() ?: return null
+    return total.takeIf { it > 0 && end == it - 1 }
 }

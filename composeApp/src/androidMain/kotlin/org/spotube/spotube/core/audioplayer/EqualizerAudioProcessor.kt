@@ -63,6 +63,14 @@ internal class EqualizerAudioProcessor : BaseAudioProcessor() {
     @Volatile
     private var fixedEnvelope: GainEnvelope? = null
 
+    /**
+     * Loudness normalization gain of the track being processed (linear, may exceed 1). Set on the
+     * playback thread as each track's audio starts (`TrackAwareAudioRenderer`), so it changes
+     * exactly at the track boundary.
+     */
+    @Volatile
+    var trackGain = 1f
+
     /** Media position of the first sample after the last flush. Audio thread only. */
     private var streamStartUs = 0L
     private var framesSinceFlush = 0L
@@ -107,16 +115,17 @@ internal class EqualizerAudioProcessor : BaseAudioProcessor() {
         val output = replaceOutputBuffer(remaining)
         val dsp = currentDsp()
         val gainEnvelope = fixedEnvelope ?: envelope
+        val trackGain = trackGain
         val channels = dsp.channelCount
         val sampleRate = inputAudioFormat.sampleRate
-        if (dsp.isBypassed && gainEnvelope == null) {
+        if (dsp.isBypassed && gainEnvelope == null && trackGain == 1f) {
             framesSinceFlush += remaining / (inputAudioFormat.bytesPerFrame.coerceAtLeast(1))
             output.put(inputBuffer)
         } else if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) {
             var channel = 0
             var gain = 1f
             while (inputBuffer.remaining() >= Float.SIZE_BYTES) {
-                if (channel == 0) gain = gainAt(gainEnvelope, sampleRate)
+                if (channel == 0) gain = gainAt(gainEnvelope, sampleRate) * trackGain
                 val sample = inputBuffer.getFloat()
                 output.putFloat((if (dsp.isBypassed) sample else dsp.process(sample, channel)) * gain)
                 channel = (channel + 1) % channels
@@ -125,7 +134,7 @@ internal class EqualizerAudioProcessor : BaseAudioProcessor() {
             var channel = 0
             var gain = 1f
             while (inputBuffer.remaining() >= Short.SIZE_BYTES) {
-                if (channel == 0) gain = gainAt(gainEnvelope, sampleRate)
+                if (channel == 0) gain = gainAt(gainEnvelope, sampleRate) * trackGain
                 val sample = inputBuffer.getShort() / PCM_16_SCALE
                 val processed = (if (dsp.isBypassed) sample else dsp.process(sample, channel)) * gain
                 output.putShort((processed * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())

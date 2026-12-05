@@ -32,11 +32,20 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.common.Timeline
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.ConcurrentHashMap
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_HAND_OVER
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
+import org.spotube.spotube.core.audioplayer.output.AndroidAudioOutputs
+import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 import org.spotube.spotube.core.audioplayer.crossfade.crossfadeInGain
 import org.spotube.spotube.core.audioplayer.crossfade.crossfadeOutGain
@@ -177,9 +186,45 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     @OptIn(UnstableApi::class)
     private val equalizerProcessor = EqualizerAudioProcessor()
 
-    /** The default renderers, with [equalizerProcessor] in the audio sink's processing chain. */
+    /** Player urls by playlist period uid, for the renderer to name the track starting. Main thread writes. */
+    private val periodUrls = ConcurrentHashMap<Any, String>()
+
+    @Volatile
+    private var trackGainSource: TrackGainSource? = null
+
+    /** The renderer started a track it couldn't name yet; the transition listener sets its gain. */
+    @Volatile
+    private var trackGainMissed = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * The default renderers, with [equalizerProcessor] in the audio sink's processing chain and an
+     * audio renderer that sets each track's loudness gain as its audio starts.
+     */
     @OptIn(UnstableApi::class)
     private val renderersFactory = object : DefaultRenderersFactory(appContext) {
+        override fun buildAudioRenderers(
+            context: Context,
+            extensionRendererMode: Int,
+            mediaCodecSelector: MediaCodecSelector,
+            enableDecoderFallback: Boolean,
+            audioSink: AudioSink,
+            eventHandler: Handler,
+            eventListener: AudioRendererEventListener,
+            out: ArrayList<Renderer>
+        ) {
+            out.add(TrackAwareAudioRenderer(
+                context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback,
+                eventHandler, eventListener, audioSink) { uid ->
+                // Unknown only if the timeline hasn't reached the main thread yet; then the
+                // transition listener applies it a moment later.
+                val url = periodUrls[uid]
+                if (url != null) equalizerProcessor.trackGain = trackGainSource?.gainFor(url) ?: 1f
+                trackGainMissed = url == null
+            })
+        }
+
         override fun buildAudioSink(
             context: Context,
             enableFloatOutput: Boolean,
@@ -205,6 +250,36 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         .build()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val androidOutputs = AndroidAudioOutputs(audioManager, scope) { device ->
+        exoPlayer.setPreferredAudioDevice(device)
+    }
+
+    actual override val outputControl: AudioOutputControl? = androidOutputs
+
+    actual override fun setTrackGainSource(source: TrackGainSource?) {
+        trackGainSource = source
+        // The current track takes it now (heard after ExoPlayer's queued audio, under a second).
+        mainHandler.post {
+            val url = exoPlayer.currentMediaItem?.mediaId
+            equalizerProcessor.trackGain = url?.let { source?.gainFor(it) } ?: 1f
+        }
+    }
+
+    /** Maps every playlist period to its item's url. Main thread. */
+    private fun refreshPeriodUrls(timeline: Timeline) {
+        val period = Timeline.Period()
+        val window = Timeline.Window()
+        val urls = HashMap<Any, String>()
+        for (index in 0 until timeline.periodCount) {
+            timeline.getPeriod(index, period, true)
+            val uid = period.uid ?: continue
+            timeline.getWindow(period.windowIndex, window)
+            urls[uid] = window.mediaItem.mediaId
+        }
+        periodUrls.keys.retainAll(urls.keys)
+        periodUrls.putAll(urls)
+    }
 
     private var disposed = false
 
@@ -253,6 +328,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
                 syncCurrentItem()
+                if (trackGainMissed) {
+                    trackGainMissed = false
+                    equalizerProcessor.trackGain = mediaItem?.mediaId?.let { trackGainSource?.gainFor(it) } ?: 1f
+                }
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                refreshPeriodUrls(timeline)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -600,7 +683,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
          * same moment, so nothing goes silent in between.
          */
         @OptIn(UnstableApi::class)
-        override suspend fun handOver(tail: CrossfadeTailPlayer, at: Duration, end: Duration, fadeIn: Duration): Boolean? {
+        override suspend fun handOver(
+            tail: CrossfadeTailPlayer,
+            at: Duration,
+            end: Duration,
+            fadeIn: Duration,
+            fadeOutFrom: Duration,
+            fadeInFrom: Duration): Boolean? {
             val exoTail = tail as? ExoTailPlayer ?: return null
             val mainIndex = withContext(Dispatchers.Main) { exoPlayer.currentMediaItemIndex }
             suspend fun mainStillOn(): Boolean = withContext(Dispatchers.Main) {
@@ -635,19 +724,23 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             val mainCrossUs = mainCrossMs * 1000
             val tailCrossUs = (mainCrossMs + offsetMs) * 1000
             val handOverUs = CROSSFADE_HAND_OVER.inWholeMicroseconds.toFloat()
-            val fadeOutUs = (end.inWholeMicroseconds - tailCrossUs).toFloat().coerceAtLeast(handOverUs)
+            // The outgoing track fades from fadeOutFrom (not before the crossing) to its end.
+            val fadeOutStartUs = maxOf(tailCrossUs, fadeOutFrom.inWholeMicroseconds)
+            val fadeOutUs = (end.inWholeMicroseconds - fadeOutStartUs).toFloat().coerceAtLeast(handOverUs)
             val fadeInUs = fadeIn.inWholeMicroseconds.toFloat().coerceAtLeast(1f)
+            val fadeInStartUs = fadeInFrom.inWholeMicroseconds.coerceAtLeast(0)
             exoTail.setEnvelope { position ->
                 if (position < tailCrossUs) 0f
                 else {
-                    val elapsed = (position - tailCrossUs).toFloat()
-                    crossfadeInGain(elapsed / handOverUs) * crossfadeOutGain(elapsed / fadeOutUs)
+                    val fadingFor = (position - fadeOutStartUs).toFloat().coerceAtLeast(0f)
+                    crossfadeInGain((position - tailCrossUs) / handOverUs) * crossfadeOutGain(fadingFor / fadeOutUs)
                 }
             }
             equalizerProcessor.setEnvelope { position ->
                 if (position < mainCrossUs) 1f else crossfadeOutGain((position - mainCrossUs) / handOverUs)
             }
-            equalizerProcessor.armForNextTrack { position -> crossfadeInGain(position / fadeInUs) }
+            // The next track's leading silence passes first; its music fades in.
+            equalizerProcessor.armForNextTrack { position -> crossfadeInGain((position - fadeInStartUs).coerceAtLeast(0) / fadeInUs) }
             Log.d("AudioPlayer", "Crossfade hand-over: tail $offsetMs ms ahead, crossing at $mainCrossMs ms")
             // Done once the main player has ducked out.
             val doneMs = mainCrossMs + CROSSFADE_HAND_OVER.inWholeMilliseconds
@@ -663,7 +756,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
         @OptIn(UnstableApi::class)
         override suspend fun newTailPlayer(): CrossfadeTailPlayer = withContext(Dispatchers.Main) {
-            ExoTailPlayer(equalizerProcessor.curve, exoPlayer.playbackParameters.speed)
+            ExoTailPlayer(equalizerProcessor.curve, exoPlayer.playbackParameters.speed, equalizerProcessor.trackGain)
         }
     }
 
@@ -672,8 +765,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
      * equalizer and takes no audio focus: the main player holds it. Main thread only.
      */
     @OptIn(UnstableApi::class)
-    private inner class ExoTailPlayer(curve: EqualizerCurve?, speed: Float) : CrossfadeTailPlayer {
-        private val equalizer = EqualizerAudioProcessor().also { it.setCurve(curve) }
+    private inner class ExoTailPlayer(curve: EqualizerCurve?, speed: Float, trackGain: Float) : CrossfadeTailPlayer {
+        // The outgoing track keeps the loudness gain it started with.
+        private val equalizer = EqualizerAudioProcessor().also {
+            it.setCurve(curve)
+            it.trackGain = trackGain
+        }
         val player: ExoPlayer = ExoPlayer.Builder(
             appContext,
             object : DefaultRenderersFactory(appContext) {
@@ -697,6 +794,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             .also {
                 it.volume = outputVolume()
                 it.setPlaybackSpeed(speed)
+                it.setPreferredAudioDevice(androidOutputs.preferredDevice)
             }
         private var released = false
 

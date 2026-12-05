@@ -18,6 +18,7 @@
 package org.spotube.spotube.core.audioplayer.crossfade
 
 import org.spotube.spotube.core.audioplayer.LoopState
+import org.spotube.spotube.core.audioplayer.analysis.AudioAnalysis
 import org.spotube.spotube.core.audioplayer.MediaItem
 import kotlin.math.PI
 import kotlin.math.cbrt
@@ -59,14 +60,20 @@ interface CrossfadeSupport {
      * gain can't follow live calls, i.e. Android: it's applied to decoded audio that is queued ahead
      * of what's heard, and the output volume isn't honoured on every device. Such a player lines the
      * tail up with the main player itself, schedules both by position (the tail then fades out to
-     * [end], the next track fades in over its first [fadeIn]) and only takes `setMainFadeGain(1f)`
-     * and `release()` afterwards.
+     * [end] from [fadeOutFrom], the next track fades in over [fadeIn] from its [fadeInFrom]) and
+     * only takes `setMainFadeGain(1f)` and `release()` afterwards.
      *
      * Returns null to let the service drive it with live gains (the default), true once the main
      * player is silent and the tail can be heard (the service then moves to the next track), false
      * if it couldn't (the main player plays on as before).
      */
-    suspend fun handOver(tail: CrossfadeTailPlayer, at: Duration, end: Duration, fadeIn: Duration): Boolean? = null
+    suspend fun handOver(
+        tail: CrossfadeTailPlayer,
+        at: Duration,
+        end: Duration,
+        fadeIn: Duration,
+        fadeOutFrom: Duration = at,
+        fadeInFrom: Duration = Duration.ZERO): Boolean? = null
 }
 
 /** A throwaway player that plays the end of a track while the main player fades the next one in. */
@@ -106,6 +113,16 @@ fun crossfadeOutGain(progress: Float): Float = cos(progress.coerceIn(0f, 1f) * P
  */
 fun libVlcVolumeForGain(gain: Float): Float = cbrt(gain.coerceIn(0f, 1f))
 
+/** Most a track's loudness gain may raise the volume: +12 dB, which libVLC's 200 % volume can still do. */
+const val MAX_TRACK_GAIN = 4f
+
+/**
+ * libVLC volume (1 = 100 %) for the crossfade's [fadeGain] times a track's loudness [trackGain]
+ * (`TrackGainSource`), which may go above 1. Same cube-root mapping as [libVlcVolumeForGain].
+ */
+fun libVlcVolumeFor(fadeGain: Float, trackGain: Float): Float =
+    cbrt(fadeGain.coerceIn(0f, 1f) * trackGain.coerceIn(0f, MAX_TRACK_GAIN))
+
 /**
  * The index the player moves to when [current] ends by itself, or null when playback stops there
  * (or repeats the same track, which isn't crossfaded).
@@ -136,3 +153,120 @@ val CROSSFADE_PREPARE_LEAD: Duration = 6.seconds
  * main player ducks under the tail, hiding the small timing difference between them.
  */
 val CROSSFADE_HAND_OVER: Duration = 150.milliseconds
+
+/** What smart transitions know about the tracks around a transition (`TrackAnalysisService`). */
+interface TransitionHints {
+    /** The measured audio of the track at [url], if it was analysed. */
+    fun analysis(url: String): AudioAnalysis?
+
+    /** Whether the tracks at [a] and [b] are from the same album (they then play back to back). */
+    fun sameAlbum(a: String, b: String): Boolean
+}
+
+/**
+ * How one crossfade runs, in the outgoing track's time unless said otherwise.
+ *
+ * The tail takes over at [handOverAt] (the next track starts playing there), the outgoing track
+ * fades out from [fadeOutFrom] to [end], and the next track fades in over [fadeIn] from its
+ * [fadeInFrom] (after its leading silence).
+ */
+data class TransitionPlan(
+    val handOverAt: Duration,
+    val fadeOutFrom: Duration,
+    val end: Duration,
+    val fadeIn: Duration,
+    val fadeInFrom: Duration)
+
+/** Longest trailing silence skipped; more is likely meant (an interlude, a hidden track). */
+val MAX_SKIPPED_TRAILING_SILENCE: Duration = 15.seconds
+
+/** Longest leading silence skipped on the next track. */
+val MAX_SKIPPED_LEADING_SILENCE: Duration = 5.seconds
+
+/** Longest fade-out of the track's own that a crossfade follows. */
+val MAX_FOLLOWED_FADE: Duration = 12.seconds
+
+/**
+ * Plans the crossfade from a track of [duration] into the next, with the user's [fade].
+ *
+ * Without measurements ([current]/[next] null) it is the plain crossfade: the last [fade] of the
+ * track. With them (smart transitions): the fade ends where the music does (trailing silence
+ * skipped), follows the track's own fade-out when it is longer than [fade], and the next track is
+ * started early by its leading silence so its music comes in as the fade-out begins.
+ *
+ * Returns null when the tracks should play back to back instead ([sameAlbum]: gapless albums).
+ */
+fun planTransition(
+    duration: Duration,
+    fade: Duration,
+    current: AudioAnalysis?,
+    next: AudioAnalysis?,
+    sameAlbum: Boolean): TransitionPlan? {
+    if (sameAlbum) return null
+    val musicEnd = current?.musicEnd
+        ?.takeIf { it > Duration.ZERO && it <= duration && duration - it <= MAX_SKIPPED_TRAILING_SILENCE }
+        ?: duration
+    val ownFade = current?.fadeOutStart?.let { musicEnd - it }?.takeIf { it > fade }?.coerceAtMost(MAX_FOLLOWED_FADE)
+    val fadeOut = ownFade ?: fade
+    val fadeOutFrom = (musicEnd - fadeOut).coerceAtLeast(Duration.ZERO)
+    val lead = next?.musicStart?.takeIf { it > Duration.ZERO }?.coerceAtMost(MAX_SKIPPED_LEADING_SILENCE) ?: Duration.ZERO
+    return TransitionPlan(
+        handOverAt = (fadeOutFrom - lead).coerceAtLeast(Duration.ZERO),
+        fadeOutFrom = fadeOutFrom,
+        end = musicEnd,
+        fadeIn = fade,
+        fadeInFrom = lead)
+}
+
+/** `m:ss.s`, for logs. */
+fun formatPlaybackTime(time: Duration): String {
+    val tenths = time.inWholeMilliseconds.coerceAtLeast(0) / 100
+    val seconds = tenths / 10
+    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}.${tenths % 10}"
+}
+
+/**
+ * One log line saying what a crossfade [plan] does, so a transition can be checked by ear against
+ * it. [currentMeasured]/[nextMeasured] say whether smart transitions had measurements to work with.
+ */
+fun describeTransition(
+    plan: TransitionPlan,
+    duration: Duration,
+    fade: Duration,
+    smart: Boolean,
+    currentMeasured: Boolean,
+    nextMeasured: Boolean): String = buildString {
+    val fadeOut = plan.end - plan.fadeOutFrom
+    append("fade out ${formatPlaybackTime(plan.fadeOutFrom)}-${formatPlaybackTime(plan.end)} ($fadeOut")
+    if (fadeOut > fade) append(", follows the track's own fade-out")
+    if (plan.end < duration) append(", skips ${duration - plan.end} of trailing silence")
+    append("), next fades in over ${plan.fadeIn}")
+    if (plan.fadeInFrom > Duration.ZERO) append(" from ${formatPlaybackTime(plan.fadeInFrom)} (leading silence skipped)")
+    append(", hand-over at ${formatPlaybackTime(plan.handOverAt)}")
+    append(
+        when {
+            !smart -> " [plain crossfade: smart transitions off]"
+            !currentMeasured && !nextMeasured -> " [plain crossfade: neither track measured yet]"
+            else -> " [smart: this track ${if (currentMeasured) "measured" else "not measured"}, next ${if (nextMeasured) "measured" else "not measured"}]"
+        })
+}
+
+/**
+ * Without a crossfade (smart transitions only): where to cut to the next track (the end of the
+ * music) and where to start it (after its leading silence). Null when nothing is worth skipping,
+ * or the tracks are of one album.
+ */
+fun planSilenceSkip(
+    duration: Duration,
+    current: AudioAnalysis?,
+    next: AudioAnalysis?,
+    sameAlbum: Boolean): Pair<Duration, Duration>? {
+    if (sameAlbum || current == null) return null
+    val cut = current.musicEnd.takeIf { it > Duration.ZERO && duration - it in MIN_SKIPPED_SILENCE..MAX_SKIPPED_TRAILING_SILENCE }
+    val start = next?.musicStart?.takeIf { it >= MIN_SKIPPED_SILENCE }?.coerceAtMost(MAX_SKIPPED_LEADING_SILENCE) ?: Duration.ZERO
+    if (cut == null && start == Duration.ZERO) return null
+    return (cut ?: duration) to start
+}
+
+/** Shorter silence isn't worth a jump or a seek. */
+val MIN_SKIPPED_SILENCE: Duration = 500.milliseconds
