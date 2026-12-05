@@ -8,23 +8,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composeunstyled.Text
-import io.github.vinceglb.filekit.dialogs.FileKitMode
-import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
+import io.github.vinceglb.filekit.dialogs.FileKitMode
+import io.github.vinceglb.filekit.dialogs.FileKitType
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.component.ErrorDisplay
 import org.spotube.spotube.core.ui.component.LikedTracksCard
 import org.spotube.spotube.core.ui.component.LocalPlaylistCard
 import org.spotube.spotube.core.ui.component.PlaylistCard
-import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.modules.library.LibraryMediaCollection
 import org.spotube.spotube.modules.library.LibraryOnlineHint
 import org.spotube.spotube.modules.library.LibrarySourceFilter
@@ -34,9 +40,6 @@ import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkExportD
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkImportDialog
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistImportDialog
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
 import spotube.composeapp.generated.resources.*
 
 @Composable
@@ -75,76 +78,83 @@ fun LibraryPlaylistsScreen(
     }
     val data = state as? LibraryPlaylistsState.Data
     Column(modifier) {
-        when (val current = state) {
-            is LibraryPlaylistsState.Error -> Box(
-                Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                ErrorDisplay(errorMessage = current.message, onRetry = viewModel::refresh)
-            }
-
-            else -> {
-                Column(Modifier.weight(1f)) {
-                    // Local playlists still work without an account; only the online half needs it.
-                    if (data?.onlineAvailable == false) {
+        Column(Modifier.weight(1f)) {
+            val onlineError = data?.onlineError
+            if (onlineError != null && data.items.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ErrorDisplay(errorMessage = onlineError, onRetry = viewModel::refresh)
+                }
+            } else {
+                if (data?.onlineAvailable == false && data.sourceFilter != LibrarySourceFilter.Local) {
+                    LibraryOnlineHint(
+                        stringResource(Res.string.library_online_hint_playlists),
+                        Modifier.padding(bottom = 12.dp)
+                    )
+                }
+                if (onlineError != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         LibraryOnlineHint(
-                            stringResource(Res.string.library_online_hint_playlists),
-                            Modifier.padding(bottom = 12.dp)
+                            stringResource(Res.string.library_online_playlists_error),
+                            Modifier.weight(1f)
+                        )
+                        MillenniumButton(
+                            onClick = viewModel::refresh,
+                            style = MillenniumButtonStyle.Secondary
+                        ) {
+                            Text(stringResource(Res.string.common_retry))
+                        }
+                    }
+                }
+                if (data != null && data.items.isEmpty() && !data.loading) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (data.query.isNotBlank()) stringResource(
+                                Res.string.library_playlists_no_results,
+                                data.query
+                            )
+                            else stringResource(
+                                if (data.sourceFilter == LibrarySourceFilter.Local)
+                                    Res.string.library_playlists_empty_local
+                                else Res.string.library_playlists_empty
+                            )
                         )
                     }
-                    if (data != null && data.items.isEmpty() &&
-                        current !is LibraryPlaylistsState.Data.LoadingMore
-                    ) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (data.query.isNotBlank()) stringResource(
-                                    Res.string.library_playlists_no_results,
-                                    data.query
-                                )
-                                else stringResource(
-                                    if (data.sourceFilter == LibrarySourceFilter.Local)
-                                        Res.string.library_playlists_empty_local
-                                    else Res.string.library_playlists_empty
-                                )
-                            )
-                        }
-                    } else {
-                        LibraryMediaCollection<LibraryPlaylistEntry>(
-                            items = data?.items.orEmpty(), itemKey = { it.id }, viewMode = viewMode,
-                            loading = current is LibraryPlaylistsState.Loading,
-                            loadingMore = current is LibraryPlaylistsState.Data.LoadingMore,
-                            onViewportChanged = viewModel::onItemsVisible,
-                            header = { list ->
-                                LikedTracksCard(
+                } else {
+                    val likedTracks: (@Composable (Boolean) -> Unit)? =
+                        if (data?.showLikedTracks == true) {
+                            { list -> LikedTracksCard(Modifier.fillMaxWidth(), listMode = list) }
+                        } else null
+
+                    LibraryMediaCollection<LibraryPlaylistEntry>(
+                        items = data?.items.orEmpty(), itemKey = { it.id }, viewMode = viewMode,
+                        loading = data == null || data.loading,
+                        loadingMore = data?.loadingMore == true,
+                        onViewportChanged = viewModel::onItemsVisible,
+                        header = likedTracks,
+                        itemContent = { item, list ->
+                            when (item) {
+                                is LibraryPlaylistEntry.Online -> PlaylistCard(
+                                    item.playlist,
                                     Modifier.fillMaxWidth(),
                                     listMode = list
                                 )
-                            },
-                            itemContent = { item, list ->
-                                when (item) {
-                                    is LibraryPlaylistEntry.Online -> PlaylistCard(
-                                        item.playlist,
-                                        Modifier.fillMaxWidth(),
-                                        listMode = list
-                                    )
 
-                                    is LibraryPlaylistEntry.Local -> LocalPlaylistCard(
-                                        item.playlist,
-                                        Modifier.fillMaxWidth(),
-                                        listMode = list
-                                    )
-                                }
-                            },
-                            skeleton = { list ->
-                                PlayableCard(
-                                    stringResource(Res.string.media_preview_title),
-                                    stringResource(Res.string.media_preview_subtitle),
-                                    modifier = Modifier.fillMaxWidth(),
+                                is LibraryPlaylistEntry.Local -> LocalPlaylistCard(
+                                    item.playlist,
+                                    Modifier.fillMaxWidth(),
                                     listMode = list
                                 )
                             }
-                        )
-                    }
+                        },
+                        skeleton = { list ->
+                            PlayableCard(
+                                stringResource(Res.string.media_preview_title),
+                                stringResource(Res.string.media_preview_subtitle),
+                                modifier = Modifier.fillMaxWidth(),
+                                listMode = list
+                            )
+                        }
+                    )
                 }
             }
         }
