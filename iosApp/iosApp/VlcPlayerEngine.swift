@@ -160,7 +160,8 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
 
     func setVolume(volume: Float) {
         onMain {
-            self.volumePercent = Int32((min(max(volume, 0), 1) * 100).rounded())
+            // Up to 200 %: loudness normalization may raise a quiet track above the user's volume.
+            self.volumePercent = Int32((min(max(volume, 0), 2) * 100).rounded())
             self.player.audio?.volume = self.volumePercent
         }
     }

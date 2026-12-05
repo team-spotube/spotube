@@ -36,7 +36,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.spotube.modules.equalizer.EqualizerSheet
 import org.spotube.spotube.modules.equalizer.equalizerSelectionLabel
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.Activity
 import compose.icons.feathericons.ChevronRight
+import compose.icons.feathericons.Zap
+import org.spotube.spotube.core.audioplayer.analysis.LoudnessNormalization
 import compose.icons.feathericons.Cast
 import compose.icons.feathericons.Radio
 import compose.icons.feathericons.Repeat
@@ -160,6 +163,34 @@ internal fun LazyListScope.playbackSection(
             )
         }
         add {
+            val title = stringResource(Res.string.settings_smart_transitions_title)
+            SwitchSettingCard(
+                title = title,
+                subtitle = stringResource(Res.string.settings_smart_transitions_subtitle),
+                icon = { SettingsItemIcon(FeatherIcons.Zap, title) },
+                checked = settings.smartTransitions,
+                onCheckedChange = { enabled ->
+                    settingsViewModel.updateSettings { copy(smartTransitions = enabled) }
+                }
+            )
+        }
+        add {
+            val title = stringResource(Res.string.settings_loudness_normalization_title)
+            SelectionSettingCard(
+                title = title,
+                subtitle = stringResource(
+                    Res.string.settings_loudness_normalization_subtitle,
+                    settings.loudnessNormalization.label()),
+                icon = { SettingsItemIcon(FeatherIcons.Activity, title) },
+                selectedOption = settings.loudnessNormalization,
+                options = LoudnessNormalization.entries,
+                optionLabel = { it.label() },
+                onOptionSelected = { mode ->
+                    settingsViewModel.updateSettings { copy(loudnessNormalization = mode) }
+                }
+            )
+        }
+        add {
             SwitchSettingCard(
                 title = stringResource(Res.string.settings_enable_endless_playback_title),
                 subtitle = stringResource(Res.string.settings_enable_endless_playback_subtitle),
@@ -238,3 +269,12 @@ internal fun LazyListScope.playbackSection(
     }
     settingsSectionCard(items = cards)
 }
+
+@Composable
+private fun LoudnessNormalization.label(): String = stringResource(
+    when (this) {
+        LoudnessNormalization.OFF -> Res.string.settings_loudness_normalization_off
+        LoudnessNormalization.QUIET -> Res.string.settings_loudness_normalization_quiet
+        LoudnessNormalization.NORMAL -> Res.string.settings_loudness_normalization_normal
+        LoudnessNormalization.LOUD -> Res.string.settings_loudness_normalization_loud
+    })

@@ -63,6 +63,7 @@ import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.composables.MillenniumSlider
 import org.spotube.millennium.composables.MillenniumSwitch
+import org.spotube.spotube.modules.shell.output.label
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerPreset
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.component.AdaptiveDropdownBottomSheet
@@ -72,6 +73,9 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.player_equalizer_per_output
+import spotube.composeapp.generated.resources.player_equalizer_per_output_description
+import spotube.composeapp.generated.resources.player_equalizer_per_output_editing
 import spotube.composeapp.generated.resources.common_close
 import spotube.composeapp.generated.resources.player_equalizer
 import spotube.composeapp.generated.resources.player_equalizer_band_label
@@ -174,6 +178,24 @@ private fun EqualizerContent(state: EqualizerUiState, viewModel: EqualizerViewMo
                 label = stringResource(Res.string.player_equalizer_enable))
             Spacer(Modifier.weight(1f))
             PresetPicker(state = state, viewModel = viewModel)
+        }
+
+        if (state.perOutputAvailable) {
+            val outputLabel = state.outputName.ifBlank { state.outputKind?.let { stringResource(it.label) }.orEmpty() }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                MillenniumSwitch(
+                    checked = state.perOutput,
+                    onCheckedChange = viewModel::setPerOutput,
+                    label = stringResource(Res.string.player_equalizer_per_output))
+                Text(
+                    if (state.perOutput) {
+                        stringResource(Res.string.player_equalizer_per_output_editing, outputLabel)
+                    } else {
+                        stringResource(Res.string.player_equalizer_per_output_description)
+                    },
+                    style = AppTheme.typography.bodySmall,
+                    color = AppTheme.colors.onSurfaceVariant)
+            }
         }
 
         GraphicEqualizer(state = state, viewModel = viewModel)

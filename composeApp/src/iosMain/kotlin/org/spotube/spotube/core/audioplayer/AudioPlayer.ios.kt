@@ -34,7 +34,9 @@ import okio.Path.Companion.toPath
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
-import org.spotube.spotube.core.audioplayer.crossfade.libVlcVolumeForGain
+import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
+import org.spotube.spotube.core.audioplayer.output.IosAudioOutputs
+import org.spotube.spotube.core.audioplayer.crossfade.libVlcVolumeFor
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.modules.settings.SettingsRepository
@@ -63,6 +65,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     /** Crossfade gain on top of [userVolume]; below 1 only while `CrossfadeService` fades. */
     private var fadeGain = 1f
+
+    /** Loudness normalization gain of the current track (`TrackGainSource`), set as it loads. */
+    private var trackGain = 1f
+    private var trackGainSource: TrackGainSource? = null
     private var appliedEqualizer: EqualizerCurve? = null
 
     /** Last engine time report and when it came, to tell the position between reports. */
@@ -182,6 +188,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         _position.tryEmit(startMs.milliseconds)
         _bufferingPosition.tryEmit(Duration.ZERO)
         _duration.tryEmit(item.duration)
+        // The new track's loudness gain, before its audio starts.
+        trackGain = trackGainSource?.gainFor(item.url) ?: 1f
+        engine.setVolume(engineVolume())
         val bookmark = folderBookmarkFor(item.url)
         engine.load(item.url, autoPlay, startMs, folderBookmark = bookmark?.first, relativePath = bookmark?.second)
     }
@@ -470,7 +479,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (disposed) return
             val clamped = volume.coerceIn(0f, 1f)
             userVolume = clamped
-            engine.setVolume(clamped * libVlcVolumeForGain(fadeGain))
+            engine.setVolume(engineVolume())
             _volume.tryEmit(clamped)
         }
     }
@@ -496,6 +505,22 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
+    actual override val outputControl: AudioOutputControl? = IosAudioOutputs(scope)
+
+    /** The engine volume: the user's, times the crossfade gain and the track's loudness gain. */
+    private fun engineVolume(): Float = userVolume * libVlcVolumeFor(fadeGain, trackGain)
+
+    actual override fun setTrackGainSource(source: TrackGainSource?) {
+        scope.launch {
+            lock.withLock {
+                if (disposed) return@withLock
+                trackGainSource = source
+                trackGain = currentPlaylist.getOrNull(currentIndex)?.url?.let { source?.gainFor(it) } ?: 1f
+                engine.setVolume(engineVolume())
+            }
+        }
+    }
+
     actual override val crossfadeSupport: CrossfadeSupport? = object : CrossfadeSupport {
         override suspend fun mainPosition(): Duration =
             positionClock.now(_playbackSpeed.value)?.milliseconds ?: _position.value
@@ -504,17 +529,21 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             lock.withLock {
                 if (disposed) return
                 fadeGain = gain.coerceIn(0f, 1f)
-                engine.setVolume(userVolume * libVlcVolumeForGain(fadeGain))
+                engine.setVolume(engineVolume())
             }
         }
 
         override suspend fun newTailPlayer(): CrossfadeTailPlayer = lock.withLock {
-            EngineTailPlayer(appliedEqualizer, _playbackSpeed.value)
+            EngineTailPlayer(appliedEqualizer, _playbackSpeed.value, trackGain)
         }
     }
 
     /** A second VLC engine for the end of a crossfaded track; see `CrossfadeService`. */
-    private inner class EngineTailPlayer(curve: EqualizerCurve?, private val speed: Float) : CrossfadeTailPlayer {
+    private inner class EngineTailPlayer(
+        curve: EqualizerCurve?,
+        private val speed: Float,
+        /** The outgoing track keeps the loudness gain it started with. */
+        private val trackGain: Float) : CrossfadeTailPlayer {
         private val tail: NativePlayerEngine = engineFactory.create()
         private val clock = EngineClock()
 
@@ -581,7 +610,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         override suspend fun isFinished(): Boolean = released || failed || state == NativePlayerState.ENDED
 
         override suspend fun setGain(gain: Float) {
-            if (!released) tail.setVolume(userVolume * libVlcVolumeForGain(gain))
+            if (!released) tail.setVolume(userVolume * libVlcVolumeFor(gain, trackGain))
         }
 
         override fun release() {

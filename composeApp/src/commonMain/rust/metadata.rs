@@ -1,5 +1,5 @@
 use lofty::config::WriteOptions;
-use lofty::error::{ErrorKind, LoftyError};
+use lofty::error::{FileParseError, UnknownFormatError, UnsupportedTagError};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::picture::{Picture, PictureType};
 use lofty::probe::Probe;
@@ -176,7 +176,7 @@ pub fn write_audio_metadata_to_descriptor(
 }
 
 #[cfg(unix)]
-fn duplicate_audio_descriptor(descriptor: i32) -> Result<std::fs::File, AudioTagError> {
+pub(crate) fn duplicate_audio_descriptor(descriptor: i32) -> Result<std::fs::File, AudioTagError> {
     use std::os::fd::FromRawFd;
     if descriptor < 0 {
         return Err(AudioTagError::FileNotFound);
@@ -203,12 +203,25 @@ fn read_descriptor_tags(file: &mut std::fs::File, display_name: &str) -> Result<
     probe.read().map_err(|e| tag_format_error(e, false))
 }
 
-fn tag_format_error(error: LoftyError, writing: bool) -> AudioTagError {
-    match error.kind() {
-        ErrorKind::UnknownFormat | ErrorKind::UnsupportedTag => AudioTagError::UnsupportedFormat,
-        ErrorKind::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied => AudioTagError::AccessDenied,
-        _ if writing => AudioTagError::WriteError { reason: error.to_string() },
-        _ => AudioTagError::ReadError { reason: error.to_string() },
+/// Maps lofty's read ([FileParseError]) and write ([FileEncodingError]) errors by what caused them.
+fn tag_format_error<E: std::error::Error + 'static>(error: E, writing: bool) -> AudioTagError {
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(&error);
+    while let Some(current) = cause {
+        if current.downcast_ref::<FileParseError>().is_some_and(FileParseError::is_unknown_format)
+            || current.is::<UnknownFormatError>()
+            || current.is::<UnsupportedTagError>()
+        {
+            return AudioTagError::UnsupportedFormat;
+        }
+        if current.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied) {
+            return AudioTagError::AccessDenied;
+        }
+        cause = current.source();
+    }
+    if writing {
+        AudioTagError::WriteError { reason: error.to_string() }
+    } else {
+        AudioTagError::ReadError { reason: error.to_string() }
     }
 }
 

@@ -45,6 +45,11 @@ import org.spotube.spotube.core.audioplayer.equalizer.normalized
 import org.spotube.spotube.core.audioplayer.equalizer.withBandGain
 import org.spotube.spotube.core.audioplayer.equalizer.withPreamp
 import org.spotube.spotube.core.audioplayer.equalizer.withPreset
+import org.spotube.spotube.core.audioplayer.equalizer.forOutput
+import org.spotube.spotube.core.audioplayer.equalizer.withOutputEdits
+import org.spotube.spotube.core.audioplayer.equalizer.withPerOutput
+import org.spotube.spotube.core.audioplayer.output.AudioOutputKind
+import org.spotube.spotube.core.audioplayer.output.AudioOutputService
 import org.spotube.spotube.modules.settings.SettingsRepository
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -88,7 +93,13 @@ data class EqualizerUiState(
     val gainRange: ClosedFloatingPointRange<Float> = EQUALIZER_GAIN_RANGE,
     /** Slider steps for [gainRange] in [EQUALIZER_GAIN_STEP_DB] increments. */
     val gainSteps: Int = EQUALIZER_GAIN_SLIDER_STEPS,
-    val canReset: Boolean = false)
+    val canReset: Boolean = false,
+    /** Whether the per-output switch can be shown (there is a known output to keep a profile for). */
+    val perOutputAvailable: Boolean = false,
+    val perOutput: Boolean = false,
+    /** The output being edited while [perOutput] is on; blank when it has no name (label it by [outputKind]). */
+    val outputName: String = "",
+    val outputKind: AudioOutputKind? = null)
 
 /** Slider resolution in dB. */
 const val EQUALIZER_GAIN_STEP_DB = 0.5f
@@ -103,16 +114,24 @@ private val EQUALIZER_GAIN_SLIDER_STEPS =
 @OptIn(FlowPreview::class)
 class EqualizerViewModel(
     private val settingsRepository: SettingsRepository,
-    private val equalizerService: EqualizerService) : ViewModel() {
+    private val equalizerService: EqualizerService,
+    private val outputService: AudioOutputService) : ViewModel() {
     /** Unsaved edits; null once there are none pending. */
     private val draft = MutableStateFlow<EqualizerSettings?>(null)
 
     /** The name typed for a new preset; null while not naming one. Never persisted. */
     private val newPresetName = MutableStateFlow<String?>(null)
 
-    val uiState: StateFlow<EqualizerUiState> = combine(settingsRepository.userSettings, draft, newPresetName) { settings, pending, naming ->
-        val state = (pending ?: settings.equalizer).normalized().toUiState()
+    val uiState: StateFlow<EqualizerUiState> = combine(
+        settingsRepository.userSettings, draft, newPresetName, outputService.current
+    ) { settings, pending, naming, output ->
+        val equalizer = (pending ?: settings.equalizer).normalized()
+        val state = equalizer.forOutput(output?.id).toUiState()
         state.copy(
+            perOutputAvailable = output != null,
+            perOutput = equalizer.perOutput,
+            outputName = output?.name.orEmpty(),
+            outputKind = output?.kind,
             isNamingPreset = naming != null,
             showSavePresetButton = state.hasUnsavedCurve,
             newPresetName = naming.orEmpty(),
@@ -120,7 +139,7 @@ class EqualizerViewModel(
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        settingsRepository.userSettings.value.equalizer.normalized().toUiState())
+        settingsRepository.userSettings.value.equalizer.normalized().forOutput(outputService.current.value?.id).toUiState())
 
     init {
         viewModelScope.launch {
@@ -140,6 +159,12 @@ class EqualizerViewModel(
 
     fun selectSavedPreset(id: String) = edit { withSavedPreset(id).copy(enabled = true) }
 
+    /** Gives each output its own curve (or goes back to one curve for all). */
+    fun setPerOutput(on: Boolean) {
+        val output = outputService.current.value
+        update { withPerOutput(on, output?.id, output?.name.orEmpty()) }
+    }
+
     fun startNamingPreset() {
         newPresetName.value = ""
     }
@@ -155,7 +180,8 @@ class EqualizerViewModel(
     /** Saves the current bands under the typed name and selects the new preset. */
     fun confirmNewPreset() {
         val name = newPresetName.value ?: return
-        val current = (draft.value ?: settingsRepository.userSettings.value.equalizer).normalized()
+        val output = outputService.current.value?.id
+        val current = (draft.value ?: settingsRepository.userSettings.value.equalizer).normalized().forOutput(output)
         val id = SAVED_EQUALIZER_PRESET_ID_PREFIX + Random.nextBytes(8).joinToString("") { byte ->
             (byte.toInt() and 0xff).toString(16).padStart(2, '0')
         }
@@ -172,7 +198,13 @@ class EqualizerViewModel(
         viewModelScope.launch { save(pending) }
     }
 
+    /** Edits the curve heard on the current output (its profile, or the shared curve). */
     private fun edit(transform: EqualizerSettings.() -> EqualizerSettings) {
+        val output = outputService.current.value
+        update { withOutputEdits(output?.id, output?.name.orEmpty(), forOutput(output?.id).transform()) }
+    }
+
+    private fun update(transform: EqualizerSettings.() -> EqualizerSettings) {
         val current = draft.value ?: settingsRepository.userSettings.value.equalizer
         val next = current.normalized().transform()
         draft.value = next

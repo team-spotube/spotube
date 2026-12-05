@@ -77,6 +77,9 @@ internal class StreamProxy(
 
     private val fileSystem = FileSystem.SYSTEM
     private val streamingInProgress = mutableSetOf<String>()
+
+    /** Tracks whose response is being written to the music cache right now: one writer per track. */
+    private val cacheWriters = mutableSetOf<String>()
     private val streamingMutex = Mutex()
 
     private fun getTrackMetadata(trackId: String): MetadataTrack? {
@@ -123,7 +126,10 @@ internal class StreamProxy(
                 }
             }
 
-            if (!isFirstRequest) {
+            // A range that doesn't start at 0 (a seek, a crossfade tail) can't use a cache that isn't
+            // complete yet, and must not wait for it.
+            val startsAtZero = call.request.headers[HttpHeaders.Range]?.let { wholeFileRangeRequest(it) } ?: true
+            if (!isFirstRequest && startsAtZero) {
                 logger.d { "Track $trackId is being cached, waiting for cache" }
                 var waited = 0
                 while (waited < 30) {
@@ -377,7 +383,8 @@ internal class StreamProxy(
             if (failure != null) {
                 if (failure is CancellationException) throw failure
                 if (failure.isClientDisconnect()) {
-                    logger.i(failure) { "[Req] player closed the connection while streaming track $trackId" }
+                    // Expected (skips, seeks, crossfade tails): no stack trace.
+                    logger.d { "[Req] player closed the connection while streaming track $trackId" }
                     return
                 }
                 logger.w(failure) { "Failed to fetch upstream stream for track $trackId" }
@@ -432,9 +439,19 @@ internal class StreamProxy(
             return
         }
 
-        // Only a full 200 response can be cached; 206 partial responses must not be stored as the whole track
-        val doCache = requestMethod == HttpMethod.Get && isCachingEnabled() &&
-                upstream.status == HttpStatusCode.OK
+        // Only the whole track can be cached: a 200, or a 206 that covers every byte (players ask for
+        // `Range: bytes=0-`, and YouTube answers that with a 206). Other partial responses are never stored.
+        val wholeFileRangeTotal = if (upstream.status == HttpStatusCode.PartialContent) {
+            wholeFileRangeTotal(downstreamHeaders[HttpHeaders.ContentRange])
+        } else {
+            null
+        }
+        val wantsCache = requestMethod == HttpMethod.Get && isCachingEnabled() &&
+                (upstream.status == HttpStatusCode.OK || wholeFileRangeTotal != null)
+        // Two responses writing one file corrupt it (a prefetch and the player's own request can
+        // overlap): only the first writes, the other just streams.
+        val doCache = wantsCache && streamingMutex.withLock { cacheWriters.add(trackId) }
+        if (wantsCache && !doCache) logger.d { "Track $trackId is already being cached; streaming without caching" }
         val cacheTrack = if (doCache) getTrackMetadata(trackId) else null
         val cacheFilename = if (cacheTrack != null) {
             cacheManager.resolveCacheFilename(cacheTrack, downstreamHeaders[HttpHeaders.ContentType])
@@ -442,116 +459,142 @@ internal class StreamProxy(
             null
         }
         val trackIdForCache = trackId
-        val expectedLength = downstreamContentLength
+        // Released by whichever finally runs first, and only once: a second release could drop
+        // the claim of another request that took over the track in between.
+        var writerReleased = false
+        val releaseWriter: suspend () -> Unit = {
+            if (doCache) streamingMutex.withLock {
+                if (!writerReleased) {
+                    writerReleased = true
+                    cacheWriters.remove(trackIdForCache)
+                }
+            }
+        }
+        val expectedLength = downstreamContentLength ?: wholeFileRangeTotal
         val cacheContentType = downstreamHeaders[HttpHeaders.ContentType] ?: "application/octet-stream"
 
-        call.respond(object : OutgoingContent.WriteChannelContent() {
-            override val status: HttpStatusCode = upstream.status
-            override val headers: Headers = downstreamHeaders.passthroughForPlayer()
-            override val contentLength: Long? = downstreamContentLength
-            override val contentType: ContentType? =
-                downstreamHeaders[HttpHeaders.ContentType]?.let(ContentType.Companion::parse)
+        try {
+            call.respond(object : OutgoingContent.WriteChannelContent() {
+                override val status: HttpStatusCode = upstream.status
+                override val headers: Headers = downstreamHeaders.passthroughForPlayer()
+                override val contentLength: Long? = downstreamContentLength
+                override val contentType: ContentType? =
+                    downstreamHeaders[HttpHeaders.ContentType]?.let(ContentType.Companion::parse)
 
-            override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
-                val writeStart = TimeSource.Monotonic.markNow()
-                logger.i { "[Req] start writing body for $trackId status=${upstream.status} cache=${cacheFilename != null} expected=$expectedLength" }
-                try {
-                    writeBody(channel)
-                    logger.i { "[Req] finished writing body for $trackId in ${writeStart.elapsedNow()}" }
-                } catch (e: Throwable) {
-                    if (e.isClientDisconnect()) {
-                        logger.d { "[Req] body write for $trackId aborted after ${writeStart.elapsedNow()} (player closed connection)" }
-                    } else {
-                        logger.i(e) { "[Req] body write for $trackId aborted after ${writeStart.elapsedNow()}: ${e::class.simpleName}: ${e.message}" }
-                    }
-                    throw e
-                }
-            }
-
-            private suspend fun writeBody(channel: io.ktor.utils.io.ByteWriteChannel) {
-                if (cacheFilename == null) {
-                    upstream.bodyAsChannel().copyTo(channel)
-                    return
-                }
-
-                val cacheDirAndFile = runCatching {
-                    val dir = cacheManager.resolveCacheDir()
-                    fileSystem.createDirectories(dir)
-                    dir to (dir / cacheFilename.toPath())
-                }.onFailure { error ->
-                    logger.w(error) { "Audio cache is unavailable; streaming without caching track $trackId" }
-                }.getOrNull()
-                val cacheFile = cacheDirAndFile?.second
-                val cacheSink = cacheFile?.let { path ->
-                    runCatching { fileSystem.sink(path).buffer() }
-                        .onFailure { error ->
-                            logger.w(error) { "Could not open audio cache; streaming without caching track $trackId" }
-                        }
-                        .getOrNull()
-                }
-
-                var cacheWritable = cacheSink != null
-                var streamComplete = false
-                var totalBytes = 0L
-                var cacheCommitted = false
-                try {
-                    val source = upstream.bodyAsChannel()
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val read = source.readAvailable(buffer, 0, buffer.size)
-                        if (read < 0) {
-                            streamComplete = true
-                            break
-                        }
-                        if (read == 0) continue
-                        channel.writeFully(buffer, 0, read)
-                        channel.flush()
-                        if (cacheWritable) {
-                            try {
-                                cacheSink!!.write(buffer, 0, read)
-                            } catch (error: Exception) {
-                                cacheWritable = false
-                                logger.w(error) { "Audio cache write failed; continuing playback for track $trackId" }
-                            }
-                        }
-                        totalBytes += read
-                    }
-                } finally {
+                override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
                     try {
-                        cacheSink?.close()
-                    } catch (error: Exception) {
-                        cacheWritable = false
-                        logger.w(error) { "Audio cache close failed for track $trackId" }
-                    }
-
-                    if (streamComplete && cacheWritable &&
-                        (expectedLength == null || expectedLength == totalBytes)
-                    ) {
-                        try {
-                            cacheManager.commitCacheEntry(
-                                trackId = trackIdForCache,
-                                filename = cacheFilename,
-                                sizeBytes = totalBytes,
-                                contentType = cacheContentType)
-                            cacheCommitted = true
-                            scope.launch {
-                                runCatching { cacheManager.evictIfNeeded() }
-                                    .onFailure { error -> logger.w(error) { "Audio cache eviction failed" } }
-                            }
-                        } catch (error: Exception) {
-                            logger.w(error) { "Could not index cached audio for track $trackId" }
-                        }
-                    }
-
-                    // Cache storage is optional: discard partial/unindexed files without failing playback.
-                    if (!cacheCommitted && cacheFile != null) {
-                        runCatching {
-                            if (fileSystem.exists(cacheFile)) fileSystem.delete(cacheFile)
-                        }.onFailure { error -> logger.w(error) { "Could not remove partial cache for track $trackId" } }
+                        writeLogged(channel)
+                    } finally {
+                        releaseWriter()
                     }
                 }
-            }
-        })
+
+                private suspend fun writeLogged(channel: io.ktor.utils.io.ByteWriteChannel) {
+                    val writeStart = TimeSource.Monotonic.markNow()
+                    logger.i { "[Req] start writing body for $trackId status=${upstream.status} cache=${cacheFilename != null} expected=$expectedLength" }
+                    try {
+                        writeBody(channel)
+                        logger.i { "[Req] finished writing body for $trackId in ${writeStart.elapsedNow()}" }
+                    } catch (e: Throwable) {
+                        if (e.isClientDisconnect()) {
+                            logger.d { "[Req] body write for $trackId aborted after ${writeStart.elapsedNow()} (player closed connection)" }
+                        } else {
+                            logger.i(e) { "[Req] body write for $trackId aborted after ${writeStart.elapsedNow()}: ${e::class.simpleName}: ${e.message}" }
+                        }
+                        throw e
+                    }
+                }
+
+                private suspend fun writeBody(channel: io.ktor.utils.io.ByteWriteChannel) {
+                    if (cacheFilename == null) {
+                        upstream.bodyAsChannel().copyTo(channel)
+                        return
+                    }
+
+                    val cacheDirAndFile = runCatching {
+                        val dir = cacheManager.resolveCacheDir()
+                        fileSystem.createDirectories(dir)
+                        // Written beside the final name and moved there once complete, so a cut-off download
+                        // never replaces or truncates a cached file.
+                        dir to (dir / "$cacheFilename.part".toPath())
+                    }.onFailure { error ->
+                        logger.w(error) { "Audio cache is unavailable; streaming without caching track $trackId" }
+                    }.getOrNull()
+                    val cacheFile = cacheDirAndFile?.second
+                    val cacheSink = cacheFile?.let { path ->
+                        runCatching { fileSystem.sink(path).buffer() }
+                            .onFailure { error ->
+                                logger.w(error) { "Could not open audio cache; streaming without caching track $trackId" }
+                            }
+                            .getOrNull()
+                    }
+
+                    var cacheWritable = cacheSink != null
+                    var streamComplete = false
+                    var totalBytes = 0L
+                    var cacheCommitted = false
+                    try {
+                        val source = upstream.bodyAsChannel()
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = source.readAvailable(buffer, 0, buffer.size)
+                            if (read < 0) {
+                                streamComplete = true
+                                break
+                            }
+                            if (read == 0) continue
+                            channel.writeFully(buffer, 0, read)
+                            channel.flush()
+                            if (cacheWritable) {
+                                try {
+                                    cacheSink!!.write(buffer, 0, read)
+                                } catch (error: Exception) {
+                                    cacheWritable = false
+                                    logger.w(error) { "Audio cache write failed; continuing playback for track $trackId" }
+                                }
+                            }
+                            totalBytes += read
+                        }
+                    } finally {
+                        try {
+                            cacheSink?.close()
+                        } catch (error: Exception) {
+                            cacheWritable = false
+                            logger.w(error) { "Audio cache close failed for track $trackId" }
+                        }
+
+                        if (streamComplete && cacheWritable &&
+                            (expectedLength == null || expectedLength == totalBytes)
+                        ) {
+                            try {
+                                fileSystem.atomicMove(cacheFile!!, cacheDirAndFile.first / cacheFilename.toPath())
+                                cacheManager.commitCacheEntry(
+                                    trackId = trackIdForCache,
+                                    filename = cacheFilename,
+                                    sizeBytes = totalBytes,
+                                    contentType = cacheContentType)
+                                cacheCommitted = true
+                                scope.launch {
+                                    runCatching { cacheManager.evictIfNeeded() }
+                                        .onFailure { error -> logger.w(error) { "Audio cache eviction failed" } }
+                                }
+                            } catch (error: Exception) {
+                                logger.w(error) { "Could not index cached audio for track $trackId" }
+                            }
+                        }
+
+                        // Cache storage is optional: discard partial/unindexed files without failing playback.
+                        if (!cacheCommitted && cacheFile != null) {
+                            runCatching {
+                                if (fileSystem.exists(cacheFile)) fileSystem.delete(cacheFile)
+                            }.onFailure { error -> logger.w(error) { "Could not remove partial cache for track $trackId" } }
+                        }
+                    }
+                }
+            })
+        } finally {
+            releaseWriter()
+        }
     }
 
     private fun rewriteHlsManifest(
@@ -665,3 +708,19 @@ internal fun Headers.passthroughForPlayer(): Headers {
         }
     }.build()
 }
+
+/**
+ * The file size if [contentRange] covers the whole file (`bytes 0-(n-1)/n`, the answer to
+ * `Range: bytes=0-`), else null: such a 206 carries the complete track and can be cached.
+ */
+internal fun wholeFileRangeTotal(contentRange: String?): Long? {
+    val match = Regex("""bytes\s+0-(\d+)/(\d+)""", RegexOption.IGNORE_CASE)
+        .matchEntire(contentRange?.trim() ?: return null) ?: return null
+    val end = match.groupValues[1].toLongOrNull() ?: return null
+    val total = match.groupValues[2].toLongOrNull() ?: return null
+    return total.takeIf { it > 0 && end == it - 1 }
+}
+
+/** Whether a `Range` request header asks for the file from its first byte (`bytes=0-...`). */
+internal fun wholeFileRangeRequest(range: String): Boolean =
+    range.trim().removePrefix("bytes=").trim().startsWith("0-")

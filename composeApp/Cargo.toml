@@ -5,12 +5,17 @@ edition = "2024"
 
 [dependencies]
 uniffi = { version = "0.29.4", features = ["tokio"] }
-lofty = "0.24.0"
+lofty = "0.25.5"
 discord-rich-presence = "1.1.0"
-thiserror = "2.0"
-parking_lot = "0.12"
-log = "0.4"
-tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros"] }
+thiserror = "2.0.21"
+parking_lot = "0.13.0"
+log = "0.4.35"
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "macros"] }
+
+# Track analysis (loudness, silence, fades): every symphonia codec/container plus pure-Rust Opus.
+symphonia = { version = "0.6.1", features = ["all"] }
+symphonia-opus = "0.1.3"
+ebur128 = "0.1.11"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

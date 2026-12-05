@@ -28,6 +28,7 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.MediaItem
 import org.spotube.spotube.core.audioplayer.PlayerState
+import org.spotube.spotube.core.audioplayer.analysis.AudioAnalysis
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.modules.settings.UserSettings
 import org.spotube.spotube.modules.settings.UserSettingsSource
@@ -85,6 +86,138 @@ class CrossfadeTest {
         assertTrue(!canCrossfade(60.seconds, Duration.ZERO))
         assertEquals(12.seconds, crossfadeDuration(99))
         assertEquals(Duration.ZERO, crossfadeDuration(-3))
+    }
+
+    // ---- Smart transitions ----
+
+    @Test
+    fun withoutMeasurementsThePlanIsThePlainFade() {
+        val plan = planTransition(60.seconds, 6.seconds, null, null, sameAlbum = false)!!
+        assertEquals(TransitionPlan(54.seconds, 54.seconds, 60.seconds, 6.seconds, Duration.ZERO), plan)
+    }
+
+    @Test
+    fun theFadeEndsWhereTheMusicDoes() {
+        val plan = planTransition(60.seconds, 6.seconds, analysis(musicEnd = 52.seconds), null, sameAlbum = false)!!
+        assertEquals(52.seconds, plan.end)
+        assertEquals(46.seconds, plan.fadeOutFrom)
+        // A long silence is kept: it is probably meant (a hidden track).
+        val hidden = planTransition(120.seconds, 6.seconds, analysis(120.seconds, musicEnd = 60.seconds), null, sameAlbum = false)!!
+        assertEquals(120.seconds, hidden.end)
+    }
+
+    @Test
+    fun aTracksOwnFadeOutIsFollowedUpToALimit() {
+        val own = planTransition(60.seconds, 4.seconds, analysis(musicEnd = 58.seconds, fadeOutStart = 50.seconds), null, false)!!
+        assertEquals(50.seconds, own.fadeOutFrom)
+        assertEquals(4.seconds, own.fadeIn, "the next track still fades in over the user's fade")
+        val long = planTransition(60.seconds, 4.seconds, analysis(musicEnd = 58.seconds, fadeOutStart = 30.seconds), null, false)!!
+        assertEquals(58.seconds - MAX_FOLLOWED_FADE, long.fadeOutFrom)
+        // A fade shorter than the user's changes nothing.
+        val short = planTransition(60.seconds, 6.seconds, analysis(musicEnd = 60.seconds, fadeOutStart = 57.seconds), null, false)!!
+        assertEquals(54.seconds, short.fadeOutFrom)
+    }
+
+    @Test
+    fun theNextTrackStartsEarlyByItsLeadingSilence() {
+        val plan = planTransition(60.seconds, 6.seconds, null, analysis(musicStart = 2.seconds), sameAlbum = false)!!
+        assertEquals(52.seconds, plan.handOverAt)
+        assertEquals(54.seconds, plan.fadeOutFrom)
+        assertEquals(2.seconds, plan.fadeInFrom)
+        val long = planTransition(60.seconds, 6.seconds, null, analysis(musicStart = 30.seconds), sameAlbum = false)!!
+        assertEquals(MAX_SKIPPED_LEADING_SILENCE, long.fadeInFrom)
+    }
+
+    @Test
+    fun tracksOfOneAlbumPlayBackToBack() {
+        assertNull(planTransition(60.seconds, 6.seconds, analysis(musicEnd = 50.seconds), null, sameAlbum = true))
+        assertNull(planSilenceSkip(60.seconds, analysis(musicEnd = 50.seconds), null, sameAlbum = true))
+    }
+
+    @Test
+    fun silenceSkipCutsAndStartsAfterSilence() {
+        assertEquals(55.seconds to 2.seconds, planSilenceSkip(60.seconds, analysis(musicEnd = 55.seconds), analysis(musicStart = 2.seconds), false))
+        assertEquals(60.seconds to 2.seconds, planSilenceSkip(60.seconds, analysis(musicEnd = 60.seconds), analysis(musicStart = 2.seconds), false))
+        assertEquals(55.seconds to Duration.ZERO, planSilenceSkip(60.seconds, analysis(musicEnd = 55.seconds), null, false))
+        // Too little silence to bother, or the current track was never measured.
+        assertNull(planSilenceSkip(60.seconds, analysis(musicEnd = 59.8.seconds), analysis(musicStart = 100.milliseconds), false))
+        assertNull(planSilenceSkip(60.seconds, null, analysis(musicStart = 2.seconds), false))
+    }
+
+    @Test
+    fun smartCrossfadeSkipsTrailingSilence() = runTest {
+        val hints = SimHints(mapOf("test://a" to analysis(musicEnd = 50.seconds)))
+        val sim = Sim(this, fadeSeconds = 6, hints = hints)
+        sim.player.startPlaying(listOf(item("a"), item("b")))
+        advanceTimeBy(46.seconds)
+        assertEquals(listOf(1), sim.player.jumps)
+        assertEquals(44.seconds, sim.tails.single().startedAt)
+        advanceTimeBy(10.seconds)
+        assertTrue(sim.tails.single().released)
+        assertEquals(1f, sim.player.fadeGain)
+    }
+
+    @Test
+    fun smartTransitionsOffIgnoreMeasurements() = runTest {
+        val hints = SimHints(mapOf("test://a" to analysis(musicEnd = 50.seconds)))
+        val sim = Sim(this, fadeSeconds = 6, hints = hints, smart = false)
+        sim.player.startPlaying(listOf(item("a"), item("b")))
+        advanceTimeBy(56.seconds)
+        assertEquals(54.seconds, sim.tails.single().startedAt)
+    }
+
+    @Test
+    fun noCrossfadeWithinAnAlbum() = runTest {
+        val sim = Sim(this, fadeSeconds = 6, hints = SimHints(emptyMap(), sameAlbum = true))
+        sim.player.startPlaying(listOf(item("a"), item("b")))
+        advanceTimeBy(59.seconds)
+        assertTrue(sim.tails.isEmpty())
+        assertTrue(sim.player.jumps.isEmpty())
+    }
+
+    @Test
+    fun withoutCrossfadeSilenceIsStillSkipped() = runTest {
+        val hints = SimHints(mapOf("test://a" to analysis(musicEnd = 55.seconds), "test://b" to analysis(musicStart = 2.seconds)))
+        val sim = Sim(this, fadeSeconds = 0, hints = hints)
+        sim.player.startPlaying(listOf(item("a"), item("b")))
+        advanceTimeBy(54.seconds)
+        assertTrue(sim.player.jumps.isEmpty())
+        advanceTimeBy(2.seconds)
+        assertEquals(listOf(1), sim.player.jumps)
+        assertTrue(sim.player.jumpTimes.single() in 55_000L..55_300L, "cut at ${sim.player.jumpTimes.single()} ms")
+        assertEquals(listOf(2.seconds), sim.player.seeks)
+        assertTrue(sim.tails.isEmpty())
+    }
+
+    @Test
+    fun aShortTrackHandingOverEarlyStillFadesTheNextOneIn() = runTest {
+        // Hands over at 4 s (own 12 s fade from 8 s, next track's 4 s of leading silence): no
+        // more than the fade itself, so "the new track's position is back near 0" must still work.
+        val hints = SimHints(mapOf(
+            "test://a" to analysis(duration = 20.seconds, fadeOutStart = 8.seconds),
+            "test://b" to analysis(musicStart = 4.seconds)))
+        val sim = Sim(this, fadeSeconds = 4, hints = hints)
+        sim.player.startPlaying(listOf(item("a", 20.seconds), item("b")))
+        advanceTimeBy(8.5.seconds) // the next track is 4.5 s in: 0.5 s past its leading silence
+        assertEquals(listOf(1), sim.player.jumps)
+        assertTrue(sim.player.fadeGain > 0.1f, "next track still muted: ${sim.player.fadeGain}")
+    }
+
+    private fun analysis(
+        duration: Duration = 60.seconds,
+        musicStart: Duration = Duration.ZERO,
+        musicEnd: Duration = duration,
+        fadeOutStart: Duration? = null) = AudioAnalysis(
+        durationMs = duration.inWholeMilliseconds,
+        integratedLufs = -14.0,
+        samplePeakDb = -1.0,
+        musicStartMs = musicStart.inWholeMilliseconds,
+        musicEndMs = musicEnd.inWholeMilliseconds,
+        fadeOutStartMs = fadeOutStart?.inWholeMilliseconds)
+
+    private class SimHints(private val analyses: Map<String, AudioAnalysis>, private val sameAlbum: Boolean = false) : TransitionHints {
+        override fun analysis(url: String): AudioAnalysis? = analyses[url]
+        override fun sameAlbum(a: String, b: String): Boolean = sameAlbum
     }
 
     // ---- The service, on virtual time ----
@@ -280,7 +413,9 @@ class CrossfadeTest {
         loop: LoopState = LoopState.NONE,
         jam: Boolean = false,
         tailStarts: Boolean = true,
-        tailHonoursStart: Boolean = true) {
+        tailHonoursStart: Boolean = true,
+        hints: TransitionHints? = null,
+        smart: Boolean = true) {
         val tails = mutableListOf<SimTail>()
         val player = SimPlayer({ scope.testScheduler.currentTime }, loop) { now ->
             SimTail(now, tailStarts, tailHonoursStart).also { tails += it }
@@ -292,10 +427,11 @@ class CrossfadeTest {
             service = CrossfadeService(
                 player,
                 object : UserSettingsSource {
-                    override val userSettings: StateFlow<UserSettings> = MutableStateFlow(UserSettings(crossfadeSeconds = fadeSeconds))
+                    override val userSettings: StateFlow<UserSettings> = MutableStateFlow(UserSettings(crossfadeSeconds = fadeSeconds, smartTransitions = smart))
                 },
                 MutableStateFlow(jam),
-                scope.backgroundScope)
+                hints = hints,
+                scope = scope.backgroundScope)
         }
     }
 
@@ -371,6 +507,7 @@ class CrossfadeTest {
         private val newTail: (() -> Long) -> CrossfadeTailPlayer) : AudioPlayerInterface {
         val jumps = mutableListOf<Int>()
         val jumpTimes = mutableListOf<Long>()
+        val seeks = mutableListOf<Duration>()
         var fadeGain = 1f
         private var basePosMs = 0L
         private var playingSince: Long? = null
@@ -451,7 +588,11 @@ class CrossfadeTest {
         override suspend fun play() = Unit
         override suspend fun pause() = Unit
         override suspend fun stop() = Unit
-        override suspend fun seekTo(position: Duration) = Unit
+        override suspend fun seekTo(position: Duration) {
+            seeks += position
+            basePosMs = position.inWholeMilliseconds
+            if (playingSince != null) playingSince = now()
+        }
         override suspend fun loop(state: LoopState) = Unit
         override suspend fun shuffle(enabled: Boolean) = Unit
         override suspend fun load(playlist: List<MediaItem>, autoPlay: Boolean, startPosition: Int) = Unit

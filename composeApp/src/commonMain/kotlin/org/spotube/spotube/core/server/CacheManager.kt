@@ -60,6 +60,11 @@ class CacheManager(
     private val cacheMutex: Mutex = Mutex()
     private val json: Json = Json { ignoreUnknownKeys = true }
 
+    private val _committed = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    /** Ids of tracks whose audio was just stored completely (track analysis picks them up). */
+    val committed: kotlinx.coroutines.flow.SharedFlow<String> = _committed
+
     companion object {
         private val cacheIndexFileName = "cache_index.json".toPath()
     }
@@ -107,6 +112,10 @@ class CacheManager(
             val entry = index.entries.firstOrNull { it.trackId == trackId } ?: return null
             val filePath = resolveCacheDir() / entry.filename.toPath()
             if (!fileSystem.exists(filePath)) return null
+            // A file that doesn't match its entry (cut off, overwritten) would make players wait for
+            // bytes that never come: treat it as not cached, the next download replaces it.
+            val size = fileSystem.metadataOrNull(filePath)?.size
+            if (size != null && size != entry.sizeBytes) return null
             // A stale SAF grant or a read-only custom folder must not prevent upstream playback.
             fileSystem.source(filePath).close()
             filePath to entry
@@ -176,6 +185,7 @@ class CacheManager(
                 entries = index.entries.filter { it.trackId != trackId } + entry
             ))
         }
+        _committed.tryEmit(trackId)
     }
 
     suspend fun serveCacheHead(call: ApplicationCall, entry: CacheEntry) {

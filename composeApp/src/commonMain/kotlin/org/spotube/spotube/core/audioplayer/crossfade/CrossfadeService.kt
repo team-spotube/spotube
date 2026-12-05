@@ -58,13 +58,20 @@ import kotlin.time.TimeSource
  *
  * Only natural track ends crossfade: skips, seeks, pauses and Jam sessions behave as before, and
  * anything unexpected (a skip mid-fade, a seek past the fade, a failing tail) cancels the fade
- * without touching playback. Nothing runs unless crossfade is on and the player is playing.
+ * without touching playback. Nothing runs unless crossfade (or smart transitions) is on and the
+ * player is playing.
+ *
+ * Smart transitions ([TransitionHints], from the tracks' measurements) shape each fade with
+ * [planTransition]: it ends where the music does, follows a track's own fade-out, skips the next
+ * track's leading silence, and tracks of one album play back to back. With crossfade off they
+ * still skip the silence between tracks ([planSilenceSkip]).
  */
 class CrossfadeService(
     private val audioPlayer: AudioPlayerInterface,
-    settings: UserSettingsSource,
+    private val settings: UserSettingsSource,
     /** True while in a Jam room: guests follow the host's clock, so neither side crossfades. */
     jamActive: Flow<Boolean>?,
+    private val hints: TransitionHints? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
     private val log = Logger.withTag("CrossfadeService")
     private val support: CrossfadeSupport? = audioPlayer.crossfadeSupport
@@ -90,9 +97,15 @@ class CrossfadeService(
                     audioPlayer.playerStateFlow) { s, jam, state ->
                     // Buffering/ready blips (libVLC reports them all the time while playing) must not
                     // restart the watch: that would drop a prepared tail. Only a real stop does.
-                    if (jam || state !in RUNNING_STATES) Duration.ZERO else crossfadeDuration(s.crossfadeSeconds)
-                }.distinctUntilChanged().collectLatest { fade ->
-                    if (fade > Duration.ZERO) watch(support, fade)
+                    when {
+                        jam || state !in RUNNING_STATES -> Mode.OFF
+                        else -> Mode(crossfadeDuration(s.crossfadeSeconds), s.smartTransitions && hints != null)
+                    }
+                }.distinctUntilChanged().collectLatest { mode ->
+                    when {
+                        mode.fade > Duration.ZERO -> watch(support, mode.fade)
+                        mode.smart && hints != null -> watchSilence(support, hints)
+                    }
                 }
             }
         }
@@ -114,7 +127,15 @@ class CrossfadeService(
                 delay(IDLE_POLL)
                 continue
             }
-            val fadeStart = duration - fade
+            // Planned again on every turn until the tail is prepared: the measurements of the next
+            // track usually arrive while this one plays.
+            val plan = plan(current, audioPlayer.playlistFlow.value.getOrNull(nextIndex), duration, fade)
+            if (plan == null) {
+                log.i { "Transition ${current.title}: no crossfade, the next track is from the same album (gapless)" }
+                skippedUrl = current.url
+                continue
+            }
+            val fadeStart = plan.handOverAt
             val position = support.mainPosition()
             val untilPrepare = fadeStart - CROSSFADE_PREPARE_LEAD - position
             when {
@@ -123,21 +144,46 @@ class CrossfadeService(
                     // Already inside the fade window (e.g. a seek near the end): let it end normally.
                     skippedUrl = current.url
                 }
-                else -> if (!crossfade(support, current, fadeStart, fade, duration)) skippedUrl = current.url
+                else -> if (!crossfade(support, current, plan, fade, duration)) skippedUrl = current.url
             }
         }
     }
 
+    /** The transition out of [current]: a smart one when enabled and measured, else the plain fade. */
+    private fun plan(current: MediaItem, next: MediaItem?, duration: Duration, fade: Duration): TransitionPlan? {
+        val hints = hints?.takeIf { settings.userSettings.value.smartTransitions }
+            ?: return planTransition(duration, fade, null, null, sameAlbum = false)
+        return planTransition(
+            duration, fade,
+            current = hints.analysis(current.url),
+            next = next?.let { hints.analysis(it.url) },
+            sameAlbum = next != null && hints.sameAlbum(current.url, next.url))
+    }
+
+    private fun logPlan(current: MediaItem, plan: TransitionPlan, fade: Duration, duration: Duration) {
+        val next = resolveNext(current)?.second
+        val hints = hints?.takeIf { settings.userSettings.value.smartTransitions }
+        log.i {
+            "Transition ${current.title} -> ${next?.title ?: "?"}: " + describeTransition(
+                plan, duration, fade,
+                smart = hints != null,
+                currentMeasured = hints?.analysis(current.url) != null,
+                nextMeasured = next != null && hints?.analysis(next.url) != null)
+        }
+    }
+
     /**
-     * Prepares a tail player at [fadeStart] and, once the main player gets there, starts the fade.
-     * Returns false when the fade was given up on for this track.
+     * Prepares a tail player at the [plan]'s hand-over and, once the main player gets there, starts
+     * the fade. Returns false when the fade was given up on for this track.
      */
     private suspend fun crossfade(
         support: CrossfadeSupport,
         current: MediaItem,
-        fadeStart: Duration,
+        plan: TransitionPlan,
         fade: Duration,
         duration: Duration): Boolean {
+        val fadeStart = plan.handOverAt
+        logPlan(current, plan, fade, duration)
         val tail = support.newTailPlayer()
         var handedOver = false
         try {
@@ -202,7 +248,7 @@ class CrossfadeService(
                 return false
             }
             _outgoing.value = CrossfadeOutgoing(current, handOverAt, duration)
-            val next = when (support.handOver(tail, handOverAt, duration, fade)) {
+            val next = when (support.handOver(tail, handOverAt, plan.end, plan.fadeIn, plan.fadeOutFrom, plan.fadeInFrom)) {
                 null -> handOverTo(support, tail, current, planned)
                 true -> jumpToNext(current, planned)
                 false -> {
@@ -211,10 +257,11 @@ class CrossfadeService(
                 }
             }
             handedOver = true
-            // The outgoing track fades out over what is left of it, so it reaches silence right as
-            // its audio ends even when the tail parked a little late.
-            val fadeOut = (duration - handOverAt).coerceAtLeast(MIN_FADE_OUT)
-            fadeJob = scope.launch { runFade(support, tail, next, handOverAt, fadeOut, fade) }
+            // The outgoing track fades out over what is left of its music, so it reaches silence
+            // right as the music ends even when the tail parked a little late.
+            val fadeOutFrom = maxOf(plan.fadeOutFrom, handOverAt)
+            val fadeOut = (plan.end - fadeOutFrom).coerceAtLeast(MIN_FADE_OUT)
+            fadeJob = scope.launch { runFade(support, tail, next, handOverAt, fadeOutFrom, fadeOut, plan.fadeInFrom, fade) }
             return true
         } catch (e: CancellationException) {
             throw e
@@ -273,13 +320,18 @@ class CrossfadeService(
         return next
     }
 
-    /** Fades the tail out by its own position and the main player in by the new track's position. */
+    /**
+     * Fades the tail out by its own position (from [fadeOutFrom], over [fadeOut]) and the main
+     * player in by the new track's position (from [fadeInFrom], over [fade]).
+     */
     private suspend fun runFade(
         support: CrossfadeSupport,
         tail: CrossfadeTailPlayer,
         next: MediaItem,
         handOverAt: Duration,
+        fadeOutFrom: Duration,
         fadeOut: Duration,
+        fadeInFrom: Duration,
         fade: Duration) {
         var tailGain = 1f
         var tailDone = false
@@ -311,7 +363,7 @@ class CrossfadeService(
                             else -> {
                                 if (!tail.isPlaying()) tail.resume()
                                 tailPosition = tail.position()
-                                val progress = ((tailPosition - handOverAt) / fadeOut).toFloat()
+                                val progress = ((tailPosition - fadeOutFrom) / fadeOut).toFloat()
                                 tailGain = crossfadeOutGain(progress)
                                 tail.setGain(tailGain)
                                 if (progress >= 1f) tailDone = true
@@ -321,9 +373,10 @@ class CrossfadeService(
                     }
                     val mainPosition = support.mainPosition()
                     if (!mainStarted) {
-                        mainStarted = mainPosition < handOverAt - fade || handedOverAt.elapsedNow() > MAIN_START_GRACE
+                        mainStarted = mainPosition < (handOverAt - fade).coerceAtLeast(handOverAt / 2) ||
+                            handedOverAt.elapsedNow() > MAIN_START_GRACE
                     }
-                    val mainProgress = if (mainStarted) (mainPosition / fade).toFloat() else 0f
+                    val mainProgress = if (mainStarted) ((mainPosition - fadeInFrom) / fade).toFloat().coerceAtLeast(0f) else 0f
                     val mainGain = crossfadeInGain(mainProgress)
                     support.setMainFadeGain(mainGain)
                     _outgoing.value?.let { shown ->
@@ -347,6 +400,73 @@ class CrossfadeService(
                 if (!tailDone) fadeOutAndRelease(tail, tailGain)
                 support.setMainFadeGain(1f)
             }
+        }
+    }
+
+    /**
+     * Smart transitions without a crossfade: cuts to the next track where the music ends and starts
+     * it after its leading silence ([planSilenceSkip]). Only for tracks that end by themselves.
+     */
+    private suspend fun watchSilence(support: CrossfadeSupport, hints: TransitionHints) {
+        var handledUrl: String? = null
+        while (scope.isActive) {
+            val current = audioPlayer.currentMediaItemFlow.value
+            val playlist = audioPlayer.playlistFlow.value
+            val nextIndex = naturalNextIndex(playlist, current, audioPlayer.loopStateFlow.value)
+            val next = nextIndex?.let(playlist::getOrNull)
+            val duration = audioPlayer.durationFlow.value.takeIf { it > Duration.ZERO } ?: current?.duration ?: Duration.ZERO
+            if (current == null || next == null || nextIndex == null || current.url == handledUrl) {
+                delay(IDLE_POLL)
+                continue
+            }
+            val plan = planSilenceSkip(duration, hints.analysis(current.url), hints.analysis(next.url), hints.sameAlbum(current.url, next.url))
+            if (plan == null) {
+                delay(IDLE_POLL)
+                continue
+            }
+            val (cut, start) = plan
+            // No trailing silence to cut: the track ends by itself, then the next one's silence is skipped.
+            val cuts = cut < duration
+            val position = support.mainPosition()
+            val remaining = cut - position
+            when {
+                remaining > 1.seconds -> delay((remaining - 500.milliseconds).coerceAtMost(IDLE_POLL))
+                // A seek past the cut lets the track end as it is.
+                cuts && remaining < -SEEK_TOLERANCE -> handledUrl = current.url
+                cuts && remaining > Duration.ZERO -> delay(FAST_POLL)
+                else -> {
+                    handledUrl = current.url
+                    skipSilence(current, next, nextIndex, cuts, start)
+                }
+            }
+        }
+    }
+
+    /** Moves on to [next] (if [cut], the music of [current] is over) and seeks past its leading silence. */
+    private suspend fun skipSilence(current: MediaItem, next: MediaItem, nextIndex: Int, cut: Boolean, start: Duration) {
+        if (cut) {
+            log.i { "Skipping the trailing silence of ${current.title} at ${formatPlaybackTime(audioPlayer.positionFlow.value)}" }
+            audioPlayer.jumpTo(nextIndex)
+        }
+        if (start <= Duration.ZERO) return
+        // Wait for the next track to be on and playing, then skip its silence (unless the user moved on).
+        val ready = withTimeoutOrNull(NEXT_TRACK_TIMEOUT) {
+            while (audioPlayer.currentMediaItemFlow.value?.url != next.url || audioPlayer.playerStateFlow.value != PlayerState.PLAYING) {
+                if (audioPlayer.currentMediaItemFlow.value?.url !in setOf(current.url, next.url)) return@withTimeoutOrNull false
+                delay(FAST_POLL)
+            }
+            true
+        } == true
+        if (ready && audioPlayer.positionFlow.value < start) {
+            log.i { "Skipping the leading silence of ${next.title}: seeking to ${formatPlaybackTime(start)}" }
+            audioPlayer.seekTo(start)
+        }
+    }
+
+    /** What the service does: crossfade over [fade] (0 = off), and whether transitions are smart. */
+    private data class Mode(val fade: Duration, val smart: Boolean) {
+        companion object {
+            val OFF = Mode(Duration.ZERO, false)
         }
     }
 
@@ -377,6 +497,7 @@ class CrossfadeService(
         /** How often the outgoing track's shown position moves on; like the players' own updates. */
         val DISPLAY_STEP = 250.milliseconds
         val FADE_TIMEOUT_SLACK = 30.seconds
+        val NEXT_TRACK_TIMEOUT = 10.seconds
     }
 }
 

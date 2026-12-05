@@ -102,6 +102,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.spotube.millennium.composables.MillenniumDropdownMenu
 import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.modules.shell.output.AudioOutputButton
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumSeparator
@@ -491,6 +492,7 @@ fun AppLargePlayer(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        AudioOutputButton()
                         MillenniumIconButton(
                             style = MillenniumIconButtonStyle.Quiet,
                             onClick = {

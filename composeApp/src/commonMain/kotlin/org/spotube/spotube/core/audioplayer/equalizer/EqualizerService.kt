@@ -25,9 +25,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.audioplayer.output.AudioOutputService
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.modules.settings.UserSettingsSource
 
@@ -40,14 +42,19 @@ import org.spotube.spotube.modules.settings.UserSettingsSource
  */
 class EqualizerService(
     private val audioPlayer: AudioPlayerInterface,
-    settings: UserSettingsSource) : KoinComponent {
+    settings: UserSettingsSource,
+    outputs: AudioOutputService) : KoinComponent {
     private val logger by injectLogger<EqualizerService>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val preview = MutableStateFlow<EqualizerSettings?>(null)
 
     init {
         scope.launch {
-            combine(settings.userSettings, preview) { saved, pending -> (pending ?: saved.equalizer).activeCurve() }
+            // With per-output profiles, switching outputs switches the curve.
+            val outputId = outputs.current.map { it?.id }.distinctUntilChanged()
+            combine(settings.userSettings, preview, outputId) { saved, pending, output ->
+                (pending ?: saved.equalizer).normalized().forOutput(output).activeCurve()
+            }
                 .distinctUntilChanged()
                 // A drag produces curves faster than a player applies them: only the latest matters.
                 .conflate()

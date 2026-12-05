@@ -83,7 +83,7 @@ class CrossfadePulseVolumeTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         CrossfadeService(player, object : UserSettingsSource {
             override val userSettings: StateFlow<UserSettings> = MutableStateFlow(UserSettings(crossfadeSeconds = 4))
-        }, MutableStateFlow(false), scope)
+        }, MutableStateFlow(false), scope = scope)
         player.setVolume(1f)
         player.load(listOf(MediaItem("A", "", "", 20.seconds, "", a.absolutePath), MediaItem("B", "", "", 20.seconds, "", bUrl)), autoPlay = true, startPosition = 0)
         val pid = ProcessHandle.current().pid().toString()
