@@ -459,6 +459,17 @@ internal class StreamProxy(
             null
         }
         val trackIdForCache = trackId
+        // Released by whichever finally runs first, and only once: a second release could drop
+        // the claim of another request that took over the track in between.
+        var writerReleased = false
+        val releaseWriter: suspend () -> Unit = {
+            if (doCache) streamingMutex.withLock {
+                if (!writerReleased) {
+                    writerReleased = true
+                    cacheWriters.remove(trackIdForCache)
+                }
+            }
+        }
         val expectedLength = downstreamContentLength ?: wholeFileRangeTotal
         val cacheContentType = downstreamHeaders[HttpHeaders.ContentType] ?: "application/octet-stream"
 
@@ -474,7 +485,7 @@ internal class StreamProxy(
                     try {
                         writeLogged(channel)
                     } finally {
-                        if (doCache) streamingMutex.withLock { cacheWriters.remove(trackIdForCache) }
+                        releaseWriter()
                     }
                 }
 
@@ -582,7 +593,7 @@ internal class StreamProxy(
                 }
             })
         } finally {
-            if (doCache) streamingMutex.withLock { cacheWriters.remove(trackIdForCache) }
+            releaseWriter()
         }
     }
 

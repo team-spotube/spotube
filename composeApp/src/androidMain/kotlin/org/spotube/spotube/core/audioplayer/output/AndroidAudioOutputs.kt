@@ -26,6 +26,7 @@ import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,13 +62,20 @@ internal class AndroidAudioOutputs(
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
         .build()
 
+    @Volatile
+    private var closed = false
+
+    private val deviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refresh()
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refresh()
+    }
+
+    private val pollJob: Job
+
     init {
-        audioManager.registerAudioDeviceCallback(object : AudioDeviceCallback() {
-            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refresh()
-            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refresh()
-        }, Handler(Looper.getMainLooper()))
+        audioManager.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
         // The system's output switcher can move media without adding or removing a device.
-        scope.launch(Dispatchers.Main) {
+        pollJob = scope.launch(Dispatchers.Main) {
             while (isActive) {
                 refresh()
                 delay(3.seconds)
@@ -80,8 +88,16 @@ internal class AndroidAudioOutputs(
         refresh()
     }
 
+    /** Stops watching devices; the player it routes is being released. */
+    fun close() {
+        closed = true
+        pollJob.cancel()
+        audioManager.unregisterAudioDeviceCallback(deviceCallback)
+    }
+
     /** Re-reads the devices; also re-points a reconnected pick (a new AudioDeviceInfo) at the players. */
     fun refresh() {
+        if (closed) return
         val devices = mediaOutputs()
         val list = devices.map { it.second }
         _outputs.value = listOf(AudioOutput(AudioOutput.SYSTEM_DEFAULT_ID, "", AudioOutputKind.OTHER)) + list

@@ -189,6 +189,20 @@ class CrossfadeTest {
         assertTrue(sim.tails.isEmpty())
     }
 
+    @Test
+    fun aShortTrackHandingOverEarlyStillFadesTheNextOneIn() = runTest {
+        // Hands over at 4 s (own 12 s fade from 8 s, next track's 4 s of leading silence): no
+        // more than the fade itself, so "the new track's position is back near 0" must still work.
+        val hints = SimHints(mapOf(
+            "test://a" to analysis(duration = 20.seconds, fadeOutStart = 8.seconds),
+            "test://b" to analysis(musicStart = 4.seconds)))
+        val sim = Sim(this, fadeSeconds = 4, hints = hints)
+        sim.player.startPlaying(listOf(item("a", 20.seconds), item("b")))
+        advanceTimeBy(8.5.seconds) // the next track is 4.5 s in: 0.5 s past its leading silence
+        assertEquals(listOf(1), sim.player.jumps)
+        assertTrue(sim.player.fadeGain > 0.1f, "next track still muted: ${sim.player.fadeGain}")
+    }
+
     private fun analysis(
         duration: Duration = 60.seconds,
         musicStart: Duration = Duration.ZERO,

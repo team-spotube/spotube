@@ -93,9 +93,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     @Volatile
     private var trackGainSource: TrackGainSource? = null
 
-    /** When the last crossfade gave the main player back its full volume (System.nanoTime()). */
+    /**
+     * When the player last changed libVLC's volume on its own (System.nanoTime()): a crossfade
+     * ending or a new track's loudness gain. Volume events right after it may be stale.
+     */
     @Volatile
-    private var fadeEndedAtNanos = 0L
+    private var ownVolumeChangeAtNanos = 0L
     private var mediaList: MediaList
 
     private val originalPlaylist = mutableListOf<MediaItem>()
@@ -226,9 +229,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     }
                     return
                 }
-                // libVLC's volume events lag: one from the fade's last steps can arrive after the
-                // fade ended. It isn't the user's either; put the user's volume back.
-                if (System.nanoTime() - fadeEndedAtNanos < FADE_SETTLE_NANOS &&
+                // libVLC's volume events lag: one from a fade's last steps, or from the previous
+                // track's loudness gain (or PulseAudio restoring that stream's volume), can arrive
+                // after the player set a new one. It isn't the user's; put the user's volume back.
+                if (System.nanoTime() - ownVolumeChangeAtNanos < VOLUME_SETTLE_NANOS &&
                     abs(normalizeVlcVolume(volume) * 100 - fadedVlcVolume()) > 1) {
                     mediaPlayer.submit { if (!disposed && fadeGain >= 1f) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
                     return
@@ -617,7 +621,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 // incoming track spikes until the next change.
                 val wasFading = fadeGain < 1f
                 fadeGain = gain.coerceIn(0f, 1f)
-                if (wasFading && fadeGain >= 1f) fadeEndedAtNanos = System.nanoTime()
+                if (wasFading && fadeGain >= 1f) ownVolumeChangeAtNanos = System.nanoTime()
                 mediaPlayer.audio().setVolume(fadedVlcVolume())
             }
         }
@@ -842,7 +846,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     /** Takes [url]'s loudness gain and sends the resulting volume (libVLC's event thread: submitted). */
     private fun applyTrackGain(url: String?) {
-        trackGain = url?.let { trackGainSource?.gainFor(it) } ?: 1f
+        val gain = url?.let { trackGainSource?.gainFor(it) } ?: 1f
+        if (gain != trackGain) ownVolumeChangeAtNanos = System.nanoTime()
+        trackGain = gain
         mediaPlayer.submit { if (!disposed) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
     }
 
@@ -860,8 +866,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
         private val OUTPUT_POLL = 3.seconds
 
-        /** How long after a crossfade libVLC volume events may still be the fade's. */
-        private const val FADE_SETTLE_NANOS = 1_000_000_000L
+        /** How long after the player changed the volume itself libVLC volume events may be stale. */
+        private const val VOLUME_SETTLE_NANOS = 1_000_000_000L
     }
 }
 

@@ -921,6 +921,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override fun dispose() {
         disposed = true
         abandonAudioFocus()
+        androidOutputs.close()
         exoPlayer.release()
         currentPlaylist.clear()
         originalPlaylist.clear()

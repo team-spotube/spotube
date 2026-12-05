@@ -373,7 +373,8 @@ class CrossfadeService(
                     }
                     val mainPosition = support.mainPosition()
                     if (!mainStarted) {
-                        mainStarted = mainPosition < handOverAt - fade || handedOverAt.elapsedNow() > MAIN_START_GRACE
+                        mainStarted = mainPosition < (handOverAt - fade).coerceAtLeast(handOverAt / 2) ||
+                            handedOverAt.elapsedNow() > MAIN_START_GRACE
                     }
                     val mainProgress = if (mainStarted) ((mainPosition - fadeInFrom) / fade).toFloat().coerceAtLeast(0f) else 0f
                     val mainGain = crossfadeInGain(mainProgress)

@@ -50,7 +50,7 @@ data class AudioAnalysis(
  * Bump when the analyser's results change meaning, so stored ones are measured again. Results
  * from another version are ignored.
  */
-const val TRACK_ANALYSIS_VERSION = 1
+const val TRACK_ANALYSIS_VERSION = 2
 
 /**
  * The key an entry's analysis is stored under: the streamed track's id (its audio can change when

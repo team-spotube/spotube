@@ -269,7 +269,7 @@ fn power_db(mean_square: f64) -> f32 {
 /// The first block of music and the block after the last one; None when it is all silence.
 fn music_bounds(blocks_db: &[f32]) -> Option<(usize, usize)> {
     let loud = |i: usize| blocks_db[i] >= SILENCE_DB;
-    let run = |range: std::ops::Range<usize>| range.clone().all(loud) && range.end <= blocks_db.len();
+    let run = |range: std::ops::Range<usize>| range.end <= blocks_db.len() && range.clone().all(loud);
     let start = (0..blocks_db.len()).find(|&i| run(i..i + MIN_SOUND_BLOCKS))?;
     let end = (start..blocks_db.len()).rev()
         .find(|&i| i + 1 >= MIN_SOUND_BLOCKS && run(i + 1 - MIN_SOUND_BLOCKS..i + 1))?;
@@ -299,7 +299,7 @@ fn fade_out_start(music: &[f32]) -> Option<usize> {
     let end = music.len();
     let in_range = |from_s: usize, to_s: usize| -> Vec<f32> {
         levels.iter()
-            .filter(|(start, _)| *start + from_s * blocks_per_s >= end && *start + to_s * blocks_per_s < end)
+            .filter(|(start, _)| *start + to_s * blocks_per_s >= end && *start + from_s * blocks_per_s < end)
             .map(|(_, db)| *db)
             .collect()
     };
@@ -380,6 +380,24 @@ mod tests {
         let start_ms = start as u64 * BLOCK_MS;
         // Within a second of where the ramp starts (1 s windows, 0.5 s hop).
         assert!((119_000..=121_500).contains(&start_ms), "{start_ms}");
+    }
+
+    #[test]
+    fn a_click_in_the_last_block_does_not_panic() {
+        let mut envelope = blocks(5.0, -90.0);
+        *envelope.last_mut().unwrap() = -10.0;
+        assert!(music_bounds(&envelope).is_none());
+        assert!(music_bounds(&[-10.0]).is_none());
+    }
+
+    #[test]
+    fn the_reference_is_the_music_just_before_the_end() {
+        // A long quiet verse, then a loud final chorus that fades out: the whole-track median
+        // would be the quiet verse and put the fade start deep inside the ramp.
+        let envelope = [blocks(100.0, -30.0), blocks(40.0, -10.0), ramp(8.0, -10.0, -50.0)].concat();
+        let start = fade_out_start(&envelope).expect("fade");
+        let start_ms = start as u64 * BLOCK_MS;
+        assert!((139_000..=141_500).contains(&start_ms), "{start_ms}");
     }
 
     #[test]
