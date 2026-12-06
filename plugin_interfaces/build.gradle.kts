@@ -24,7 +24,7 @@ plugins {
 }
 
 group = "org.spotube.spotube"
-version = "0.2.0"
+version = "0.2.1"
 
 kotlin {
 
@@ -86,6 +86,7 @@ kotlin {
         commonTest {
             dependencies {
                 implementation(libs.kotlin.test)
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
 

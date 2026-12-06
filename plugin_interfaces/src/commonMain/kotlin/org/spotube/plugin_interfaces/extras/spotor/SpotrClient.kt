@@ -19,11 +19,21 @@ package org.spotube.plugin_interfaces.extras.spotor
 
 import org.spotube.plugin_interfaces.host_apis.HttpClientAPI
 import org.spotube.plugin_interfaces.host_apis.HttpMethod
+import org.spotube.plugin_interfaces.host_apis.WebSocketAPI
 
 class SpotrClient(
     private val httpClientAPI: HttpClientAPI,
     private val configBlock: (SpotrClientConfig.() -> Unit)? = null
 ) {
+    private var webSocketAPI: WebSocketAPI? = null
+
+    constructor(
+        httpClientAPI: HttpClientAPI,
+        webSocketAPI: WebSocketAPI?,
+        configBlock: (SpotrClientConfig.() -> Unit)? = null
+    ) : this(httpClientAPI, configBlock) {
+        this.webSocketAPI = webSocketAPI
+    }
     val config = SpotrClientConfig().apply { configBlock?.invoke(this) }
 
     var defaultUrl: String
@@ -74,6 +84,46 @@ class SpotrClient(
 
     suspend fun options(block: HttpRequestBuilder.() -> Unit = {}): SpotrHttpResponse =
         request(HttpMethod.Options, block)
+
+    suspend fun webSocketSession(
+        block: WebSocketRequestBuilder.() -> Unit = {}
+    ): SpotrWebSocketSession {
+        val api = webSocketAPI
+            ?: throw IllegalStateException(
+                "WebSocketAPI not provided to SpotrClient. Pass WebSocketAPI to SpotrClient(httpClientAPI, webSocketAPI) or use SpotrWebSocketClient."
+            )
+        return openSpotrWebSocketSession(api, config, block)
+    }
+
+    suspend fun webSocketSession(
+        urlString: String,
+        block: WebSocketRequestBuilder.() -> Unit = {}
+    ): SpotrWebSocketSession = webSocketSession {
+        url(urlString)
+        block()
+    }
+
+    suspend fun webSocket(
+        request: WebSocketRequestBuilder.() -> Unit = {},
+        block: suspend SpotrWebSocketSession.() -> Unit
+    ) {
+        val session = webSocketSession(request)
+        runWebSocketBlock(session, block)
+    }
+
+    suspend fun webSocket(
+        urlString: String,
+        request: WebSocketRequestBuilder.() -> Unit = {},
+        block: suspend SpotrWebSocketSession.() -> Unit
+    ) {
+        webSocket(
+            request = {
+                url(urlString)
+                request()
+            },
+            block = block
+        )
+    }
 
     private fun HttpRequestBuilder.applyDefaults() {
         if (url.isEmpty() && config.defaultUrl.isNotEmpty()) {
