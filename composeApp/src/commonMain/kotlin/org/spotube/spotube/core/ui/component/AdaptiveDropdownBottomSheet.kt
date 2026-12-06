@@ -58,6 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import com.composeunstyled.AnchorAlignment
+import com.composeunstyled.AnchorSide
 import com.composeunstyled.currentWindowWidthBreakpoint
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.millennium.adaptive.WindowBreakpoints
@@ -119,13 +122,16 @@ fun AdaptiveDropdownBottomSheet(
     trigger: @Composable (onClick: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     menuMinWidth: Dp = 200.dp,
+    side: AnchorSide = AnchorSide.Bottom,
+    alignment: AnchorAlignment = AnchorAlignment.Start,
     header: @Composable (() -> Unit)? = null,
     headerDisplayMode: HeaderDisplayMode = HeaderDisplayMode.Always,
     filter: ((AdaptiveMenuItem, String) -> Boolean)? = null) {
     var expanded by remember { mutableStateOf(false) }
     AdaptiveDropdownBottomSheet(
         expanded = expanded, onExpandedChange = { expanded = it }, items = items, trigger = trigger,
-        modifier = modifier, menuMinWidth = menuMinWidth, header = header, headerDisplayMode = headerDisplayMode, filter = filter
+        modifier = modifier, menuMinWidth = menuMinWidth, side = side, alignment = alignment,
+        header = header, headerDisplayMode = headerDisplayMode, filter = filter
     )
 }
 
@@ -138,6 +144,8 @@ fun AdaptiveDropdownBottomSheet(
     trigger: @Composable (onClick: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     menuMinWidth: Dp = 200.dp,
+    side: AnchorSide = AnchorSide.Bottom,
+    alignment: AnchorAlignment = AnchorAlignment.Start,
     header: @Composable (() -> Unit)? = null,
     headerDisplayMode: HeaderDisplayMode = HeaderDisplayMode.Always,
     filter: ((AdaptiveMenuItem, String) -> Boolean)? = null,
@@ -152,6 +160,13 @@ fun AdaptiveDropdownBottomSheet(
                 onExpandedChange = onExpandedChange,
                 items = items,
                 menuMinWidth = menuMinWidth,
+                side = side,
+                alignment = alignment,
+                header = if (header != null && (headerDisplayMode == HeaderDisplayMode.Always || headerDisplayMode == HeaderDisplayMode.OnlyInDropdown)) {
+                    header
+                } else {
+                    null
+                },
                 filter = filter,
                 passThroughOutsideClicks = passThroughOutsideClicks,
                 trigger = { trigger { onExpandedChange(true) } })
@@ -332,6 +347,9 @@ private fun DesktopDropdownMenu(
     onExpandedChange: (Boolean) -> Unit,
     items: List<AdaptiveMenuItem>,
     menuMinWidth: Dp,
+    side: AnchorSide,
+    alignment: AnchorAlignment,
+    header: @Composable (() -> Unit)?,
     filter: ((AdaptiveMenuItem, String) -> Boolean)?,
     passThroughOutsideClicks: Boolean = false,
     trigger: @Composable () -> Unit) {
@@ -349,10 +367,17 @@ private fun DesktopDropdownMenu(
     MillenniumDropdownMenu(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
+        side = side,
+        alignment = alignment,
         minimumWidth = menuMinWidth,
         width = menuMinWidth,
         passThroughOutsideClicks = passThroughOutsideClicks,
         anchor = trigger) {
+        if (header != null) {
+            MillenniumDropdownMenuHeader(showDivider = filter == null) {
+                header()
+            }
+        }
         if (filter != null) {
             MillenniumDropdownMenuHeader(showDivider = false) {
                 MillenniumDropdownMenuFilter(
@@ -373,8 +398,10 @@ private fun DesktopDropdownMenu(
                     leading = item.leadingContent
                         ?: item.icon?.let { icon -> { MillenniumDropdownMenuItemIcon(icon) } }
                         ?: if (hasLeading) ({ Spacer(Modifier.size(iconSize)) }) else null,
-                    description = item.subtitle?.let { subtitle -> { Text(subtitle) } }) {
-                    Text(item.label)
+                    description = item.subtitle?.let { subtitle ->
+                        { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }) {
+                    Text(item.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

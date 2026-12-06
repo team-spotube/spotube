@@ -89,6 +89,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import com.composeunstyled.AnchorAlignment
+import com.composeunstyled.AnchorSide
 import org.spotube.spotube.modules.shell.output.AudioOutputButton
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.QueueEntry
@@ -485,7 +487,7 @@ fun AppExpandedPlayer(
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )
-                AudioOutputButton()
+                AudioOutputButton(side = AnchorSide.Bottom, alignment = AnchorAlignment.End)
                 MillenniumIconButton(
                     onClick = playerOptionsViewModel::showMoreOptionsSheet,
                     style = MillenniumIconButtonStyle.Quiet

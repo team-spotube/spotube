@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.composeunstyled.AnchorAlignment
 import com.composeunstyled.AnchorSide
 import com.composeunstyled.Text
 import com.composeunstyled.LocalTextStyle
@@ -492,7 +493,7 @@ fun AppLargePlayer(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AudioOutputButton()
+                        AudioOutputButton(side = AnchorSide.Top, alignment = AnchorAlignment.End)
                         MillenniumIconButton(
                             style = MillenniumIconButtonStyle.Quiet,
                             onClick = {

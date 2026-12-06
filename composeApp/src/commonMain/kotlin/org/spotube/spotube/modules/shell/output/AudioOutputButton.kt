@@ -23,22 +23,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.composables.icons.lucide.Airplay
-import com.composables.icons.lucide.Bluetooth
-import com.composables.icons.lucide.Headphones
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Speaker
-import com.composables.icons.lucide.Tv
-import com.composables.icons.lucide.Usb
+import com.composeunstyled.AnchorAlignment
+import com.composeunstyled.AnchorSide
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import org.spotube.millennium.composables.MillenniumDropdownMenuLabel
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.spotube.core.audioplayer.output.AudioOutputKind
 import org.spotube.spotube.core.ui.component.AdaptiveDropdownBottomSheet
 import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
 import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxAirdrop
+import org.spotube.spotube.resources.iconsax.IconsaxBluetooth
+import org.spotube.spotube.resources.iconsax.IconsaxExternalDrive
+import org.spotube.spotube.resources.iconsax.IconsaxHeadphone
+import org.spotube.spotube.resources.iconsax.IconsaxMonitor
+import org.spotube.spotube.resources.iconsax.IconsaxSound
+import org.spotube.spotube.resources.iconsax.IconsaxSpeaker
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.audio_output_automatic
 import spotube.composeapp.generated.resources.audio_output_kind_airplay
@@ -58,6 +62,8 @@ import spotube.composeapp.generated.resources.player_audio_output_content_descri
 fun AudioOutputButton(
     modifier: Modifier = Modifier,
     style: MillenniumIconButtonStyle = MillenniumIconButtonStyle.Quiet,
+    side: AnchorSide = AnchorSide.Bottom,
+    alignment: AnchorAlignment = AnchorAlignment.Start,
     viewModel: AudioOutputViewModel = koinViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     if (!state.available) return
@@ -68,14 +74,18 @@ fun AudioOutputButton(
     }
     val automatic = stringResource(Res.string.audio_output_automatic)
     val kindLabels = AudioOutputKind.entries.associateWith { stringResource(it.label) }
+    val hasSystemDefaultFirst = state.items.firstOrNull()?.isSystemDefault == true
     AdaptiveDropdownBottomSheet(
         expanded = state.isMenuOpen,
         onExpandedChange = viewModel::setMenuOpen,
         modifier = modifier,
         menuMinWidth = AUDIO_OUTPUT_MENU_WIDTH,
-        items = state.items.map { item ->
+        side = side,
+        alignment = alignment,
+        header = { MillenniumDropdownMenuLabel(description) },
+        items = state.items.mapIndexed { index, item ->
             AdaptiveMenuItem(
-                icon = if (item.isSystemDefault) null else item.kind.icon,
+                icon = if (item.isSystemDefault) Iconsax.IconsaxSound else item.kind.icon,
                 label = when {
                     item.isSystemDefault -> automatic
                     item.name.isBlank() -> kindLabels.getValue(item.kind)
@@ -83,6 +93,7 @@ fun AudioOutputButton(
                 },
                 subtitle = if (item.isSystemDefault || item.name.isBlank()) null else kindLabels.getValue(item.kind),
                 selected = item.selected,
+                dividerBefore = hasSystemDefaultFirst && index == 1,
                 onClick = { viewModel.select(item.id) })
         },
         trigger = { open ->
@@ -98,16 +109,16 @@ fun AudioOutputButton(
 @Composable
 internal expect fun SystemAudioRoutePicker(contentDescription: String, modifier: Modifier)
 
-private val AUDIO_OUTPUT_MENU_WIDTH = 260.dp
+private val AUDIO_OUTPUT_MENU_WIDTH = 300.dp
 
 internal val AudioOutputKind.icon: ImageVector
     get() = when (this) {
-        AudioOutputKind.SPEAKER, AudioOutputKind.OTHER -> Lucide.Speaker
-        AudioOutputKind.WIRED -> Lucide.Headphones
-        AudioOutputKind.BLUETOOTH -> Lucide.Bluetooth
-        AudioOutputKind.USB -> Lucide.Usb
-        AudioOutputKind.HDMI -> Lucide.Tv
-        AudioOutputKind.AIRPLAY -> Lucide.Airplay
+        AudioOutputKind.SPEAKER, AudioOutputKind.OTHER -> Iconsax.IconsaxSpeaker
+        AudioOutputKind.WIRED -> Iconsax.IconsaxHeadphone
+        AudioOutputKind.BLUETOOTH -> Iconsax.IconsaxBluetooth
+        AudioOutputKind.USB -> Iconsax.IconsaxExternalDrive
+        AudioOutputKind.HDMI -> Iconsax.IconsaxMonitor
+        AudioOutputKind.AIRPLAY -> Iconsax.IconsaxAirdrop
     }
 
 internal val AudioOutputKind.label: StringResource
