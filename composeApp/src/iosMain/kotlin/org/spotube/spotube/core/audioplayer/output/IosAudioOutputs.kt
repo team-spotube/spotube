@@ -37,6 +37,7 @@ import platform.AVFAudio.AVAudioSessionPortHDMI
 import platform.AVFAudio.AVAudioSessionPortHeadphones
 import platform.AVFAudio.AVAudioSessionPortLineOut
 import platform.AVFAudio.AVAudioSessionPortUSBAudio
+import platform.AVFAudio.currentRoute
 import kotlin.time.Duration.Companion.seconds
 
 /**
