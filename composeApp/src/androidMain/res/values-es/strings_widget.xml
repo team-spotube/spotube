@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Controles de reproducción de Spotube</string>
+    <string name="widget_nothing_playing">Nada reproduciéndose</string>
+    <string name="widget_previous">Anterior</string>
+    <string name="widget_play">Reproducir</string>
+    <string name="widget_pause">Pausar</string>
+    <string name="widget_next">Siguiente</string>
+</resources>

@@ -125,7 +125,7 @@ internal class StreamProxy(
             if (!isFirstRequest) {
                 logger.d { "Track $trackId is being cached, waiting for cache" }
                 var waited = 0
-                while (waited < 30) {
+                while (waited < 3) {
                     delay(200.milliseconds)
                     waited++
                     val entry = cacheManager.findCachedEntry(trackId)

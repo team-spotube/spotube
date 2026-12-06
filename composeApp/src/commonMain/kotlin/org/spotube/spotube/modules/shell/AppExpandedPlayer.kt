@@ -17,6 +17,9 @@
 
 package org.spotube.spotube.modules.shell
 
+import org.koin.compose.koinInject
+import org.spotube.spotube.modules.settings.SettingsViewModel
+
 
 import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.spotube.core.ui.theming.AppIcon
@@ -392,6 +395,26 @@ fun AppExpandedPlayer(
                                 playerOptionsViewModel.dismissMoreOptionsSheet()
                                 playerOptionsViewModel.showSleepTimerDialog()
                                 onSleepTimer()
+                            })
+                    }
+                    item {
+                        val settingsViewModel: SettingsViewModel = koinInject()
+                        val cfSeconds = settingsViewModel.settingsState.collectAsState().value?.crossfadeSeconds ?: 0
+                        val cfOptions = listOf(0, 3, 5, 8, 10, 12)
+                        OptionTile(
+                            icon = Iconsax.InconsaxClock,
+                            label = if (cfSeconds > 0) "Fundido (${cfSeconds} s)" else "Fundido (Off)",
+                            onClick = {
+                                val nextIdx = (cfOptions.indexOf(cfSeconds) + 1) % cfOptions.size
+                                val nextSec = cfOptions[nextIdx]
+                                settingsViewModel.updateSettings {
+                                    copy(crossfadeSeconds = nextSec)
+                                }
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (nextSec > 0) "Fundido entre canciones: ${nextSec} s" else "Fundido entre canciones desactivado"
+                                    )
+                                }
                             })
                     }
                     item {

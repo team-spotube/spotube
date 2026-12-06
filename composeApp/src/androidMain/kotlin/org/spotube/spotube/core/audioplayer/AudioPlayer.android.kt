@@ -25,10 +25,11 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import org.spotube.spotube.media.PlaybackService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.core.context.GlobalContext
+import org.spotube.spotube.media.PlaybackService
+import org.spotube.spotube.modules.settings.SettingsProvider
+import kotlin.math.pow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -51,12 +56,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private val appContext: Context = (context as Context).applicationContext
 
     private fun ensureServiceStarted() {
-        // A plain start, never startForegroundService: that obliges the service to call
-        // startForeground() within seconds of *every* call, and once Media3 has demoted it
-        // on pause nothing does, so the app is killed (ForegroundServiceDidNotStartInTime).
-        // Media3's MediaSessionService promotes itself to the foreground when playback starts.
-        // Starting from the background (jam sync, remote control) throws; playback still runs
-        // in-process without the service, so never let that crash the app.
         try {
             appContext.startService(Intent(appContext, PlaybackService::class.java))
         } catch (e: Exception) {
@@ -64,19 +63,40 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
-    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                .setUsage(C.USAGE_MEDIA)
-                .build(),
-            true
-        )
-        .setHandleAudioBecomingNoisy(true)
-        .build()
+    private fun buildFastStartExoPlayer(handleAudioFocus: Boolean): ExoPlayer {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 15_000,
+                /* maxBufferMs = */ 50_000,
+                /* bufferForPlaybackMs = */ 250,
+                /* bufferForPlaybackAfterRebufferMs = */ 500
+            )
+            .build()
+
+        return ExoPlayer.Builder(appContext)
+            .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .setUsage(C.USAGE_MEDIA)
+                    .build(),
+                handleAudioFocus
+            )
+            .setHandleAudioBecomingNoisy(handleAudioFocus)
+            .build()
+    }
+
+    // exoPlayer siempre toca la canción actual (sin clonarla nunca = 0 eco)
+    private val exoPlayer: ExoPlayer = buildFastStartExoPlayer(handleAudioFocus = true)
+    // incomingPlayer pre-carga y reproduce únicamente la canción nueva durante el fundido
+    private var incomingPlayer: ExoPlayer? = null
+    private var prebufferedUrl: String? = null
+
+    private var crossfadeJob: Job? = null
+    private var isCrossfading: Boolean = false
+    private var userVolume: Float = 1.0f
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
     private var disposed = false
 
     private val currentPlaylist = mutableListOf<MediaItem>()
@@ -110,6 +130,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override val completionFlow: Flow<Unit> = _completion.asSharedFlow()
     actual override val errorFlow: Flow<Throwable> = _error.asSharedFlow()
 
+    internal val player: ExoPlayer get() = exoPlayer
+
     private var lastPlaybackState = Player.STATE_IDLE
 
     init {
@@ -127,6 +149,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (isCrossfading) {
+                    cancelCrossfade(restoreVolume = true)
+                }
                 _error.tryEmit(error)
             }
 
@@ -142,23 +167,212 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             }
 
             override fun onVolumeChanged(volume: Float) {
-                _volume.tryEmit(volume)
+                if (!isCrossfading) {
+                    _volume.tryEmit(volume)
+                }
             }
         })
 
         scope.launch {
             while (isActive && !disposed) {
-                _position.tryEmit(exoPlayer.currentPosition.milliseconds)
-                _duration.tryEmit(
-                    if (exoPlayer.duration > 0) exoPlayer.duration.milliseconds else Duration.ZERO
-                )
-                _bufferingPosition.tryEmit(exoPlayer.bufferedPosition.milliseconds)
-                delay(250)
+                val active = incomingPlayer?.takeIf { isCrossfading && it.isPlaying } ?: exoPlayer
+                val pos = active.currentPosition.coerceAtLeast(0L)
+                val dur = active.duration.let { if (it > 0) it else 0L }
+                _position.tryEmit(pos.milliseconds)
+                _duration.tryEmit(dur.milliseconds)
+                _bufferingPosition.tryEmit(active.bufferedPosition.coerceAtLeast(0L).milliseconds)
+
+                if (!isCrossfading) {
+                    evaluateCrossfade(exoPlayer.currentPosition.coerceAtLeast(0L), exoPlayer.duration.let { if (it > 0) it else 0L })
+                }
+                delay(60)
             }
         }
     }
 
+    private fun getCrossfadeSeconds(): Int {
+        return runCatching {
+            GlobalContext.getOrNull()?.getOrNull<SettingsProvider>()?.settingsState?.value?.crossfadeSeconds ?: 0
+        }.getOrDefault(0).coerceIn(0, 15)
+    }
+
+    private fun resolveNextIndex(): Int? {
+        if (currentPlaylist.isEmpty()) return null
+        if (exoPlayer.repeatMode == Player.REPEAT_MODE_ONE) return null
+        val currentIdx = exoPlayer.currentMediaItemIndex
+        if (currentIdx < 0) return null
+        return when {
+            currentIdx + 1 < currentPlaylist.size -> currentIdx + 1
+            exoPlayer.repeatMode == Player.REPEAT_MODE_ALL -> 0
+            else -> null
+        }
+    }
+
+    private fun evaluateCrossfade(positionMs: Long, durationMs: Long) {
+        val cfSeconds = getCrossfadeSeconds()
+        if (cfSeconds <= 0 || !exoPlayer.isPlaying || durationMs <= 0L) return
+
+        val nextIdx = resolveNextIndex() ?: return
+        val nextItem = currentPlaylist.getOrNull(nextIdx) ?: return
+        val remainingMs = durationMs - positionMs
+        val cfDurationMs = cfSeconds * 1000L
+
+        // Pre-cargar la siguiente canción en incomingPlayer 15s antes del fundido (a volumen 0)
+        if (remainingMs <= cfDurationMs + 15_000L && remainingMs > cfDurationMs && prebufferedUrl != nextItem.url) {
+            prepareIncomingFor(nextItem)
+        }
+
+        if (durationMs > cfDurationMs + 2000L && remainingMs in 300L..cfDurationMs) {
+            val fadeMs = (remainingMs - 150L).coerceIn(700L, cfDurationMs)
+            triggerCrossfadeTo(nextIdx, fadeMs)
+        }
+    }
+
+    private fun prepareIncomingFor(nextItem: MediaItem) {
+        releaseIncoming()
+        prebufferedUrl = nextItem.url
+        try {
+            val p = buildFastStartExoPlayer(handleAudioFocus = false)
+            p.volume = 0f
+            p.setPlaybackSpeed(exoPlayer.playbackParameters.speed)
+            p.setMediaItem(nextItem.toExoMediaItem())
+            p.playWhenReady = false
+            p.prepare()
+            incomingPlayer = p
+        } catch (_: Exception) {
+            releaseIncoming()
+        }
+    }
+
+    private fun releaseIncoming() {
+        prebufferedUrl = null
+        try {
+            incomingPlayer?.stop()
+            incomingPlayer?.release()
+        } catch (_: Exception) {
+        }
+        incomingPlayer = null
+    }
+
+    private fun triggerCrossfadeTo(nextIdx: Int, requestedFadeMs: Long) {
+        if (isCrossfading) return
+        val incomingItem = currentPlaylist.getOrNull(nextIdx) ?: return
+        val outgoingDurMs = exoPlayer.duration.coerceAtLeast(0L)
+
+        // Si incomingPlayer no estaba pre-cargado para esta pista (ej. pulsaste Siguiente), prepararlo ahora
+        if (prebufferedUrl != incomingItem.url || incomingPlayer == null) {
+            prepareIncomingFor(incomingItem)
+        }
+        val inPlayer = incomingPlayer ?: return
+
+        isCrossfading = true
+        crossfadeJob?.cancel()
+
+        crossfadeJob = scope.launch {
+            try {
+                // Esperar a que la canción entrante tenga audio listo en RAM antes de empezar a bajar la actual (evita cortes)
+                var readyWait = 0L
+                while (inPlayer.playbackState != Player.STATE_READY && readyWait < 3000L && isActive && !disposed) {
+                    delay(20)
+                    readyWait += 20
+                }
+
+                if (disposed || inPlayer.playbackState != Player.STATE_READY) {
+                    cancelCrossfade(restoreVolume = true)
+                    exoPlayer.seekTo(nextIdx, 0L)
+                    return@launch
+                }
+
+                // La canción actual sigue sonando en exoPlayer (sin duplicar ni hacer seekTo = 0 eco)
+                val outRemaining = if (outgoingDurMs > 0L) {
+                    (outgoingDurMs - exoPlayer.currentPosition - 120L).coerceAtLeast(700L)
+                } else {
+                    requestedFadeMs
+                }
+                val totalFadeMs = requestedFadeMs.coerceAtMost(outRemaining).coerceAtLeast(700L)
+                val stepMs = 16L
+                val steps = (totalFadeMs / stepMs).coerceAtLeast(25L)
+                val entryThreshold = 0.35f
+                var incomingStarted = false
+
+                for (step in 1..steps) {
+                    if (!isActive || disposed) break
+                    val t = (step.toFloat() / steps.toFloat()).coerceIn(0f, 1f)
+
+                    val outEnded = exoPlayer.playbackState == Player.STATE_ENDED || exoPlayer.playbackState == Player.STATE_IDLE
+                    val outCurve = if (outEnded) 0f else (1.0f - t).pow(2.35f)
+                    exoPlayer.volume = (outCurve * userVolume).coerceIn(0f, 1f)
+
+                    // Cuando la canción actual ya está bajita (t >= 0.35), arranca la nueva y sube exponencialmente rápido
+                    if (t >= entryThreshold || outEnded) {
+                        if (!incomingStarted) {
+                            inPlayer.volume = 0f
+                            inPlayer.playWhenReady = true
+                            incomingStarted = true
+                            _currentMediaItem.tryEmit(incomingItem)
+                        }
+                        val baseT = if (outEnded && t < entryThreshold) t else entryThreshold
+                        val inProgress = ((t - baseT) / (1.0f - baseT).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+                        // Curva exponencial rápida y envolvente: entra suave pero coge presencia rápido sin picos
+                        val expBoost = ((kotlin.math.exp(3.2 * inProgress) - 1.0) / (kotlin.math.exp(3.2) - 1.0)).toFloat()
+                        val safeInCurve = expBoost.coerceAtMost((1.02f - outCurve * 0.85f).coerceIn(0f, 1f))
+                        inPlayer.volume = (safeInCurve * userVolume).coerceIn(0f, 1f)
+                    } else {
+                        inPlayer.volume = 0f
+                    }
+
+                    delay(stepMs)
+                }
+
+                // Al acabar el desvanecimiento, pasar exoPlayer a nextIdx compensando cualquier ms de espera para 0 eco y 0 cortes
+                exoPlayer.volume = 0f
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                val basePos = inPlayer.currentPosition.coerceAtLeast(0L)
+                exoPlayer.seekTo(nextIdx, basePos + 40L)
+                exoPlayer.playWhenReady = true
+                _currentMediaItem.tryEmit(incomingItem)
+
+                var handoffWait = 0L
+                while ((exoPlayer.playbackState != Player.STATE_READY || !exoPlayer.isPlaying) && handoffWait < 1200L && isActive && !disposed) {
+                    delay(10)
+                    handoffWait += 10
+                }
+
+                // Alinear posición exacta descontando el tiempo que tardó el buffer del relevo
+                val elapsedHandoff = android.os.SystemClock.elapsedRealtime() - t0
+                val exactAlignedPos = (basePos + elapsedHandoff + 15L).coerceAtLeast(0L)
+                exoPlayer.seekTo(exactAlignedPos)
+                delay(15)
+
+                // Relevo atómico en un mismo frame (sin superponer ambos canales = 0 eco y 0 silencio)
+                inPlayer.volume = 0f
+                exoPlayer.volume = userVolume
+
+                releaseIncoming()
+                isCrossfading = false
+                syncPlayWhenReady(exoPlayer.playWhenReady)
+            } catch (e: Exception) {
+                Log.w("AudioPlayer", "Crossfade interrumpido", e)
+                exoPlayer.volume = userVolume
+                releaseIncoming()
+                isCrossfading = false
+                syncPlayWhenReady(exoPlayer.playWhenReady)
+            }
+        }
+    }
+
+    private fun cancelCrossfade(restoreVolume: Boolean) {
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        isCrossfading = false
+        releaseIncoming()
+        if (restoreVolume && !disposed) {
+            exoPlayer.volume = userVolume
+        }
+    }
+
     private fun syncPlaybackState(playbackState: Int) {
+        if (isCrossfading) return
         if (playbackState == Player.STATE_ENDED && lastPlaybackState != Player.STATE_ENDED) {
             _completion.tryEmit(Unit)
             _playerState.tryEmit(PlayerState.COMPLETED)
@@ -170,6 +384,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     private fun syncPlayWhenReady(playWhenReady: Boolean) {
+        if (isCrossfading) return
         val state = when {
             exoPlayer.playbackState == Player.STATE_IDLE -> PlayerState.IDLE
             exoPlayer.playbackState == Player.STATE_BUFFERING -> PlayerState.BUFFERING
@@ -180,13 +395,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     private fun syncCurrentItem() {
+        if (isCrossfading) return
         val index = exoPlayer.currentMediaItemIndex
         _currentMediaItem.tryEmit(
             if (index in currentPlaylist.indices) currentPlaylist[index] else null
         )
     }
-
-    internal val player: ExoPlayer get() = exoPlayer
 
     private fun MediaItem.toExoMediaItem(): androidx.media3.common.MediaItem {
         return androidx.media3.common.MediaItem.Builder()
@@ -218,12 +432,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     actual override suspend fun pause() {
         withContext(Dispatchers.Main) {
+            cancelCrossfade(restoreVolume = true)
             exoPlayer.pause()
         }
     }
 
     actual override suspend fun stop() {
         withContext(Dispatchers.Main) {
+            cancelCrossfade(restoreVolume = false)
             exoPlayer.stop()
             _playerState.tryEmit(PlayerState.IDLE)
         }
@@ -231,6 +447,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     actual override suspend fun seekTo(position: Duration) {
         withContext(Dispatchers.Main) {
+            cancelCrossfade(restoreVolume = true)
             val duration = exoPlayer.duration
             val targetMs = if (duration > 0) {
                 position.inWholeMilliseconds.coerceIn(0, duration)
@@ -238,12 +455,23 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 position.inWholeMilliseconds.coerceAtLeast(0)
             }
             exoPlayer.seekTo(targetMs)
-            _position.tryEmit(exoPlayer.currentPosition.milliseconds)
+            _position.tryEmit(targetMs.milliseconds)
+
+            val cfSeconds = getCrossfadeSeconds()
+            if (cfSeconds > 0 && duration > 0 && exoPlayer.isPlaying) {
+                val remainingMs = duration - targetMs
+                val cfDurationMs = cfSeconds * 1000L
+                val nextIdx = resolveNextIndex()
+                if (nextIdx != null && remainingMs in 300L..cfDurationMs) {
+                    triggerCrossfadeTo(nextIdx, (remainingMs - 150L).coerceAtLeast(700L))
+                }
+            }
         }
     }
 
     actual override suspend fun loop(state: LoopState) {
         withContext(Dispatchers.Main) {
+            cancelCrossfade(restoreVolume = true)
             val repeatMode = when (state) {
                 LoopState.NONE -> Player.REPEAT_MODE_OFF
                 LoopState.ONE -> Player.REPEAT_MODE_ONE
@@ -257,6 +485,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun shuffle(enabled: Boolean) {
         withContext(Dispatchers.Main) {
             if (disposed || currentPlaylist.isEmpty() || shuffleEnabled == enabled) return@withContext
+            cancelCrossfade(restoreVolume = true)
 
             val currentIndex = exoPlayer.currentMediaItemIndex
             val current = currentPlaylist.getOrNull(currentIndex) ?: return@withContext
@@ -266,11 +495,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             } else {
                 originalPlaylist.filterNot { it.url == current.url }
             }
-            // Disabling restores original order around the current item.
             val before = if (enabled) emptyList() else originalPlaylist.takeWhile { it.url != current.url }
             val after = if (enabled) rest else originalPlaylist.dropWhile { it.url != current.url }.drop(1)
 
-            // Reorder in place around the playing item so playback is not interrupted.
             if (currentIndex < exoPlayer.mediaItemCount - 1) {
                 exoPlayer.removeMediaItems(currentIndex + 1, exoPlayer.mediaItemCount)
             }
@@ -296,6 +523,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         startPosition: Int
     ) {
         withContext(Dispatchers.Main) {
+            cancelCrossfade(restoreVolume = true)
             currentPlaylist.clear()
             currentPlaylist.addAll(playlist)
             originalPlaylist.clear()
@@ -343,6 +571,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     actual override suspend fun insertMediaItemAtNextIndex(mediaItem: MediaItem) {
         withContext(Dispatchers.Main) {
+            cancelCrossfade(restoreVolume = true)
             val currentIndex = exoPlayer.currentMediaItemIndex
             val insertIndex = (currentIndex + 1).coerceAtMost(currentPlaylist.size)
 
@@ -362,6 +591,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun removeMediaItem(mediaItem: MediaItem) {
         withContext(Dispatchers.Main) {
             val index = urlIndexMap[mediaItem.url] ?: return@withContext
+            cancelCrossfade(restoreVolume = true)
             currentPlaylist.removeAt(index)
             originalPlaylist.removeAll { it.url == mediaItem.url }
             urlIndexMap.clear()
@@ -376,6 +606,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun moveMediaItem(fromIndex: Int, toIndex: Int) {
         withContext(Dispatchers.Main) {
             if (fromIndex !in currentPlaylist.indices || toIndex !in currentPlaylist.indices || fromIndex == toIndex) return@withContext
+            cancelCrossfade(restoreVolume = true)
 
             val item = currentPlaylist.removeAt(fromIndex)
             currentPlaylist.add(toIndex, item)
@@ -394,12 +625,20 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     actual override suspend fun skipToNext() {
         withContext(Dispatchers.Main) {
-            exoPlayer.seekToNextMediaItem()
+            val nextIdx = resolveNextIndex() ?: return@withContext
+            val cfSeconds = getCrossfadeSeconds()
+            if (cfSeconds > 0 && exoPlayer.isPlaying && !isCrossfading) {
+                triggerCrossfadeTo(nextIdx, cfSeconds * 1000L)
+            } else {
+                cancelCrossfade(restoreVolume = true)
+                exoPlayer.seekToNextMediaItem()
+            }
         }
     }
 
     actual override suspend fun skipToPrevious() {
         withContext(Dispatchers.Main) {
+            cancelCrossfade(restoreVolume = true)
             exoPlayer.seekToPreviousMediaItem()
         }
     }
@@ -407,6 +646,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun jumpTo(index: Int) {
         withContext(Dispatchers.Main) {
             if (index in currentPlaylist.indices) {
+                cancelCrossfade(restoreVolume = true)
                 exoPlayer.seekToDefaultPosition(index)
             }
         }
@@ -415,7 +655,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun setVolume(volume: Float) {
         withContext(Dispatchers.Main) {
             val clamped = volume.coerceIn(0f, 1f)
-            exoPlayer.setVolume(clamped)
+            userVolume = clamped
+            if (!isCrossfading) {
+                exoPlayer.setVolume(clamped)
+            }
             _volume.tryEmit(clamped)
         }
     }
@@ -424,6 +667,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         withContext(Dispatchers.Main) {
             val clamped = speed.coerceIn(0.25f, 4f)
             exoPlayer.setPlaybackSpeed(clamped)
+            incomingPlayer?.setPlaybackSpeed(clamped)
             _playbackSpeed.tryEmit(clamped)
         }
     }
@@ -432,6 +676,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     actual override fun dispose() {
         disposed = true
+        crossfadeJob?.cancel()
+        releaseIncoming()
         exoPlayer.release()
         currentPlaylist.clear()
         originalPlaylist.clear()

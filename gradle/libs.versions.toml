@@ -66,7 +66,8 @@ vanniktechMavenPublish = "0.37.0"
 uniffi = "0.3.7"
 mokkery = "3.5.1"
 jmustache = "1.16"
-
+glance = "1.1.1"
+palette = "1.0.0"
 [libraries]
 # buildSrc: renders the package manager manifests in packaging/
 jmustache = { module = "com.samskivert:jmustache", version.ref = "jmustache" }
@@ -154,7 +155,8 @@ reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reo
 media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
-
+androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
+androidx-palette-ktx = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
 androidLibrary = { id = "com.android.library", version.ref = "agp" }
