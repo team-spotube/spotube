@@ -23,13 +23,17 @@ import org.spotube.plugin_interfaces.host_apis.WebSocketAPI
 
 class SpotrClient(
     private val httpClientAPI: HttpClientAPI,
-    private val webSocketAPI: WebSocketAPI? = null,
     private val configBlock: (SpotrClientConfig.() -> Unit)? = null
 ) {
+    private var webSocketAPI: WebSocketAPI? = null
+
     constructor(
         httpClientAPI: HttpClientAPI,
-        configBlock: SpotrClientConfig.() -> Unit
-    ) : this(httpClientAPI, null, configBlock)
+        webSocketAPI: WebSocketAPI?,
+        configBlock: (SpotrClientConfig.() -> Unit)? = null
+    ) : this(httpClientAPI, configBlock) {
+        this.webSocketAPI = webSocketAPI
+    }
     val config = SpotrClientConfig().apply { configBlock?.invoke(this) }
 
     var defaultUrl: String
