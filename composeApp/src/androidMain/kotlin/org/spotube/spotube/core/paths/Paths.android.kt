@@ -18,7 +18,9 @@
 package org.spotube.spotube.core.paths
 
 import android.content.Context
+import android.os.Build
 import android.os.Environment
+import java.io.File
 
 actual class Paths {
     private val context: Context
@@ -33,7 +35,14 @@ actual class Paths {
     }
 
     actual fun getUserDownloadsDirPath(): String {
-        return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath + java.io.File.separator + "Spotube"
+        val baseDir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+                ?: context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: context.filesDir
+        } else {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        }
+        return File(baseDir, "Spotube").absolutePath
     }
 
     actual fun getMusicCacheDirPath(): String {

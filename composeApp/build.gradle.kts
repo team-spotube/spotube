@@ -331,6 +331,9 @@ kotlin {
                 implementation(libs.media3.common)
                 implementation(libs.media3.exoplayer)
                 implementation(libs.media3.session)
+		implementation(libs.androidx.glance.appwidget)
+       		implementation(libs.androidx.palette.ktx)
+       		implementation(libs.androidx.datastore.preferences)
             }
         }
         val iosMain by creating {

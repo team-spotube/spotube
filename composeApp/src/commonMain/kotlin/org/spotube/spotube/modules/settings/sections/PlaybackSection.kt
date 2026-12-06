@@ -120,6 +120,31 @@ internal fun LazyListScope.playbackSection(
                 }
             )
         }
+        add {
+            val crossfadeOptions = listOf(0, 3, 5, 8, 10, 12)
+            SelectionSettingCard(
+                title = "Fundido entre canciones (Crossfade)",
+                subtitle = if (settings.crossfadeSeconds > 0) {
+                    "Mezcla suave de ${settings.crossfadeSeconds} s entre pistas"
+                } else {
+                    "Desactivado (cambio estándar entre pistas)"
+                },
+                icon = {
+                    SettingsItemIcon(
+                        Iconsax.IconsaxRepeatArrow,
+                        "Crossfade"
+                    )
+                },
+                selectedOption = settings.crossfadeSeconds,
+                options = crossfadeOptions,
+                optionLabel = { sec -> if (sec == 0) "Desactivado" else "${sec} s" },
+                onOptionSelected = { sec ->
+                    settingsViewModel.updateSettings {
+                        copy(crossfadeSeconds = sec)
+                    }
+                }
+            )
+        }
         addAll(remoteControlSettingCards(settings, settingsViewModel, requestLocalNetworkPermission))
         add {
             val error_whole_number = stringResource(Res.string.settings_error_whole_number)

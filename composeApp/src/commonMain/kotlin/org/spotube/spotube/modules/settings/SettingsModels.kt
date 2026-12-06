@@ -63,6 +63,7 @@ data class UserSettings(
     val cacheFolder: String? = null,
     val cacheSizeLimitMB: Long = -1L,
     val enableEndlessPlayback: Boolean = true,
+    val crossfadeSeconds: Int = 0,
     val playbackProxyServerPort: Int = 14769,
 
     // Remote Control (LAN)
@@ -111,12 +112,21 @@ data class UserSettings(
     val lastSupportReminderEpochMs: Long = 0L)
 
 /** Resolves the selected download location, while preserving older custom-folder settings. */
-fun UserSettings.downloadFolderPath(paths: Paths): String =
-    overloadedDownloadFolder?.takeIf(String::isNotBlank) ?: when (downloadFolderLocation) {
+fun UserSettings.downloadFolderPath(paths: Paths): String {
+    val custom = overloadedDownloadFolder?.takeIf(String::isNotBlank)
+    if (custom != null) {
+        val isRestrictedAndroidPublicPath =
+            (custom.startsWith("/storage/emulated/") || custom.startsWith("/sdcard/")) &&
+                !custom.contains("/Android/data/") &&
+                !custom.contains("/Android/media/")
+        if (!isRestrictedAndroidPublicPath) return custom
+    }
+    return when (downloadFolderLocation) {
         DownloadFolderLocation.PUBLIC -> paths.getUserDownloadsDirPath()
         DownloadFolderLocation.APP_DATA -> "${paths.getApplicationDataDirPath()}/downloads"
         DownloadFolderLocation.APP_CACHE -> "${paths.getApplicationCacheDirPath()}/downloads"
     }
+}
 
 /** The public Group Jam room server. */
 const val DEFAULT_JAM_SERVER_URL = "https://jam.spotube.cc"
