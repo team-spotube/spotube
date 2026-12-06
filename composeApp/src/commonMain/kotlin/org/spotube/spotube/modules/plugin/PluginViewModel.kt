@@ -115,6 +115,7 @@ sealed interface PluginUiState {
         val installDialogRepo: GitHubRepo? = null,
         val releases: List<GitHubRelease> = emptyList(),
         val isLoadingReleases: Boolean = false,
+        val installDialogError: String? = null,
         val discover: PluginDiscoverState = PluginDiscoverState()) : PluginUiState
 }
 
@@ -144,6 +145,7 @@ private data class PluginScreenState(
     val installDialogRepo: GitHubRepo? = null,
     val releases: List<GitHubRelease> = emptyList(),
     val isLoadingReleases: Boolean = false,
+    val installDialogError: String? = null,
     val discover: PluginDiscoverState = PluginDiscoverState())
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -292,6 +294,7 @@ class PluginViewModel(
                 installDialogRepo = screen.installDialogRepo,
                 releases = screen.releases,
                 isLoadingReleases = screen.isLoadingReleases,
+                installDialogError = screen.installDialogError,
                 discover = screen.discover)
             }
         }
@@ -446,11 +449,13 @@ class PluginViewModel(
     }
 
     fun showInstallDialog(repo: GitHubRepo) {
+        pluginManager.dismissInstall()
         _screenState.update {
             it.copy(
                 installDialogRepo = repo,
                 isLoadingReleases = true,
-                releases = emptyList())
+                releases = emptyList(),
+                installDialogError = null)
         }
         viewModelScope.launch {
             runCatching {
@@ -466,7 +471,13 @@ class PluginViewModel(
     }
 
     fun dismissInstallDialog() {
-        _screenState.update { it.copy(installDialogRepo = null, releases = emptyList()) }
+        pluginManager.dismissInstall()
+        _screenState.update {
+            it.copy(
+                installDialogRepo = null,
+                releases = emptyList(),
+                installDialogError = null)
+        }
     }
 
     fun selectPlugin(ability: PluginAbility, plugin: PluginEntry?) {
@@ -545,7 +556,13 @@ class PluginViewModel(
             try {
                 task.join()
             } finally {
-                _screenState.update { it.copy(isConfirmingInstall = false) }
+                _screenState.update {
+                    it.copy(
+                        isConfirmingInstall = false,
+                        installDialogRepo = null,
+                        releases = emptyList(),
+                        installDialogError = null)
+                }
             }
         }
     }
@@ -655,7 +672,9 @@ class PluginViewModel(
     private fun installPluginFromUrl(url: String, repoId: Long) {
         if (_screenState.value.discover.installingRepoId != null) return
         _screenState.update {
-            it.copy(discover = it.discover.copy(installingRepoId = repoId, error = null))
+            it.copy(
+                installDialogError = null,
+                discover = it.discover.copy(installingRepoId = repoId, error = null))
         }
         viewModelScope.launch {
             runCatching {
@@ -663,7 +682,9 @@ class PluginViewModel(
             }.onFailure { e ->
                 logger.e(e) { "Failed to install plugin" }
                 _screenState.update {
-                    it.copy(discover = it.discover.copy(error = e.message))
+                    it.copy(
+                        installDialogError = e.message,
+                        discover = it.discover.copy(error = e.message))
                 }
             }
             _screenState.update {

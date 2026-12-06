@@ -531,6 +531,17 @@
     <string name="no_metadata_plugin_action_select">Choose a plugin</string>
     <string name="no_metadata_plugin_action_local">Play local music</string>
     <string name="no_metadata_plugin_local_hint">Your local tracks and downloads work without a plugin.</string>
+    <string name="plugin_tutorial_step_counter">Step %1$d of %2$d</string>
+    <string name="plugin_tutorial_skip">Skip</string>
+    <string name="plugin_tutorial_next">Next</string>
+    <string name="plugin_tutorial_done">Got it</string>
+    <string name="plugin_tutorial_open_plugins_title">Set up your music plugins</string>
+    <string name="plugin_tutorial_open_plugins_body">Spotube uses plugins for your music catalog and audio playback. Tap here to open the Plugins page.</string>
+    <string name="plugin_tutorial_open_plugins_action">Open Plugins</string>
+    <string name="plugin_tutorial_discover_title">Install a catalog plugin</string>
+    <string name="plugin_tutorial_discover_body">Tap Install on this plugin to browse songs, albums and playlists, or tap Install above to add one from a link or .smplug file.</string>
+    <string name="plugin_tutorial_select_title">Choose your metadata plugin</string>
+    <string name="plugin_tutorial_select_body">Select your installed metadata plugin here to browse music. If it uses an account, you can sign in right beside it.</string>
     <plurals name="plugin_installed_plugins_count">
         <item quantity="one">%1$d plugin installed</item>
         <item quantity="other">%1$d plugins installed</item>

@@ -111,8 +111,12 @@ import org.spotube.spotube.modules.shell.output.AudioOutputViewModel
 import org.spotube.spotube.modules.equalizer.EqualizerViewModel
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackContentViewModel
 import org.spotube.spotube.modules.shell.player_queue.PlayerQueueContentViewModel
+import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.modules.welcome.WelcomeRepository
 import org.spotube.spotube.modules.welcome.WelcomeViewModel
+import org.spotube.spotube.modules.tutorial.PluginTutorialController
+import org.spotube.spotube.modules.tutorial.PluginTutorialRepository
+import org.spotube.spotube.modules.tutorial.PluginTutorialStore
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.createdAtStart
@@ -208,6 +212,15 @@ val sharedModules = module {
     // Welcome / Onboarding
     singleOf(::WelcomeRepository)
     viewModelOf(::WelcomeViewModel)
+    singleOf(::PluginTutorialRepository) { bind<PluginTutorialStore>() }
+    single {
+        PluginTutorialController(
+            store = get<PluginTutorialStore>(),
+            welcomeRepository = get<WelcomeRepository>(),
+            pluginManager = get<PluginManager>(),
+            navigationCommands = get<NavigationCommands>(),
+        )
+    }
 
     // Updates
     single { AppUpdateService(get(), get()) } withOptions { createdAtStart() }

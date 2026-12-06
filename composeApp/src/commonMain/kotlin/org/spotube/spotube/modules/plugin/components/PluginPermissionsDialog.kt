@@ -98,7 +98,25 @@ fun PluginPermissionDialog(
                 onPrimary = onConfirm,
                 primaryLoading = isConfirming)
         }) {
-        PluginDialogBody {
+        PluginPermissionDialogBody(
+            pluginInfo = pluginInfo,
+            message = message,
+            confirmLabel = confirmLabel,
+            existingPlugin = existingPlugin,
+            permissions = permissions,
+            logoPath = logoPath)
+    }
+}
+
+@Composable
+internal fun PluginPermissionDialogBody(
+    pluginInfo: PluginEntry,
+    message: String,
+    confirmLabel: String?,
+    existingPlugin: PluginEntry? = null,
+    permissions: PluginPermissionsSummary,
+    logoPath: Path? = null) {
+    PluginDialogBody {
             PluginPanel {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -167,7 +185,6 @@ fun PluginPermissionDialog(
             }
         }
     }
-}
 
 @Composable
 private fun InstalledComparisonPanel(
