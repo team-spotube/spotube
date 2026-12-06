@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,8 @@ import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.plugin.GitHubRelease
 import org.spotube.spotube.modules.plugin.GitHubRepo
+import org.spotube.spotube.modules.plugin.logoUrl
+import org.spotube.spotube.modules.plugin.pluginDisplayName
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
 import org.jetbrains.compose.resources.stringResource
@@ -108,10 +111,11 @@ fun PluginInstallDialog(
                     val platformContext = LocalPlatformContext.current
                     AsyncImage(
                         model = ImageRequest.Builder(platformContext)
-                            .data(repo.owner.avatarUrl)
+                            .data(repo.logoUrl)
                             .crossfade(true)
                             .build(),
-                        contentDescription = repo.owner.login,
+                        contentDescription = repo.pluginDisplayName,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)))
                     Column(
                         modifier = Modifier.weight(1f),

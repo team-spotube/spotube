@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,7 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.plugin.GitHubRepo
 import org.spotube.spotube.modules.plugin.isOfficialPlugin
 import org.spotube.spotube.modules.plugin.isVerifiedPlugin
+import org.spotube.spotube.modules.plugin.logoUrl
 import org.spotube.spotube.modules.plugin.pluginDisplayName
 import org.spotube.spotube.openUrlInBrowser
 import org.spotube.spotube.resources.iconsax.CarbonGithubLogo
@@ -96,10 +98,11 @@ internal fun DiscoverPluginCard(
             PluginIconWell(size = 44.dp) {
                 AsyncImage(
                     model = ImageRequest.Builder(LocalPlatformContext.current)
-                        .data(repo.owner.avatarUrl)
+                        .data(repo.logoUrl)
                         .crossfade(true)
                         .build(),
-                    contentDescription = repo.owner.login,
+                    contentDescription = repo.pluginDisplayName,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize())
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

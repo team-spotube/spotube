@@ -32,6 +32,7 @@ import okio.SYSTEM
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -161,5 +162,60 @@ class GitHubClientTest {
         assertTrue(GitHubClient.isApiUrl("https://api.github.com/repos/o/r"))
         assertTrue(!GitHubClient.isApiUrl("http://api.github.com/repos/o/r"))
         assertTrue(!GitHubClient.isApiUrl("https://api.github.com.evil.example/repos"))
+    }
+
+    @Test
+    fun extractSocialPreviewAcceptsOnlyCustomRepositoryImages() {
+        val custom = "https://repository-images.githubusercontent.com/1035804560/f2c5fd58-eccd-4231-ab28-6a5bc14c994f"
+        assertEquals(
+            custom,
+            extractGitHubSocialPreviewUrl("""<head><meta property="og:image" content="$custom" /></head>"""),
+        )
+        assertEquals(
+            custom,
+            extractGitHubSocialPreviewUrl("""<meta content='$custom' property='og:image'>"""),
+        )
+        // Default generated GitHub card is ignored so callers fall back to the owner avatar.
+        assertNull(
+            extractGitHubSocialPreviewUrl(
+                """<meta property="og:image" content="https://opengraph.githubassets.com/abc123/owner/repo" />""",
+            ),
+        )
+        // og:image:alt must not match og:image.
+        assertNull(
+            extractGitHubSocialPreviewUrl("""<meta property="og:image:alt" content="$custom" />"""),
+        )
+    }
+
+    @Test
+    fun repoSocialPreviewUrlIsCachedAndValidatesSegments() = runTest {
+        val custom = "https://repository-images.githubusercontent.com/12345/abcd-efgh"
+        val htmlByPath = mapOf(
+            "/team-spotube/plugin-a" to """<html><head><meta property="og:image" content="$custom" /></head></html>""",
+            "/team-spotube/plugin-b" to """<html><head><meta property="og:image" content="https://opengraph.githubassets.com/hash/team-spotube/plugin-b" /></head></html>""",
+        )
+        val c = GitHubClient(
+            HttpClient(MockEngine { req ->
+                requests += req
+                val body = htmlByPath[req.url.encodedPath] ?: ""
+                respond(body, if (body.isNotEmpty()) HttpStatusCode.OK else HttpStatusCode.NotFound)
+            }),
+            testGitHubCacheStore(),
+            clock = clock,
+        )
+
+        assertEquals(custom, c.repoSocialPreviewUrl("team-spotube", "plugin-a"))
+        assertEquals(custom, c.repoSocialPreviewUrl("team-spotube", "plugin-a"))
+        assertEquals(1, requests.size)
+
+        // Repos without a custom social preview are negatively cached too.
+        assertNull(c.repoSocialPreviewUrl("team-spotube", "plugin-b"))
+        assertNull(c.repoSocialPreviewUrl("team-spotube", "plugin-b"))
+        assertEquals(2, requests.size)
+
+        // Unsafe segments never trigger network calls.
+        assertNull(c.repoSocialPreviewUrl("../evil", "repo"))
+        assertNull(c.repoSocialPreviewUrl("owner", "a/b"))
+        assertEquals(2, requests.size)
     }
 }

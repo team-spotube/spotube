@@ -21,6 +21,7 @@ import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
@@ -30,6 +31,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readBuffer
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +60,9 @@ object GitHubTtl {
 
     /** Other API reads plugins make through the host HTTP bridge. */
     val PLUGIN_OTHER = 1.hours
+
+    /** Repository social preview image URLs (from github.com/<owner>/<repo>, not API-billed). */
+    val SOCIAL_PREVIEW = 24.hours
 
     /** A forced refresh closer than this to the last answer is served from the cache (refresh-button spam). */
     val MIN_FORCE_INTERVAL = 2.minutes
@@ -152,6 +157,78 @@ class GitHubClient(
         val bytes = response.bodyAsChannel().readRemaining(maxBytes + 1).readByteArray()
         if (bytes.size > maxBytes) error("download is too large")
         return bytes
+    }
+
+    /**
+     * Fetches the custom social preview image URL (`repository-images.githubusercontent.com`) for
+     * `https://github.com/[owner]/[repo]`, or `null` if the repo has no custom social preview or the
+     * page cannot be read. Cached persistently and does not count against the REST API rate limit.
+     */
+    suspend fun repoSocialPreviewUrl(
+        owner: String,
+        repo: String,
+        ttl: Duration = GitHubTtl.SOCIAL_PREVIEW,
+        force: Boolean = false,
+    ): String? {
+        if (!isSafeRepoSegment(owner) || !isSafeRepoSegment(repo)) return null
+        val pageUrl = "https://github.com/$owner/$repo"
+        val key = "social-preview:$owner/$repo"
+        return lockFor(key).withLock {
+            val now = clock.now()
+            val entry = cached(key)
+            val age = entry?.let { now.toEpochMilliseconds() - it.fetchedAt }
+            if (entry != null && age != null && age >= 0) {
+                val fresh = age < ttl.inWholeMilliseconds
+                val forceTooSoon = age < GitHubTtl.MIN_FORCE_INTERVAL.inWholeMilliseconds
+                if ((fresh && !force) || (force && forceTooSoon)) {
+                    return@withLock entry.body.takeIf { it.isNotEmpty() }
+                }
+            }
+
+            try {
+                httpClient.prepareGet(pageUrl) {
+                    header(HttpHeaders.Accept, "text/html")
+                    header(HttpHeaders.UserAgent, userAgent)
+                }.execute { response ->
+                    when {
+                        response.status.isSuccess() -> {
+                            val head = response.bodyAsChannel()
+                                .readBuffer(MAX_SOCIAL_PREVIEW_HEAD_BYTES)
+                                .readByteArray()
+                                .decodeToString()
+                            val previewUrl = extractGitHubSocialPreviewUrl(head)
+                            remember(
+                                key,
+                                GitHubCacheEntry(
+                                    url = key,
+                                    status = response.status.value,
+                                    body = previewUrl.orEmpty(),
+                                    fetchedAt = clock.now().toEpochMilliseconds(),
+                                ),
+                            )
+                            previewUrl
+                        }
+                        response.status == HttpStatusCode.NotFound -> {
+                            remember(
+                                key,
+                                GitHubCacheEntry(
+                                    url = key,
+                                    status = response.status.value,
+                                    body = "",
+                                    fetchedAt = clock.now().toEpochMilliseconds(),
+                                ),
+                            )
+                            null
+                        }
+                        else -> entry?.body?.takeIf { it.isNotEmpty() }
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logger.w { "GitHub social preview fetch failed for $owner/$repo (${e.message})" }
+                entry?.body?.takeIf { it.isNotEmpty() }
+            }
+        }
     }
 
     private suspend fun fetch(key: String, ttl: Duration, force: Boolean, background: Boolean): GitHubResponse {
@@ -317,5 +394,30 @@ class GitHubClient(
 /** Release assets are only downloaded from github.com (which redirects to GitHub's own asset hosts). */
 fun isGitHubAssetUrl(url: String): Boolean =
     url.startsWith("https://github.com/") && url.none { it.isWhitespace() || it.code < 0x20 }
+
+private const val REPO_IMAGES_PREFIX = "https://repository-images.githubusercontent.com/"
+private const val MAX_SOCIAL_PREVIEW_HEAD_BYTES = 96L * 1024L
+private val META_TAG_REGEX = Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE)
+private val OG_IMAGE_PROP_REGEX = Regex("""\bproperty\s*=\s*["']og:image["']""", RegexOption.IGNORE_CASE)
+private val CONTENT_ATTR_REGEX = Regex("""\bcontent\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+private val SAFE_REPO_SEGMENT = Regex("""^[A-Za-z0-9._-]+$""")
+
+/** Custom GitHub repository social preview images are always hosted on `repository-images.githubusercontent.com`. */
+fun isGitHubSocialPreviewUrl(url: String): Boolean =
+    url.startsWith(REPO_IMAGES_PREFIX) && url.none { it.isWhitespace() || it.code < 0x20 }
+
+private fun isSafeRepoSegment(segment: String): Boolean =
+    segment.isNotEmpty() && segment != "." && segment != ".." && SAFE_REPO_SEGMENT.matches(segment)
+
+/** Extracts a custom `repository-images.githubusercontent.com` `og:image` URL from a GitHub repo page's HTML. */
+internal fun extractGitHubSocialPreviewUrl(html: String): String? {
+    for (match in META_TAG_REGEX.findAll(html)) {
+        val tag = match.value
+        if (!OG_IMAGE_PROP_REGEX.containsMatchIn(tag)) continue
+        val url = CONTENT_ATTR_REGEX.find(tag)?.groupValues?.get(1)?.trim() ?: continue
+        if (isGitHubSocialPreviewUrl(url)) return url
+    }
+    return null
+}
 
 private fun GitHubCacheEntry.toResponse(stale: Boolean) = GitHubResponse(status, body, etag, stale)

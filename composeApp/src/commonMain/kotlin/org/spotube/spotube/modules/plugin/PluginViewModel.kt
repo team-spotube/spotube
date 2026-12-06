@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import net.swiftzer.semver.SemVer
 import okio.FileSystem
 import okio.Path
@@ -155,6 +157,8 @@ class PluginViewModel(
     private val _screenState = MutableStateFlow(PluginScreenState())
     private val _allRepos = mutableListOf<GitHubRepo>()
     private val _paginationInfo = PaginationInfo()
+    private val socialPreviewSemaphore = Semaphore(4)
+    private val socialPreviewJobs = mutableListOf<Job>()
 
     init {
         viewModelScope.launch {
@@ -572,6 +576,7 @@ class PluginViewModel(
             runCatching {
                 gitHubRepo.searchSpotubePlugins(page = 1)
             }.onSuccess { response ->
+                cancelSocialPreviewJobs()
                 _allRepos.clear()
                 _allRepos.addAll(response.items)
                 _paginationInfo.currentPage = 1
@@ -587,6 +592,7 @@ class PluginViewModel(
                             isInitialLoaded = true)
                     )
                 }
+                resolveSocialPreviews(response.items)
             }.onFailure { e ->
                 logger.e(e) { "Failed to load plugins" }
                 _screenState.update {
@@ -624,6 +630,7 @@ class PluginViewModel(
                             isLoadingMore = false)
                     )
                 }
+                resolveSocialPreviews(response.items)
             }.onFailure { e ->
                 logger.e(e) { "Failed to load more plugins" }
                 _screenState.update {
@@ -662,6 +669,38 @@ class PluginViewModel(
             _screenState.update {
                 it.copy(discover = it.discover.copy(installingRepoId = null))
             }
+        }
+    }
+
+    private fun cancelSocialPreviewJobs() {
+        socialPreviewJobs.forEach { it.cancel() }
+        socialPreviewJobs.clear()
+    }
+
+    private fun resolveSocialPreviews(repos: List<GitHubRepo>) {
+        repos.forEach { repo ->
+            val job = viewModelScope.launch {
+                val previewUrl = socialPreviewSemaphore.withPermit {
+                    runCatching { gitHubRepo.getSocialPreviewUrl(repo.fullName) }.getOrNull()
+                } ?: return@launch
+                val idx = _allRepos.indexOfFirst { it.id == repo.id }
+                if (idx >= 0) {
+                    _allRepos[idx] = _allRepos[idx].copy(socialPreviewUrl = previewUrl)
+                }
+                _screenState.update { state ->
+                    state.copy(
+                        discover = state.discover.copy(
+                            repos = state.discover.repos.map {
+                                if (it.id == repo.id) it.copy(socialPreviewUrl = previewUrl) else it
+                            }
+                        ),
+                        installDialogRepo = state.installDialogRepo?.let {
+                            if (it.id == repo.id) it.copy(socialPreviewUrl = previewUrl) else it
+                        }
+                    )
+                }
+            }
+            socialPreviewJobs.add(job)
         }
     }
 
