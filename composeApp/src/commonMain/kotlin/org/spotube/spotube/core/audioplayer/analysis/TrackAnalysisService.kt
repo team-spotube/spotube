@@ -108,15 +108,15 @@ class TrackAnalysisService(
                     fun target(url: String?) = url?.let { u -> byUrl[u]?.let { Target(u, it) } }
                     target(current?.url) to target(next?.url)
                 }.distinctUntilChanged()
-                val nearEnd = combine(audioPlayer.positionFlow, audioPlayer.durationFlow) { position, duration ->
-                    duration > Duration.ZERO && duration - position <= PREFETCH_LEAD
+                val shouldPrefetchNext = combine(audioPlayer.positionFlow, audioPlayer.durationFlow) { position, duration ->
+                    position >= PREFETCH_AFTER_START || (duration > Duration.ZERO && duration - position <= PREFETCH_LEAD)
                 }.distinctUntilChanged()
                 // A newly cached track may be one we wait for.
                 val cached = cacheManager.committed.map { }.onStart { emit(Unit) }
-                combine(targets, nearEnd, cached) { (current, next), near, _ -> Triple(current, next, near) }
-            }.collect { (current, next, near) ->
+                combine(targets, shouldPrefetchNext, cached) { (current, next), prefetchNext, _ -> Triple(current, next, prefetchNext) }
+            }.collect { (current, next, prefetchNext) ->
                 try {
-                    refresh(current, next, near)
+                    refresh(current, next, prefetchNext)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -209,7 +209,10 @@ class TrackAnalysisService(
     }
 
     companion object {
-        /** How long before the current track ends the next one is fetched. */
+        /** Start prefetching the next track once the current one has played this long (skips don't waste bandwidth). */
+        val PREFETCH_AFTER_START: Duration = 5.seconds
+
+        /** Also prefetch when within this distance of the end, for very short tracks. */
         val PREFETCH_LEAD: Duration = 90.seconds
     }
 }

@@ -44,6 +44,7 @@ import uk.co.caprica.vlcj.player.base.State
 import uk.co.caprica.vlcj.player.component.AudioListPlayerComponent
 import uk.co.caprica.vlcj.player.list.MediaListPlayer
 import uk.co.caprica.vlcj.player.list.PlaybackMode
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.time.Duration
@@ -94,11 +95,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private var trackGainSource: TrackGainSource? = null
 
     /**
-     * When the player last changed libVLC's volume on its own (System.nanoTime()): a crossfade
-     * ending or a new track's loudness gain. Volume events right after it may be stale.
+     * Limits how many times [volumeChanged] re-enforces [fadedVlcVolume] after a volume or track
+     * change, so an audio backend that clamps volume can never trigger an infinite event loop.
      */
-    @Volatile
-    private var ownVolumeChangeAtNanos = 0L
+    private val volumeReapplyCount = AtomicInteger(0)
     private var mediaList: MediaList
 
     private val originalPlaylist = mutableListOf<MediaItem>()
@@ -158,6 +158,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         audioListPlayerComponent = object : AudioListPlayerComponent(mediaPlayerFactory) {
             override fun opening(mediaPlayer: MediaPlayer) {
                 _playerState.tryEmit(PlayerState.BUFFERING)
+                volumeReapplyCount.set(0)
+                mediaPlayer.submit { if (!disposed) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
             }
 
             override fun buffering(
@@ -174,6 +176,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             override fun playing(mediaPlayer: MediaPlayer) {
                 hasStartedPlayback = true
                 _playerState.tryEmit(PlayerState.PLAYING)
+                volumeReapplyCount.set(0)
+                mediaPlayer.submit { if (!disposed) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
             }
 
             override fun paused(mediaPlayer: MediaPlayer) {
@@ -219,28 +223,17 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 mediaPlayer: MediaPlayer,
                 volume: Float
             ) {
-                // While a crossfade scales the output, libVLC reports the faded volume: not the user's.
-                // A new audio stream may come up at PulseAudio's remembered volume instead: put the
-                // fade's back right away (off libVLC's event thread, as vlcj requires).
-                if (fadeGain < 1f) {
-                    val expected = fadedVlcVolume()
-                    if (abs(normalizeVlcVolume(volume) * 100 - expected) > 1) {
-                        mediaPlayer.submit { if (!disposed && fadeGain < 1f) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
-                    }
-                    return
+                // libVLC emits -1.0 when no audio output is attached; never treat it as a volume.
+                if (volume < 0f) return
+                // Spotube owns userVolume via setVolume(). libVLC's volumeChanged fires asynchronously
+                // with stale values (crossfade steps, previous track's loudness gain, or PulseAudio
+                // restoring a tail player's 0% volume onto a newly opened stream). Never overwrite
+                // userVolume or emit _volume from here; instead re-enforce the expected output volume.
+                val expected = fadedVlcVolume()
+                if (abs(normalizeVlcVolume(volume) * 100 - expected) > 1 &&
+                    volumeReapplyCount.incrementAndGet() <= MAX_VOLUME_REAPPLIES) {
+                    mediaPlayer.submit { if (!disposed) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
                 }
-                // libVLC's volume events lag: one from a fade's last steps, or from the previous
-                // track's loudness gain (or PulseAudio restoring that stream's volume), can arrive
-                // after the player set a new one. It isn't the user's; put the user's volume back.
-                if (System.nanoTime() - ownVolumeChangeAtNanos < VOLUME_SETTLE_NANOS &&
-                    abs(normalizeVlcVolume(volume) * 100 - fadedVlcVolume()) > 1) {
-                    mediaPlayer.submit { if (!disposed && fadeGain >= 1f) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
-                    return
-                }
-                // What libVLC plays includes the track's loudness gain; the user's volume doesn't.
-                val trackVolume = libVlcVolumeFor(1f, trackGain).takeIf { it > 0f } ?: 1f
-                userVolume = (normalizeVlcVolume(volume) / trackVolume).coerceIn(0f, 1f)
-                _volume.tryEmit(userVolume)
             }
 
             override fun error(mediaPlayer: MediaPlayer) {
@@ -275,7 +268,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                         currentIndex = targetIndex
                         _currentMediaItem.tryEmit(currentPlaylist[targetIndex])
                         // The new track's loudness gain, before its audio output opens.
-                        applyTrackGain(currentPlaylist[targetIndex].url)
+                        applyTrackGainSubmitted(currentPlaylist[targetIndex].url)
                     } else {
                         logger.w { "nextItem: invalid targetIndex=$targetIndex, currentIndex remains $currentIndex" }
                     }
@@ -318,6 +311,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (hasStartedPlayback) {
                 mediaListPlayer.controls().setPause(false)
             } else {
+                applyTrackGainDirect(currentPlaylist.getOrNull(currentIndex)?.url)
                 mediaListPlayer.controls().play(currentIndex)
             }
         }
@@ -439,6 +433,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             _currentMediaItem.tryEmit(currentPlaylist[normalizedStartPosition])
 
             hasStartedPlayback = false
+            applyTrackGainDirect(currentPlaylist[normalizedStartPosition].url)
             if (autoPlay) {
                 mediaListPlayer.controls().play(normalizedStartPosition)
             } else {
@@ -541,6 +536,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             currentIndex = nextIndex
             _currentMediaItem.value = currentPlaylist[nextIndex]
             pendingNextIndex = nextIndex
+            applyTrackGainDirect(currentPlaylist[nextIndex].url)
             mediaListPlayer.controls().play(nextIndex)
         }
     }
@@ -553,6 +549,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             currentIndex = prevIndex
             _currentMediaItem.value = currentPlaylist[prevIndex]
             pendingNextIndex = prevIndex
+            applyTrackGainDirect(currentPlaylist[prevIndex].url)
             mediaListPlayer.controls().play(prevIndex)
         }
     }
@@ -563,6 +560,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             currentIndex = index
             _currentMediaItem.tryEmit(currentPlaylist[index])
             pendingNextIndex = index
+            applyTrackGainDirect(currentPlaylist[index].url)
             mediaListPlayer.controls().play(index)
         }
     }
@@ -572,6 +570,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (disposed) return
             val clamped = volume.coerceIn(0f, 1f)
             userVolume = clamped
+            volumeReapplyCount.set(0)
             mediaPlayer.audio().setVolume(fadedVlcVolume())
             _volume.tryEmit(clamped)
         }
@@ -619,9 +618,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 // stream, which only gets libVLC's volume if one was set while no stream existed.
                 // Otherwise PulseAudio restores the last VLC stream volume (usually full) and the
                 // incoming track spikes until the next change.
-                val wasFading = fadeGain < 1f
                 fadeGain = gain.coerceIn(0f, 1f)
-                if (wasFading && fadeGain >= 1f) ownVolumeChangeAtNanos = System.nanoTime()
+                volumeReapplyCount.set(0)
                 mediaPlayer.audio().setVolume(fadedVlcVolume())
             }
         }
@@ -844,11 +842,17 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
-    /** Takes [url]'s loudness gain and sends the resulting volume (libVLC's event thread: submitted). */
-    private fun applyTrackGain(url: String?) {
-        val gain = url?.let { trackGainSource?.gainFor(it) } ?: 1f
-        if (gain != trackGain) ownVolumeChangeAtNanos = System.nanoTime()
-        trackGain = gain
+    /** Takes [url]'s loudness gain and sends the resulting volume synchronously (caller not on libVLC event thread). */
+    private fun applyTrackGainDirect(url: String?) {
+        trackGain = url?.let { trackGainSource?.gainFor(it) } ?: 1f
+        volumeReapplyCount.set(0)
+        mediaPlayer.audio().setVolume(fadedVlcVolume())
+    }
+
+    /** Takes [url]'s loudness gain and submits the volume change off libVLC's event thread. */
+    private fun applyTrackGainSubmitted(url: String?) {
+        trackGain = url?.let { trackGainSource?.gainFor(it) } ?: 1f
+        volumeReapplyCount.set(0)
         mediaPlayer.submit { if (!disposed) mediaPlayer.audio().setVolume(fadedVlcVolume()) }
     }
 
@@ -856,7 +860,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         lock.withLock {
             if (disposed) return
             trackGainSource = source
-            applyTrackGain(currentPlaylist.getOrNull(currentIndex)?.url)
+            applyTrackGainDirect(currentPlaylist.getOrNull(currentIndex)?.url)
         }
     }
 
@@ -866,8 +870,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
         private val OUTPUT_POLL = 3.seconds
 
-        /** How long after the player changed the volume itself libVLC volume events may be stale. */
-        private const val VOLUME_SETTLE_NANOS = 1_000_000_000L
+        /** Max volume corrections per intentional change/stream start so a clamping backend can't loop. */
+        private const val MAX_VOLUME_REAPPLIES = 5
     }
 }
 

@@ -121,15 +121,48 @@ fun formatDb(db: Double): String {
 }
 
 /**
- * The gain for a track nobody has measured yet: the median of [recentLufs] (what this user's music
- * usually measures) brought to [targetLufs], so unmeasured tracks don't jump out. Never a boost:
- * the peak is unknown.
+ * Assumed loudness (LUFS) for an unmeasured track when the user has too few stored analyses to
+ * know their library yet. Commercial streaming tracks average around -9 LUFS, so starting there
+ * keeps unmeasured tracks close to the target instead of playing at full 0 dB blast.
+ */
+const val DEFAULT_UNMEASURED_LUFS = -9.0
+
+/** Minimum stored analyses before the library median completely replaces [DEFAULT_UNMEASURED_LUFS]. */
+private const val MIN_RECENT_FOR_MEDIAN = 5
+
+/**
+ * The gain for a track nobody has measured yet: the median of [recentLufs] (padded with
+ * [DEFAULT_UNMEASURED_LUFS] while the history is sparse) brought to [targetLufs], so unmeasured
+ * tracks don't jump out loudly on cold start. Never a boost: the peak is unknown.
  */
 fun fallbackGainDb(recentLufs: List<Double>, targetLufs: Double): Double {
-    val values = recentLufs.filter { it.isFinite() }.sorted()
-    if (values.isEmpty()) return 0.0
+    val finite = recentLufs.filter { it.isFinite() }
+    val values = if (finite.size >= MIN_RECENT_FOR_MEDIAN) {
+        finite.sorted()
+    } else {
+        (finite + List(MIN_RECENT_FOR_MEDIAN - finite.size) { DEFAULT_UNMEASURED_LUFS }).sorted()
+    }
     val median = values[values.size / 2]
     return (targetLufs - median).coerceIn(-NORMALIZATION_MAX_CUT_DB, 0.0)
+}
+
+/**
+ * Derives the [QueueEntry.analysisKey] directly from a player [MediaItem.url], so stored analyses
+ * can be looked up synchronously when a track starts without waiting for queue flows to settle.
+ */
+fun analysisKeyForMediaUrl(url: String): String? {
+    if (url.isBlank()) return null
+    val withoutQuery = url.substringBefore('?').substringBefore('#')
+    if (withoutQuery.startsWith("http://127.0.0.1:") || withoutQuery.startsWith("http://localhost:")) {
+        val afterHost = withoutQuery.substringAfter("://").substringAfter('/', missingDelimiterValue = "")
+        val trackId = when {
+            afterHost.startsWith("stream/") -> afterHost.removePrefix("stream/")
+            afterHost.startsWith("manifest/") -> afterHost.removePrefix("manifest/")
+            else -> null
+        }?.takeIf { it.isNotBlank() && '/' !in it }
+        if (trackId != null) return "stream:$trackId"
+    }
+    return "local:$url"
 }
 
 /**

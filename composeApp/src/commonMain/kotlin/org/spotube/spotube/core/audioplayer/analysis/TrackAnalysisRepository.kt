@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 
 /**
@@ -35,7 +36,20 @@ import kotlin.time.Clock
 class TrackAnalysisRepository(private val store: DataStore<Preferences>) {
     private val mutex = Mutex()
     private var loaded: MutableMap<String, AnalysisRecord>? = null
+
+    /** Lock-free snapshot of loaded analyses for synchronous lookup on audio/event threads. */
+    @Volatile
+    private var cachedAnalyses: Map<String, AudioAnalysis> = emptyMap()
+
     private val json = Json { ignoreUnknownKeys = true }
+
+    /** Loads stored analyses into memory so [getIfLoaded] is ready before the first track starts. */
+    suspend fun preload() {
+        mutex.withLock { records() }
+    }
+
+    /** Non-blocking lookup of a previously loaded analysis, for the player's synchronous gain callback. */
+    fun getIfLoaded(key: String): AudioAnalysis? = cachedAnalyses[key]
 
     /** The analysis stored for [key], if it was made from a file of [sizeBytes] (null: any size). */
     suspend fun get(key: String, sizeBytes: Long? = null): AudioAnalysis? = mutex.withLock {
@@ -54,6 +68,7 @@ class TrackAnalysisRepository(private val store: DataStore<Preferences>) {
             emptyList()
         }
         evicted.forEach(records::remove)
+        cachedAnalyses = records.mapValues { it.value.analysis }
         runCatching {
             store.edit { prefs ->
                 prefs[stringPreferencesKey(key)] = json.encodeToString(record)
@@ -77,6 +92,7 @@ class TrackAnalysisRepository(private val store: DataStore<Preferences>) {
             if (record != null && record.version == TRACK_ANALYSIS_VERSION) records[key.name] = record
         }
         loaded = records
+        cachedAnalyses = records.mapValues { it.value.analysis }
         return records
     }
 

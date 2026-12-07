@@ -48,9 +48,22 @@ class NormalizationTest {
 
     @Test
     fun theFallbackFollowsTheLibraryButNeverBoosts() {
-        assertEquals(-4.0, fallbackGainDb(listOf(-9.0, -10.0, -12.0), -14.0), 1e-9)
-        assertEquals(0.0, fallbackGainDb(listOf(-30.0, -25.0), -14.0), 1e-9)
-        assertEquals(0.0, fallbackGainDb(emptyList(), -14.0), 1e-9)
+        // Enough library history: follows the library median.
+        assertEquals(-4.0, fallbackGainDb(listOf(-9.0, -10.0, -10.0, -12.0, -12.0), -14.0), 1e-9)
+        assertEquals(0.0, fallbackGainDb(listOf(-30.0, -25.0, -24.0, -22.0, -20.0), -14.0), 1e-9)
+        // Cold start (empty history): cuts by target - DEFAULT_UNMEASURED_LUFS instead of blasting at 0 dB.
+        assertEquals(-14.0 - DEFAULT_UNMEASURED_LUFS, fallbackGainDb(emptyList(), -14.0), 1e-9)
+        assertEquals(-23.0 - DEFAULT_UNMEASURED_LUFS, fallbackGainDb(emptyList(), -23.0), 1e-9)
+        assertEquals(-11.0 - DEFAULT_UNMEASURED_LUFS, fallbackGainDb(emptyList(), -11.0), 1e-9)
+    }
+
+    @Test
+    fun analysisKeyDerivedFromMediaUrl() {
+        assertEquals("stream:abc123", analysisKeyForMediaUrl("http://127.0.0.1:41234/stream/abc123"))
+        assertEquals("stream:abc123", analysisKeyForMediaUrl("http://127.0.0.1:41234/manifest/abc123?foo=1"))
+        assertEquals("local:/music/song.flac", analysisKeyForMediaUrl("/music/song.flac"))
+        assertEquals("local:content://media/external/audio/media/42", analysisKeyForMediaUrl("content://media/external/audio/media/42"))
+        assertEquals(null, analysisKeyForMediaUrl(""))
     }
 
     @Test
