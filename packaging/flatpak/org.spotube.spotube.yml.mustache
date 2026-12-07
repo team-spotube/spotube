@@ -1,5 +1,4 @@
 id: org.spotube.spotube
-# GTK 3 and WebKitGTK 4.1 (the webview) come from the GNOME runtime
 runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
@@ -8,21 +7,15 @@ command: spotube
 finish-args:
   - --share=ipc
   - --share=network
-  # The window is a Tao (Wayland/X11) one, so Wayland is used natively and X11 only as a fallback
   - --socket=wayland
   - --socket=fallback-x11
   - --socket=pulseaudio
   - --device=dri
-  # Downloaded tracks go to ~/Downloads/Spotube; local tracks are scanned from ~/Music and ~/Downloads
   - --filesystem=xdg-download
   - --filesystem=xdg-music:ro
-  # Tray icon (StatusNotifierItem). The tray library registers as org.kde.StatusNotifierItem-<pid>-1,
-  # and the app is always PID 2 in the sandbox; without owning that name the icon dies on first click.
   - --talk-name=org.kde.StatusNotifierWatcher
   - --own-name=org.kde.StatusNotifierItem-2-1
-  # Media keys and the desktop's now-playing controls (MPRIS; the name comes from the app's own ID)
   - --own-name=org.mpris.MediaPlayer2.org.spotube.spotube
-  # Discord Rich Presence: the IPC socket of native Discord, Flatpak Discord and Flatpak Vesktop
   - --filesystem=xdg-run/discord-ipc-0
   - --filesystem=xdg-run/app/com.discordapp.Discord:create
   - --filesystem=xdg-run/app/dev.vencord.Vesktop:create
@@ -36,12 +29,9 @@ cleanup:
   - '*.a'
 
 modules:
-  # libvlc for vlcj (the audio player). Audio only: no video outputs, UI or Lua; decoding and demuxing
-  # go through the runtime's FFmpeg (proprietary codecs come from the auto-installed codecs-extra extension).
   - name: vlc
     build-options:
       env:
-        # configure looks for a c99/c11 wrapper for its build-time tools
         BUILDCC: gcc -std=gnu11
     config-opts:
       - --disable-vlc
@@ -88,10 +78,10 @@ modules:
           type: anitya
           project-id: 6504
           stable-only: true
-          versions: {<: '4.0'}
+          versions:
+            <: '4.0'
           url-template: https://download.videolan.org/pub/videolan/vlc/$version/vlc-$version.tar.xz
 
-  # The GraalVM native image, repackaged from the release tarball (packaging/package-linux-tarball.sh)
   - name: spotube
     buildsystem: simple
     build-commands:
@@ -101,9 +91,10 @@ modules:
       - cp -a share/. ${FLATPAK_DEST}/share/
     sources:
       - type: archive
-        only-arches: [x86_64]
         url: {{artifacts.linuxX86_64.url}}
         sha256: {{artifacts.linuxX86_64.sha256}}
+        only-arches:
+          - x86_64
         x-checker-data:
           type: json
           url: https://api.github.com/repos/team-spotube/spotube/releases/latest
@@ -111,9 +102,10 @@ modules:
           url-query: '"https://github.com/team-spotube/spotube/releases/download/v" + $version + "/spotube-linux-" + $version + "-x86_64.tar.xz"'
           is-main-source: true
       - type: archive
-        only-arches: [aarch64]
         url: {{artifacts.linuxAarch64.url}}
         sha256: {{artifacts.linuxAarch64.sha256}}
+        only-arches:
+          - aarch64
         x-checker-data:
           type: json
           url: https://api.github.com/repos/team-spotube/spotube/releases/latest
