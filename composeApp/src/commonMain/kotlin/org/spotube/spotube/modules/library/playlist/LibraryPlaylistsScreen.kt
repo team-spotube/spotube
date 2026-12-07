@@ -32,7 +32,7 @@ import org.spotube.spotube.modules.library.LibraryState
 import org.spotube.spotube.modules.library.LibraryViewMode
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkExportDialog
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkImportDialog
-import org.spotube.spotube.modules.library.playlist.transfer.PlaylistImportDialog
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistImportDialog as TransferPlaylistImportDialog
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -43,6 +43,7 @@ import spotube.composeapp.generated.resources.*
 fun LibraryPlaylistsScreen(
     modifier: Modifier = Modifier,
     showCreatePlaylist: Boolean = false,
+    showImportPlaylist: Boolean = false,
     viewMode: LibraryViewMode = LibraryViewMode.Grid,
     viewModel: LibraryPlaylistsViewModel = koinViewModel(),
     libraryState: LibraryState = koinInject()
@@ -52,6 +53,7 @@ fun LibraryPlaylistsScreen(
     val importDialogState by viewModel.importDialogState.collectAsStateWithLifecycle()
     val bulkImportDialogState by viewModel.bulkImportDialogState.collectAsStateWithLifecycle()
     val bulkExportDialogState by viewModel.bulkExportDialogState.collectAsStateWithLifecycle()
+    val importState by viewModel.importState.collectAsStateWithLifecycle()
     val snackbarHostState = LocalAppSnackbarHostState.current
     val importPicker = rememberFilePickerLauncher(
         type = FileKitType.File(extensions = listOf("m3u8", "m3u", "jspf", "json", "csv")),
@@ -158,7 +160,7 @@ fun LibraryPlaylistsScreen(
             defaultSource = if (data?.onlineAvailable == false) PlaylistFormSource.Local
             else PlaylistFormSource.Online
         )
-        PlaylistImportDialog(
+        TransferPlaylistImportDialog(
             state = importDialogState,
             onlineAvailable = data?.onlineAvailable == true,
             onNameChange = viewModel::updateImportName,
@@ -180,6 +182,13 @@ fun LibraryPlaylistsScreen(
             onFormatChange = viewModel::updateBulkExportFormat,
             onDismiss = viewModel::dismissBulkExport,
             onConfirmChooseFolder = { exportDirectoryPicker.launch() }
+        )
+        PlaylistImportDialog(
+            visible = showImportPlaylist,
+            state = importState,
+            onDismiss = viewModel::dismissImportPlaylist,
+            onExtract = viewModel::extractSharedPlaylist,
+            onConfirm = viewModel::importSharedPlaylist
         )
     }
 }

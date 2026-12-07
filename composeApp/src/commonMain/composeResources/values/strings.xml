@@ -1304,6 +1304,44 @@
     <string name="playlist_add_tracks_add">Add</string>
     <string name="playlist_add_tracks_added_content_description">Added</string>
 
+    <!-- Playlist sharing: the payload travels inside the link fragment, so there is no server -->
+    <string name="playlist_share_action">Share playlist</string>
+    <string name="playlist_share_title">Share playlist</string>
+    <string name="playlist_share_generating">Building the link...</string>
+    <plurals name="playlist_share_track_count">
+        <item quantity="one">%1$d track is included in the link.</item>
+        <item quantity="other">%1$d tracks are included in the link.</item>
+    </plurals>
+    <string name="playlist_share_dropped">Only %1$d tracks fit in a link; %2$d were left out.</string>
+    <string name="playlist_share_privacy_note">The whole playlist travels inside the link itself, so nothing is uploaded to Spotube servers. Anyone with the link can import it.</string>
+    <string name="playlist_share_share_button">Share link</string>
+    <string name="playlist_share_error_empty">This playlist has no tracks to share.</string>
+
+    <string name="playlist_import_action">Import shared playlist</string>
+    <string name="playlist_import_title">Import playlist</string>
+    <string name="playlist_import_description">Paste the link or code you received. Tracks are looked up with the selected metadata plugin, so you need to be signed in.</string>
+    <string name="playlist_import_code_label">Link or code</string>
+    <string name="playlist_import_code_placeholder">https://spotube.org/#p=...</string>
+    <string name="playlist_import_extract_button">Read playlist</string>
+    <string name="playlist_import_preview_title">Playlist preview</string>
+    <plurals name="playlist_import_preview_tracks">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <string name="playlist_import_preview_author">Shared by %1$s</string>
+    <string name="playlist_import_create_button">Create playlist</string>
+    <string name="playlist_import_limit_note">To avoid rate limits, only the first %1$d of %2$d tracks are matched.</string>
+    <string name="playlist_import_resolving">Matching tracks... %1$d/%2$d</string>
+    <string name="playlist_import_result">Playlist created with %1$d of %2$d tracks found.</string>
+    <string name="playlist_import_error_not_link">That does not look like a Spotube playlist link.</string>
+    <string name="playlist_import_error_corrupted">The link is incomplete or damaged. Ask the sender to share it again.</string>
+    <string name="playlist_import_error_empty">Paste a playlist link or code first.</string>
+    <string name="playlist_import_error_too_long">That text is too long to be a playlist link.</string>
+    <string name="playlist_import_error_no_tracks">The link has no tracks.</string>
+    <string name="playlist_import_error_no_account">Sign in to a metadata plugin to import an online playlist.</string>
+    <string name="playlist_import_error_no_matches">No track could be found with the current plugin.</string>
+    <string name="playlist_import_error_failed">Could not import the playlist: %1$s</string>
+
     <!-- Album -->
     <string name="album_loading_title">Loading album...</string>
 

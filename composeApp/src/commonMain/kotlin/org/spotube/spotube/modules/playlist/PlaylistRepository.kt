@@ -23,6 +23,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlayl
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.plugin.PluginManager
+import org.spotube.spotube.core.share.playlist.MAX_SHARED_PLAYLIST_TRACKS
 import io.github.reactivecircus.cache4k.Cache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+private const val MAX_PLAYLIST_PAGES = 50
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaylistRepository(
@@ -91,6 +94,29 @@ class PlaylistRepository(
                 }
             }
         }
+
+    /**
+     * Every track of [playlistId], paging until the plugin stops offering pages.
+     *
+     * Used to freeze a playlist into a share link. Both the page count and the track count are
+     * capped so a misbehaving plugin cannot keep us paging (or build a multi-megabyte link).
+     */
+    suspend fun getAllPlaylistTracks(playlistId: String): List<MetadataTrack> {
+        val tracks = mutableListOf<MetadataTrack>()
+        var pagination: PaginationStrategy? = PaginationStrategy.Offset(0, 100)
+        var pages = 0
+        while (pagination != null &&
+            pages < MAX_PLAYLIST_PAGES &&
+            tracks.size < MAX_SHARED_PLAYLIST_TRACKS
+        ) {
+            val page = getPlaylistTracks(playlistId, pagination) ?: break
+            tracks += page.items
+            val next = page.nextPagination
+            pagination = next?.takeIf { it != pagination }
+            pages++
+        }
+        return tracks.distinctBy { it.id }.take(MAX_SHARED_PLAYLIST_TRACKS)
+    }
 
     suspend fun toggleSavedPlaylist(playlistId: String, currentIsSaved: Boolean) = plugin?.let { plugin ->
         if (currentIsSaved) {

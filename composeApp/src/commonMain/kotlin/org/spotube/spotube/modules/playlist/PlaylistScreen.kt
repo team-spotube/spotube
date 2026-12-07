@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,8 +44,6 @@ import compose.icons.feathericons.Download
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import kotlinx.coroutines.flow.map
-import org.spotube.millennium.composables.MillenniumIconButton
-import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
@@ -53,6 +53,7 @@ import org.spotube.spotube.core.jam.JamRoomService
 import org.koin.compose.koinInject
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.ui.component.CollectionView
+import org.spotube.spotube.core.ui.component.PlaylistShareDialog
 import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSheet
@@ -61,6 +62,7 @@ import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFor
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
+import org.spotube.spotube.resources.iconsax.IconsaxShare
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.*
 
@@ -88,6 +90,7 @@ fun PlaylistScreen(
     val editPlaylistFormState by viewModel.editPlaylistFormState.collectAsStateWithLifecycle()
     val showExportDialog by viewModel.showExportDialog.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
+    val shareState by viewModel.shareState.collectAsStateWithLifecycle()
     val snackbarHostState = LocalAppSnackbarHostState.current
     var showAddTracksDialog by remember { mutableStateOf(false) }
     val fileSaver = rememberFileSaverLauncher(
@@ -165,14 +168,21 @@ fun PlaylistScreen(
         onEdit = if (isOwner) viewModel::showEditPlaylist else null,
         extraActions = if (dataState != null && dataState.tracks.isNotEmpty()) {
             {
-                MillenniumIconButton(
-                    onClick = viewModel::showExportDialog,
-                    style = MillenniumIconButtonStyle.Quiet
-                ) {
-                    AppIcon(
-                        imageVector = FeatherIcons.Download,
-                        contentDescription = stringResource(Res.string.playlist_transfer_export_action)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MillenniumIconButton(
+                        onClick = viewModel::showExportDialog,
+                        style = MillenniumIconButtonStyle.Quiet
+                    ) {
+                        AppIcon(
+                            imageVector = FeatherIcons.Download,
+                            contentDescription = stringResource(Res.string.playlist_transfer_export_action)
+                        )
+                    }
+                    MillenniumIconButton(
+                        onClick = viewModel::showShare,
+                        style = MillenniumIconButtonStyle.Quiet) {
+                        AppIcon(Iconsax.IconsaxShare, stringResource(Res.string.playlist_share_action))
+                    }
                 }
             }
         } else null,
@@ -222,6 +232,11 @@ fun PlaylistScreen(
                 currentUserId = currentUserId,
                 onDismiss = viewModel::dismissAddToPlaylistPicker,
                 onPlaylistSelected = viewModel::addTracksToPlaylist)
+
+            PlaylistShareDialog(
+                state = shareState,
+                onDismiss = viewModel::dismissShare,
+                onShare = viewModel::shareLink)
 
             AddTracksToPlaylistDialog(
                 visible = showAddTracksDialog,
