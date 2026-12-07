@@ -61,6 +61,9 @@ import org.spotube.spotube.modules.update.ThemeUpdateDialog
 import org.spotube.spotube.modules.update.ThemeUpdateService
 import org.spotube.spotube.modules.webview.WebViewScreen
 import org.spotube.spotube.modules.welcome.WelcomeRepository
+import org.spotube.spotube.modules.tutorial.LocalPluginTutorialController
+import org.spotube.spotube.modules.tutorial.PluginTutorialController
+import org.spotube.spotube.modules.tutorial.PluginTutorialOverlay
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
@@ -178,6 +181,7 @@ fun App(
 
     val welcomeRepository: WelcomeRepository = koinInject()
     val showOnboarding by welcomeRepository.shouldShowOnboarding.collectAsStateWithLifecycle()
+    val pluginTutorialController: PluginTutorialController = koinInject()
 
     var showSupportDialog by remember { mutableStateOf(false) }
     var supportDialogIsReminder by remember { mutableStateOf(false) }
@@ -227,13 +231,19 @@ fun App(
     // Below the navigation state, so switching languages keeps the current screen.
     AppLocaleProvider(userSettings.language) {
         SpotubeTheme(settings = userSettings, precompiled = precompiledTheme, liveContext = themeContext) {
-            CompositionLocalProvider(LocalSupportPrompt provides {
-                supportDialogIsReminder = false
-                showSupportDialog = true
-            }) {
+            CompositionLocalProvider(
+                LocalSupportPrompt provides {
+                    supportDialogIsReminder = false
+                    showSupportDialog = true
+                },
+                LocalPluginTutorialController provides pluginTutorialController,
+            ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     val currentRoute =
                         navigationState.backStacks[navigationState.topLevelRoute]?.last()
+                    LaunchedEffect(currentRoute) {
+                        pluginTutorialController.onRouteChanged(currentRoute as? Routes)
+                    }
 
                     Box(Modifier.fillMaxSize()) {
                         AppShell(navigator, navigationState) {
@@ -261,6 +271,7 @@ fun App(
                     }
                 }
                 content()
+                PluginTutorialOverlay(pluginTutorialController)
                 availableAppUpdate?.let { update ->
                     AppUpdateDialog(
                         update = update,

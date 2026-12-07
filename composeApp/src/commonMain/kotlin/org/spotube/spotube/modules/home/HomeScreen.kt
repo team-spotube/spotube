@@ -50,7 +50,10 @@ import org.spotube.millennium.composables.MillenniumPullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,7 +109,9 @@ import spotube.composeapp.generated.resources.cookie_regular
 fun HomeScreen(viewModel: HomeScreenViewModel) {
     val navigationCommands = koinInject<NavigationCommands>()
     val openSupport = LocalSupportPrompt.current
-    val isSmallScreen = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Medium
+    // AppSidebar (which holds the Jam/Devices tabs) only appears at Expanded+; show the
+    // top-bar actions whenever the sidebar is absent so Medium-width screens don't lose them (#3273).
+    val isSmallScreen = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
@@ -115,8 +120,13 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
         else -> null
     }
 
+    // Only reset scroll when the user switches genres; do not clobber restored scroll on back navigation.
+    var lastGenreId by rememberSaveable { mutableStateOf(selectedGenreId) }
     LaunchedEffect(selectedGenreId) {
-        listState.scrollToItem(0)
+        if (selectedGenreId != lastGenreId) {
+            lastGenreId = selectedGenreId
+            listState.scrollToItem(0)
+        }
     }
 
     LaunchedEffect(listState) {

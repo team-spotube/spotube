@@ -64,6 +64,39 @@ class AlternativeTracksRepository(
         return sources
     }
 
+    suspend fun searchAlternatives(query: String, currentTrack: MetadataTrack?): List<AudioSource> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val audioPlugin = pluginManager.selectedAudioPlugin.value
+        if (audioPlugin == null) {
+            logger.w { "No audio plugin selected while searching alternatives for '$trimmed'" }
+            return emptyList()
+        }
+        val direct = runCatching {
+            audioPlugin.use { audioAPI.search(trimmed) }
+        }.getOrElse { throwable ->
+            logger.d(throwable) { "Audio plugin search() unavailable or failed for '$trimmed', falling back" }
+            emptyList()
+        }
+        if (direct.isNotEmpty()) return direct
+        if (currentTrack == null) return emptyList()
+        // Fallback for audio plugins that only implement getStreamsByTrack
+        val synthetic = currentTrack.copy(
+            id = "search:${trimmed.hashCode()}",
+            title = trimmed,
+            artists = emptyList(),
+            album = null,
+            isrcCode = null,
+            externalUri = null
+        )
+        return runCatching {
+            audioPlugin.use { audioAPI.getStreamsByTrack(synthetic) }
+        }.getOrElse { throwable ->
+            logger.w(throwable) { "Fallback alternative search failed for '$trimmed'" }
+            emptyList()
+        }
+    }
+
     suspend fun getActiveSourceId(track: MetadataTrack): String? {
         val audioPlugin = pluginManager.selectedAudioPlugin.value ?: return null
         return matchedTracksRepository.getTrackSource(track, audioPlugin.pluginId)?.id

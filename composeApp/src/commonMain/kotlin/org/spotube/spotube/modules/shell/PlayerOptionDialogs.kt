@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 
@@ -54,6 +55,9 @@ import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +70,7 @@ import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxCheckCircle
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.core.server.CacheEntry
+import org.spotube.spotube.modules.equalizer.EqualizerSheet
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.library_tab_artists
@@ -126,6 +131,10 @@ fun PlayerOptionDialogs(viewModel: PlayerOptionsViewModel) {
             onDismiss = viewModel::dismissSleepTimerDialog)
     }
 
+    if (uiState.isEqualizerOpen) {
+        EqualizerSheet(onDismiss = viewModel::dismissEqualizer)
+    }
+
     uiState.trackDetails?.let { details ->
         TrackDetailsDialog(
             details = details,
@@ -141,7 +150,13 @@ private fun SleepTimerDialog(
     onStart: () -> Unit,
     onCancelTimer: () -> Unit,
     onDismiss: () -> Unit) {
-    MillenniumDialog(visible = true, onDismissRequest = onDismiss) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    MillenniumDialog(
+        visible = shown,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.safeDrawingPadding()
+    ) {
         MillenniumDialogHeader {
             MillenniumDialogTitle(stringResource(Res.string.player_sleep_timer))
             MillenniumDialogClose()
@@ -189,7 +204,13 @@ private fun SleepTimerDialog(
 private fun TrackDetailsDialog(
     details: PlayerTrackDetails,
     onDismiss: () -> Unit) {
-    MillenniumDialog(visible = true, onDismissRequest = onDismiss) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    MillenniumDialog(
+        visible = shown,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.safeDrawingPadding()
+    ) {
         MillenniumDialogHeader {
             MillenniumDialogTitle(stringResource(Res.string.player_track_details))
             MillenniumDialogClose()

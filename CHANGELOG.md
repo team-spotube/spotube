@@ -1,5 +1,29 @@
 # Changelog
 
+## [6.2.0](https://github.com/team-spotube/spotube/compare/v6.1.0...v6.2.0) (2026-12-07)
+
+### Features
+
+- Context menus, queue actions, alternative track search, scroll/sheet/download fixes
+- **playlist**: Single & bulk playlist import/export (M3U8, JSPF, CSV) ([#3288](https://github.com/team-spotube/spotube/issues/3288))
+- **player**: 10-band equalizer on all platforms ([#3289](https://github.com/team-spotube/spotube/issues/3289))
+- **player**: Crossfade between tracks on all platforms ([#3291](https://github.com/team-spotube/spotube/issues/3291))
+- **player**: Smart transitions, loudness normalization and audio output switching ([#3295](https://github.com/team-spotube/spotube/issues/3295))
+- **github**: Add support for fetching custom social preview images from GitHub repositories
+- **audio**: Add support for accessing current audio route in iOS
+- **welcome**: Add Appearance tab to onboarding
+- **plugin**: Add first-run guided plugin tutorial and unify install dialog
+- **plugin**: Add WebSocketAPI and Spotr WebSocket client ([#3300](https://github.com/team-spotube/spotube/issues/3300))
+- **normalization**: Enhance loudness normalization with smooth gain ramping and improved fallback logic
+- **flatpak**: Update release asset fetching to use GitHub API with new tag pattern
+
+### Bug Fixes
+
+- Resolve pending v6 Compose Multiplatform bugs
+- Resolve Jam button visibility and WebView JS bridge bugs
+- **local-tracks**: Fix search filtering inside folders and at root
+- **player**: Use Iconsax icons and open audio output menu above player bar
+
 ## [6.1.0](https://github.com/team-spotube/spotube/compare/v6.0.0...v6.1.0) (2026-12-01)
 
 ### Features

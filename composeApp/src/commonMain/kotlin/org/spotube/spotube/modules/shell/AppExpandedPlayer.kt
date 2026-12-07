@@ -36,9 +36,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -87,6 +89,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import com.composeunstyled.AnchorAlignment
+import com.composeunstyled.AnchorSide
+import org.spotube.spotube.modules.shell.output.AudioOutputButton
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.jam.JamRole
@@ -120,6 +125,7 @@ import org.spotube.spotube.resources.iconsax.IconsaxRepeateMusic
 import org.spotube.spotube.resources.iconsax.IconsaxRepeateOne
 import org.spotube.spotube.resources.iconsax.IconsaxShuffle
 import org.spotube.spotube.resources.iconsax.InconsaxClock
+import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
 import org.spotube.spotube.resources.iconsax.SwapHorizontal2
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -161,6 +167,7 @@ import spotube.composeapp.generated.resources.player_play_content_description
 import spotube.composeapp.generated.resources.player_previous_content_description
 import spotube.composeapp.generated.resources.player_seek_label
 import spotube.composeapp.generated.resources.player_sleep_timer
+import spotube.composeapp.generated.resources.player_equalizer
 import spotube.composeapp.generated.resources.player_track_details
 import spotube.composeapp.generated.resources.queue_title
 
@@ -205,7 +212,8 @@ fun AppExpandedPlayer(
     val scope = rememberCoroutineScope()
     val downloadsViewModel: DownloadsViewModel = koinViewModel()
     val navigationCommands: NavigationCommands = koinInject()
-    val currentEntry by audioPlayerQueue.currentQueueEntryFlow.collectAsStateWithLifecycle()
+    // What the player shows: during a crossfade's first half, still the outgoing track.
+    val currentEntry = playerUiState.currentQueueEntry
     val playerOptionsUiState by playerOptionsViewModel.uiState.collectAsStateWithLifecycle()
     val currentTrack = remember(currentEntry) {
         (currentEntry as? QueueEntry.StreamingTrack)?.track
@@ -226,8 +234,24 @@ fun AppExpandedPlayer(
     var isSeeking by remember { mutableStateOf(false) }
     var seekProgress by remember { mutableFloatStateOf(playerUiState.progress) }
     val moreOptionsSheetState = rememberModalBottomSheetState(
-        initialDetent = SheetDetent.FullyExpanded
+        initialDetent = SheetDetent.Hidden,
+        detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded)
     )
+    var moreOptionsWasExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(playerOptionsUiState.isMoreOptionsSheetOpen) {
+        moreOptionsSheetState.targetDetent =
+            if (playerOptionsUiState.isMoreOptionsSheetOpen) SheetDetent.FullyExpanded else SheetDetent.Hidden
+    }
+    LaunchedEffect(moreOptionsSheetState.currentDetent) {
+        if (moreOptionsSheetState.currentDetent != SheetDetent.Hidden) {
+            moreOptionsWasExpanded = true
+        } else if (moreOptionsWasExpanded) {
+            moreOptionsWasExpanded = false
+            if (playerOptionsUiState.isMoreOptionsSheetOpen) {
+                playerOptionsViewModel.dismissMoreOptionsSheet()
+            }
+        }
+    }
 
     PlayerOptionDialogs(viewModel = playerOptionsViewModel)
 
@@ -308,20 +332,20 @@ fun AppExpandedPlayer(
     }
 
     Box(modifier = modifier.fillMaxSize().appBackground()) {
-        if (playerOptionsUiState.isMoreOptionsSheetOpen) {
-            MillenniumModalBottomSheet(
-                state = moreOptionsSheetState,
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-                contentSpacing = 4.dp
+        MillenniumModalBottomSheet(
+            state = moreOptionsSheetState,
+            modifier = Modifier.statusBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+            contentSpacing = 4.dp
+        ) {
+            // Grid of Options
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding()
             ) {
-                // Grid of Options
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
                     item {
                         OptionTile(
                             icon = Iconsax.SwapHorizontal2,
@@ -396,6 +420,15 @@ fun AppExpandedPlayer(
                     }
                     item {
                         OptionTile(
+                            icon = Iconsax.IconsaxVerticalSetting,
+                            label = stringResource(Res.string.player_equalizer),
+                            onClick = {
+                                playerOptionsViewModel.dismissMoreOptionsSheet()
+                                playerOptionsViewModel.showEqualizer()
+                            })
+                    }
+                    item {
+                        OptionTile(
                             icon = Iconsax.IconsaxCd,
                             label = stringResource(Res.string.player_go_to_album),
                             onClick = {
@@ -419,7 +452,6 @@ fun AppExpandedPlayer(
                     }
                 }
             }
-        }
 
         val root = AppComponents.slot(PlayersSlots.ExpandedPlayerRoot)[AppState.Default]
         val art = AppComponents.slot(PlayersSlots.ExpandedPlayerArtwork)[AppState.Default]
@@ -455,6 +487,7 @@ fun AppExpandedPlayer(
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )
+                AudioOutputButton(side = AnchorSide.Bottom, alignment = AnchorAlignment.End)
                 MillenniumIconButton(
                     onClick = playerOptionsViewModel::showMoreOptionsSheet,
                     style = MillenniumIconButtonStyle.Quiet

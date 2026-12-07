@@ -17,6 +17,11 @@
 
 package org.spotube.spotube.modules.library
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,10 +35,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -59,6 +66,7 @@ import org.spotube.spotube.modules.library.local_tracks.LibraryLocalTracksViewMo
 import org.spotube.spotube.modules.library.local_tracks.BrowserFileActionButtons
 import org.spotube.spotube.modules.library.local_tracks.BrowserFileActionLabel
 import org.spotube.spotube.modules.library.playlist.LibraryPlaylistsScreen
+import org.spotube.spotube.modules.shell.AppShellViewModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
 import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
@@ -81,8 +89,10 @@ import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumTextField
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.Download
 import compose.icons.feathericons.Grid
 import compose.icons.feathericons.List
+import compose.icons.feathericons.Upload
 import spotube.composeapp.generated.resources.*
 
 @Composable
@@ -105,61 +115,84 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
     }
 
     val localTracksViewModel = if (state.currentTab == LibraryTab.LocalTracks) koinViewModel<LibraryLocalTracksViewModel>() else null
+    val localTracksState = localTracksViewModel?.state?.collectAsStateWithLifecycle()?.value
     val fileActionsInAppBar = !isCompact && localTracksViewModel != null
     val contextualFileActions = if (fileActionsInAppBar) {
-        val localState by requireNotNull(localTracksViewModel).state.collectAsStateWithLifecycle()
-        localState.takeIf { it.hasFileActions }
+        localTracksState?.takeIf { it.hasFileActions }
     } else null
+    val inCompactLocalFolder = isCompact &&
+        state.currentTab == LibraryTab.LocalTracks &&
+        localTracksState?.breadcrumb?.isNotEmpty() == true
+    val appShellViewModel: AppShellViewModel = koinViewModel()
+    DisposableEffect(inCompactLocalFolder) {
+        appShellViewModel.setCompactPlayerHidden(inCompactLocalFolder)
+        onDispose { appShellViewModel.setCompactPlayerHidden(false) }
+    }
 
     Column(Modifier.fillMaxSize()) {
-        ApplicationMainBar(
-            backButton = false,
-            title = {
-                if (contextualFileActions != null && (expandedDesktop || !state.searchMode)) {
-                    BrowserFileActionLabel(contextualFileActions)
-                } else LibraryToolbarTitle(state, expandedDesktop, compactDesktop)
-            },
-            actions = {
-                if (contextualFileActions != null) {
-                    BrowserFileActionButtons(contextualFileActions, requireNotNull(localTracksViewModel), inAppBar = true)
-                }
-                LibraryToolbarActions(
-                    state = state,
-                    expandedDesktop = expandedDesktop,
-                    onOpenSearch = libraryState::openSearch,
-                    onCloseSearch = {
-                        focusManager.clearFocus()
-                        keyboard?.hide()
-                        libraryState.closeSearch()
+        AnimatedVisibility(
+            visible = !inCompactLocalFolder,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                ApplicationMainBar(
+                    backButton = false,
+                    title = {
+                        if (contextualFileActions != null && (expandedDesktop || !state.searchMode)) {
+                            BrowserFileActionLabel(contextualFileActions)
+                        } else LibraryToolbarTitle(state, expandedDesktop, compactDesktop)
                     },
-                    onCreatePlaylist = libraryState::showCreatePlaylist,
-                    onFilterSource = { libraryState.setSourceFilter(state.currentTab, it) },
-                    onRefresh = libraryState::refreshLocalTracks,
-                    onToggleView = { libraryState.toggleViewMode(isCompact) },
-                    viewMode = viewMode,
-                    compactDesktop = compactDesktop,
-                    expandedSearchWidth = if (contextualFileActions == null) 300.dp else 160.dp
+                    actions = {
+                        if (contextualFileActions != null) {
+                            BrowserFileActionButtons(contextualFileActions, requireNotNull(localTracksViewModel), inAppBar = true)
+                        }
+                        LibraryToolbarActions(
+                            state = state,
+                            expandedDesktop = expandedDesktop,
+                            onOpenSearch = libraryState::openSearch,
+                            onCloseSearch = {
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                                libraryState.closeSearch()
+                            },
+                            onCreatePlaylist = libraryState::showCreatePlaylist,
+                            onImportPlaylist = libraryState::requestImportPlaylist,
+                            onExportPlaylists = libraryState::requestBulkExportPlaylists,
+                            onFilterSource = { libraryState.setSourceFilter(state.currentTab, it) },
+                            onRefresh = libraryState::refreshLocalTracks,
+                            onToggleView = { libraryState.toggleViewMode(isCompact) },
+                            viewMode = viewMode,
+                            compactDesktop = compactDesktop,
+                            expandedSearchWidth = if (contextualFileActions == null) 300.dp else 160.dp
+                        )
+                    }
                 )
+                if (!expandedDesktop) {
+                    LibraryTabs(state, libraryState::onTabSelected)
+                }
             }
-        )
-        if (!expandedDesktop) {
-            LibraryTabs(state, libraryState::onTabSelected)
         }
+        val tabStateHolder = rememberSaveableStateHolder()
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            when (state.currentTab) {
-                // Not guarded: on-device playlists/albums/artists work without a plugin; the
-                // screens show an inline sign-in hint when online content is unavailable.
-                LibraryTab.Playlists -> LibraryPlaylistsScreen(
-                    showCreatePlaylist = state.showCreatePlaylist,
-                    viewMode = viewMode
-                )
+            tabStateHolder.SaveableStateProvider(state.currentTab) {
+                when (state.currentTab) {
+                    // Not guarded: on-device playlists/albums/artists work without a plugin; the
+                    // screens show an inline sign-in hint when online content is unavailable.
+                    LibraryTab.Playlists -> LibraryPlaylistsScreen(
+                        showCreatePlaylist = state.showCreatePlaylist,
+                        viewMode = viewMode
+                    )
 
-                LibraryTab.Albums -> LibraryAlbumsScreen(viewMode = viewMode)
-                LibraryTab.Artists -> LibraryArtistsScreen(viewMode = viewMode)
-                LibraryTab.LocalTracks -> LibraryLocalTracksScreen(
-                    viewModel = requireNotNull(localTracksViewModel), fileActionsInAppBar = fileActionsInAppBar
-                )
-                LibraryTab.Downloads -> DownloadsScreen()
+                    LibraryTab.Albums -> LibraryAlbumsScreen(viewMode = viewMode)
+                    LibraryTab.Artists -> LibraryArtistsScreen(viewMode = viewMode)
+                    LibraryTab.LocalTracks -> LibraryLocalTracksScreen(
+                        viewModel = requireNotNull(localTracksViewModel),
+                        fileActionsInAppBar = fileActionsInAppBar,
+                        topBarHidden = inCompactLocalFolder
+                    )
+                    LibraryTab.Downloads -> DownloadsScreen()
+                }
             }
         }
     }
@@ -210,6 +243,8 @@ internal fun RowScope.LibraryToolbarActions(
     onCloseSearch: () -> Unit,
     onCreatePlaylist: () -> Unit,
     onRefresh: () -> Unit,
+    onImportPlaylist: () -> Unit = {},
+    onExportPlaylists: () -> Unit = {},
     onFilterSource: (LibrarySourceFilter) -> Unit = {},
     onToggleView: () -> Unit = {},
     viewMode: LibraryViewMode = state.viewModeOverride ?: defaultLibraryViewMode(!expandedDesktop),
@@ -247,6 +282,20 @@ internal fun RowScope.LibraryToolbarActions(
             LibrarySourceFilterMenu(state, onFilterSource, actionModifier, expandedDesktop)
         }
         if (state.canCreatePlaylist) {
+            MillenniumIconButton(
+                icon = FeatherIcons.Upload,
+                contentDescription = stringResource(Res.string.playlist_transfer_import_action),
+                onClick = onImportPlaylist,
+                modifier = actionModifier,
+                style = MillenniumIconButtonStyle.Quiet
+            )
+            MillenniumIconButton(
+                icon = FeatherIcons.Download,
+                contentDescription = stringResource(Res.string.playlist_transfer_bulk_export_action),
+                onClick = onExportPlaylists,
+                modifier = actionModifier,
+                style = MillenniumIconButtonStyle.Quiet
+            )
             MillenniumIconButton(
                 icon = Iconsax.IconsaxAddSquare,
                 contentDescription = stringResource(Res.string.library_action_create_playlist),

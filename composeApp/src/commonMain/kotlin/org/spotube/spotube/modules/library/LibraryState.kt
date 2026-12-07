@@ -78,6 +78,10 @@ class LibraryState : ViewModel() {
     private val sourceFilters = MutableStateFlow<Map<LibraryTab, LibrarySourceFilter>>(emptyMap())
     private val refreshRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val localRefreshRequests = refreshRequests.asSharedFlow()
+    private val importRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val importPlaylistRequests = importRequests.asSharedFlow()
+    private val bulkExportRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val bulkExportPlaylistRequests = bulkExportRequests.asSharedFlow()
     private val localRefreshing = MutableStateFlow(false)
 
     /** View mode + source filter for the active tab, combined to stay within the typed combine arity. */
@@ -136,6 +140,14 @@ class LibraryState : ViewModel() {
 
     fun dismissCreatePlaylist() {
         createPlaylistVisible.value = false
+    }
+
+    fun requestImportPlaylist() {
+        if (currentTab.value == LibraryTab.Playlists) importRequests.tryEmit(Unit)
+    }
+
+    fun requestBulkExportPlaylists() {
+        if (currentTab.value == LibraryTab.Playlists) bulkExportRequests.tryEmit(Unit)
     }
 
     fun refreshLocalTracks() {

@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import net.swiftzer.semver.SemVer
 import okio.FileSystem
 import okio.Path
@@ -113,6 +115,7 @@ sealed interface PluginUiState {
         val installDialogRepo: GitHubRepo? = null,
         val releases: List<GitHubRelease> = emptyList(),
         val isLoadingReleases: Boolean = false,
+        val installDialogError: String? = null,
         val discover: PluginDiscoverState = PluginDiscoverState()) : PluginUiState
 }
 
@@ -142,6 +145,7 @@ private data class PluginScreenState(
     val installDialogRepo: GitHubRepo? = null,
     val releases: List<GitHubRelease> = emptyList(),
     val isLoadingReleases: Boolean = false,
+    val installDialogError: String? = null,
     val discover: PluginDiscoverState = PluginDiscoverState())
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -155,6 +159,8 @@ class PluginViewModel(
     private val _screenState = MutableStateFlow(PluginScreenState())
     private val _allRepos = mutableListOf<GitHubRepo>()
     private val _paginationInfo = PaginationInfo()
+    private val socialPreviewSemaphore = Semaphore(4)
+    private val socialPreviewJobs = mutableListOf<Job>()
 
     init {
         viewModelScope.launch {
@@ -288,6 +294,7 @@ class PluginViewModel(
                 installDialogRepo = screen.installDialogRepo,
                 releases = screen.releases,
                 isLoadingReleases = screen.isLoadingReleases,
+                installDialogError = screen.installDialogError,
                 discover = screen.discover)
             }
         }
@@ -442,11 +449,13 @@ class PluginViewModel(
     }
 
     fun showInstallDialog(repo: GitHubRepo) {
+        pluginManager.dismissInstall()
         _screenState.update {
             it.copy(
                 installDialogRepo = repo,
                 isLoadingReleases = true,
-                releases = emptyList())
+                releases = emptyList(),
+                installDialogError = null)
         }
         viewModelScope.launch {
             runCatching {
@@ -462,7 +471,13 @@ class PluginViewModel(
     }
 
     fun dismissInstallDialog() {
-        _screenState.update { it.copy(installDialogRepo = null, releases = emptyList()) }
+        pluginManager.dismissInstall()
+        _screenState.update {
+            it.copy(
+                installDialogRepo = null,
+                releases = emptyList(),
+                installDialogError = null)
+        }
     }
 
     fun selectPlugin(ability: PluginAbility, plugin: PluginEntry?) {
@@ -541,7 +556,13 @@ class PluginViewModel(
             try {
                 task.join()
             } finally {
-                _screenState.update { it.copy(isConfirmingInstall = false) }
+                _screenState.update {
+                    it.copy(
+                        isConfirmingInstall = false,
+                        installDialogRepo = null,
+                        releases = emptyList(),
+                        installDialogError = null)
+                }
             }
         }
     }
@@ -572,6 +593,7 @@ class PluginViewModel(
             runCatching {
                 gitHubRepo.searchSpotubePlugins(page = 1)
             }.onSuccess { response ->
+                cancelSocialPreviewJobs()
                 _allRepos.clear()
                 _allRepos.addAll(response.items)
                 _paginationInfo.currentPage = 1
@@ -587,6 +609,7 @@ class PluginViewModel(
                             isInitialLoaded = true)
                     )
                 }
+                resolveSocialPreviews(response.items)
             }.onFailure { e ->
                 logger.e(e) { "Failed to load plugins" }
                 _screenState.update {
@@ -624,6 +647,7 @@ class PluginViewModel(
                             isLoadingMore = false)
                     )
                 }
+                resolveSocialPreviews(response.items)
             }.onFailure { e ->
                 logger.e(e) { "Failed to load more plugins" }
                 _screenState.update {
@@ -648,7 +672,9 @@ class PluginViewModel(
     private fun installPluginFromUrl(url: String, repoId: Long) {
         if (_screenState.value.discover.installingRepoId != null) return
         _screenState.update {
-            it.copy(discover = it.discover.copy(installingRepoId = repoId, error = null))
+            it.copy(
+                installDialogError = null,
+                discover = it.discover.copy(installingRepoId = repoId, error = null))
         }
         viewModelScope.launch {
             runCatching {
@@ -656,12 +682,46 @@ class PluginViewModel(
             }.onFailure { e ->
                 logger.e(e) { "Failed to install plugin" }
                 _screenState.update {
-                    it.copy(discover = it.discover.copy(error = e.message))
+                    it.copy(
+                        installDialogError = e.message,
+                        discover = it.discover.copy(error = e.message))
                 }
             }
             _screenState.update {
                 it.copy(discover = it.discover.copy(installingRepoId = null))
             }
+        }
+    }
+
+    private fun cancelSocialPreviewJobs() {
+        socialPreviewJobs.forEach { it.cancel() }
+        socialPreviewJobs.clear()
+    }
+
+    private fun resolveSocialPreviews(repos: List<GitHubRepo>) {
+        repos.forEach { repo ->
+            val job = viewModelScope.launch {
+                val previewUrl = socialPreviewSemaphore.withPermit {
+                    runCatching { gitHubRepo.getSocialPreviewUrl(repo.fullName) }.getOrNull()
+                } ?: return@launch
+                val idx = _allRepos.indexOfFirst { it.id == repo.id }
+                if (idx >= 0) {
+                    _allRepos[idx] = _allRepos[idx].copy(socialPreviewUrl = previewUrl)
+                }
+                _screenState.update { state ->
+                    state.copy(
+                        discover = state.discover.copy(
+                            repos = state.discover.repos.map {
+                                if (it.id == repo.id) it.copy(socialPreviewUrl = previewUrl) else it
+                            }
+                        ),
+                        installDialogRepo = state.installDialogRepo?.let {
+                            if (it.id == repo.id) it.copy(socialPreviewUrl = previewUrl) else it
+                        }
+                    )
+                }
+            }
+            socialPreviewJobs.add(job)
         }
     }
 

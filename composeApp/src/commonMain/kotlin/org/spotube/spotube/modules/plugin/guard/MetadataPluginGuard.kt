@@ -60,6 +60,8 @@ import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.composables.MillenniumCard
 import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.modules.tutorial.PluginTutorialTarget
+import org.spotube.spotube.modules.tutorial.pluginTutorialTarget
 import org.spotube.millennium.theme.MillenniumTheme
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.no_metadata_plugin_action_install
@@ -183,7 +185,8 @@ private fun NoMetadataPluginScreen(
 
                 MillenniumButton(
                     onClick = onOpenPlugins,
-                    style = MillenniumButtonStyle.Primary) {
+                    style = MillenniumButtonStyle.Primary,
+                    modifier = Modifier.pluginTutorialTarget(PluginTutorialTarget.OPEN_PLUGINS_BUTTON)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {

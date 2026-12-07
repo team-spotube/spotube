@@ -18,6 +18,10 @@
 <resources>
     <string name="queue_title">Queue</string>
     <string name="queue_clear_queue">Clear Queue</string>
+    <string name="queue_save_as_playlist">Save queue as playlist</string>
+    <string name="queue_play_now">Play now</string>
+    <string name="queue_play_next">Play next</string>
+    <string name="queue_go_to_artist">Go to artist</string>
     <string name="queue_filter_queue">Filter queue...</string>
     <string name="queue_no_queue_entries">No queue entries</string>
 
@@ -182,6 +186,43 @@
     <string name="local_playlist_delete">Delete playlist</string>
     <string name="local_playlist_delete_title">Delete playlist?</string>
     <string name="local_playlist_delete_message">“%1$s” will be removed from this device. This can't be undone.</string>
+    <string name="local_playlist_picker_title">Add to local playlist</string>
+    <string name="local_playlist_picker_empty">No local playlists yet. Create one in the Playlists tab.</string>
+    <string name="playlist_transfer_export_action">Export playlist</string>
+    <string name="playlist_transfer_import_action">Import playlist</string>
+    <string name="playlist_transfer_export_title">Export Playlist</string>
+    <string name="playlist_transfer_export_description">Choose a standard format to save “%1$s”.</string>
+    <string name="playlist_transfer_export_success">Playlist exported</string>
+    <string name="playlist_transfer_export_failed">Failed to export playlist</string>
+    <string name="playlist_transfer_format_m3u8">M3U8 (Extended M3U)</string>
+    <string name="playlist_transfer_format_m3u8_desc">Standard for local music players (VLC, foobar2000, Poweramp, Navidrome)</string>
+    <string name="playlist_transfer_format_jspf">JSPF (Xiph.org JSON)</string>
+    <string name="playlist_transfer_format_jspf_desc">Open standard with rich metadata, ISRC, and URIs (ListenBrainz compatible)</string>
+    <string name="playlist_transfer_format_csv">CSV (Spreadsheet / Exportify)</string>
+    <string name="playlist_transfer_format_csv_desc">Compatible with Exportify, Soundiiz, TuneMyMusic, and spreadsheets</string>
+    <string name="playlist_transfer_import_title">Import Playlist</string>
+    <string name="playlist_transfer_import_summary">%1$d tracks detected (%2$s)</string>
+    <string name="playlist_transfer_import_confirm">Import</string>
+    <string name="playlist_transfer_import_importing">Importing tracks…</string>
+    <string name="playlist_transfer_import_result">Imported “%1$s” (%2$d of %3$d tracks matched)</string>
+    <string name="playlist_transfer_import_empty">No tracks found in the selected file</string>
+    <string name="playlist_transfer_import_failed">Failed to import playlist</string>
+    <string name="playlist_transfer_default_name">Imported Playlist</string>
+    <string name="playlist_transfer_file_too_large">Selected file is too large to import</string>
+    <string name="playlist_transfer_bulk_export_action">Export playlists</string>
+    <string name="playlist_transfer_bulk_export_title">Bulk Export Playlists</string>
+    <string name="playlist_transfer_bulk_export_choose_folder">Choose folder &amp; export (%1$d)</string>
+    <string name="playlist_transfer_bulk_export_exporting">Exporting %1$d of %2$d…</string>
+    <string name="playlist_transfer_bulk_export_result">Exported %1$d of %2$d playlists</string>
+    <string name="playlist_transfer_bulk_export_select_all">Select all</string>
+    <string name="playlist_transfer_bulk_export_deselect_all">Deselect all</string>
+    <string name="playlist_transfer_bulk_export_format_label">Format</string>
+    <string name="playlist_transfer_bulk_import_title">Bulk Import Playlists</string>
+    <string name="playlist_transfer_bulk_import_summary">%1$d playlists (%2$d total tracks)</string>
+    <string name="playlist_transfer_bulk_import_importing">Importing %1$d of %2$d…</string>
+    <string name="playlist_transfer_bulk_import_result">Imported %1$d playlists (%2$d of %3$d tracks matched)</string>
+    <string name="library_browser_added_to_playlist">Added to local playlist</string>
+    <string name="library_browser_add_to_playlist_selected">Add selected to playlist</string>
 
     <!-- Local albums & artists (grouped from local track metadata) -->
     <string name="local_album_not_found">This album isn't in your local library anymore.</string>
@@ -391,6 +432,20 @@
     <string name="settings_download_format_subtitle_current">Preferred codec and container for downloads. Current: %1$s</string>
     <string name="settings_download_quality_title">Download music quality</string>
 
+    <string name="settings_equalizer_subtitle_off">Off</string>
+    <string name="settings_crossfade_title">Crossfade</string>
+    <string name="settings_crossfade_subtitle">Blend the end of each track into the next one</string>
+    <string name="settings_crossfade_off">Off</string>
+    <string name="settings_crossfade_seconds">%1$d s</string>
+    <string name="settings_smart_transitions_title">Smart transitions</string>
+    <string name="settings_smart_transitions_subtitle">Skip silence between tracks, follow a track's own fade-out and play albums without gaps</string>
+    <string name="settings_loudness_normalization_title">Loudness normalization</string>
+    <string name="settings_loudness_normalization_subtitle">Play every track at a similar volume: %1$s</string>
+    <string name="settings_loudness_normalization_off">Off</string>
+    <string name="settings_loudness_normalization_quiet">Quiet (−23 LUFS)</string>
+    <string name="settings_loudness_normalization_normal">Normal (−14 LUFS)</string>
+    <string name="settings_loudness_normalization_loud">Loud (−11 LUFS)</string>
+    <string name="settings_equalizer_subtitle_on">On · %1$s</string>
     <string name="settings_streaming_format_title">Streaming music format</string>
     <string name="settings_streaming_format_subtitle_current">Preferred codec and container for music streaming. Current: %1$s</string>
     <string name="settings_streaming_quality_title">Streaming music quality</string>
@@ -476,6 +531,17 @@
     <string name="no_metadata_plugin_action_select">Choose a plugin</string>
     <string name="no_metadata_plugin_action_local">Play local music</string>
     <string name="no_metadata_plugin_local_hint">Your local tracks and downloads work without a plugin.</string>
+    <string name="plugin_tutorial_step_counter">Step %1$d of %2$d</string>
+    <string name="plugin_tutorial_skip">Skip</string>
+    <string name="plugin_tutorial_next">Next</string>
+    <string name="plugin_tutorial_done">Got it</string>
+    <string name="plugin_tutorial_open_plugins_title">Set up your music plugins</string>
+    <string name="plugin_tutorial_open_plugins_body">Spotube uses plugins for your music catalog and audio playback. Tap here to open the Plugins page.</string>
+    <string name="plugin_tutorial_open_plugins_action">Open Plugins</string>
+    <string name="plugin_tutorial_discover_title">Install a catalog plugin</string>
+    <string name="plugin_tutorial_discover_body">Tap Install on this plugin to browse songs, albums and playlists, or tap Install above to add one from a link or .smplug file.</string>
+    <string name="plugin_tutorial_select_title">Choose your metadata plugin</string>
+    <string name="plugin_tutorial_select_body">Select your installed metadata plugin here to browse music. If it uses an account, you can sign in right beside it.</string>
     <plurals name="plugin_installed_plugins_count">
         <item quantity="one">%1$d plugin installed</item>
         <item quantity="other">%1$d plugins installed</item>
@@ -707,6 +773,39 @@
 
     <string name="player_go_to_album">Go to album</string>
     <string name="player_sleep_timer">Sleep timer</string>
+    <string name="player_equalizer">Equalizer</string>
+    <string name="player_equalizer_per_output">Separate settings for each output</string>
+    <string name="player_equalizer_per_output_description">Headphones, speakers and Bluetooth devices each remember their own curve.</string>
+    <string name="player_equalizer_per_output_editing">Editing the curve for %1$s</string>
+    <string name="player_equalizer_description">Shapes the sound on this device only. Remote devices and Jam guests use their own equalizer.</string>
+    <string name="player_equalizer_enable">Enable equalizer</string>
+    <string name="player_equalizer_preset_value">Preset: %1$s</string>
+    <string name="player_equalizer_preamp">Preamp</string>
+    <string name="player_equalizer_preamp_short">Pre</string>
+    <string name="player_equalizer_reset">Reset</string>
+    <string name="player_equalizer_gain_db">%1$s dB</string>
+    <string name="player_equalizer_frequency_hz">%1$s Hz</string>
+    <string name="player_equalizer_frequency_khz">%1$s kHz</string>
+    <string name="player_equalizer_frequency_khz_short">%1$sk</string>
+    <string name="player_equalizer_band_label">%1$s band</string>
+    <string name="player_equalizer_preset_custom">Custom</string>
+    <string name="player_equalizer_save_preset">Save preset</string>
+    <string name="player_equalizer_delete_preset">Delete “%1$s”</string>
+    <string name="player_equalizer_preset_name">Preset name</string>
+    <string name="player_equalizer_preset_name_placeholder">My preset</string>
+    <string name="player_equalizer_save">Save</string>
+    <string name="player_equalizer_preset_flat">Flat</string>
+    <string name="player_equalizer_preset_bass_boost">Bass boost</string>
+    <string name="player_equalizer_preset_bass_reducer">Bass reducer</string>
+    <string name="player_equalizer_preset_treble_boost">Treble boost</string>
+    <string name="player_equalizer_preset_vocal">Vocal</string>
+    <string name="player_equalizer_preset_rock">Rock</string>
+    <string name="player_equalizer_preset_pop">Pop</string>
+    <string name="player_equalizer_preset_jazz">Jazz</string>
+    <string name="player_equalizer_preset_classical">Classical</string>
+    <string name="player_equalizer_preset_electronic">Electronic</string>
+    <string name="player_equalizer_preset_hip_hop">Hip-hop</string>
+    <string name="player_equalizer_preset_acoustic">Acoustic</string>
     <string name="player_track_details">Track details</string>
     <string name="player_play_content_description">Play</string>
     <string name="player_pause_content_description">Pause</string>
@@ -972,6 +1071,7 @@
 
     <!-- Common -->
     <string name="common_back">Back</string>
+    <string name="common_open">Open</string>
     <string name="common_retry">Retry</string>
     <string name="common_close_dialog">Close dialog</string>
     <string name="common_loading">Loading...</string>
@@ -1102,6 +1202,15 @@
     <string name="player_unmute_content_description">Unmute</string>
     <string name="player_more_options_content_description">More options</string>
     <string name="player_options_content_description">Player options</string>
+    <string name="player_audio_output_content_description">Audio output</string>
+    <string name="audio_output_automatic">Automatic</string>
+    <string name="audio_output_kind_speaker">Speaker</string>
+    <string name="audio_output_kind_wired">Headphones</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB audio</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_airplay">AirPlay</string>
+    <string name="audio_output_kind_other">Audio device</string>
     <string name="player_collapse_content_description">Collapse player</string>
     <string name="player_expand_lyrics_content_description">Expand lyrics</string>
     <string name="player_now_playing">Now Playing</string>
@@ -1163,6 +1272,9 @@
 
     <!-- Alternative track -->
     <string name="alternative_track_title">Alternative Sources</string>
+    <string name="alternative_track_search_placeholder">Search audio sources…</string>
+    <string name="alternative_track_search_action">Search</string>
+    <string name="alternative_track_search_clear">Clear search</string>
     <string name="alternative_track_no_track">No track currently playing</string>
     <string name="alternative_track_searching">Searching for alternative sources...</string>
     <string name="alternative_track_empty">No alternative sources found</string>

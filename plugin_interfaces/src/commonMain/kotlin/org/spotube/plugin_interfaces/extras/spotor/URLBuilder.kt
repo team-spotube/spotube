@@ -26,6 +26,7 @@ class URLBuilder {
 
     fun takeFrom(url: String) {
         val withoutProtocol = if (url.contains("://")) {
+            protocol = url.substringBefore("://")
             url.substringAfter("://")
         } else {
             url

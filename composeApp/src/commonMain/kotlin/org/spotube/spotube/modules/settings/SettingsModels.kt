@@ -22,6 +22,8 @@ import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.spotube.millennium.theme.MillenniumPalette
+import org.spotube.spotube.core.audioplayer.analysis.LoudnessNormalization
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerSettings
 import org.spotube.spotube.core.paths.Paths
 
 @Serializable
@@ -64,6 +66,19 @@ data class UserSettings(
     val cacheSizeLimitMB: Long = -1L,
     val enableEndlessPlayback: Boolean = true,
     val playbackProxyServerPort: Int = 14769,
+    /** Applied to this device's own output by `EqualizerService`. */
+    val equalizer: EqualizerSettings = EqualizerSettings(),
+    /** Seconds the end of a track overlaps the next (`CrossfadeService`); 0 is off. */
+    val crossfadeSeconds: Int = 0,
+    /** The output picked in the app (`AudioOutput.id`); null follows the system. `AudioOutputService`. */
+    val audioOutputId: String? = null,
+    /** Plays every track at about the same loudness (`NormalizationService`). */
+    val loudnessNormalization: LoudnessNormalization = LoudnessNormalization.OFF,
+    /**
+     * Crossfades start where the music ends (trailing silence skipped) and follow a track's own
+     * fade-out, and tracks of one album play back to back (`CrossfadeService`).
+     */
+    val smartTransitions: Boolean = true,
 
     // Remote Control (LAN)
     val allowRemoteControl: Boolean = false,

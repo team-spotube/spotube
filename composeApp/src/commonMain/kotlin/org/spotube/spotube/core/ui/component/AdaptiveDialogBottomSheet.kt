@@ -38,12 +38,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.composeunstyled.currentWindowWidthBreakpoint
@@ -67,10 +78,12 @@ fun AdaptiveDialogBottomSheet(
     val isLargeScreen = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Medium
 
     if (isLargeScreen) {
+        var shown by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { shown = true }
         MillenniumDialog(
-            visible = true,
+            visible = shown,
             onDismissRequest = onDismiss,
-            modifier = modifier,
+            modifier = Modifier.safeDrawingPadding().then(modifier),
             paneTitle = dialogTitle ?: "") {
             MillenniumDialogHeader {
                 if (dialogTitle != null) {
@@ -85,15 +98,29 @@ fun AdaptiveDialogBottomSheet(
             actions?.let { MillenniumDialogFooter(content = { it() }) }
         }
     } else {
-        val sheetState = rememberModalBottomSheetState(initialDetent = SheetDetent.FullyExpanded)
+        val sheetState = rememberModalBottomSheetState(
+            initialDetent = SheetDetent.Hidden,
+            detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded)
+        )
+        var hasExpanded by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            sheetState.targetDetent = SheetDetent.FullyExpanded
+        }
         LaunchedEffect(sheetState.currentDetent) {
-            if (sheetState.currentDetent == SheetDetent.Hidden) {
+            if (sheetState.currentDetent != SheetDetent.Hidden) {
+                hasExpanded = true
+            } else if (hasExpanded) {
                 onDismiss()
             }
         }
-        MillenniumModalBottomSheet(state = sheetState) {
+        MillenniumModalBottomSheet(
+            state = sheetState,
+            modifier = Modifier.statusBarsPadding()
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
                 horizontalAlignment = Alignment.Start) {
                 title?.let {
                     Row(
@@ -103,7 +130,7 @@ fun AdaptiveDialogBottomSheet(
                     ) {
                         Box(Modifier.weight(1f)) { it() }
                         MillenniumIconButton(
-                            onClick = onDismiss,
+                            onClick = { sheetState.targetDetent = SheetDetent.Hidden },
                             style = MillenniumIconButtonStyle.Quiet) {
                             AppIcon(
                                 Iconsax.FluentDismiss,

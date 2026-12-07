@@ -72,7 +72,7 @@ internal suspend fun scanMusicTree(root: PlatformFile, rootId: String = root.pat
             val (location, trail) = pending.removeLast()
             if (!seen.add(location.folder.path)) continue
             val (children, tracks) = try {
-                location.listDirectMusic()
+                location.listDirectMusic(shrinkCovers = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -81,9 +81,7 @@ internal suspend fun scanMusicTree(root: PlatformFile, rootId: String = root.pat
             if (tracks.isNotEmpty()) result += LocalMediaFolder(
                 location.folder.path, trail.last().name,
                 tracks.map { track ->
-                    track.tags.toTrack(track.path).let {
-                        it.copy(coverBytes = it.coverBytes?.let(::encodeLocalCoverThumbnail), browserPath = musicDocumentFilePath(track.path))
-                    }
+                    track.tags.toTrack(track.path).copy(browserPath = musicDocumentFilePath(track.path))
                 }, documentTrail = trail
             )
             children.forEach { child ->
@@ -94,7 +92,7 @@ internal suspend fun scanMusicTree(root: PlatformFile, rootId: String = root.pat
     }
 
 /** Read the current folder only; used by background discovery, not by normal navigation. */
-internal suspend fun MusicLocation.listDirectMusic(): Pair<List<PlatformFile>, List<MusicFile>> = root.withBrowserAccess {
+internal suspend fun MusicLocation.listDirectMusic(shrinkCovers: Boolean = false): Pair<List<PlatformFile>, List<MusicFile>> = root.withBrowserAccess {
     val files = folder.visibleChildren()
     val directories = files.filter {
         currentCoroutineContext().ensureActive()
@@ -103,9 +101,14 @@ internal suspend fun MusicLocation.listDirectMusic(): Pair<List<PlatformFile>, L
     val tracks = files.filter { it.isMusicCandidate() }
         .sortedBy { it.name.lowercase() }.mapNotNull { file ->
             currentCoroutineContext().ensureActive()
-            val tags = readLocalTrackTags(folder, file)
+            val rawTags = readLocalTrackTags(folder, file)
             // Ambiguous containers can also contain video-only files. Only show them if readable as audio.
-            if (tags == null && file.extension.lowercase() in mixedMusicExtensions) return@mapNotNull null
+            if (rawTags == null && file.extension.lowercase() in mixedMusicExtensions) return@mapNotNull null
+            val tags = if (shrinkCovers && rawTags?.cover != null) {
+                rawTags.copy(cover = encodeLocalCoverThumbnail(rawTags.cover))
+            } else {
+                rawTags
+            }
             val title = tags?.title?.takeIf(String::isNotBlank) ?: file.nameWithoutExtension
             MusicFile(this, file, tags?.copy(title = title) ?: LocalTrackTags(title))
         }

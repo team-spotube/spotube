@@ -1,9 +1,20 @@
 # MobileVLCKit plays audio on iOS (iosApp/iosApp/VlcPlayerEngine.swift).
-# After `pod install`, open and build iosApp.xcworkspace, not iosApp.xcodeproj.
-platform :ios, '18.2'
+# Build iosApp.xcworkspace (not iosApp.xcodeproj). The shared iosApp scheme runs
+# scripts/ensure-pods.sh before each build, which runs `pod install` when needed.
+platform :ios, '15.0'
 
 target 'iosApp' do
   use_frameworks!
 
   pod 'MobileVLCKit', '3.7.5'
+end
+
+# MobileVLCKit's podspec asks for iOS 9, which current Xcode no longer accepts.
+# Build every pod for the app's own minimum instead.
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    end
+  end
 end

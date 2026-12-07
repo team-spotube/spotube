@@ -36,8 +36,14 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -52,6 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import com.composeunstyled.AnchorAlignment
+import com.composeunstyled.AnchorSide
 import com.composeunstyled.currentWindowWidthBreakpoint
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.millennium.adaptive.WindowBreakpoints
@@ -113,13 +122,16 @@ fun AdaptiveDropdownBottomSheet(
     trigger: @Composable (onClick: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     menuMinWidth: Dp = 200.dp,
+    side: AnchorSide = AnchorSide.Bottom,
+    alignment: AnchorAlignment = AnchorAlignment.Start,
     header: @Composable (() -> Unit)? = null,
     headerDisplayMode: HeaderDisplayMode = HeaderDisplayMode.Always,
     filter: ((AdaptiveMenuItem, String) -> Boolean)? = null) {
     var expanded by remember { mutableStateOf(false) }
     AdaptiveDropdownBottomSheet(
         expanded = expanded, onExpandedChange = { expanded = it }, items = items, trigger = trigger,
-        modifier = modifier, menuMinWidth = menuMinWidth, header = header, headerDisplayMode = headerDisplayMode, filter = filter
+        modifier = modifier, menuMinWidth = menuMinWidth, side = side, alignment = alignment,
+        header = header, headerDisplayMode = headerDisplayMode, filter = filter
     )
 }
 
@@ -132,9 +144,12 @@ fun AdaptiveDropdownBottomSheet(
     trigger: @Composable (onClick: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     menuMinWidth: Dp = 200.dp,
+    side: AnchorSide = AnchorSide.Bottom,
+    alignment: AnchorAlignment = AnchorAlignment.Start,
     header: @Composable (() -> Unit)? = null,
     headerDisplayMode: HeaderDisplayMode = HeaderDisplayMode.Always,
-    filter: ((AdaptiveMenuItem, String) -> Boolean)? = null
+    filter: ((AdaptiveMenuItem, String) -> Boolean)? = null,
+    passThroughOutsideClicks: Boolean = false
 ) {
     val isLargeScreen = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Medium
 
@@ -145,13 +160,25 @@ fun AdaptiveDropdownBottomSheet(
                 onExpandedChange = onExpandedChange,
                 items = items,
                 menuMinWidth = menuMinWidth,
+                side = side,
+                alignment = alignment,
+                header = if (header != null && (headerDisplayMode == HeaderDisplayMode.Always || headerDisplayMode == HeaderDisplayMode.OnlyInDropdown)) {
+                    header
+                } else {
+                    null
+                },
                 filter = filter,
+                passThroughOutsideClicks = passThroughOutsideClicks,
                 trigger = { trigger { onExpandedChange(true) } })
         } else {
             trigger { onExpandedChange(true) }
-            if (expanded) {
+            var sheetMounted by remember { mutableStateOf(expanded) }
+            if (expanded) sheetMounted = true
+            if (sheetMounted) {
                 AdaptiveBottomSheetContent(
+                    visible = expanded,
                     onDismiss = { onExpandedChange(false) },
+                    onHidden = { sheetMounted = false },
                     items = items,
                     header = if (header != null && (headerDisplayMode == HeaderDisplayMode.Always || headerDisplayMode == HeaderDisplayMode.OnlyInBottomSheet)) {
                         header
@@ -166,31 +193,48 @@ fun AdaptiveDropdownBottomSheet(
 
 @Composable
 private fun AdaptiveBottomSheetContent(
+    visible: Boolean,
     onDismiss: () -> Unit,
+    onHidden: () -> Unit,
     items: List<AdaptiveMenuItem>,
     header: @Composable (() -> Unit)?,
     filter: ((AdaptiveMenuItem, String) -> Boolean)? = null) {
     val hasSelection = items.any { it.selected }
     val hasLeading = items.any { it.icon != null || it.leadingContent != null }
     val queryState = rememberTextFieldState()
+    LaunchedEffect(visible) { if (!visible) queryState.clearText() }
     val query = queryState.text.toString()
     val filteredItems = if (filter != null && query.isNotBlank()) {
         items.filter { filter(it, query) }
     } else {
         items
     }
-    val sheetState = rememberModalBottomSheetState(initialDetent = SheetDetent.FullyExpanded)
+    val sheetState = rememberModalBottomSheetState(
+        initialDetent = SheetDetent.Hidden,
+        detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded)
+    )
+    var wasExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        sheetState.targetDetent = if (visible) SheetDetent.FullyExpanded else SheetDetent.Hidden
+    }
     LaunchedEffect(sheetState.currentDetent) {
-        if (sheetState.currentDetent == SheetDetent.Hidden) {
-            onDismiss()
+        if (sheetState.currentDetent != SheetDetent.Hidden) {
+            wasExpanded = true
+        } else if (wasExpanded) {
+            wasExpanded = false
+            if (visible) onDismiss()
+            onHidden()
         }
     }
     MillenniumModalBottomSheet(
         state = sheetState,
+        modifier = Modifier.statusBarsPadding(),
         contentPadding = PaddingValues(top = 10.dp, bottom = 8.dp),
         contentSpacing = 4.dp) {
         Column(
-            modifier = Modifier.fillMaxWidth()) {
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
             header?.invoke()
 
             if (filter != null) {
@@ -303,7 +347,11 @@ private fun DesktopDropdownMenu(
     onExpandedChange: (Boolean) -> Unit,
     items: List<AdaptiveMenuItem>,
     menuMinWidth: Dp,
+    side: AnchorSide,
+    alignment: AnchorAlignment,
+    header: @Composable (() -> Unit)?,
     filter: ((AdaptiveMenuItem, String) -> Boolean)?,
+    passThroughOutsideClicks: Boolean = false,
     trigger: @Composable () -> Unit) {
     val queryState = rememberTextFieldState()
     LaunchedEffect(expanded) { if (!expanded) queryState.clearText() }
@@ -319,9 +367,17 @@ private fun DesktopDropdownMenu(
     MillenniumDropdownMenu(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
+        side = side,
+        alignment = alignment,
         minimumWidth = menuMinWidth,
         width = menuMinWidth,
+        passThroughOutsideClicks = passThroughOutsideClicks,
         anchor = trigger) {
+        if (header != null) {
+            MillenniumDropdownMenuHeader(showDivider = filter == null) {
+                header()
+            }
+        }
         if (filter != null) {
             MillenniumDropdownMenuHeader(showDivider = false) {
                 MillenniumDropdownMenuFilter(
@@ -342,8 +398,10 @@ private fun DesktopDropdownMenu(
                     leading = item.leadingContent
                         ?: item.icon?.let { icon -> { MillenniumDropdownMenuItemIcon(icon) } }
                         ?: if (hasLeading) ({ Spacer(Modifier.size(iconSize)) }) else null,
-                    description = item.subtitle?.let { subtitle -> { Text(subtitle) } }) {
-                    Text(item.label)
+                    description = item.subtitle?.let { subtitle ->
+                        { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }) {
+                    Text(item.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

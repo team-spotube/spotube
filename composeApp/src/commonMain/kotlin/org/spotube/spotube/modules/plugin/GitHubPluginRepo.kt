@@ -19,6 +19,7 @@ package org.spotube.spotube.modules.plugin
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import org.spotube.spotube.core.extras.kebabToTitleCase
 import org.spotube.spotube.core.network.github.GitHubClient
@@ -37,7 +38,8 @@ data class GitHubRepo(
     val description: String? = null,
     @SerialName("stargazers_count") val stargazersCount: Int = 0,
     @SerialName("html_url") val htmlUrl: String,
-    val owner: GitHubOwner)
+    val owner: GitHubOwner,
+    @Transient val socialPreviewUrl: String? = null)
 
 private val OFFICIAL_PLUGIN_OWNERS = setOf("KRTirtho", "team-spotube")
 private val VERIFIED_PLUGIN_OWNERS = setOf<String>()
@@ -45,6 +47,10 @@ private val VERIFIED_PLUGIN_OWNERS = setOf<String>()
 /** Human name for a plugin repo: `spotube-plugin-last-fm` → `Last Fm`. */
 val GitHubRepo.pluginDisplayName: String
     get() = fullName.substringAfterLast('/').removePrefix("spotube-plugin-").kebabToTitleCase()
+
+/** Plugin logo URL: the repository's custom social preview image when set, otherwise the owner's avatar. */
+val GitHubRepo.logoUrl: String
+    get() = socialPreviewUrl ?: owner.avatarUrl
 
 val GitHubRepo.isOfficialPlugin: Boolean get() = owner.login in OFFICIAL_PLUGIN_OWNERS
 
@@ -91,4 +97,10 @@ class GitHubPluginRepository(private val github: GitHubClient) {
                 params = listOf("per_page" to perPage.toString()),
             ).successBody(),
         )
+
+    suspend fun getSocialPreviewUrl(fullName: String, force: Boolean = false): String? {
+        val parts = fullName.split("/")
+        if (parts.size != 2) return null
+        return github.repoSocialPreviewUrl(parts[0], parts[1], force = force)
+    }
 }

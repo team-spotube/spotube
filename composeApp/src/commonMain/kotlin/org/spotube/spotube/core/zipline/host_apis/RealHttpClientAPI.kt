@@ -44,6 +44,12 @@ class RealHttpClientAPI : HttpClientAPI, KoinComponent {
         requestHeaders: Map<String, String>?,
         body: String?
     ): HttpResponse {
+        require(
+            url.startsWith("http://", ignoreCase = true) ||
+                url.startsWith("https://", ignoreCase = true)
+        ) {
+            "HttpClientAPI requires an absolute http(s) URL: $url"
+        }
         logger.i {
             buildString {
                 append("[${method.name.uppercase()}] $url\n")
