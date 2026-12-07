@@ -517,7 +517,11 @@ jobs:
       # Not --deployment: that fails whenever the runner's CocoaPods version differs from the one that
       # wrote Podfile.lock. A plain install still installs the pod versions pinned in Podfile.lock.
       - name: Install CocoaPods dependencies
-        run: pod install --project-directory=iosApp
+        # The stamp tells the iosApp scheme's pre-action (scripts/ensure-pods.sh) that pods are fresh,
+        # so the Xcode build doesn't run pod install a second time.
+        run: |
+          pod install --project-directory=iosApp
+          touch iosApp/Pods/.ensure-pods-stamp
 
       # Unsigned on purpose: there is no Apple developer account in CI. The IPA is meant for sideloading
       # (AltStore, Sideloadly, ...), which re-signs it with the user's own certificate.
