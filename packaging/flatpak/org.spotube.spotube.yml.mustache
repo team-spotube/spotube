@@ -95,10 +95,10 @@ modules:
         only-arches:
           - x86_64
         x-checker-data:
-          type: json
-          url: https://api.github.com/repos/team-spotube/spotube/releases/latest
-          version-query: .tag_name | sub("^v"; "")
-          url-query: '"https://github.com/team-spotube/spotube/releases/download/v" + $version + "/spotube-linux-" + $version + "-x86_64.tar.xz"'
+          type: github
+          repo: team-spotube/spotube
+          tag-pattern: '^v([0-9.]+)$'
+          asset-name: 'spotube-linux-${version}-x86_64.tar.xz'
           is-main-source: true
       - type: archive
         url: {{artifacts.linuxAarch64.url}}
@@ -106,7 +106,7 @@ modules:
         only-arches:
           - aarch64
         x-checker-data:
-          type: json
-          url: https://api.github.com/repos/team-spotube/spotube/releases/latest
-          version-query: .tag_name | sub("^v"; "")
-          url-query: '"https://github.com/team-spotube/spotube/releases/download/v" + $version + "/spotube-linux-" + $version + "-aarch64.tar.xz"'
+          type: github
+          repo: team-spotube/spotube
+          tag-pattern: '^v([0-9.]+)$'
+          asset-name: 'spotube-linux-${version}-aarch64.tar.xz'
