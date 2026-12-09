@@ -90,7 +90,10 @@ class StreamingUrlRepository(
         trackId: String,
         forceRefresh: Boolean = false
     ): StreamInfo? {
-        val queueEntry = audioPlayerQueue.queueFlow.value.firstOrNull {
+        // getQueue(), not queueFlow.value: after a cold start the player asks for the restored
+        // queue's track right after it is loaded, before the queueFlow combine has caught up, and
+        // a "not in the queue" 404 is fatal to ExoPlayer.
+        val queueEntry = audioPlayerQueue.getQueue().firstOrNull {
             it is QueueEntry.StreamingTrack && it.track.id == trackId
         } as QueueEntry.StreamingTrack?
 

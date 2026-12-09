@@ -78,8 +78,8 @@ internal class StreamProxy(
     private val streamingInProgress = mutableSetOf<String>()
     private val streamingMutex = Mutex()
 
-    private fun getTrackMetadata(trackId: String): MetadataTrack? {
-        return audioPlayerQueue.queueFlow.value
+    private suspend fun getTrackMetadata(trackId: String): MetadataTrack? {
+        return audioPlayerQueue.getQueue()
             .filterIsInstance<QueueEntry.StreamingTrack>()
             .firstOrNull { it.track.id == trackId }
             ?.track

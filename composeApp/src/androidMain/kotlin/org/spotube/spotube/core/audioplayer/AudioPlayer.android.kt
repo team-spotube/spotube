@@ -24,11 +24,17 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import org.spotube.spotube.media.PlaybackService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -64,7 +70,18 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
+    // Streams come from the local proxy, which on a cold start (process killed, then Play from the
+    // widget) first has to load the audio plugin and look the track up. ExoPlayer's default 8 s
+    // timeout fires before that finishes and fails the item as a source error.
+    @OptIn(UnstableApi::class)
     private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext)
+        .setMediaSourceFactory(
+            DefaultMediaSourceFactory(
+                DefaultDataSource.Factory(
+                    appContext,
+                    DefaultHttpDataSource.Factory()
+                        .setConnectTimeoutMs(PROXY_TIMEOUT_MS)
+                        .setReadTimeoutMs(PROXY_TIMEOUT_MS))))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -111,6 +128,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override val errorFlow: Flow<Throwable> = _error.asSharedFlow()
 
     private var lastPlaybackState = Player.STATE_IDLE
+    private var failedAttempts = 0
+    private var recoveryJob: Job? = null
 
     init {
         exoPlayer.addListener(object : Player.Listener {
@@ -128,6 +147,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
             override fun onPlayerError(error: PlaybackException) {
                 _error.tryEmit(error)
+                recoverFromError(error)
             }
 
             override fun onRepeatModeChanged(repeatMode: Int) {
@@ -158,7 +178,30 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
+    /**
+     * A failed item leaves ExoPlayer idle, and nothing restarts it, so one hiccup (the proxy not
+     * ready yet after a cold start, a slow lookup) used to end playback until the user searched
+     * the song again. Retry the item a couple of times, then move on to the next one.
+     */
+    private fun recoverFromError(error: PlaybackException) {
+        Log.w("AudioPlayer", "Playback error ${error.errorCodeName}; attempt ${failedAttempts + 1}", error)
+        failedAttempts++
+        recoveryJob?.cancel()
+        recoveryJob = scope.launch {
+            if (failedAttempts <= MAX_RETRIES) {
+                delay(RETRY_DELAY_MS * failedAttempts)
+            } else if (exoPlayer.hasNextMediaItem()) {
+                failedAttempts = 0
+                exoPlayer.seekToNextMediaItem()
+            } else {
+                return@launch
+            }
+            if (!disposed && exoPlayer.playbackState == Player.STATE_IDLE) exoPlayer.prepare()
+        }
+    }
+
     private fun syncPlaybackState(playbackState: Int) {
+        if (playbackState == Player.STATE_READY) failedAttempts = 0
         if (playbackState == Player.STATE_ENDED && lastPlaybackState != Player.STATE_ENDED) {
             _completion.tryEmit(Unit)
             _playerState.tryEmit(PlayerState.COMPLETED)
@@ -212,6 +255,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun play() {
         withContext(Dispatchers.Main) {
             ensureServiceStarted()
+            // A queue restored after the app was closed, or one whose load failed, sits idle;
+            // play() alone would do nothing for it.
+            if (exoPlayer.playbackState == Player.STATE_IDLE && exoPlayer.mediaItemCount > 0) {
+                failedAttempts = 0
+                exoPlayer.prepare()
+            }
             exoPlayer.play()
         }
     }
@@ -445,3 +494,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         _bufferingPosition.tryEmit(Duration.ZERO)
     }
 }
+
+private const val PROXY_TIMEOUT_MS = 45_000
+private const val MAX_RETRIES = 2
+private const val RETRY_DELAY_MS = 1_500L
