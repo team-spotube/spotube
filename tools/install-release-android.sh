@@ -82,8 +82,10 @@ fi
 
 # --- Signing key --------------------------------------------------------------------------------
 PROPS="composeApp/local.properties"
+grep -qE '^release\.signing\.storeFile=' "$PROPS" 2>/dev/null || PROPS="keystore/signing.properties"
 STORE="$(grep -E '^release\.signing\.storeFile=' "$PROPS" 2>/dev/null | cut -d= -f2- || true)"
-[[ -n "$STORE" ]] || die "no release signing key: add release.signing.storeFile/storePassword/keyAlias/keyPassword to $PROPS"
+[[ -n "$STORE" ]] || die "no release signing key: add release.signing.storeFile/storePassword/keyAlias/keyPassword to composeApp/local.properties"
+[[ "$STORE" = /* ]] || STORE="composeApp/$STORE" # relative paths are relative to composeApp, as in Gradle
 [[ -f "$STORE" ]] || die "the release keystore in $PROPS is missing: $STORE"
 log "Signing key: $STORE"
 

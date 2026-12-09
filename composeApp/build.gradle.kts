@@ -403,11 +403,12 @@ android {
         }
     }
 
+    // keystore/signing.properties is the committed fallback so every PC signs with the same key
+    // (an app only updates in place when the key matches); local.properties overrides it.
     val secretProps = Properties().apply {
-        val propertiesFile = project.file("local.properties")
-        if (propertiesFile.exists()) {
-            load(FileInputStream(propertiesFile))
-        }
+        listOf(rootProject.file("keystore/signing.properties"), project.file("local.properties"))
+            .filter { it.exists() }
+            .forEach { file -> FileInputStream(file).use { load(it) } }
     }
 
     signingConfigs {
