@@ -93,8 +93,13 @@ import spotube.composeapp.generated.resources.common_save
 data class PlaylistFormData(
     val name: String = "",
     val description: String = "",
-    val isPublic: Boolean = true,
-    val isCollaborating: Boolean = false,
+    /**
+     * `null` while editing a playlist whose plugin doesn't report the visibility: the update then
+     * leaves it untouched instead of guessing a value.
+     */
+    val isPublic: Boolean? = null,
+    /** Like [isPublic], but for the "others can add tracks" flag. */
+    val isCollaborating: Boolean? = null,
     val imageBase64: String = "",
     val imagePreviewUrl: String? = null,
     val source: PlaylistFormSource = PlaylistFormSource.Online
@@ -120,11 +125,13 @@ fun PlaylistFormSheet(
     var name by remember(initialData) { mutableStateOf(initialData?.name ?: "") }
     var description by remember(initialData) { mutableStateOf(initialData?.description ?: "") }
     var isPublic by remember(initialData) { mutableStateOf(initialData?.isPublic ?: true) }
+    var isPublicChanged by remember(initialData) { mutableStateOf(false) }
     var isCollaborating by remember(initialData) {
         mutableStateOf(
             initialData?.isCollaborating ?: false
         )
     }
+    var isCollaboratingChanged by remember(initialData) { mutableStateOf(false) }
     // Transient form state, like isPublic: the create sheet defaults to the caller's suggestion
     // and the edit sheet keeps whatever the edited playlist is.
     var source by remember(initialData) {
@@ -156,8 +163,16 @@ fun PlaylistFormSheet(
     val currentData = PlaylistFormData(
         name = name,
         description = description,
-        isPublic = isPublic,
-        isCollaborating = isCollaborating,
+        isPublic = submittedPlaylistFlag(
+            initialValue = initialData?.isPublic,
+            switchValue = isPublic,
+            changed = isPublicChanged,
+            editing = initialData != null),
+        isCollaborating = submittedPlaylistFlag(
+            initialValue = initialData?.isCollaborating,
+            switchValue = isCollaborating,
+            changed = isCollaboratingChanged,
+            editing = initialData != null),
         imageBase64 = imageBase64,
         imagePreviewUrl = imagePreviewUrl,
         source = source
@@ -194,9 +209,15 @@ fun PlaylistFormSheet(
             nameState = nameState,
             descriptionState = descriptionState,
             isPublic = isPublic,
-            onIsPublicChange = { isPublic = it },
+            onIsPublicChange = {
+                isPublic = it
+                isPublicChanged = true
+            },
             isCollaborating = isCollaborating,
-            onIsCollaboratingChange = { isCollaborating = it },
+            onIsCollaboratingChange = {
+                isCollaborating = it
+                isCollaboratingChanged = true
+            },
             imageBase64 = imageBase64,
             imagePreviewUrl = imagePreviewUrl,
             isProcessingImage = formState.isProcessingImage,

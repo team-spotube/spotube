@@ -56,6 +56,7 @@ import org.spotube.spotube.core.ui.component.CollectionView
 import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSheet
+import org.spotube.spotube.modules.library.playlist.canAddTracksToPlaylist
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistExportDialog
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
@@ -121,7 +122,12 @@ fun PlaylistScreen(
     val errorMessage = (state as? PlaylistScreenState.Error)?.message
     val isLoading = state is PlaylistScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())
 
-    val footerContent: (@Composable () -> Unit)? = if (isOwner && dataState != null) {
+    // Owners add tracks to their own playlists; collaborators add tracks to the ones that allow
+    // it (the plugin still enforces who is actually allowed). Without this, a collaborative
+    // playlist would be read-only for everyone except its owner.
+    val canAddTracks = dataState != null && playlist != null &&
+        canAddTracksToPlaylist(playlist, currentUserId)
+    val footerContent: (@Composable () -> Unit)? = if (canAddTracks) {
         {
             Row(
                 modifier = Modifier
@@ -211,8 +217,8 @@ fun PlaylistScreen(
                     PlaylistFormData(
                         name = it.title,
                         description = it.description.orEmpty(),
-                        isPublic = true,
-                        isCollaborating = false,
+                        isPublic = it.isPublic,
+                        isCollaborating = it.isCollaborating,
                         imagePreviewUrl = it.thumbnails.firstOrNull()?.url)
                 },
                 onSubmit = viewModel::updatePlaylist)

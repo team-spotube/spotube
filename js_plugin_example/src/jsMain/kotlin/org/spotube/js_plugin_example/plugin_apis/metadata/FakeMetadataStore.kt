@@ -378,6 +378,18 @@ object FakeMetadataStore {
         savedPlaylistIds.remove(id)
     }
 
+    fun addTracksToPlaylist(playlistId: String, trackIds: List<String>) {
+        val playlist = playlists[playlistId] ?: return
+        trackIds.filter { it in tracks }.forEach { trackId ->
+            if (trackId !in playlist.trackIds) playlist.trackIds.add(trackId)
+        }
+    }
+
+    fun removeTracksFromPlaylist(playlistId: String, trackIds: List<String>) {
+        val playlist = playlists[playlistId] ?: return
+        playlist.trackIds.removeAll(trackIds.toSet())
+    }
+
     fun recommendationsBasedOnTracks(seedTrackIds: List<String>, limit: Int): List<MetadataTrack> {
         if (tracks.isEmpty()) return emptyList()
         val seedTracks = seedTrackIds.mapNotNull { tracks[it] }
@@ -487,7 +499,8 @@ object FakeMetadataStore {
             ownerId = "user-2",
             thumbnail = "https://picsum.photos/seed/playlist-1/300/300",
             isPublic = true,
-            isCollaborating = false,
+            // Owned by another user and collaborative: exercises the collaborator side of the UI.
+            isCollaborating = true,
             trackIds = tracks.keys.take(10).toMutableList(),
         )
 
@@ -592,6 +605,8 @@ object FakeMetadataStore {
             trackCount = trackIds.count { it in tracks },
             externalUri = "https://example.com/playlist/$id",
             owner = users[ownerId]?.toModel(),
+            isPublic = isPublic,
+            isCollaborating = isCollaborating,
         )
     }
 }
