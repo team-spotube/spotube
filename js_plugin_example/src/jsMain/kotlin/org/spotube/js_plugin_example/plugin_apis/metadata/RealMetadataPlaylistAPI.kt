@@ -100,13 +100,13 @@ class RealMetadataPlaylistAPI : MetadataPlaylistAPI {
         playlistId: String,
         trackIds: List<String>
     ) {
-        TODO("Not yet implemented")
+        FakeMetadataStore.addTracksToPlaylist(playlistId, trackIds)
     }
 
     override suspend fun removeTracksFromPlaylist(
         playlistId: String,
         trackIds: List<String>
     ) {
-        TODO("Not yet implemented")
+        FakeMetadataStore.removeTracksFromPlaylist(playlistId, trackIds)
     }
 }

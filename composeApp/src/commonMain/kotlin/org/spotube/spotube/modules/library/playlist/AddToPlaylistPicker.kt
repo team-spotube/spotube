@@ -109,9 +109,9 @@ fun AddToPlaylistPicker(
             isLoading = true
             scope.launch {
                 val result = libraryRepository.savedPlaylists()
-                playlists = result?.items?.filter {
-                    currentUserId != null && it.owner?.id == currentUserId
-                } ?: emptyList()
+                // Playlists you can contribute to: your own and the collaborative ones you follow.
+                playlists = result?.items?.filter { canAddTracksToPlaylist(it, currentUserId) }
+                    ?: emptyList()
                 isLoading = false
             }
         }

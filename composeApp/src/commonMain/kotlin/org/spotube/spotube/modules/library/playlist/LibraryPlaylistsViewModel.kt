@@ -296,8 +296,8 @@ class LibraryPlaylistsViewModel(
                 repository.createPlaylist(
                     name = data.name,
                     description = data.description.ifBlank { null },
-                    isPublic = data.isPublic,
-                    isCollaborating = data.isCollaborating,
+                    isPublic = data.isPublic ?: true,
+                    isCollaborating = data.isCollaborating ?: false,
                     imageBase64 = data.imageBase64,
                     trackIds = emptyList()
                 )

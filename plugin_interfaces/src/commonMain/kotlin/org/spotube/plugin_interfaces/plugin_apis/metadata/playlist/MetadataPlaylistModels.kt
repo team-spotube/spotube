@@ -29,5 +29,12 @@ data class MetadataPlaylist (
     val thumbnails: List<Thumbnail>,
     val trackCount: Int,
     val externalUri: String?,
-    val owner: MetadataUser?
+    val owner: MetadataUser?,
+    /** Whether anyone can find this playlist. `null` when the plugin doesn't report it. */
+    val isPublic: Boolean? = null,
+    /**
+     * Whether people other than the owner can add tracks. `null` when the plugin doesn't report
+     * it, in which case the app must not overwrite the plugin's value when editing a playlist.
+     */
+    val isCollaborating: Boolean? = null
 )
