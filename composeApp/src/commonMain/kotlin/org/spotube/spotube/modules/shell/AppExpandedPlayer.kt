@@ -602,7 +602,7 @@ fun AppExpandedPlayer(
                     MillenniumIconButton(
                         onClick = ::onShuffleToggle,
                         enabled = !isJamGuest,
-                        style = MillenniumIconButtonStyle.Quiet
+                        style = if (playerUiState.isShuffling) MillenniumIconButtonStyle.Secondary else MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(
                             Iconsax.IconsaxShuffle,
