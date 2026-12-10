@@ -87,6 +87,8 @@ fun CollectionDetails(
     onShufflePlay: () -> Unit,
     onAddToQueue: () -> Unit,
     isPlaying: Boolean = false,
+    /** This collection is playing with shuffle on: the Shuffle button shows as active. */
+    isShuffling: Boolean = false,
     /** Guest in a jam session: play/shuffle are replaced by Add to Jam. */
     isJamGuest: Boolean = false,
     onAddToJam: (() -> Unit)? = null,
@@ -151,9 +153,13 @@ fun CollectionDetails(
                         modifier = modifier,
                         onClick = onShufflePlay,
                         loading = isShuffleLoading,
-                        style = MillenniumButtonStyle.Secondary
+                        style = if (isShuffling) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary
                     ) {
-                        AppIcon(imageVector = Iconsax.IconsaxShuffle, contentDescription = stringResource(Res.string.collection_details_shuffle_play))
+                        AppIcon(
+                            imageVector = Iconsax.IconsaxShuffle,
+                            contentDescription = stringResource(
+                                if (isShuffling) Res.string.player_disable_shuffle_content_description
+                                else Res.string.collection_details_shuffle_play))
                         TextWithShimmer(text = stringResource(Res.string.collection_details_shuffle))
                     }
                 }

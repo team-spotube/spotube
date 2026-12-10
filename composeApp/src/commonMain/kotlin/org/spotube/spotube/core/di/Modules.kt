@@ -327,6 +327,7 @@ val sharedModules = module {
             savedTracksRepository = get(),
             artistRepository = get(),
             audioPlayerQueue = get(),
+            audioPlayer = get(),
             blacklistRepository = get())
     }
     singleOf(::MatchedTracksRepository) { bind<TrackSourceRepository>() }

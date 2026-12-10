@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.map
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
-import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
@@ -52,15 +51,12 @@ fun SavedTracksScreen(
         .collectAsStateWithLifecycle(initialValue = false)
     val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }
         .collectAsStateWithLifecycle(initialValue = false)
-    val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
     val trackOptionsContext by viewModel.trackOptionsContext.collectAsStateWithLifecycle()
     val showAddToPlaylistPicker by viewModel.showAddToPlaylistPicker.collectAsStateWithLifecycle()
 
     val dataState = state as? SavedTracksScreenState.Data
-    val isPlaying = currentCollectionEntry is QueueCollectionEntry.SavedTracks &&
-        playerState == PlayerState.PLAYING
 
     val errorMessage = (state as? SavedTracksScreenState.Error)?.message
     val isLoading = state is SavedTracksScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())
@@ -79,7 +75,8 @@ fun SavedTracksScreen(
         onPlay = viewModel::playSavedTracks,
         onShufflePlay = viewModel::shufflePlaySavedTracks,
         onAddToQueue = viewModel::addSavedTracksToQueue,
-        isPlaying = isPlaying,
+        isPlaying = playbackUiState.isPlaying,
+        isShuffling = playbackUiState.isShuffling,
         isFollowing = false,
         onFollowClick = {},
         showFollowButton = false,

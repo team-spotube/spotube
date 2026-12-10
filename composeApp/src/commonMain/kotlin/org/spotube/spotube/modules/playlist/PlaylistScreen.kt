@@ -79,7 +79,6 @@ fun PlaylistScreen(
         .collectAsStateWithLifecycle(initialValue = false)
     val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }
         .collectAsStateWithLifecycle(initialValue = false)
-    val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     val savedPlaylistIds by viewModel.savedPlaylistIds.collectAsStateWithLifecycle()
     val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
@@ -115,8 +114,6 @@ fun PlaylistScreen(
     val ownerImageURL = owner?.thumbnails?.firstOrNull()?.url
     val isOwner = currentUserId != null && playlist?.owner?.id == currentUserId
     val artworkUrl = playlist?.thumbnails?.firstOrNull()?.url.orEmpty()
-    val isPlaying = currentCollectionEntry?.id == playlistId &&
-        playerState == PlayerState.PLAYING
 
     val errorMessage = (state as? PlaylistScreenState.Error)?.message
     val isLoading = state is PlaylistScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())
@@ -157,7 +154,8 @@ fun PlaylistScreen(
         onPlay = viewModel::playPlaylist,
         onShufflePlay = viewModel::shufflePlayPlaylist,
         onAddToQueue = viewModel::addPlaylistToQueue,
-        isPlaying = isPlaying,
+        isPlaying = playbackUiState.isPlaying,
+        isShuffling = playbackUiState.isShuffling,
         isFollowing = savedPlaylistIds.contains(playlistId),
         isFollowLoading = dataState?.isSaving == true,
         onFollowClick = viewModel::toggleSavedPlaylist,
