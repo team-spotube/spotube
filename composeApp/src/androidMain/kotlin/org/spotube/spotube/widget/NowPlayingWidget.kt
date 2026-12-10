@@ -37,7 +37,6 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.os.SystemClock
 import android.util.Log
-import android.view.KeyEvent
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
@@ -98,11 +97,22 @@ object NowPlayingWidget : KoinComponent {
     private const val MIN_TEXT_CONTRAST = 4.5
 
     const val ACTION_PAUSE = "org.spotube.spotube.widget.PAUSE"
+    const val ACTION_PLAY = "org.spotube.spotube.widget.PLAY"
     const val ACTION_NEXT = "org.spotube.spotube.widget.NEXT"
     const val ACTION_PREVIOUS = "org.spotube.spotube.widget.PREVIOUS"
     const val ACTION_REMOTE_TOGGLE = "org.spotube.spotube.widget.REMOTE_TOGGLE"
     const val ACTION_REMOTE_NEXT = "org.spotube.spotube.widget.REMOTE_NEXT"
     const val ACTION_REMOTE_PREVIOUS = "org.spotube.spotube.widget.REMOTE_PREVIOUS"
+
+    /**
+     * Play is a broadcast, not a media button: [NowPlayingWidgetActionReceiver] then starts
+     * [PlaybackService] as a foreground service and runs the app's own play path. Media3 hands
+     * media buttons to the raw ExoPlayer the session wraps, and
+     * [androidx.media3.common.Player.play] only sets playWhenReady: after the app had been swiped
+     * out of recents the queue was restored into an idle player, so Play set a flag and nothing
+     * played. The pause/next/previous buttons use 1-3 and Play 4.
+     */
+    private const val PLAY_REQUEST_CODE = 10
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
@@ -172,10 +182,11 @@ object NowPlayingWidget : KoinComponent {
         spinStartedAt = 0L
     }
 
-    /** Runs Pause / Next / Previous on this device's player directly. See [mediaButton] for Play. */
+    /** Runs Play / Pause / Next / Previous on this device's player directly. */
     suspend fun handleLocal(action: String) {
         val player = get<AudioPlayerInterface>()
         when (action) {
+            ACTION_PLAY -> player.play()
             ACTION_PAUSE -> player.pause()
             ACTION_NEXT -> player.skipToNext()
             ACTION_PREVIOUS -> player.skipToPrevious()
@@ -407,7 +418,7 @@ object NowPlayingWidget : KoinComponent {
             when {
                 remote -> broadcast(context, ACTION_REMOTE_TOGGLE, 1)
                 playing -> broadcast(context, ACTION_PAUSE, 4)
-                state.title != null -> mediaButton(context, KeyEvent.KEYCODE_MEDIA_PLAY)
+                state.title != null -> broadcast(context, ACTION_PLAY, PLAY_REQUEST_CODE)
                 else -> openApp(context) // nothing loaded: playing would not start the service
             })
         setOnClickPendingIntent(
@@ -423,24 +434,6 @@ object NowPlayingWidget : KoinComponent {
             context,
             0,
             Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-
-    /**
-     * Play is a media-button event for [PlaybackService]: the system refuses a plain background
-     * service start, so with the app not running playback would start without its foreground
-     * service. Media3 handles the event and promotes the service itself once playback begins.
-     *
-     * Only Play may go this way. A foreground-service start obliges the service to call
-     * startForeground within seconds, which Media3 does only when playing; pausing or skipping
-     * through it crashes the app about ten seconds later. So those never start the service.
-     */
-    private fun mediaButton(context: Context, keyCode: Int): PendingIntent =
-        PendingIntent.getForegroundService(
-            context,
-            keyCode,
-            Intent(Intent.ACTION_MEDIA_BUTTON)
-                .setComponent(ComponentName(context, PlaybackService::class.java))
-                .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     /** Handled by the non-exported [NowPlayingWidgetActionReceiver], which runs in this process. */

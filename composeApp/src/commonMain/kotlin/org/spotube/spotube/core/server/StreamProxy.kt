@@ -58,6 +58,7 @@ import okio.buffer
 import okio.use
 import org.koin.core.component.KoinComponent
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 internal class StreamProxy(
@@ -72,6 +73,10 @@ internal class StreamProxy(
 
     companion object {
         private const val HOST = "127.0.0.1"
+
+        // How long a single stream request may wait for the audio plugin to become resolvable.
+        private val RESOLVE_WAIT = 10.seconds
+        private val RESOLVE_RETRY_DELAY = 500.milliseconds
     }
 
     private val fileSystem = FileSystem.SYSTEM
@@ -93,6 +98,10 @@ internal class StreamProxy(
             return
         }
 
+        PlayTrace.log(
+            "proxy: $requestMethod /stream/$trackId from=${call.request.local.remoteHost} " +
+                "range=${call.request.headers[HttpHeaders.Range]} caching=${isCachingEnabled()}"
+        )
         logger.i {
             "[Req] $requestMethod /stream/$trackId from=${call.request.local.remoteHost} " +
                 "version=${call.request.local.version} range=${call.request.headers[HttpHeaders.Range]} " +
@@ -159,16 +168,49 @@ internal class StreamProxy(
         doStreamFromUpstream(call, trackId, requestMethod)
     }
 
+    /**
+     * Resolving needs the audio plugin and its host. Right after the process was recreated (Play
+     * from the widget with the app cleared from recents) they are not usable yet, and the first
+     * lookup comes back empty: answering 404 turned that into an ExoPlayer source error, which
+     * retried, failed, and skipped through the queue. Wait for the plugin instead of failing the
+     * player's very first request.
+     */
+    private suspend fun resolveWithRetry(trackId: String): StreamInfo? {
+        val start = TimeSource.Monotonic.markNow()
+        var attempt = 0
+        while (true) {
+            val info = runCatching {
+                streamingUrlRepository.resolveStreamInfo(trackId, forceRefresh = attempt > 0)
+            }.onFailure {
+                logger.w(it) { "Resolving track $trackId threw" }
+                PlayTrace.log("proxy: resolving $trackId threw: $it")
+            }.getOrNull()
+            if (info != null) return info
+            if (start.elapsedNow() >= RESOLVE_WAIT) return null
+            attempt++
+            logger.d { "Track $trackId not resolvable yet (attempt $attempt); waiting for the plugin" }
+            if (attempt == 1 || attempt % 10 == 0) {
+                PlayTrace.log("proxy: $trackId not resolvable yet (attempt $attempt), waiting")
+            }
+            delay(RESOLVE_RETRY_DELAY)
+        }
+    }
+
     private suspend fun doStreamFromUpstream(call: ApplicationCall, trackId: String, requestMethod: HttpMethod) {
         val resolveStart = TimeSource.Monotonic.markNow()
-        val streamInfo = streamingUrlRepository.resolveStreamInfo(trackId)
+        val streamInfo = resolveWithRetry(trackId)
         logger.i {
             "[Req] resolved stream for $trackId in ${resolveStart.elapsedNow()}: " +
                 "protocol=${streamInfo?.protocol} codec=${streamInfo?.codec} container=${streamInfo?.container} " +
                 "url=${streamInfo?.url?.take(120)}"
         }
+        PlayTrace.log(
+            "proxy: $trackId resolved after ${resolveStart.elapsedNow()} -> " +
+                (streamInfo?.let { "${it.protocol} ${it.url.take(80)}" } ?: "NOTHING")
+        )
         if (streamInfo == null) {
             logger.w { "Unable to resolve stream for track $trackId" }
+            PlayTrace.log("proxy: answering 404 for $trackId")
             call.respond(HttpStatusCode.NotFound, "Unable to resolve stream for track $trackId")
             return
         }
@@ -359,6 +401,7 @@ internal class StreamProxy(
                     }
 
                     logger.w { "Upstream stream request failed for track $trackId with status ${response.status.value}" }
+                    PlayTrace.log("proxy: upstream ${response.status.value} for $trackId (${currentUrl.take(80)})")
                     streamingUrlRepository.invalidateCachedStreamUrl(trackId, currentUrl)
 
                     if (!attemptedRefresh) {

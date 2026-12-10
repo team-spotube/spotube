@@ -18,12 +18,13 @@
 package org.spotube.spotube.media
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
-import android.os.Process
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
@@ -56,13 +57,15 @@ import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.widget.WidgetTrace
+import org.spotube.spotube.widget.NowPlayingWidget
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.notification_playback_channel_description
 import spotube.composeapp.generated.resources.notification_playback_channel_name
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService(), KoinComponent {
-    private var taskRemoved = false
+    private var placeholder: Notification? = null
 
 
     private val audioPlayer = inject<AudioPlayerInterface>().value as AudioPlayer
@@ -75,6 +78,8 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "onCreate")
+        running = this
+        WidgetTrace.log(this, "service created")
 
         createNotificationChannel()
 
@@ -99,7 +104,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 
         // Short-lived placeholder until Media3 posts the playback notification. No localized text:
         // loading it here would block the main thread (see createNotificationChannel).
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        placeholder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Spotube")
             .setSmallIcon(R.drawable.ic_stat_spotube)
             .setContentIntent(sessionActivity)
@@ -111,11 +116,24 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         // the startForegroundService call site. Don't crash: playback keeps
         // running in-process, just without the notification until the app is
         // foregrounded and the service can start properly.
-        try {
-            startForeground(NOTIFICATION_ID, notification)
-        } catch (e: Exception) {
-            Log.w(TAG, "startForeground not allowed; continuing without notification", e)
-        }
+        ensureForeground("onCreate")
+
+        // A media app that is playing but is not a foreground service is a background service,
+        // and Android kills those: the song stops on its own, usually right after the task goes
+        // away, with nothing left on screen but the launcher's last widget frame. Media3
+        // promotes the service when playback starts, but that promotion is refused when the
+        // service was started from the background, so re-assert it on every play.
+        audioPlayer.player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                WidgetTrace.log(
+                    this@PlaybackService,
+                    "isPlaying=$isPlaying foreground=${isServiceForeground()}",
+                )
+                // Media3 leaves the foreground when playback pauses, so every play has to be able
+                // to promote the service again.
+                if (isPlaying) ensureForeground("play")
+            }
+        })
 
         librarySession =
             MediaLibrarySession.Builder(this, audioPlayer.player, LibrarySessionCallback())
@@ -159,20 +177,102 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession =
         librarySession
 
+    /**
+     * The widget's Play button lands here.
+     *
+     * It used to be a media-button intent, and Media3 forwards those straight to the raw ExoPlayer
+     * this session is built on: [Player.play] only sets playWhenReady and never prepares, so after
+     * the app had been swiped out of recents (the queue is restored into an *idle* player) the
+     * press set a flag and nothing played. Run the app's own play path instead: it waits for the
+     * restored queue and prepares it.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_PLAY_FROM_WIDGET) {
+            Log.i(TAG, "Play from widget")
+            WidgetTrace.log(this, "onStartCommand: ${intent?.action}")
+            serviceScope.launch {
+                runCatching { audioPlayer.play() }
+                    .onFailure { WidgetTrace.log(this@PlaybackService, "play() threw: $it") }
+            }
+            return START_STICKY
+        }
+        WidgetTrace.log(this, "onStartCommand: ${intent?.action}")
+        return super.onStartCommand(intent, flags, startId)
+    }
+
     override fun onDestroy() {
         Log.i(TAG, "onDestroy")
+        WidgetTrace.log(this, "service destroyed")
+        if (running === this) running = null
         removeSession(librarySession)
         librarySession.release()
         super.onDestroy()
-        // Swiping the app out of recents should fully close it: Android otherwise keeps this
-        // process cached with the proxy server, jam client and every singleton still alive.
-        if (taskRemoved) Process.killProcess(Process.myPid())
     }
 
+    /**
+     * Clearing the app out of recents pauses the music — and says so.
+     *
+     * The job here used to be "survive the swipe": pause, stop the service and even kill the
+     * process, then later never stop at all. Neither is honest. Swiping away *is* a pause for the
+     * user, and the widget must show a paused song rather than the frame the launcher was left with;
+     * what must keep working is Play from the widget afterwards, which starts a fresh process on its
+     * own ([ACTION_PLAY_FROM_WIDGET]).
+     *
+     * The pause is done on the main thread, synchronously: this callback is the last thing some ROMs
+     * deliver before killing the process, so anything posted to a coroutine may never run. Pausing
+     * also writes the position for the next process to resume from
+     * ([org.spotube.spotube.core.audioplayer.AudioPlayer.play]).
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        taskRemoved = true
-        pauseAllPlayersAndStopSelf()
+        val player = audioPlayer.player
+        WidgetTrace.log(
+            this,
+            "task removed: playWhenReady=${player.playWhenReady} state=${player.playbackState} " +
+                "isPlaying=${player.isPlaying} items=${player.mediaItemCount} " +
+                "pos=${player.currentPosition} foreground=${isServiceForeground()}",
+        )
+        if (player.playWhenReady || player.isPlaying) {
+            runCatching {
+                player.pause()
+                WidgetTrace.log(this, "task removed: paused at ${player.currentPosition}ms")
+            }.onFailure { WidgetTrace.log(this, "task removed: pause failed: $it") }
+        }
+        // Repaint now while the process is still here: the launcher keeps the last widget frame,
+        // and a spinning disc over silence is what "it plays but there is no sound" looked like.
+        runCatching { NowPlayingWidget.startIfPlaced(this) }
+            .onFailure { WidgetTrace.log(this, "task removed: widget repaint failed: $it") }
     }
+
+    /**
+     * Promote the service to the foreground if it is not already there.
+     *
+     * `startForeground` is idempotent, but calling it while Media3 is already showing the playback
+     * notification would replace it with the placeholder, so check first and leave Media3's own
+     * promotion alone.
+     */
+    private fun ensureForeground(reason: String) {
+        // Media3 promotes the service itself when playback starts, and calling startForeground
+        // again would replace its play/pause notification with this placeholder: only step in
+        // when the service really is not in the foreground.
+        if (isServiceForeground()) return
+        val notification = placeholder ?: return
+        try {
+            startForeground(NOTIFICATION_ID, notification)
+            WidgetTrace.log(this, "startForeground ok ($reason)")
+        } catch (e: Exception) {
+            Log.w(TAG, "startForeground not allowed; continuing without notification", e)
+            WidgetTrace.log(this, "startForeground refused ($reason): $e")
+        }
+    }
+
+    /** Whether this service is currently running in the foreground (own-process query only). */
+    @Suppress("DEPRECATION")
+    private fun isServiceForeground(): Boolean = runCatching {
+        getSystemService(ActivityManager::class.java)
+            ?.getRunningServices(Int.MAX_VALUE)
+            ?.any { it.foreground && it.service.className == PlaybackService::class.java.name }
+            ?: false
+    }.getOrDefault(false)
 
     private inner class LibrarySessionCallback : MediaLibrarySession.Callback {
 
@@ -458,5 +558,36 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         private const val TAG = "PlaybackService"
         private const val CHANNEL_ID = "spotube_playback"
         private const val NOTIFICATION_ID = 1
+
+        /**
+         * Sent by the home-screen widget's Play button. A custom action, not a media button: see
+         * [onStartCommand].
+         */
+        const val ACTION_PLAY_FROM_WIDGET = "org.spotube.spotube.media.PLAY_FROM_WIDGET"
+
+        /** The live service, so playback can promote it without an Intent round trip. */
+        @Volatile
+        private var running: PlaybackService? = null
+
+        /**
+         * Puts the running service into the foreground right now and reports whether it is there.
+         *
+         * Called immediately before the player is told to play. From Android 15 (API 35) up, an app
+         * may only request audio focus while it is the top app *or running a foreground service*;
+         * Media3 drops the foreground state every time playback pauses, so a Play from the widget in
+         * a background process used to ask for focus while not a foreground service at all. The
+         * request came back failed, the player still reported `isPlaying=true`, and the phone stayed
+         * silent.
+         *
+         * Doing it here, on the calling thread, closes that window: a startService round trip would
+         * land on the main looper after the player had already asked for focus.
+         */
+        fun promoteIfRunning(reason: String): Boolean {
+            val service = running ?: return false
+            return runCatching {
+                service.ensureForeground(reason)
+                service.isServiceForeground()
+            }.getOrDefault(false)
+        }
     }
 }

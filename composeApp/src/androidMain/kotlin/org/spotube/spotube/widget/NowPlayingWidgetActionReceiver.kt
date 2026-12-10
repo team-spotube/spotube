@@ -21,11 +21,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import org.spotube.spotube.core.remote.RemoteControlCommand
+import org.spotube.spotube.media.PlaybackService
 
 /**
- * Runs the widget's Pause / Next / Previous, on this device or, while remote-controlling another
+ * Runs the widget's Play / Pause / Next / Previous, on this device or, while remote-controlling another
  * Spotube device, on that one. Not exported: these actions must stay unreachable by other apps
  * (the provider itself has to be exported for the system's widget broadcasts).
  */
@@ -38,17 +40,42 @@ class NowPlayingWidgetActionReceiver : BroadcastReceiver() {
             NowPlayingWidget.ACTION_REMOTE_PREVIOUS -> RemoteControlCommand.SkipPrevious
             else -> null
         }
+        WidgetTrace.log(context, "click action=$action remote=$remoteCommand")
+        if (action == NowPlayingWidget.ACTION_PLAY && remoteCommand == null) {
+            startPlaybackService(context)
+        }
         val pending = goAsync()
         NowPlayingWidget.start(context)
         NowPlayingWidget.scope.launch {
             try {
                 if (remoteCommand != null) NowPlayingWidget.sendRemote(remoteCommand)
                 else NowPlayingWidget.handleLocal(action)
+                WidgetTrace.log(context, "action $action returned")
             } catch (e: Exception) {
+                WidgetTrace.log(context, "action $action failed: $e")
                 Log.w("NowPlayingWidget", "Widget action $action failed", e)
             } finally {
                 pending.finish()
             }
+        }
+    }
+
+    /**
+     * Play must hold a foreground service, or the system kills playback once the click is over: the
+     * app has no activity and nothing else keeping it alive.
+     *
+     * A refusal (Android 12+ blocks some background foreground-service starts) is traced instead
+     * of thrown: the play itself runs in-process right after this, just without the service.
+     */
+    private fun startPlaybackService(context: Context) {
+        try {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, PlaybackService::class.java)
+                    .setAction(PlaybackService.ACTION_PLAY_FROM_WIDGET))
+            WidgetTrace.log(context, "foreground service start requested")
+        } catch (e: Exception) {
+            WidgetTrace.log(context, "foreground service start refused: $e")
         }
     }
 }
