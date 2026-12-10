@@ -18,9 +18,15 @@
 package org.spotube.spotube.core.playback
 
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.spotube.spotube.modules.album.AlbumRepository
 import org.spotube.spotube.modules.artist.ArtistRepository
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
@@ -34,18 +40,33 @@ class CollectionPlaybackHelper(
     private val savedTracksRepository: SavedTracksRepository,
     private val artistRepository: ArtistRepository,
     private val audioPlayerQueue: AudioPlayerQueue,
+    private val audioPlayer: AudioPlayerInterface,
     private val blacklistRepository: BlacklistRepository) {
     suspend fun playAlbum(albumId: String, shuffle: Boolean = false) {
-        if (!shuffle && audioPlayerQueue.isAlbumPlaying(albumId)) return
-        val entries = fetchAllAlbumTracks(albumId).let { if (shuffle) it.shuffled() else it }
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.load(
-                entries = entries,
-                autoPlay = true,
-                startPosition = 0,
-                collectionEntry = QueueCollectionEntry.Album(albumId))
+        startCollection(audioPlayerQueue, audioPlayer, QueueCollectionEntry.Album(albumId), shuffle) {
+            fetchAllAlbumTracks(albumId)
         }
     }
+
+    /** A collection page's Play/Pause button; false when [collection] isn't the active one. */
+    suspend fun togglePlayback(collection: QueueCollectionEntry): Boolean =
+        togglePlaybackOf(audioPlayerQueue, audioPlayer, collection)
+
+    /** A collection page's Shuffle button; false when [collection] isn't the active one. */
+    suspend fun toggleShuffle(collection: QueueCollectionEntry): Boolean =
+        toggleShuffleOf(audioPlayerQueue, audioPlayer, collection)
+
+    fun isActive(collection: QueueCollectionEntry): Boolean =
+        collectionButtonsStateNow(audioPlayerQueue, audioPlayer, collection).isActive
+
+    /** What [collection]'s page buttons show; the same rules as [togglePlayback]/[toggleShuffle]. */
+    fun buttonsState(collection: QueueCollectionEntry): Flow<CollectionButtonsState> = combine(
+        audioPlayerQueue.currentCollectionEntryFlow,
+        audioPlayer.playlistFlow.map { it.isEmpty() }.distinctUntilChanged(),
+        audioPlayer.playerStateFlow,
+        audioPlayer.shuffleModeFlow) { current, queueIsEmpty, state, shuffle ->
+        collectionButtonsState(collection, current, queueIsEmpty, state, shuffle)
+    }.distinctUntilChanged()
 
     suspend fun addAlbumToQueue(albumId: String) {
         val entries = fetchAllAlbumTracks(albumId)
@@ -88,14 +109,8 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun playPlaylist(playlistId: String, shuffle: Boolean = false) {
-        if (!shuffle && audioPlayerQueue.isPlaylistPlaying(playlistId)) return
-        val entries = fetchAllPlaylistTracks(playlistId).let { if (shuffle) it.shuffled() else it }
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.load(
-                entries = entries,
-                autoPlay = true,
-                startPosition = 0,
-                collectionEntry = QueueCollectionEntry.Playlist(playlistId))
+        startCollection(audioPlayerQueue, audioPlayer, QueueCollectionEntry.Playlist(playlistId), shuffle) {
+            fetchAllPlaylistTracks(playlistId)
         }
     }
 
@@ -140,14 +155,8 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun playSavedTracks(shuffle: Boolean = false) {
-        if (!shuffle && audioPlayerQueue.isSavedTracksPlaying()) return
-        val entries = fetchAllSavedTracks().let { if (shuffle) it.shuffled() else it }
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.load(
-                entries = entries,
-                autoPlay = true,
-                startPosition = 0,
-                collectionEntry = QueueCollectionEntry.SavedTracks)
+        startCollection(audioPlayerQueue, audioPlayer, QueueCollectionEntry.SavedTracks, shuffle) {
+            fetchAllSavedTracks()
         }
     }
 
@@ -319,6 +328,85 @@ class CollectionPlaybackHelper(
         blacklistedArtistIds: Set<String>): Boolean {
         return track.id in blacklistedTrackIds || track.artists.any { it.id in blacklistedArtistIds }
     }
+}
+
+/**
+ * What a collection page's Play/Pause and Shuffle buttons show and act on. The buttons control
+ * the collection only while it is [isActive]: the queue was started from it and isn't empty.
+ */
+data class CollectionButtonsState(
+    val isActive: Boolean = false,
+    /** The same rule as the player bar's play button: only PLAYING shows Pause and pauses. */
+    val isPlaying: Boolean = false,
+    val isShuffling: Boolean = false)
+
+internal fun collectionButtonsState(
+    collection: QueueCollectionEntry,
+    currentCollection: QueueCollectionEntry?,
+    queueIsEmpty: Boolean,
+    playerState: PlayerState,
+    shuffleMode: Boolean): CollectionButtonsState {
+    val active = currentCollection == collection && !queueIsEmpty
+    if (!active) return CollectionButtonsState()
+    return CollectionButtonsState(
+        isActive = true,
+        isPlaying = playerState == PlayerState.PLAYING,
+        isShuffling = shuffleMode)
+}
+
+internal fun collectionButtonsStateNow(
+    audioPlayerQueue: AudioPlayerQueue,
+    audioPlayer: AudioPlayerInterface,
+    collection: QueueCollectionEntry): CollectionButtonsState = collectionButtonsState(
+    collection,
+    audioPlayerQueue.currentCollectionEntryFlow.value,
+    audioPlayer.playlistFlow.value.isEmpty(),
+    audioPlayer.playerStateFlow.value,
+    audioPlayer.shuffleModeFlow.value)
+
+/**
+ * Plays [collection] from the start, or a shuffled copy of it. Play leaves the active
+ * collection alone (it is already loaded); a queue that was emptied is loaded again.
+ */
+internal suspend fun startCollection(
+    audioPlayerQueue: AudioPlayerQueue,
+    audioPlayer: AudioPlayerInterface,
+    collection: QueueCollectionEntry,
+    shuffle: Boolean,
+    fetchEntries: suspend () -> List<QueueEntry>) {
+    if (!shuffle && collectionButtonsStateNow(audioPlayerQueue, audioPlayer, collection).isActive) return
+
+    val entries = fetchEntries().let { if (shuffle) it.shuffled() else it }
+    if (entries.isEmpty()) return
+    audioPlayerQueue.load(entries = entries, autoPlay = true, startPosition = 0, collectionEntry = collection)
+}
+
+/**
+ * A collection page's Play/Pause button: pauses or resumes [collection] when it is active.
+ * Returns false (and does nothing) otherwise, so the caller can start it.
+ */
+internal suspend fun togglePlaybackOf(
+    audioPlayerQueue: AudioPlayerQueue,
+    audioPlayer: AudioPlayerInterface,
+    collection: QueueCollectionEntry): Boolean {
+    val buttons = collectionButtonsStateNow(audioPlayerQueue, audioPlayer, collection)
+    if (!buttons.isActive) return false
+    if (buttons.isPlaying) audioPlayer.pause() else audioPlayer.play()
+    return true
+}
+
+/**
+ * A collection page's Shuffle button: switches the player's shuffle mode when [collection] is
+ * active. Returns false (and does nothing) otherwise, so the caller can start it.
+ */
+internal suspend fun toggleShuffleOf(
+    audioPlayerQueue: AudioPlayerQueue,
+    audioPlayer: AudioPlayerInterface,
+    collection: QueueCollectionEntry): Boolean {
+    val buttons = collectionButtonsStateNow(audioPlayerQueue, audioPlayer, collection)
+    if (!buttons.isActive) return false
+    audioPlayer.shuffle(!buttons.isShuffling)
+    return true
 }
 
 internal sealed interface StartFromTrack {

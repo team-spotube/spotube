@@ -208,15 +208,14 @@ class SavedTracksViewModel(
     }
 
     fun playSavedTracks() {
-        remotePlaybackController.requestCollectionPlay(RemoteCollectionType.SavedTracks, SAVED_TRACKS_COLLECTION_ID, "Saved Tracks")
+        remotePlaybackController.requestCollectionPlayPause(RemoteCollectionType.SavedTracks, SAVED_TRACKS_COLLECTION_ID, "Saved Tracks")
     }
 
     fun shufflePlaySavedTracks() {
-        remotePlaybackController.requestCollectionPlay(
+        remotePlaybackController.requestCollectionShuffle(
             RemoteCollectionType.SavedTracks,
             SAVED_TRACKS_COLLECTION_ID,
-            "Saved Tracks",
-            shuffle = true)
+            "Saved Tracks")
     }
 
     fun addSavedTracksToQueue() {

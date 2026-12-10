@@ -20,11 +20,14 @@ package org.spotube.spotube.core.remote
 import co.touchlab.kermit.Logger
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.playback.CollectionButtonsState
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,8 +38,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
@@ -57,6 +61,14 @@ enum class RemoteCollectionType {
     Album,
     ArtistTopTracks,
     SavedTracks,
+}
+
+/** The queue's collection entry for this collection; null for artist top tracks, which have none. */
+fun RemoteCollectionType.queueCollectionEntry(id: String): QueueCollectionEntry? = when (this) {
+    RemoteCollectionType.Playlist -> QueueCollectionEntry.Playlist(id)
+    RemoteCollectionType.Album -> QueueCollectionEntry.Album(id)
+    RemoteCollectionType.SavedTracks -> QueueCollectionEntry.SavedTracks
+    RemoteCollectionType.ArtistTopTracks -> null
 }
 
 /**
@@ -98,6 +110,10 @@ data class CollectionPlaybackKey(
 
 /** Loading flags for a collection screen's play / shuffle / add-to-queue buttons. */
 data class CollectionPlaybackUiState(
+    /** This collection is playing here: its Play button shows Pause. */
+    val isPlaying: Boolean = false,
+    /** This collection is playing here with shuffle on: its Shuffle button shows as active. */
+    val isShuffling: Boolean = false,
     val isPlayLoading: Boolean = false,
     val isShuffleLoading: Boolean = false,
     val isAddToQueueLoading: Boolean = false)
@@ -127,13 +143,19 @@ class RemotePlaybackController(
     private val _busyCollections = MutableStateFlow<Set<CollectionPlaybackKey>>(emptySet())
     val busyCollections: StateFlow<Set<CollectionPlaybackKey>> = _busyCollections.asStateFlow()
 
-    fun collectionPlaybackUiState(type: RemoteCollectionType, id: String): Flow<CollectionPlaybackUiState> =
-        busyCollections.map { busy ->
+    fun collectionPlaybackUiState(type: RemoteCollectionType, id: String): Flow<CollectionPlaybackUiState> {
+        val buttons = type.queueCollectionEntry(id)
+            ?.let { collectionPlaybackHelper.buttonsState(it) }
+            ?: flowOf(CollectionButtonsState())
+        return combine(busyCollections, buttons) { busy, button ->
             CollectionPlaybackUiState(
+                isPlaying = button.isPlaying,
+                isShuffling = button.isShuffling,
                 isPlayLoading = CollectionPlaybackKey(type, id, PlaybackDestinationAction.Play) in busy,
                 isShuffleLoading = CollectionPlaybackKey(type, id, PlaybackDestinationAction.Play, shuffle = true) in busy,
                 isAddToQueueLoading = CollectionPlaybackKey(type, id, PlaybackDestinationAction.AddToQueue) in busy)
         }.distinctUntilChanged()
+    }
 
     fun isRemoteConnected(): Boolean {
         return remoteControlClient.connectionState.value is ConnectionState.Connected
@@ -148,6 +170,51 @@ class RemotePlaybackController(
         startTrack: MetadataTrack? = null,
         shuffle: Boolean = false) {
         request(PlaybackDestinationRequest.Collection(title, PlaybackDestinationAction.Play, type, id, startTrack, shuffle))
+    }
+
+    /**
+     * A collection page's Play/Pause button. When the collection is what this device is playing
+     * (or has paused), it pauses or resumes it; there is no destination to pick. Otherwise it
+     * starts the collection like [requestCollectionPlay].
+     */
+    fun requestCollectionPlayPause(type: RemoteCollectionType, id: String, title: String) {
+        controlOrStart(type, id, { collectionPlaybackHelper.togglePlayback(it) }) {
+            requestCollectionPlay(type, id, title)
+        }
+    }
+
+    /**
+     * A collection page's Shuffle button. When the collection is what this device is playing
+     * (or has paused), it switches shuffle on or off; otherwise it starts the collection shuffled.
+     */
+    fun requestCollectionShuffle(type: RemoteCollectionType, id: String, title: String) {
+        controlOrStart(type, id, { collectionPlaybackHelper.toggleShuffle(it) }) {
+            requestCollectionPlay(type, id, title, shuffle = true)
+        }
+    }
+
+    private fun controlOrStart(
+        type: RemoteCollectionType,
+        id: String,
+        control: suspend (QueueCollectionEntry) -> Boolean,
+        start: () -> Unit) {
+        val collection = type.queueCollectionEntry(id)
+        if (collection == null || !collectionPlaybackHelper.isActive(collection)) {
+            start()
+            return
+        }
+        scope.launch {
+            val controlled = try {
+                control(collection)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to control the playing collection $id" }
+                true
+            }
+            // It stopped being the active collection in the meantime: start it instead.
+            if (!controlled) start()
+        }
     }
 
     fun requestCollectionAddToQueue(type: RemoteCollectionType, id: String, title: String) {

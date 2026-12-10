@@ -24,8 +24,8 @@ class FakeAudioPlayer : AudioPlayerInterface {
 
     private val _loopStateFlow = MutableStateFlow(LoopState.NONE)
     override val loopStateFlow: StateFlow<LoopState> = _loopStateFlow.asStateFlow()
-    override val shuffleModeFlow: StateFlow<Boolean>
-        get() = TODO("Not yet implemented")
+    private val _shuffleModeFlow = MutableStateFlow(false)
+    override val shuffleModeFlow: StateFlow<Boolean> = _shuffleModeFlow.asStateFlow()
     override val playbackSpeedFlow: StateFlow<Float>
         get() = TODO("Not yet implemented")
     override val volumeFlow: StateFlow<Float>
@@ -63,6 +63,8 @@ class FakeAudioPlayer : AudioPlayerInterface {
     var lastLoadStartPosition: Int = 0
 
     var playCallCount = 0
+    var pauseCallCount = 0
+    val shuffleCalls = mutableListOf<Boolean>()
 
     var addMediaItemCallCount = 0
     var lastAddedMediaItem: MediaItem? = null
@@ -87,6 +89,7 @@ class FakeAudioPlayer : AudioPlayerInterface {
         lastLoadStartPosition = startPosition
         _playlistFlow.value = playlist.toList()
         _currentMediaItemFlow.value = playlist.getOrNull(startPosition)
+        _shuffleModeFlow.value = false
     }
 
     override suspend fun play() {
@@ -94,7 +97,7 @@ class FakeAudioPlayer : AudioPlayerInterface {
     }
 
     override suspend fun pause() {
-        TODO("Not yet implemented")
+        pauseCallCount++
     }
 
     override suspend fun stop() {
@@ -110,7 +113,8 @@ class FakeAudioPlayer : AudioPlayerInterface {
     }
 
     override suspend fun shuffle(enabled: Boolean) {
-        TODO("Not yet implemented")
+        shuffleCalls += enabled
+        _shuffleModeFlow.value = enabled
     }
 
     override suspend fun addMediaItem(mediaItem: MediaItem) {
@@ -191,6 +195,8 @@ class FakeAudioPlayer : AudioPlayerInterface {
     fun resetCallCounts() {
         loadCallCount = 0
         playCallCount = 0
+        pauseCallCount = 0
+        shuffleCalls.clear()
         addMediaItemCallCount = 0
         insertAtNextCallCount = 0
         removeMediaItemCallCount = 0
