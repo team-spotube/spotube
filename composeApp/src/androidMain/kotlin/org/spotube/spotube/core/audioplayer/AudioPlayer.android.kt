@@ -568,30 +568,43 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun addMediaItem(mediaItem: MediaItem) {
+        addMediaItems(listOf(mediaItem))
+    }
+
+    actual override suspend fun addMediaItems(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         withContext(Dispatchers.Main) {
-            currentPlaylist.add(mediaItem)
-            originalPlaylist.add(mediaItem)
-            urlIndexMap[mediaItem.url] = currentPlaylist.lastIndex
+            val startIdx = currentPlaylist.size
+            currentPlaylist.addAll(mediaItems)
+            originalPlaylist.addAll(mediaItems)
+            mediaItems.forEachIndexed { offset, item ->
+                urlIndexMap[item.url] = startIdx + offset
+            }
             _playlist.tryEmit(currentPlaylist.toList())
-            exoPlayer.addMediaItem(mediaItem.toExoMediaItem())
+            exoPlayer.addMediaItems(mediaItems.map { it.toExoMediaItem() })
         }
     }
 
     actual override suspend fun insertMediaItemAtNextIndex(mediaItem: MediaItem) {
+        insertMediaItemsAtNextIndex(listOf(mediaItem))
+    }
+
+    actual override suspend fun insertMediaItemsAtNextIndex(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         withContext(Dispatchers.Main) {
             val currentIndex = exoPlayer.currentMediaItemIndex
             val insertIndex = (currentIndex + 1).coerceAtMost(currentPlaylist.size)
 
-            currentPlaylist.add(insertIndex, mediaItem)
+            currentPlaylist.addAll(insertIndex, mediaItems)
             val origCurrent = currentPlaylist.getOrNull(currentIndex)?.let { c -> originalPlaylist.indexOfFirst { it.url == c.url } } ?: -1
-            originalPlaylist.add((origCurrent + 1).coerceIn(0, originalPlaylist.size), mediaItem)
+            originalPlaylist.addAll((origCurrent + 1).coerceIn(0, originalPlaylist.size), mediaItems)
             urlIndexMap.clear()
             currentPlaylist.forEachIndexed { index, item ->
                 urlIndexMap[item.url] = index
             }
             _playlist.tryEmit(currentPlaylist.toList())
 
-            exoPlayer.addMediaItem(insertIndex, mediaItem.toExoMediaItem())
+            exoPlayer.addMediaItems(insertIndex, mediaItems.map { it.toExoMediaItem() })
         }
     }
 

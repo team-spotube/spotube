@@ -36,7 +36,13 @@ interface AudioPlayerInterface {
     // Playlist management
     suspend fun load(playlist: List<MediaItem>, autoPlay: Boolean, startPosition: Int)
     suspend fun addMediaItem(mediaItem: MediaItem)
+    suspend fun addMediaItems(mediaItems: List<MediaItem>) {
+        mediaItems.forEach { addMediaItem(it) }
+    }
     suspend fun insertMediaItemAtNextIndex(mediaItem: MediaItem)
+    suspend fun insertMediaItemsAtNextIndex(mediaItems: List<MediaItem>) {
+        mediaItems.asReversed().forEach { insertMediaItemAtNextIndex(it) }
+    }
     suspend fun removeMediaItem(mediaItem: MediaItem)
     suspend fun moveMediaItem(fromIndex: Int, toIndex: Int)
     suspend fun skipToNext()
@@ -100,7 +106,9 @@ expect class AudioPlayer(context: Any) : AudioPlayerInterface {
     )
 
     override suspend fun addMediaItem(mediaItem: MediaItem)
+    override suspend fun addMediaItems(mediaItems: List<MediaItem>)
     override suspend fun insertMediaItemAtNextIndex(mediaItem: MediaItem)
+    override suspend fun insertMediaItemsAtNextIndex(mediaItems: List<MediaItem>)
     override suspend fun removeMediaItem(mediaItem: MediaItem)
     override suspend fun moveMediaItem(fromIndex: Int, toIndex: Int)
     override suspend fun skipToNext()

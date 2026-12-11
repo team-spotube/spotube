@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,9 +58,11 @@ fun ThemeSettingsScreen(onboarding: Boolean = false) {
         if (!onboarding) {
             ApplicationMainBar(title = { Text(stringResource(Res.string.settings_section_appearance)) })
         }
+        val themeListState = rememberLazyListState()
         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.widthIn(max = 1280.dp).align(Alignment.TopCenter),
+                state = themeListState,
+                modifier = Modifier.widthIn(max = 1280.dp).align(Alignment.TopCenter).verticalScrollbar(themeListState),
                 contentPadding = contentPadding,
             ) {
                 settings?.let { current ->

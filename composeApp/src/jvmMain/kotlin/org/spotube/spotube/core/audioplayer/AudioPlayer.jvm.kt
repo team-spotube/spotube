@@ -443,11 +443,16 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun addMediaItem(mediaItem: MediaItem) {
+        addMediaItems(listOf(mediaItem))
+    }
+
+    actual override suspend fun addMediaItems(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         lock.withLock {
             if (disposed) return
-            originalPlaylist.add(mediaItem)
-            currentPlaylist.add(mediaItem)
-            mediaList.media().add(mediaItem.toMrl())
+            originalPlaylist.addAll(mediaItems)
+            currentPlaylist.addAll(mediaItems)
+            mediaItems.forEach { mediaList.media().add(it.toMrl()) }
             _playlist.tryEmit(currentPlaylist.toList())
             if (currentIndex == -1) {
                 currentIndex = 0
@@ -457,11 +462,17 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun insertMediaItemAtNextIndex(mediaItem: MediaItem) {
+        insertMediaItemsAtNextIndex(listOf(mediaItem))
+    }
+
+    actual override suspend fun insertMediaItemsAtNextIndex(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         lock.withLock {
             if (disposed) return
             val insertIndex = if (currentIndex >= 0) currentIndex + 1 else 0
-            originalPlaylist.add(insertIndex, mediaItem)
-            currentPlaylist.add(insertIndex, mediaItem)
+            val origInsertIndex = insertIndex.coerceAtMost(originalPlaylist.size)
+            originalPlaylist.addAll(origInsertIndex, mediaItems)
+            currentPlaylist.addAll(insertIndex, mediaItems)
             mediaList.media().clear()
             currentPlaylist.forEach { item ->
                 mediaList.media().add(item.toMrl())

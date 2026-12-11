@@ -52,6 +52,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 
@@ -331,8 +333,10 @@ private fun ColumnScope.PlainLyricsContent(
         return
     }
 
+    val plainListState = rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.weight(1f).fillMaxWidth(),
+        state = plainListState,
+        modifier = Modifier.weight(1f).fillMaxWidth().verticalScrollbar(plainListState),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 20.dp)
     ) {
         item {

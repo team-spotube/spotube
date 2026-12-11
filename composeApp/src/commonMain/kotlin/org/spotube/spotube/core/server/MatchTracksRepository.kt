@@ -24,6 +24,8 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.db.Database
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -46,30 +48,40 @@ interface TrackSourceRepository {
 }
 
 class MatchedTracksRepository(private val database: Database) : TrackSourceRepository {
+    private val cacheMutex = Mutex()
+    private val memoryCache = mutableMapOf<String, PluginTaggedAudioSource>()
+
     /**
      * Returns the previously matched source for [track], but only if it was produced by
      * [pluginId]. A match saved by a different (or since-removed) plugin is treated as a
      * cache miss rather than being handed to the wrong plugin.
      */
     override suspend fun getTrackSource(track: MetadataTrack, pluginId: String): AudioSource.Basic? {
-        return database.matchedTracksDataStore.data.map { prefs ->
+        cacheMutex.withLock {
+            memoryCache[track.id]?.let { cached ->
+                return if (cached.pluginId == pluginId) cached.source else null
+            }
+        }
+        val tagged = database.matchedTracksDataStore.data.map { prefs ->
             val json = prefs[stringPreferencesKey(track.id)] ?: return@map null
-            val tagged = try {
+            try {
                 Json.decodeFromString<PluginTaggedAudioSource>(json)
             } catch (_: Exception) {
                 // Legacy entries stored before plugin-tagging was introduced; treat as
                 // unverifiable and force a fresh match instead of risking a wrong plugin.
-                return@map null
+                null
             }
-            if (tagged.pluginId != pluginId) return@map null
-            tagged.source
-        }.first()
+        }.first() ?: return null
+
+        cacheMutex.withLock { memoryCache[track.id] = tagged }
+        return if (tagged.pluginId == pluginId) tagged.source else null
     }
 
     override suspend fun saveTrackSource(track: MetadataTrack, source: AudioSource.Basic, pluginId: String) {
+        val tagged = PluginTaggedAudioSource(pluginId, source)
+        cacheMutex.withLock { memoryCache[track.id] = tagged }
         database.matchedTracksDataStore.edit { prefs ->
-            prefs[stringPreferencesKey(track.id)] =
-                Json.encodeToString(PluginTaggedAudioSource(pluginId, source))
+            prefs[stringPreferencesKey(track.id)] = Json.encodeToString(tagged)
         }
     }
 }

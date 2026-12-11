@@ -545,6 +545,7 @@ fun TrackList(
             // No arrangement spacing: it would also open gaps between the card's rows. The 2.dp
             // gaps around the card are applied to the items before and after it instead.
             LazyColumn(
+                modifier = Modifier.verticalScrollbar(listState),
                 state = listState,
                 contentPadding = listContentPadding) {
                 if (headerContent != null) {
@@ -597,7 +598,6 @@ fun TrackList(
                         isJamGuest = isJamGuest)
                 }
             }
-            VerticalScrollbar(listState, modifier = Modifier.align(Alignment.CenterEnd))
         }
     } else {
         Column(

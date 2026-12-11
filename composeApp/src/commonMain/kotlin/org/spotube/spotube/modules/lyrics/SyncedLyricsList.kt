@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -95,7 +96,7 @@ fun SyncedLyricsList(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxWidth().then(
+            modifier = Modifier.fillMaxWidth().verticalScrollbar(listState).then(
                 if (onLineClick != null) Modifier.fadingEdges(maxHeight * 0.18f) else Modifier
             ),
             contentPadding = PaddingValues(vertical = edgePadding),
