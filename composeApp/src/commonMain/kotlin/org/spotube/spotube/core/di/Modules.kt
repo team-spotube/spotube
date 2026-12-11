@@ -175,7 +175,8 @@ val sharedModules = module {
             audioPlayerQueue = get(),
             navigationCommands = get(),
             audioPlayer = get(),
-            playlistTransferService = get())
+            playlistTransferService = get(),
+            shareService = get())
     }
     viewModel { (albumName: String) -> LocalAlbumViewModel(albumName, get(), get(), get()) }
     viewModel { (artistName: String) -> LocalArtistViewModel(artistName, get(), get()) }

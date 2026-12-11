@@ -39,6 +39,11 @@ import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.navigation.NavigationCommands
+import org.spotube.spotube.core.share.ShareService
+import org.spotube.spotube.core.share.playlist.PlaylistShareCodec
+import org.spotube.spotube.core.share.playlist.PlaylistShareUiState
+import org.spotube.spotube.core.share.playlist.SharedPlaylist
+import org.spotube.spotube.core.share.playlist.SharedPlaylistTrack
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
 import org.spotube.spotube.modules.library.local.indexByReferencePath
 import org.spotube.spotube.modules.library.local.LocalCollectionTrack
@@ -54,7 +59,11 @@ import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferCod
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.common_unknown_error
+import spotube.composeapp.generated.resources.local_playlist_not_found
 import spotube.composeapp.generated.resources.media_unknown_artist
+import spotube.composeapp.generated.resources.playlist_share_error_empty
+import spotube.composeapp.generated.resources.playlist_share_title
 import spotube.composeapp.generated.resources.playlist_transfer_export_failed
 import spotube.composeapp.generated.resources.playlist_transfer_export_success
 
@@ -138,7 +147,8 @@ class LocalPlaylistViewModel(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val navigationCommands: NavigationCommands,
     private val audioPlayer: AudioPlayerInterface,
-    private val playlistTransferService: PlaylistTransferService
+    private val playlistTransferService: PlaylistTransferService,
+    private val shareService: ShareService
 ) : ViewModel(), KoinComponent {
     private val logger by injectLogger<LocalPlaylistViewModel>()
 
@@ -160,6 +170,9 @@ class LocalPlaylistViewModel(
     )
 
     private val transient = MutableStateFlow(TransientState())
+
+    private val _shareState = MutableStateFlow<PlaylistShareUiState>(PlaylistShareUiState.Hidden)
+    val shareState: StateFlow<PlaylistShareUiState> = _shareState.asStateFlow()
 
     private val editForm = PlaylistFormController(viewModelScope, logger)
     private val playback = combine(audioPlayerQueue.currentCollectionEntryFlow, audioPlayer.playerStateFlow) { collection, player ->
@@ -344,6 +357,59 @@ class LocalPlaylistViewModel(
             )
         }
     }
+
+    // ---------- Share ----------
+
+    /** Local playlists store device paths, so the link carries portable track metadata instead. */
+    fun showShare() {
+        if (_shareState.value is PlaylistShareUiState.Loading) return
+        _shareState.value = PlaylistShareUiState.Loading
+        viewModelScope.launch {
+            runCatching {
+                val loaded = uiState.value as? LocalPlaylistUiState.Loaded
+                    ?: throw IllegalStateException(getString(Res.string.local_playlist_not_found))
+                val tracksByPath = collectionsRepository.tracks.value.indexByReferencePath()
+                val sharedTracks = loaded.playlist.trackPaths.mapNotNull { path ->
+                    tracksByPath[path]?.let { track ->
+                        SharedPlaylistTrack(
+                            title = track.name,
+                            artists = track.artists,
+                            durationMs = track.durationMs)
+                    }
+                }
+                if (sharedTracks.isEmpty()) throw IllegalStateException(
+                    getString(Res.string.playlist_share_error_empty))
+                val shared = SharedPlaylist(
+                    name = loaded.playlist.name,
+                    description = loaded.playlist.description,
+                    tracks = sharedTracks)
+                val encoded = PlaylistShareCodec.encode(shared)
+                PlaylistShareUiState.Ready(
+                    link = encoded.link,
+                    includedTracks = encoded.includedTracks,
+                    droppedTracks = encoded.droppedTracks)
+            }.onSuccess { _shareState.value = it }
+                .onFailure { error ->
+                    logger.e(error) { "Failed to build the local playlist share link" }
+                    _shareState.value = PlaylistShareUiState.Error(
+                        error.message ?: getString(Res.string.common_unknown_error))
+                }
+        }
+    }
+
+    fun dismissShare() {
+        _shareState.value = PlaylistShareUiState.Hidden
+    }
+
+    fun shareLink(link: String) {
+        viewModelScope.launch {
+            shareService.share(link, currentPlaylistName())
+        }
+    }
+
+    private suspend fun currentPlaylistName(): String =
+        (uiState.value as? LocalPlaylistUiState.Loaded)?.playlist?.name
+            ?: getString(Res.string.playlist_share_title)
 
     // ---------- Add-tracks picker ----------
 

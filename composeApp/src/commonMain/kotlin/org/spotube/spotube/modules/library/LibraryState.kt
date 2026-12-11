@@ -61,6 +61,7 @@ data class LibraryToolbarUiState(
     val canRefresh: Boolean = false,
     val isRefreshing: Boolean = false,
     val showCreatePlaylist: Boolean = false,
+    val showImportPlaylist: Boolean = false,
     val canChangeView: Boolean = true,
     val viewModeOverride: LibraryViewMode? = null,
     val canFilterSource: Boolean = false,
@@ -74,6 +75,7 @@ class LibraryState : ViewModel() {
     val currentTab = MutableStateFlow(LibraryTab.Playlists)
     private val searchStates = LibraryTab.entries.associateWith { TextFieldState() }
     private val createPlaylistVisible = MutableStateFlow(false)
+    private val importPlaylistVisible = MutableStateFlow(false)
     private val viewModes = MutableStateFlow<Map<LibraryTab, LibraryViewMode>>(emptyMap())
     private val sourceFilters = MutableStateFlow<Map<LibraryTab, LibrarySourceFilter>>(emptyMap())
     private val refreshRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -87,13 +89,18 @@ class LibraryState : ViewModel() {
     /** View mode + source filter for the active tab, combined to stay within the typed combine arity. */
     private val tabDisplayState = viewModes.combine(sourceFilters) { modes, filters -> modes to filters }
 
+    /** The two Playlists-tab sheets, merged for the same reason. */
+    private val playlistSheets = createPlaylistVisible.combine(importPlaylistVisible) { create, import ->
+        create to import
+    }
+
     val uiState = combine(
         currentTab.flatMapLatest { tab -> queryFlow(tab).map { query -> tab to query } },
         searchMode,
-        createPlaylistVisible,
+        playlistSheets,
         tabDisplayState,
         localRefreshing
-    ) { (tab, query), searching, creating, (modes, filters), refreshing ->
+    ) { (tab, query), searching, (creating, importing), (modes, filters), refreshing ->
         LibraryToolbarUiState(
             currentTab = tab,
             searchMode = tab != LibraryTab.Downloads && (searching || query.isNotEmpty()),
@@ -103,6 +110,7 @@ class LibraryState : ViewModel() {
             canRefresh = tab == LibraryTab.LocalTracks,
             isRefreshing = tab == LibraryTab.LocalTracks && refreshing,
             showCreatePlaylist = tab == LibraryTab.Playlists && creating,
+            showImportPlaylist = tab == LibraryTab.Playlists && importing,
             canChangeView = tab == LibraryTab.Playlists || tab == LibraryTab.Albums || tab == LibraryTab.Artists,
             viewModeOverride = modes[tab],
             canFilterSource = tab == LibraryTab.Playlists || tab == LibraryTab.Albums || tab == LibraryTab.Artists,
@@ -122,6 +130,7 @@ class LibraryState : ViewModel() {
     fun onTabSelected(tab: LibraryTab) {
         currentTab.value = tab
         createPlaylistVisible.value = false
+        importPlaylistVisible.value = false
         if (tab == LibraryTab.Downloads) searchMode.value = false
     }
 
@@ -135,7 +144,10 @@ class LibraryState : ViewModel() {
     }
 
     fun showCreatePlaylist() {
-        if (currentTab.value == LibraryTab.Playlists) createPlaylistVisible.value = true
+        if (currentTab.value == LibraryTab.Playlists) {
+            importPlaylistVisible.value = false
+            createPlaylistVisible.value = true
+        }
     }
 
     fun dismissCreatePlaylist() {
@@ -148,6 +160,17 @@ class LibraryState : ViewModel() {
 
     fun requestBulkExportPlaylists() {
         if (currentTab.value == LibraryTab.Playlists) bulkExportRequests.tryEmit(Unit)
+    }
+
+    fun showImportPlaylist() {
+        if (currentTab.value == LibraryTab.Playlists) {
+            createPlaylistVisible.value = false
+            importPlaylistVisible.value = true
+        }
+    }
+
+    fun dismissImportPlaylist() {
+        importPlaylistVisible.value = false
     }
 
     fun refreshLocalTracks() {

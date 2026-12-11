@@ -32,6 +32,7 @@ import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.component.PlaylistShareDialog
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.library.local.LocalCollectionScreen
@@ -46,6 +47,7 @@ import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
 import org.spotube.spotube.resources.iconsax.IconsaxMusic
+import org.spotube.spotube.resources.iconsax.IconsaxShare
 import org.spotube.spotube.resources.iconsax.IconsaxTrash
 import spotube.composeapp.generated.resources.*
 
@@ -56,6 +58,7 @@ fun LocalPlaylistScreen(
     navigationCommands: NavigationCommands
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val shareState by viewModel.shareState.collectAsStateWithLifecycle()
     when (val current = state) {
         LocalPlaylistUiState.Loading -> Column {
             ApplicationMainBar(backButton = true)
@@ -105,14 +108,19 @@ fun LocalPlaylistScreen(
                 onEdit = viewModel::showEdit,
                 sharedElementKey = "local_playlist_art_${playlist.id}",
                 extraActions = {
-                    MillenniumIconButton(
-                        onClick = viewModel::showExport,
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(FeatherIcons.Download, stringResource(Res.string.playlist_transfer_export_action))
-                    }
-                    MillenniumIconButton(onClick = viewModel::confirmDelete, style = MillenniumIconButtonStyle.Quiet) {
-                        AppIcon(Iconsax.IconsaxTrash, stringResource(Res.string.local_playlist_delete))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MillenniumIconButton(
+                            onClick = viewModel::showExport,
+                            style = MillenniumIconButtonStyle.Quiet
+                        ) {
+                            AppIcon(FeatherIcons.Download, stringResource(Res.string.playlist_transfer_export_action))
+                        }
+                        MillenniumIconButton(onClick = viewModel::showShare, style = MillenniumIconButtonStyle.Quiet) {
+                            AppIcon(Iconsax.IconsaxShare, stringResource(Res.string.playlist_share_action))
+                        }
+                        MillenniumIconButton(onClick = viewModel::confirmDelete, style = MillenniumIconButtonStyle.Quiet) {
+                            AppIcon(Iconsax.IconsaxTrash, stringResource(Res.string.local_playlist_delete))
+                        }
                     }
                 },
                 footer = {
@@ -160,6 +168,10 @@ fun LocalPlaylistScreen(
                 onSubmit = viewModel::addSelectedTracks,
                 onDismiss = viewModel::dismissAddTracks
             )
+            PlaylistShareDialog(
+                state = shareState,
+                onDismiss = viewModel::dismissShare,
+                onShare = viewModel::shareLink)
             if (current.showDeleteConfirm) MillenniumAlertDialog(
                 visible = true,
                 onDismissRequest = viewModel::cancelDelete,
