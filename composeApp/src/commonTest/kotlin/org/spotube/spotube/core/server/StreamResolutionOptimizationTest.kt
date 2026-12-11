@@ -29,15 +29,18 @@ import org.spotube.plugin_interfaces.plugin_apis.audio.AudioSource
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioStream
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.Thumbnail
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.newpipe.SearchKind
 import org.spotube.spotube.core.newpipe.VideoSearchResult
 import org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt.ISRCProviders
 import org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt.RealNewPipeAudioAPI
+import org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt.ThumbnailDHash
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -227,5 +230,168 @@ class StreamResolutionOptimizationTest {
 
         assertNotNull(winner)
         assertEquals("USUG11904206", winner)
+    }
+
+    // ---------- Scoring guardrails, cross-script ISRC & album-art dHash ----------
+
+    @Test
+    fun `wrong song by same artist on Topic channel cannot short-circuit without title match`() = runTest {
+        var isrcLookupCalls = 0
+        val api = RealNewPipeAudioAPI(
+            searchVideosFn = { query, _ ->
+                if (query == "JPXX01900001") {
+                    listOf(
+                        VideoSearchResult(
+                            id = "rightSong11",
+                            title = "Into The Night",
+                            url = "https://www.youtube.com/watch?v=rightSong11",
+                            uploader = "YOASOBI - Topic",
+                            durationMs = 260_000L,
+                            thumbnailUrl = "https://img/right.jpg"
+                        )
+                    )
+                } else {
+                    // Completely different song by the same artist on a Topic channel with identical duration!
+                    listOf(
+                        VideoSearchResult(
+                            id = "wrongSong11",
+                            title = "Idol",
+                            url = "https://www.youtube.com/watch?v=wrongSong11",
+                            uploader = "YOASOBI - Topic",
+                            durationMs = 260_000L,
+                            thumbnailUrl = "https://img/wrong.jpg"
+                        )
+                    )
+                }
+            },
+            lookupIsrcFn = {
+                isrcLookupCalls++
+                "JPXX01900001"
+            }
+        )
+
+        val jpTrack = track(id = "jp-1", title = "夜に駆ける", artist = "YOASOBI").copy(durationMs = 260_000L)
+        val results = api.getStreamsByTrack(jpTrack)
+
+        assertEquals(1, isrcLookupCalls, "Title-less Topic candidate must NOT block ISRC fallback")
+        assertEquals("rightSong11", results.firstOrNull()?.id)
+    }
+
+    @Test
+    fun `version mismatch penalizes live and sped up variants below studio version`() = runTest {
+        val api = RealNewPipeAudioAPI(
+            searchVideosFn = { _, _ ->
+                listOf(
+                    VideoSearchResult(
+                        id = "liveVer1111",
+                        title = "Blinding Lights (Live)",
+                        url = "https://www.youtube.com/watch?v=liveVer1111",
+                        uploader = "The Weeknd - Topic",
+                        durationMs = 200_000L,
+                        thumbnailUrl = "https://img/live.jpg"
+                    ),
+                    VideoSearchResult(
+                        id = "spedUp11111",
+                        title = "Blinding Lights (Sped Up)",
+                        url = "https://www.youtube.com/watch?v=spedUp11111",
+                        uploader = "The Weeknd - Topic",
+                        durationMs = 200_000L,
+                        thumbnailUrl = "https://img/sped.jpg"
+                    ),
+                    VideoSearchResult(
+                        id = "studio11111",
+                        title = "Blinding Lights",
+                        url = "https://www.youtube.com/watch?v=studio11111",
+                        uploader = "The Weeknd - Topic",
+                        durationMs = 200_000L,
+                        thumbnailUrl = "https://img/studio.jpg"
+                    )
+                )
+            },
+            lookupIsrcFn = { null }
+        )
+
+        val results = api.getStreamsByTrack(track("sp-3"))
+        assertEquals("studio11111", results.firstOrNull()?.id)
+        assertTrue(results[0].confidence > results[1].confidence)
+    }
+
+    @Test
+    fun `album-art dHash tiebreaker resolves cross-language track when ISRC is unavailable`() = runTest {
+        val matchingCoverHash = 0x1234_5678_9ABC_DEF0L
+        val unrelatedCoverHash = matchingCoverHash.inv()
+
+        val api = RealNewPipeAudioAPI(
+            searchVideosFn = { _, _ ->
+                listOf(
+                    VideoSearchResult(
+                        id = "wrongCand11",
+                        title = "Different Song",
+                        url = "https://www.youtube.com/watch?v=wrongCand11",
+                        uploader = "YOASOBI - Topic",
+                        durationMs = 260_000L,
+                        thumbnailUrl = "https://img/wrong.jpg"
+                    ),
+                    VideoSearchResult(
+                        id = "rightCand11",
+                        title = "Into The Night",
+                        url = "https://www.youtube.com/watch?v=rightCand11",
+                        uploader = "YOASOBI - Topic",
+                        durationMs = 260_000L,
+                        thumbnailUrl = "https://img/right.jpg"
+                    )
+                )
+            },
+            lookupIsrcFn = { null },
+            fetchThumbnailHashFn = { url ->
+                when (url) {
+                    "https://spotify/cover.jpg", "https://img/right.jpg" -> matchingCoverHash
+                    else -> unrelatedCoverHash
+                }
+            }
+        )
+
+        val jpTrack = track(id = "jp-2", title = "夜に駆ける", artist = "YOASOBI").copy(
+            durationMs = 260_000L,
+            thumbnails = listOf(Thumbnail("https://spotify/cover.jpg", 300, 300))
+        )
+        val results = api.getStreamsByTrack(jpTrack)
+
+        assertEquals("rightCand11", results.firstOrNull()?.id)
+        assertTrue(results.first().confidence >= 0.8f)
+    }
+
+    @Test
+    fun `ThumbnailDHash matches 1x1 cover with 16x9 letterboxed YouTube Topic thumbnail`() {
+        // 1:1 square cover (100x100) with a horizontal+vertical luminance gradient
+        val squareGrid = ThumbnailDHash.centerSquareGrayscale9x8(100, 100) { x, y ->
+            val v = ((x * 2 + y * 5) % 256)
+            (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }!!
+
+        // 16:9 letterboxed thumbnail (180x100) with black bars on left/right (40px each)
+        // and the exact same 100x100 artwork in the center!
+        val letterboxedGrid = ThumbnailDHash.centerSquareGrayscale9x8(180, 100) { x, y ->
+            if (x < 40 || x >= 140) {
+                0xFF000000.toInt()
+            } else {
+                val cx = x - 40
+                val v = ((cx * 2 + y * 5) % 256)
+                (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+            }
+        }!!
+
+        val invertedGrid = ThumbnailDHash.centerSquareGrayscale9x8(100, 100) { x, y ->
+            val v = 255 - ((x * 2 + y * 5) % 256)
+            (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }!!
+
+        val hSquare = ThumbnailDHash.compute(squareGrid)
+        val hLetterbox = ThumbnailDHash.compute(letterboxedGrid)
+        val hInverted = ThumbnailDHash.compute(invertedGrid)
+
+        assertEquals(0, ThumbnailDHash.hammingDistance(hSquare, hLetterbox))
+        assertTrue(ThumbnailDHash.isMatch(hSquare, hLetterbox))
+        assertFalse(ThumbnailDHash.isMatch(hSquare, hInverted))
     }
 }
