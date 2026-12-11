@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -55,7 +56,7 @@ class RealWebViewAPI(
     }
 
     override fun navigateToHTML(html: String) {
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             webViewController.navigateToHTML(html, pluginId)
         }
     }
@@ -104,6 +105,9 @@ class RealWebViewAPI(
     }
     override fun postMessagesFlow(): Flow<String> {
         return webViewController.postMessagesFlow.filter { ownsWebView }
+    }
+    override fun webviewClosedFlow(): Flow<Unit> {
+        return webViewController.webviewClosedFlow.filter { it == pluginId }.map { }
     }
 
     /** Closes the WebView if this plugin opened it; does nothing if it's already closed or not ours. */

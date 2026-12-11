@@ -360,7 +360,8 @@ internal fun PluginScreenContent(
                                         viewModel.selectPlugin(ability, plugin)
                                     },
                                     onLogin = viewModel::login,
-                                    onLogout = viewModel::logout)
+                                    onLogout = viewModel::logout,
+                                    onConfigure = viewModel::configurePlugin)
                             }
 
                             item {

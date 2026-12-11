@@ -557,6 +557,7 @@
     <string name="plugin_state_active">Active</string>
     <string name="plugin_version_label">v%1$s</string>
     <string name="plugin_state_builtin">Built-in</string>
+    <string name="plugin_action_configure">Configure plugin</string>
     <string name="plugin_action_remove">Remove plugin</string>
     <string name="plugin_action_login">Login</string>
     <string name="plugin_action_logout">Logout</string>

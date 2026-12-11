@@ -109,7 +109,9 @@ data class PluginEntry(
     val contact: String,
     val repository: String,
     val bugs: String,
-    val license: String) {
+    val license: String,
+    /** Whether this plugin provides a WebView configuration flow via `CoreAPI.configure()`. */
+    val configurable: Boolean = false) {
     @Suppress("REDUNDANT_CALL_OF_CONVERSION_METHOD")
     val id: String = MurmurHash3().hash32x86("$name:$author".encodeToByteArray())
         .toUInt()
