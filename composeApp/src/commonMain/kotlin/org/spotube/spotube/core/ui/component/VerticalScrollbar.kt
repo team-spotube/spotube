@@ -31,9 +31,13 @@ expect fun VerticalScrollbar(
     modifier: Modifier = Modifier)
 
 fun Modifier.dragScrollable(rowState: LazyListState): Modifier =
-    if (getPlatform().isDesktop()) pointerInput(rowState) {
-        detectDragGestures { change, dragAmount ->
-            // Invert drag direction so content follows direct-manipulation behavior.
-            rowState.dispatchRawDelta(-dragAmount.x)
-        }
-    } else Modifier
+    this
+        .horizontalScrollbar(rowState)
+        .then(
+            if (getPlatform().isDesktop()) Modifier.pointerInput(rowState) {
+                detectDragGestures { _, dragAmount ->
+                    // Invert drag direction so content follows direct-manipulation behavior.
+                    rowState.dispatchRawDelta(-dragAmount.x)
+                }
+            } else Modifier
+        )

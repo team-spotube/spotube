@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -53,7 +54,7 @@ internal fun <T> LibraryMediaCollection(
     }
     if (viewMode == LibraryViewMode.List) {
         LazyColumn(
-            modifier.fillMaxSize(), state = listState, contentPadding = padding,
+            modifier.fillMaxSize().verticalScrollbar(listState), state = listState, contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (loading) items(8) { SkeletonTree(true) { skeleton(true) } }
@@ -65,7 +66,7 @@ internal fun <T> LibraryMediaCollection(
         }
     } else {
         LazyVerticalGrid(
-            GridCells.Adaptive(160.dp), modifier.fillMaxSize(), state = gridState,
+            GridCells.Adaptive(160.dp), modifier.fillMaxSize().verticalScrollbar(gridState), state = gridState,
             contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {

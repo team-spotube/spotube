@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.shape.CircleShape
 
@@ -143,10 +145,13 @@ fun DevicesScreen(
                 .fillMaxWidth(),
             contentAlignment = Alignment.TopCenter
         ) {
+            val devicesListState = rememberLazyListState()
             LazyColumn(
+                state = devicesListState,
                 modifier = Modifier
                     .widthIn(max = ContentMaxWidth)
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    .verticalScrollbar(devicesListState),
                 contentPadding = PaddingValues(
                     start = 8.dp,
                     end = 8.dp,

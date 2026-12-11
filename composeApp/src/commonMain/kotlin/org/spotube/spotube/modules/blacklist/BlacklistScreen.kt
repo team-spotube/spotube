@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 
@@ -150,8 +152,10 @@ internal fun BlacklistContent(
                     color = AppTheme.colors.onSurfaceVariant)
             }
         } else {
+            val blacklistListState = rememberLazyListState()
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = blacklistListState,
+                modifier = Modifier.fillMaxSize().verticalScrollbar(blacklistListState),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     bottom = 16.dp + shellBottomInset)) {

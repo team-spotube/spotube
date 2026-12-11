@@ -17,16 +17,20 @@
 
 package org.spotube.spotube.core.playback
 
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.audioplayer.TrackPreloader
 import org.spotube.spotube.modules.album.AlbumRepository
 import org.spotube.spotube.modules.artist.ArtistRepository
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import org.spotube.spotube.modules.playlist.PlaylistRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.core.remote.RemoteCollectionType
+import kotlin.random.Random
 
 class CollectionPlaybackHelper(
     private val albumRepository: AlbumRepository,
@@ -34,17 +38,14 @@ class CollectionPlaybackHelper(
     private val savedTracksRepository: SavedTracksRepository,
     private val artistRepository: ArtistRepository,
     private val audioPlayerQueue: AudioPlayerQueue,
-    private val blacklistRepository: BlacklistRepository) {
+    private val blacklistRepository: BlacklistRepository,
+    private val trackPreloader: TrackPreloader? = null) {
     suspend fun playAlbum(albumId: String, shuffle: Boolean = false) {
         if (!shuffle && audioPlayerQueue.isAlbumPlaying(albumId)) return
-        val entries = fetchAllAlbumTracks(albumId).let { if (shuffle) it.shuffled() else it }
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.load(
-                entries = entries,
-                autoPlay = true,
-                startPosition = 0,
-                collectionEntry = QueueCollectionEntry.Album(albumId))
-        }
+        playPaginatedCollection(
+            collectionEntry = QueueCollectionEntry.Album(albumId),
+            shuffle = shuffle,
+            fetchPage = { pagination -> albumRepository.getAlbumTracks(albumId, pagination) })
     }
 
     suspend fun addAlbumToQueue(albumId: String) {
@@ -64,39 +65,18 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun playAlbumFromTrack(albumId: String, track: MetadataTrack) {
-        val entries = fetchAllAlbumTracks(albumId)
-        if (entries.isEmpty()) return
-
-        val queue = audioPlayerQueue.getQueue()
-        val queueIndex = queue.indexOfFirst { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-        }
-        if (queueIndex >= 0) {
-            audioPlayerQueue.jumpTo(queueIndex)
-            return
-        }
-
-        val startPosition = entries.indexOfFirst { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-        }.coerceAtLeast(0)
-
-        audioPlayerQueue.load(
-            entries = entries,
-            autoPlay = true,
-            startPosition = startPosition,
-            collectionEntry = QueueCollectionEntry.Album(albumId))
+        playPaginatedCollectionFromTrack(
+            collectionEntry = QueueCollectionEntry.Album(albumId),
+            track = track,
+            fetchPage = { pagination -> albumRepository.getAlbumTracks(albumId, pagination) })
     }
 
     suspend fun playPlaylist(playlistId: String, shuffle: Boolean = false) {
         if (!shuffle && audioPlayerQueue.isPlaylistPlaying(playlistId)) return
-        val entries = fetchAllPlaylistTracks(playlistId).let { if (shuffle) it.shuffled() else it }
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.load(
-                entries = entries,
-                autoPlay = true,
-                startPosition = 0,
-                collectionEntry = QueueCollectionEntry.Playlist(playlistId))
-        }
+        playPaginatedCollection(
+            collectionEntry = QueueCollectionEntry.Playlist(playlistId),
+            shuffle = shuffle,
+            fetchPage = { pagination -> playlistRepository.getPlaylistTracks(playlistId, pagination) })
     }
 
     suspend fun addPlaylistToQueue(playlistId: String) {
@@ -116,44 +96,24 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun playPlaylistFromTrack(playlistId: String, track: MetadataTrack) {
-        val entries = fetchAllPlaylistTracks(playlistId)
-        if (entries.isEmpty()) return
-
-        val queue = audioPlayerQueue.getQueue()
-        val queueIndex = queue.indexOfFirst { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-        }
-        if (queueIndex >= 0) {
-            audioPlayerQueue.jumpTo(queueIndex)
-            return
-        }
-
-        val startPosition = entries.indexOfFirst { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-        }.coerceAtLeast(0)
-
-        audioPlayerQueue.load(
-            entries = entries,
-            autoPlay = true,
-            startPosition = startPosition,
-            collectionEntry = QueueCollectionEntry.Playlist(playlistId))
+        playPaginatedCollectionFromTrack(
+            collectionEntry = QueueCollectionEntry.Playlist(playlistId),
+            track = track,
+            fetchPage = { pagination -> playlistRepository.getPlaylistTracks(playlistId, pagination) })
     }
 
     suspend fun playSavedTracks(shuffle: Boolean = false) {
         if (!shuffle && audioPlayerQueue.isSavedTracksPlaying()) return
-        val entries = fetchAllSavedTracks().let { if (shuffle) it.shuffled() else it }
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.load(
-                entries = entries,
-                autoPlay = true,
-                startPosition = 0,
-                collectionEntry = QueueCollectionEntry.SavedTracks)
-        }
+        playPaginatedCollection(
+            collectionEntry = QueueCollectionEntry.SavedTracks,
+            shuffle = shuffle,
+            fetchPage = { pagination -> savedTracksRepository.getSavedTracks(pagination) })
     }
 
     suspend fun playArtistTopTracks(artistId: String) {
         val entries = fetchArtistTopTracks(artistId)
         if (entries.isNotEmpty()) {
+            (entries.firstOrNull() as? QueueEntry.StreamingTrack)?.track?.let { trackPreloader?.warmTrack(it) }
             audioPlayerQueue.load(
                 entries = entries,
                 autoPlay = true,
@@ -163,6 +123,7 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun playArtistTopTracksFromTrack(artistId: String, track: MetadataTrack) {
+        trackPreloader?.warmTrack(track)
         val entries = fetchArtistTopTracks(artistId)
         if (entries.isEmpty()) return
 
@@ -200,9 +161,146 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun playSavedTracksFromTrack(track: MetadataTrack) {
-        val entries = fetchAllSavedTracks()
-        if (entries.isEmpty()) return
+        playPaginatedCollectionFromTrack(
+            collectionEntry = QueueCollectionEntry.SavedTracks,
+            track = track,
+            fetchPage = { pagination -> savedTracksRepository.getSavedTracks(pagination) })
+    }
 
+    private suspend fun blacklistPredicate(): (MetadataTrack) -> Boolean {
+        val blacklistedTrackIds = blacklistRepository.getTracksSnapshot().map { it.id }.toSet()
+        val blacklistedArtistIds = blacklistRepository.getArtistsSnapshot().map { it.id }.toSet()
+        return { track -> isTrackBlacklisted(track, blacklistedTrackIds, blacklistedArtistIds) }
+    }
+
+    /**
+     * Loads a paginated collection lazily so playback starts after fetching at most 1 page
+     * (or 1 projected page when shuffling a random-access collection).
+     */
+    private suspend fun playPaginatedCollection(
+        collectionEntry: QueueCollectionEntry,
+        shuffle: Boolean,
+        fetchPage: suspend (PaginationStrategy?) -> PaginationResult<MetadataTrack>?
+    ) {
+        val firstPage = fetchPage(null) ?: return
+        val isBlacklisted = blacklistPredicate()
+        val totalCount = firstPage.totalCount.takeIf { it > 0 }
+
+        if (!shuffle) {
+            val seenIds = mutableSetOf<String>()
+            val initialEntries = mutableListOf<QueueEntry>()
+            var nextPagination = firstPage.nextPagination
+
+            fun appendFiltered(items: List<MetadataTrack>) {
+                for (track in items) {
+                    if (isBlacklisted(track)) continue
+                    if (track.id.isNotBlank() && !seenIds.add(track.id)) continue
+                    initialEntries.add(QueueEntry.StreamingTrack(track = track, url = ""))
+                }
+            }
+
+            appendFiltered(firstPage.items)
+            // If page 0 was completely blacklisted, advance until we have at least one playable track.
+            while (initialEntries.isEmpty() && nextPagination != null) {
+                val page = fetchPage(nextPagination) ?: break
+                nextPagination = page.nextPagination
+                appendFiltered(page.items)
+            }
+            if (initialEntries.isEmpty()) return
+
+            (initialEntries.first() as? QueueEntry.StreamingTrack)?.track?.let { trackPreloader?.warmTrack(it) }
+            val pager = nextPagination?.let { next ->
+                SequentialLazyQueuePager(
+                    initialNextPagination = next,
+                    totalCount = totalCount,
+                    initialSeenIds = seenIds,
+                    isBlacklisted = isBlacklisted,
+                    fetchPage = { strategy -> fetchPage(strategy) })
+            }
+            audioPlayerQueue.loadLazy(
+                entries = initialEntries,
+                autoPlay = true,
+                startPosition = 0,
+                collectionEntry = collectionEntry,
+                pager = pager)
+            return
+        }
+
+        // Shuffle mode
+        if (firstPage.nextPagination == null) {
+            val entries = firstPage.items
+                .filterNot(isBlacklisted)
+                .distinctBy { it.id.ifBlank { it.title } }
+                .shuffled()
+                .map { QueueEntry.StreamingTrack(track = it, url = "") }
+            if (entries.isEmpty()) return
+            (entries.first() as? QueueEntry.StreamingTrack)?.track?.let { trackPreloader?.warmTrack(it) }
+            audioPlayerQueue.loadLazy(
+                entries = entries,
+                autoPlay = true,
+                startPosition = 0,
+                collectionEntry = collectionEntry,
+                pager = null)
+            return
+        }
+
+        val projection = RandomAccessProjection.fromFirstPage(firstPage.items.size, firstPage.nextPagination)
+        if (projection != null && totalCount != null && totalCount > firstPage.items.size) {
+            // Projected pagination shuffle: draw 1 random index -> fetch ONLY its page -> play immediately!
+            val pager = ProjectedShuffleQueuePager(
+                initialTotalCount = totalCount,
+                projection = projection,
+                initialPageCache = mapOf(0 to firstPage.items),
+                isBlacklisted = isBlacklisted,
+                random = Random.Default,
+                fetchPage = { strategy -> fetchPage(strategy) })
+            val firstEntry = pager.drawOne() ?: return
+            (firstEntry as? QueueEntry.StreamingTrack)?.track?.let { trackPreloader?.warmTrack(it) }
+            audioPlayerQueue.loadLazy(
+                entries = listOf(firstEntry),
+                autoPlay = true,
+                startPosition = 0,
+                collectionEntry = collectionEntry,
+                pager = pager)
+            return
+        }
+
+        // Sequential-only plugin (Cursor/Continuation): shuffle page 0 immediately and stream
+        // remaining pages in shuffled windows on demand.
+        val seenIds = mutableSetOf<String>()
+        val initialEntries = firstPage.items
+            .filterNot(isBlacklisted)
+            .filter { it.id.isBlank() || seenIds.add(it.id) }
+            .shuffled()
+            .map { QueueEntry.StreamingTrack(track = it, url = "") }
+
+        val pager = WindowedShuffleQueuePager(
+            initialNextPagination = firstPage.nextPagination,
+            totalCount = totalCount,
+            initialSeenIds = seenIds,
+            isBlacklisted = isBlacklisted,
+            fetchPage = { strategy -> fetchPage(strategy) })
+
+        val seedEntries = initialEntries.ifEmpty { pager.nextBatch(1) }
+        if (seedEntries.isEmpty()) return
+        (seedEntries.first() as? QueueEntry.StreamingTrack)?.track?.let { trackPreloader?.warmTrack(it) }
+        audioPlayerQueue.loadLazy(
+            entries = seedEntries,
+            autoPlay = true,
+            startPosition = 0,
+            collectionEntry = collectionEntry,
+            pager = pager.takeIf { it.hasMore })
+    }
+
+    /**
+     * Starts playback at [track] by fetching ONLY up to the page containing [track] (often
+     * already cached in the repository) and attaching a lazy pager for everything after it.
+     */
+    private suspend fun playPaginatedCollectionFromTrack(
+        collectionEntry: QueueCollectionEntry,
+        track: MetadataTrack,
+        fetchPage: suspend (PaginationStrategy?) -> PaginationResult<MetadataTrack>?
+    ) {
         val queue = audioPlayerQueue.getQueue()
         val queueIndex = queue.indexOfFirst { entry ->
             (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
@@ -212,15 +310,46 @@ class CollectionPlaybackHelper(
             return
         }
 
-        val startPosition = entries.indexOfFirst { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-        }.coerceAtLeast(0)
+        // Start resolving the tapped track's stream URL immediately in parallel with page lookup.
+        trackPreloader?.warmTrack(track)
 
-        audioPlayerQueue.load(
+        val isBlacklisted = blacklistPredicate()
+        val seenIds = mutableSetOf<String>()
+        val entries = mutableListOf<QueueEntry>()
+        var page = fetchPage(null) ?: return
+        val totalCount = page.totalCount.takeIf { it > 0 }
+        var startPosition = -1
+
+        while (true) {
+            for (item in page.items) {
+                if (isBlacklisted(item)) continue
+                if (item.id.isNotBlank() && !seenIds.add(item.id)) continue
+                val idx = entries.size
+                entries.add(QueueEntry.StreamingTrack(track = item, url = ""))
+                if (startPosition < 0 && item.matchesTrack(track)) {
+                    startPosition = idx
+                }
+            }
+            if (startPosition >= 0 || page.nextPagination == null) break
+            page = fetchPage(page.nextPagination) ?: break
+        }
+
+        if (entries.isEmpty()) return
+        val resolvedStart = startPosition.coerceAtLeast(0)
+        val pager = page.nextPagination?.let { next ->
+            SequentialLazyQueuePager(
+                initialNextPagination = next,
+                totalCount = totalCount,
+                initialSeenIds = seenIds,
+                isBlacklisted = isBlacklisted,
+                fetchPage = { strategy -> fetchPage(strategy) })
+        }
+        audioPlayerQueue.loadLazy(
             entries = entries,
             autoPlay = true,
-            startPosition = startPosition,
-            collectionEntry = QueueCollectionEntry.SavedTracks)
+            startPosition = resolvedStart,
+            collectionEntry = collectionEntry,
+            pager = pager)
     }
 
     private suspend fun fetchAllAlbumTracks(albumId: String): List<QueueEntry> {

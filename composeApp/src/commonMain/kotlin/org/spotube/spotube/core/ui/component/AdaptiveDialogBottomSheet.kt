@@ -139,11 +139,13 @@ fun AdaptiveDialogBottomSheet(
                     }
                     Spacer(Modifier.height(12.dp))
                 }
+                val dialogScrollState = rememberScrollState()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 560.dp)
-                        .verticalScroll(rememberScrollState())) {
+                        .verticalScrollbar(dialogScrollState)
+                        .verticalScroll(dialogScrollState)) {
                     content()
                 }
                 actions?.let {

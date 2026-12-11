@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import com.composeunstyled.Text
 import org.spotube.millennium.composables.MillenniumButton
 import androidx.compose.runtime.getValue
@@ -71,13 +73,16 @@ internal fun JamSettingsContent(
         PaddingValues(top = 16.dp, bottom = 16.dp + shellBottomInset)
     }
 
+    val jamListState = rememberLazyListState()
     Box(
         modifier = modifier
             .fillMaxSize()) {
         LazyColumn(
+            state = jamListState,
             modifier = Modifier
                 .widthIn(max = 1280.dp)
-                .align(Alignment.TopCenter),
+                .align(Alignment.TopCenter)
+                .verticalScrollbar(jamListState),
             contentPadding = contentPadding) {
             settingsSectionHeader(Res.string.settings_jam_section_you)
             settingsSectionCard(

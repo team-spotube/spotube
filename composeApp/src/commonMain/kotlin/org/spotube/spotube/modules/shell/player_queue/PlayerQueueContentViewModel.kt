@@ -63,6 +63,10 @@ data class QueueItemUi(
 data class QueueContentUiState(
     val filterQuery: String = "",
     val displayItems: List<QueueItemUi> = emptyList(),
+    val loadedCount: Int = 0,
+    val totalCount: Int? = null,
+    val hasMore: Boolean = false,
+    val isLoadingMore: Boolean = false,
     val isFiltered: Boolean = false,
     /** Guests cannot reorder/remove/clear the shared jam queue. */
     val isReadOnly: Boolean = false,
@@ -183,9 +187,9 @@ class PlayerQueueContentViewModel(
         computedItems,
         reorderBuffer,
         queueFilterFlow,
-        jamRoomService.role,
+        combine(jamRoomService.role, audioPlayerQueue.lazyQueueProgressFlow, ::Pair),
         combine(jamRoomService.participants, pickerStateFlow, ::Pair)
-    ) { items, buffer, filterQuery, role, (participants, picker) ->
+    ) { items, buffer, filterQuery, (role, lazyProgress), (participants, picker) ->
         val normalizedFilter = filterQuery.trim().lowercase()
         val isFiltered = normalizedFilter.isNotBlank()
         val filtered = if (isFiltered) {
@@ -202,6 +206,10 @@ class PlayerQueueContentViewModel(
         QueueContentUiState(
             filterQuery = filterQuery,
             displayItems = buffer ?: filtered,
+            loadedCount = items.size,
+            totalCount = lazyProgress?.totalCount?.coerceAtLeast(items.size),
+            hasMore = lazyProgress?.hasMore == true,
+            isLoadingMore = lazyProgress?.isLoadingMore == true,
             isFiltered = isFiltered,
             isReadOnly = role == JamRole.Guest,
             isJamHost = role == JamRole.Host,
@@ -218,6 +226,10 @@ class PlayerQueueContentViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = QueueContentUiState())
+
+    fun onQueueVisibleRangeChanged(lastVisibleIndex: Int) {
+        audioPlayerQueue.requestMoreIfNeeded(lastVisibleIndex)
+    }
 
     fun toggleQueueVisibility() {
         queueVisibilityFlow.update { !it }

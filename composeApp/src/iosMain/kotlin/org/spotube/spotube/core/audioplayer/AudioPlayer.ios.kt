@@ -370,10 +370,15 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun addMediaItem(mediaItem: MediaItem) {
+        addMediaItems(listOf(mediaItem))
+    }
+
+    actual override suspend fun addMediaItems(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         lock.withLock {
             if (disposed) return
-            originalPlaylist.add(mediaItem)
-            currentPlaylist.add(mediaItem)
+            originalPlaylist.addAll(mediaItems)
+            currentPlaylist.addAll(mediaItems)
             _playlist.tryEmit(currentPlaylist.toList())
             if (currentIndex == -1) {
                 currentIndex = 0
@@ -383,11 +388,16 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun insertMediaItemAtNextIndex(mediaItem: MediaItem) {
+        insertMediaItemsAtNextIndex(listOf(mediaItem))
+    }
+
+    actual override suspend fun insertMediaItemsAtNextIndex(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         lock.withLock {
             if (disposed) return
             val insertIndex = if (currentIndex >= 0) currentIndex + 1 else 0
-            originalPlaylist.add(insertIndex.coerceAtMost(originalPlaylist.size), mediaItem)
-            currentPlaylist.add(insertIndex, mediaItem)
+            originalPlaylist.addAll(insertIndex.coerceAtMost(originalPlaylist.size), mediaItems)
+            currentPlaylist.addAll(insertIndex, mediaItems)
             _playlist.tryEmit(currentPlaylist.toList())
             if (currentIndex == -1) {
                 currentIndex = 0

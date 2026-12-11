@@ -26,20 +26,28 @@ import org.spotube.spotube.modules.settings.SettingsProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
+import org.spotube.spotube.core.playback.LazyQueuePager
+import org.spotube.spotube.core.playback.LazyQueueProgress
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -57,7 +65,14 @@ class DeviceAudioPlayerQueue(
     private val entryByMediaUrl = MutableStateFlow<Map<String, QueueEntry>>(emptyMap())
     private val currentCollectionEntryState = MutableStateFlow<QueueCollectionEntry?>(null)
     private val collectionHistoryState = MutableStateFlow<List<QueueCollectionEntry>>(emptyList())
+    private val lazyQueueProgressState = MutableStateFlow<LazyQueueProgress?>(null)
 
+    private val pagerMutex = Mutex()
+    private var activePager: LazyQueuePager? = null
+    private var activePagerGeneration: Long = 0L
+    private var pagerJob: Job? = null
+
+    private val persistTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private var isRestoringPersistedState = true
 
     // Eagerly: callers read `.value` (the stream proxy looks up the track it's asked to play,
@@ -83,8 +98,23 @@ class DeviceAudioPlayerQueue(
     override val collectionHistoryFlow: StateFlow<List<QueueCollectionEntry>> =
         collectionHistoryState.asStateFlow()
 
+    override val lazyQueueProgressFlow: StateFlow<LazyQueueProgress?> =
+        lazyQueueProgressState.asStateFlow()
+
+    @OptIn(FlowPreview::class)
+    private fun startBackgroundCollectors() {
+        scope.launch {
+            persistTrigger
+                .debounce(PERSIST_DEBOUNCE_MS.milliseconds)
+                .collect {
+                    persistQueueStateIfReady()
+                }
+        }
+    }
+
     init {
         logger.d { "Initializing DeviceAudioPlayerQueue" }
+        startBackgroundCollectors()
         scope.launch {
             logger.d { "Starting restoration of persisted queue state" }
             restorePersistedState()
@@ -94,15 +124,16 @@ class DeviceAudioPlayerQueue(
 
         scope.launch {
             audioPlayer.playlistFlow.collect {
-                logger.d { "Playlist changed, persisting queue state" }
-                persistQueueStateIfReady()
+                logger.d { "Playlist changed, scheduling queue state persistence" }
+                persistTrigger.tryEmit(Unit)
+                refreshLazyProgressCounts()
             }
         }
 
         scope.launch {
             audioPlayer.currentMediaItemFlow.collect {
-                logger.d { "Current media item changed, persisting queue state" }
-                persistQueueStateIfReady()
+                logger.d { "Current media item changed, scheduling queue state persistence" }
+                persistTrigger.tryEmit(Unit)
             }
         }
 
@@ -114,12 +145,21 @@ class DeviceAudioPlayerQueue(
                 Triple(currentMedia, playlist, loopState)
             }.collect { (currentMedia, playlist, loopState) ->
                 if (currentMedia == null || playlist.isEmpty()) return@collect
-                if (loopState == LoopState.ALL) return@collect
 
                 val currentIndex = playlist.indexOfFirst { it.url == currentMedia.url }
                 if (currentIndex < 0) return@collect
 
                 val tracksAfterCurrent = playlist.size - currentIndex - 1
+                // Keep a healthy lookahead buffer loaded for lazy collections so CrossfadeService,
+                // TrackAnalysisService, and TrackPreloader always see upcoming tracks in advance.
+                if (activePager?.hasMore == true && tracksAfterCurrent <= LAZY_LOOKAHEAD_THRESHOLD) {
+                    scheduleNextLazyBatch()
+                    return@collect
+                }
+
+                if (loopState == LoopState.ALL) return@collect
+                if (activePager?.hasMore == true) return@collect
+
                 if (tracksAfterCurrent <= 0) {
                     handleQueueCompletion()
                 }
@@ -132,7 +172,23 @@ class DeviceAudioPlayerQueue(
         autoPlay: Boolean,
         startPosition: Int,
         collectionEntry: QueueCollectionEntry?) {
-        logger.i { "Loading queue with ${entries.size} entries, autoPlay=$autoPlay, startPosition=$startPosition" }
+        loadLazy(
+            entries = entries,
+            autoPlay = autoPlay,
+            startPosition = startPosition,
+            collectionEntry = collectionEntry,
+            pager = null)
+    }
+
+    override suspend fun loadLazy(
+        entries: List<QueueEntry>,
+        autoPlay: Boolean,
+        startPosition: Int,
+        collectionEntry: QueueCollectionEntry?,
+        pager: LazyQueuePager?
+    ) {
+        logger.i { "Loading queue with ${entries.size} entries, autoPlay=$autoPlay, startPosition=$startPosition, lazy=${pager != null}" }
+        detachActivePager()
         val resolved = resolveMediaItems(entries)
         val mediaItems = resolved.map { it.first }
         if (mediaItems.isEmpty()) {
@@ -144,8 +200,101 @@ class DeviceAudioPlayerQueue(
         entryByMediaUrl.value = entriesByUrl(resolved)
         updateCollectionContext(collectionEntry)
         audioPlayer.load(mediaItems, autoPlay, normalizedStartPosition)
+        attachPager(pager, mediaItems.size)
         persistQueueStateIfReady()
+        if (pager != null && pager.hasMore && (mediaItems.size - normalizedStartPosition - 1) <= LAZY_LOOKAHEAD_THRESHOLD) {
+            scheduleNextLazyBatch()
+        }
         logger.i { "Queue loaded successfully" }
+    }
+
+    override fun requestMoreIfNeeded(visibleLastIndex: Int) {
+        val pager = activePager ?: return
+        if (!pager.hasMore) return
+        val currentSize = audioPlayer.playlistFlow.value.size
+        if (visibleLastIndex >= currentSize - LAZY_LOOKAHEAD_THRESHOLD) {
+            scheduleNextLazyBatch()
+        }
+    }
+
+    private fun detachActivePager() {
+        activePagerGeneration++
+        pagerJob?.cancel()
+        pagerJob = null
+        activePager = null
+        lazyQueueProgressState.value = null
+    }
+
+    private fun attachPager(pager: LazyQueuePager?, initialLoadedCount: Int) {
+        activePager = pager
+        lazyQueueProgressState.value = if (pager != null && pager.hasMore) {
+            LazyQueueProgress(
+                loadedCount = initialLoadedCount,
+                totalCount = pager.totalCount?.coerceAtLeast(initialLoadedCount),
+                hasMore = true,
+                isLoadingMore = false)
+        } else {
+            null
+        }
+    }
+
+    private fun refreshLazyProgressCounts() {
+        val pager = activePager ?: return
+        val loaded = audioPlayer.playlistFlow.value.size
+        lazyQueueProgressState.update { current ->
+            if (!pager.hasMore) null
+            else LazyQueueProgress(
+                loadedCount = loaded,
+                totalCount = pager.totalCount?.coerceAtLeast(loaded),
+                hasMore = pager.hasMore,
+                isLoadingMore = current?.isLoadingMore == true)
+        }
+    }
+
+    private fun scheduleNextLazyBatch() {
+        val pager = activePager ?: return
+        if (!pager.hasMore) return
+        if (pagerJob?.isActive == true) return
+        val generation = activePagerGeneration
+        pagerJob = scope.launch {
+            pagerMutex.withLock {
+                if (generation != activePagerGeneration || activePager !== pager || !pager.hasMore) return@withLock
+                lazyQueueProgressState.update { it?.copy(isLoadingMore = true) }
+                try {
+                    val nextEntries = pager.nextBatch(LAZY_BATCH_SIZE)
+                    if (generation != activePagerGeneration || activePager !== pager) return@withLock
+                    if (nextEntries.isNotEmpty()) {
+                        appendEntriesInternal(nextEntries)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.w(e) { "Failed to load next lazy queue batch" }
+                } finally {
+                    if (generation == activePagerGeneration && activePager === pager) {
+                        val loaded = audioPlayer.playlistFlow.value.size
+                        lazyQueueProgressState.value = if (pager.hasMore) {
+                            LazyQueueProgress(
+                                loadedCount = loaded,
+                                totalCount = pager.totalCount?.coerceAtLeast(loaded),
+                                hasMore = true,
+                                isLoadingMore = false)
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun appendEntriesInternal(entries: List<QueueEntry>) {
+        val resolved = resolveMediaItems(entries)
+        if (resolved.isEmpty()) return
+        val mediaItems = resolved.map { it.first }
+        entryByMediaUrl.update { it + entriesByUrl(resolved) }
+        audioPlayer.addMediaItems(mediaItems)
+        persistTrigger.tryEmit(Unit)
     }
 
     override suspend fun addToQueue(entry: QueueEntry) {
@@ -167,23 +316,16 @@ class DeviceAudioPlayerQueue(
         }
 
         logger.i { "Adding ${entries.size} entries to queue" }
-        val mediaItems = entries.mapNotNull { it.toMediaItem() }
-        if (mediaItems.isEmpty()) {
+        val resolved = resolveMediaItems(entries)
+        if (resolved.isEmpty()) {
             logger.w { "addAllToQueue: all entries had blank urls, skipping" }
             return
         }
-        val validEntries = entries.zip(mediaItems).map { (entry) ->
-            entry
-        }
-        entryByMediaUrl.update {
-            it + mediaItems.zip(validEntries).associate { (mediaItem, entry) -> mediaItem.url to entry }
-        }
+        val mediaItems = resolved.map { it.first }
+        entryByMediaUrl.update { it + entriesByUrl(resolved) }
 
         updateCollectionContext(collectionEntry)
-
-        mediaItems.forEach { mediaItem ->
-            audioPlayer.addMediaItem(mediaItem)
-        }
+        audioPlayer.addMediaItems(mediaItems)
 
         persistQueueStateIfReady()
         logger.d { "All entries added successfully" }
@@ -196,19 +338,14 @@ class DeviceAudioPlayerQueue(
         }
 
         logger.i { "Adding ${entries.size} entries after current position" }
-        val mediaItems = entries.mapNotNull { it.toMediaItem() }
-        if (mediaItems.isEmpty()) {
+        val resolved = resolveMediaItems(entries)
+        if (resolved.isEmpty()) {
             logger.w { "addAllAfterCurrent: all entries had blank urls, skipping" }
             return
         }
-        val validEntries = entries.zip(mediaItems).map { (entry) -> entry }
-        entryByMediaUrl.update {
-            it + mediaItems.zip(validEntries).associate { (mediaItem, entry) -> mediaItem.url to entry }
-        }
-
-        mediaItems.forEach { mediaItem ->
-            audioPlayer.insertMediaItemAtNextIndex(mediaItem)
-        }
+        val mediaItems = resolved.map { it.first }
+        entryByMediaUrl.update { it + entriesByUrl(resolved) }
+        audioPlayer.insertMediaItemsAtNextIndex(mediaItems)
 
         persistQueueStateIfReady()
         logger.d { "All entries added after current successfully" }
@@ -284,6 +421,7 @@ class DeviceAudioPlayerQueue(
 
     override suspend fun clear() {
         logger.i { "Clearing queue and collection history" }
+        detachActivePager()
         entryByMediaUrl.value = emptyMap()
         currentCollectionEntryState.value = null
         collectionHistoryState.value = emptyList()
@@ -419,11 +557,18 @@ class DeviceAudioPlayerQueue(
     }
 
     /**
-     * Converts each entry once. Looking every item's entry up again by converting the whole list
-     * per item was quadratic: ~900k suspending conversions to start a 1353-track playlist.
+     * Converts each entry once and reads the proxy port once per batch instead of suspending on
+     * settings for every single track.
      */
-    private suspend fun resolveMediaItems(entries: List<QueueEntry>): List<Pair<MediaItem, QueueEntry>> =
-        entries.mapNotNull { entry -> entry.toMediaItem()?.let { it to entry } }
+    private suspend fun resolveMediaItems(entries: List<QueueEntry>): List<Pair<MediaItem, QueueEntry>> {
+        val needsPort = entries.any { it is QueueEntry.StreamingTrack && it.url.isBlank() }
+        val port = if (needsPort) {
+            settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
+        } else {
+            null
+        }
+        return entries.mapNotNull { entry -> entry.toMediaItem(port)?.let { it to entry } }
+    }
 
     /** First entry wins for a repeated url, as before. */
     private fun entriesByUrl(resolved: List<Pair<MediaItem, QueueEntry>>): Map<String, QueueEntry> = buildMap {
@@ -512,10 +657,10 @@ class DeviceAudioPlayerQueue(
         }
     }
 
-    private suspend fun QueueEntry.toMediaItem(): MediaItem? {
+    private suspend fun QueueEntry.toMediaItem(cachedPort: Int? = null): MediaItem? {
         return when (this) {
             is QueueEntry.StreamingTrack -> {
-                val resolvedUrl = url.ifBlank { buildStreamingUrl(track.id, protocol) }
+                val resolvedUrl = url.ifBlank { buildStreamingUrl(track.id, protocol, cachedPort) }
                 if (resolvedUrl.isBlank()) return null
                 MediaItem(
                     title = track.title,
@@ -551,13 +696,19 @@ class DeviceAudioPlayerQueue(
             url = url)
     }
 
-    private suspend fun buildStreamingUrl(trackId: String, protocol: StreamProtocol): String {
-        val port: Int =
-            settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
+    private suspend fun buildStreamingUrl(trackId: String, protocol: StreamProtocol, cachedPort: Int? = null): String {
+        val port: Int = cachedPort
+            ?: settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
         val baseUrl = "http://127.0.0.1:$port"
         return when (protocol) {
             StreamProtocol.HLS, StreamProtocol.DASH -> "${baseUrl.trimEnd('/')}/manifest/$trackId"
             StreamProtocol.PROGRESSIVE -> "${baseUrl.trimEnd('/')}/stream/$trackId"
         }
+    }
+
+    companion object {
+        const val LAZY_LOOKAHEAD_THRESHOLD = 10
+        const val LAZY_BATCH_SIZE = 20
+        private const val PERSIST_DEBOUNCE_MS = 400L
     }
 }

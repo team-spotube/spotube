@@ -17,6 +17,10 @@
 
 package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioAPI
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioFormat
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
@@ -26,12 +30,17 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.newpipe.NewPipeService
 import org.spotube.spotube.core.newpipe.SearchKind
+import org.spotube.spotube.core.newpipe.VideoInfo
 import org.spotube.spotube.core.newpipe.VideoSearchResult
 import org.koin.core.component.KoinComponent
 
-class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
+class RealNewPipeAudioAPI(
+    private val searchVideosFn: (suspend (String, SearchKind) -> List<VideoSearchResult>)? = null,
+    private val getVideoInfoFn: (suspend (String) -> VideoInfo)? = null,
+    private val lookupIsrcFn: (suspend (MetadataTrack) -> String?)? = null,
+) : AudioAPI, KoinComponent {
     private val logger by injectLogger<RealNewPipeAudioAPI>()
-    private val newPipeService = NewPipeService()
+    private val newPipeService by lazy { NewPipeService() }
 
     companion object {
         private val youtubeIDRegex = Regex("^[a-zA-Z0-9_-]{11}$")
@@ -40,7 +49,16 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
         private const val confidentMatch = 0.6f
     }
 
-    private val isrcProvider = ISRCProviders()
+    private val isrcProvider by lazy { ISRCProviders() }
+
+    private suspend fun searchVideos(query: String, kind: SearchKind): List<VideoSearchResult> =
+        searchVideosFn?.invoke(query, kind) ?: newPipeService.searchVideos(query, kind)
+
+    private suspend fun getVideoInfo(id: String): VideoInfo =
+        getVideoInfoFn?.invoke(id) ?: newPipeService.getVideoInfo(id)
+
+    private suspend fun lookupIsrc(track: MetadataTrack): String? =
+        lookupIsrcFn?.invoke(track) ?: isrcProvider.auto(track)
 
     private fun normalize(value: String): String =
         value.lowercase()
@@ -138,7 +156,7 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
         }
         if (isYouTubeID || isYouTubeUrl) {
             logger.i { "Track has YouTube ID or URL, fetching video info directly" }
-            return newPipeService.getVideoInfo(track.id).let { videoInfo ->
+            return getVideoInfo(track.id).let { videoInfo ->
                 listOf(
                     AudioSource.Streamed(
                         id = videoInfo.id,
@@ -158,80 +176,95 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
             }
         }
 
-        logger.i { "No YouTube ID or URL found, performing search with track metadata" }
-
-        logger.i {
+        logger.d {
             "[Search] input track id=${track.id} title='${track.title}' artists=${track.artists.map { it.name }} " +
-                "album='${track.album?.title}' durationMs=${track.durationMs} trackIsrc=${track.isrcCode} " +
-                "externalUri=${track.externalUri}"
+                "album='${track.album?.title}' durationMs=${track.durationMs} trackIsrc=${track.isrcCode}"
         }
-        val rawIsrc = track.isrcCode ?: isrcProvider.auto(track)
-        val isrcCode = rawIsrc
+
+        val trackIsrc = track.isrcCode
             ?.trim()?.uppercase()?.replace("-", "")
             ?.takeIf { isrcRegex.matches(it) }
-        logger.i {
-            "[Search] isrc raw=$rawIsrc (from ${if (track.isrcCode != null) "track" else "providers"}) " +
-                "validated=$isrcCode"
-        }
 
         val artistText = track.artists.joinToString(" ") { it.name }.trim()
         val firstArtist = track.artists.firstOrNull()?.name?.trim().orEmpty()
         val plainTitle = track.title.replace(Regex("[(\\[].*?[)\\]]"), " ").replace(Regex("\\s+"), " ").trim()
 
-        // Ordered from most to least trusted. The ISRC is only a hint: a text search for it on
-        // YouTube Music often returns unrelated songs, so every step is scored against the track
-        // and the next step runs until one result clears [confidentMatch].
-        val plan = buildList {
-            if (isrcCode != null) add("isrc" to (isrcCode to SearchKind.SONGS))
-            add("songs: title+artist" to ("${track.title} $artistText".trim() to SearchKind.SONGS))
-            if (plainTitle.isNotEmpty() && firstArtist.isNotEmpty() && plainTitle != track.title) {
-                add("songs: plain title+first artist" to ("$plainTitle $firstArtist" to SearchKind.SONGS))
-            }
-            add("videos: title+artist" to ("${track.title} $artistText".trim() to SearchKind.VIDEOS))
-            add("songs: title only" to (plainTitle.ifEmpty { track.title } to SearchKind.SONGS))
-        }
-
         val sources = linkedMapOf<String, AudioSource.Basic>()
         val searched = mutableSetOf<Pair<String, SearchKind>>()
-        // Results of the text searches in YouTube's relevance order, used if nothing scores well
         val textSearchResults = linkedMapOf<String, AudioSource.Basic>()
-        for ((stage, request) in plan) {
-            if (sources.values.any { it.confidence >= confidentMatch }) break
-            if (!searched.add(request)) continue
-            val (query, kind) = request
-            val raw = runCatching { newPipeService.searchVideos(query, kind) }
-                .onFailure {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    logger.w(it) { "[Search] stage '$stage' failed for query '$query' ($kind)" }
-                }.getOrDefault(emptyList())
-            logger.i { "[Search] stage '$stage' query='$query' kind=$kind -> ${raw.size} results: $raw" }
-            val scored = raw.map { transformVideo(track, it) }
-            logger.i {
-                "[Search] stage '$stage' best confidence=${scored.maxOfOrNull { it.confidence }} " +
-                    "(need >= $confidentMatch to stop)"
+
+        suspend fun runStagesInParallel(stages: List<Pair<String, Pair<String, SearchKind>>>) {
+            val pending = stages.filter { (_, req) -> req.first.isNotBlank() && searched.add(req) }
+            if (pending.isEmpty()) return
+            val batchResults = coroutineScope {
+                pending.map { (stage, req) ->
+                    async {
+                        val (query, kind) = req
+                        val raw = try {
+                            searchVideos(query, kind)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logger.w(e) { "[Search] stage '$stage' failed for query '$query' ($kind)" }
+                            emptyList()
+                        }
+                        stage to raw.map { transformVideo(track, it) }
+                    }
+                }.awaitAll()
             }
-            if (stage != "isrc") scored.forEach { if (it.id !in textSearchResults) textSearchResults[it.id] = it }
-            scored.forEach { s ->
-                val existing = sources[s.id]
-                if (existing == null || existing.confidence < s.confidence) sources[s.id] = s
+            for ((stage, scored) in batchResults) {
+                logger.d {
+                    "[Search] stage '$stage' -> ${scored.size} results, best confidence=${scored.maxOfOrNull { it.confidence }}"
+                }
+                if (stage != "isrc") {
+                    scored.forEach { if (it.id !in textSearchResults) textSearchResults[it.id] = it }
+                }
+                scored.forEach { s ->
+                    val existing = sources[s.id]
+                    if (existing == null || existing.confidence < s.confidence) sources[s.id] = s
+                }
+            }
+        }
+
+        // Fast path: run YouTube Music title+artist search immediately (and in parallel with
+        // track.isrcCode ONLY when the metadata plugin already provided it). Never block
+        // the critical path on external third-party ISRC HTTP lookups.
+        val primaryStages = buildList {
+            add("songs: title+artist" to ("${track.title} $artistText".trim() to SearchKind.SONGS))
+            if (trackIsrc != null) add("isrc" to (trackIsrc to SearchKind.SONGS))
+        }
+        runStagesInParallel(primaryStages)
+
+        // Fallback batch: if primary search didn't reach confidentMatch, run remaining YT searches in parallel.
+        if (sources.values.none { it.confidence >= confidentMatch }) {
+            val fallbackStages = buildList {
+                if (plainTitle.isNotEmpty() && firstArtist.isNotEmpty() && plainTitle != track.title) {
+                    add("songs: plain title+first artist" to ("$plainTitle $firstArtist" to SearchKind.SONGS))
+                }
+                add("videos: title+artist" to ("${track.title} $artistText".trim() to SearchKind.VIDEOS))
+                add("songs: title only" to (plainTitle.ifEmpty { track.title } to SearchKind.SONGS))
+            }
+            runStagesInParallel(fallbackStages)
+        }
+
+        // Last resort: only hit external ISRC providers if YT text search failed to find a confident match.
+        if (sources.values.none { it.confidence >= confidentMatch } && trackIsrc == null) {
+            val externalIsrc = lookupIsrc(track)
+                ?.trim()?.uppercase()?.replace("-", "")
+                ?.takeIf { isrcRegex.matches(it) }
+            if (externalIsrc != null) {
+                runStagesInParallel(listOf("isrc" to (externalIsrc to SearchKind.SONGS)))
             }
         }
 
         val ranked = sources.values.sortedByDescending { it.confidence }
         val matched = ranked.filter { it.confidence >= minConfidence }
-        logger.i { "[Search] ${matched.size} of ${ranked.size} candidates have confidence >= $minConfidence" }
-        logger.i {
-            "[Search] final ranking:\n" + matched.take(5).mapIndexed { i, s ->
-                "        #$i ${s.id} conf=${s.confidence} '${s.title}' by '${s.artist}'"
-            }.joinToString("\n")
-        }
+        logger.d { "[Search] ${matched.size} of ${ranked.size} candidates have confidence >= $minConfidence" }
 
         if (matched.isNotEmpty()) return matched.take(5)
 
-        // Nothing scored well. Playing YouTube's best text-search guess beats failing playback,
-        // and ISRC results are skipped because an ISRC text search tends to return unrelated songs.
         val fallback = textSearchResults.values.toList()
-            .sortedByDescending { it.confidence } // stable: ties keep YouTube's relevance order
+            .sortedByDescending { it.confidence }
             .take(5)
             .ifEmpty { ranked.take(5) }
         logger.w {
@@ -246,7 +279,7 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
         if (trimmed.isEmpty()) return emptyList()
         val results = linkedMapOf<String, AudioSource.Basic>()
         for (kind in listOf(SearchKind.SONGS, SearchKind.VIDEOS)) {
-            val found = runCatching { newPipeService.searchVideos(trimmed, kind) }.getOrDefault(emptyList())
+            val found = runCatching { searchVideos(trimmed, kind) }.getOrDefault(emptyList())
             for (video in found) {
                 if (video.id in results) continue
                 results[video.id] = AudioSource.Basic(
@@ -270,7 +303,7 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
     }
 
     override suspend fun getStreamsOfAudioSource(source: AudioSource.Basic): List<AudioSource.Streamed> {
-        return newPipeService.getVideoInfo(source.id).let { videoInfo ->
+        return getVideoInfo(source.id).let { videoInfo ->
             listOf(
                 AudioSource.Streamed(
                     id = videoInfo.id,

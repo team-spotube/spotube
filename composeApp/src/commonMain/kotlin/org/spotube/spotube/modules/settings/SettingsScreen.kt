@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import org.spotube.spotube.core.discovery.rememberLocalNetworkPermissionRequeste
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import spotube.composeapp.generated.resources.*
 import org.spotube.spotube.modules.settings.sections.appearanceSection
 import org.spotube.spotube.modules.settings.sections.cacheSection
@@ -121,11 +123,14 @@ private fun CompactSettingsContent(
             platformType == PlatformType.Linux ||
             platformType == PlatformType.MacOS
 
+    val listState = rememberLazyListState()
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .widthIn(max = 1280.dp)
-                .align(Alignment.TopCenter),
+                .align(Alignment.TopCenter)
+                .verticalScrollbar(listState),
             contentPadding = contentPadding) {
             pluginsSection(
                 navigatorCommands = navigatorCommands)

@@ -28,6 +28,10 @@ import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.modules.plugin.AudioPluginSource
 import org.spotube.spotube.modules.settings.UserSettingsSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -36,6 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import kotlin.math.abs
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 data class CachedStreamUrl(
@@ -78,13 +83,22 @@ class StreamingUrlRepository(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val matchedTracksRepository: TrackSourceRepository,
     private val settingsRepository: UserSettingsSource,
-    private val streamUrlCacheTtlMs: Long = 30.seconds.inWholeMilliseconds) : KoinComponent {
+    private val streamUrlCacheTtlMs: Long = 20.minutes.inWholeMilliseconds) : KoinComponent {
+
+    private data class InFlightKey(
+        val trackId: String,
+        val preferredFormat: AudioFormat,
+        val preferredQuality: AudioQuality,
+        val pluginId: String
+    )
 
     private val logger by injectLogger<StreamingUrlRepository>()
     private val streamUrlCacheMutex = Mutex()
     private val streamUrlCache = mutableMapOf<String, CachedStreamUrl>()
     private val alternativesCacheMutex = Mutex()
     private val alternativesCache = mutableMapOf<String, CachedAlternatives>()
+    private val inFlightMutex = Mutex()
+    private val inFlightResolutions = mutableMapOf<InFlightKey, CompletableDeferred<StreamInfo?>>()
 
     suspend fun resolveStreamInfo(
         trackId: String,
@@ -155,8 +169,80 @@ class StreamingUrlRepository(
                 }
                 return cached
             }
+
+            // Single-flight deduplication: concurrent callers (e.g. player HEAD + GET probes, or
+            // TrackPreloader + player) share one upstream resolution instead of triggering duplicate
+            // NewPipe/plugin extractions.
+            val key = InFlightKey(trackId, preferredFormat, preferredQuality, audioPlugin.pluginId)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val existing: CompletableDeferred<StreamInfo?>?
+                val created: CompletableDeferred<StreamInfo?>?
+                inFlightMutex.withLock {
+                    val current = inFlightResolutions[key]
+                    if (current != null) {
+                        existing = current
+                        created = null
+                    } else {
+                        existing = null
+                        created = CompletableDeferred<StreamInfo?>().also { inFlightResolutions[key] = it }
+                    }
+                }
+                if (existing != null) {
+                    logger.d { "[Resolve $trackId] joining in-flight resolution" }
+                    try {
+                        return existing.await()
+                    } catch (e: CancellationException) {
+                        // If *we* were cancelled, propagate; if only the leader was cancelled, retry.
+                        currentCoroutineContext().ensureActive()
+                        continue
+                    }
+                }
+                val deferred = created!!
+                try {
+                    val result = resolveUncached(
+                        track = track,
+                        audioPlugin = audioPlugin,
+                        preferredFormat = preferredFormat,
+                        preferredQuality = preferredQuality,
+                        useUrlCache = true,
+                        select = ::select)
+                    deferred.complete(result)
+                    return result
+                } catch (e: CancellationException) {
+                    deferred.completeExceptionally(e)
+                    throw e
+                } catch (e: Throwable) {
+                    deferred.complete(null)
+                    throw e
+                } finally {
+                    inFlightMutex.withLock {
+                        if (inFlightResolutions[key] === deferred) {
+                            inFlightResolutions.remove(key)
+                        }
+                    }
+                }
+            }
         }
 
+        return resolveUncached(
+            track = track,
+            audioPlugin = audioPlugin,
+            preferredFormat = preferredFormat,
+            preferredQuality = preferredQuality,
+            useUrlCache = useUrlCache,
+            select = ::select)
+    }
+
+    private suspend fun resolveUncached(
+        track: MetadataTrack,
+        audioPlugin: org.spotube.spotube.core.zipline.PluginService,
+        preferredFormat: AudioFormat,
+        preferredQuality: AudioQuality,
+        useUrlCache: Boolean,
+        select: (AudioSource.Streamed, String) -> AudioStream?
+    ): StreamInfo? {
+        val trackId = track.id
         val source = matchedTracksRepository.getTrackSource(track, audioPlugin.pluginId)
 
         if (source != null) {
@@ -312,7 +398,14 @@ class StreamingUrlRepository(
         source: AudioSource.Streamed,
         selectedStream: AudioStream,
         pluginId: String) {
-        val expiresAtMs = Clock.System.now().toEpochMilliseconds() + streamUrlCacheTtlMs
+        val now = Clock.System.now().toEpochMilliseconds()
+        val defaultExpiry = now + streamUrlCacheTtlMs
+        val urlExpiry = extractStreamUrlExpiryMs(info.url)?.let { it - URL_EXPIRY_SAFETY_MARGIN_MS }
+        val expiresAtMs = if (urlExpiry != null && urlExpiry > now) {
+            minOf(defaultExpiry, urlExpiry)
+        } else {
+            defaultExpiry
+        }
         streamUrlCacheMutex.withLock {
             streamUrlCache[trackId] = CachedStreamUrl(
                 url = info.url,
@@ -383,6 +476,17 @@ class StreamingUrlRepository(
  * resolved against the YouTube origin; progressive URLs are returned unchanged.
  */
 private val AUDIO_PLUGIN_LOAD_TIMEOUT = 30.seconds
+private val URL_EXPIRY_SAFETY_MARGIN_MS = 2.minutes.inWholeMilliseconds
+private val EXPIRE_QUERY_REGEX = Regex("""(?:[?&])expire=(\d{9,12})(?:&|$)""")
+
+/**
+ * Extracts an explicit Unix-epoch expiry timestamp (in ms) from query parameters such as
+ * YouTube's `expire=1735689600`. Returns null if absent or unparsable.
+ */
+internal fun extractStreamUrlExpiryMs(url: String): Long? {
+    val seconds = EXPIRE_QUERY_REGEX.find(url)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return null
+    return seconds * 1_000L
+}
 
 internal fun normalizeManifestUrl(url: String, protocol: StreamProtocol): String {
     if (url.startsWith("http")) return url
