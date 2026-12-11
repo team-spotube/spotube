@@ -22,7 +22,7 @@ import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.network.HttpJson
 import org.spotube.spotube.core.network.HttpClientFactory
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAPI
-import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LrcParser
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsResponse
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import io.ktor.client.call.body
@@ -91,14 +91,8 @@ class RealLRCLibLyricsAPI : LyricsAPI, KoinComponent {
     override suspend fun getLyrics(track: MetadataTrack): LyricsResponse? {
         val response = getLRCLibLyrics(track) ?: return null
         return LyricsResponse(
-            syncedLyrics = response.syncedLyrics?.lines()?.mapNotNull { line ->
-                val match = Regex("\\[(\\d{2}):(\\d{2}\\.\\d{2})]").find(line) ?: return@mapNotNull null
-                val minutes = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
-                val seconds = match.groupValues[2].toDoubleOrNull() ?: return@mapNotNull null
-                val timeMs = (minutes * 60 * 1000 + (seconds * 1000)).toLong()
-                val text = line.substring(match.range.last + 1).trim()
-                LyricsLine(time = timeMs, text = text)
-            },
+            // LrcParser also reads enhanced (word-timed) LRC, which some LRCLib entries carry.
+            syncedLyrics = response.syncedLyrics?.let(LrcParser::parse)?.takeIf { it.isNotEmpty() },
             plainLyrics = response.plainLyrics)
     }
 }

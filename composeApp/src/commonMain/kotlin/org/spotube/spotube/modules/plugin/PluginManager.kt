@@ -111,7 +111,9 @@ import spotube.composeapp.generated.resources.update_action_update
  * them.
  * 0.2.0: Plugins may request the host-provided NewPipe extraction API with the `newpipe` capability.
  * 0.3.0: Plugins may declare `configurable: true` in `plugin.json` and implement `CoreAPI.configure()`,
- * and observe `WebViewAPI.webviewClosedFlow()`.
+ * and observe `WebViewAPI.webviewClosedFlow()`. Lyrics plugins may return word/syllable
+ * timing, background vocals, duet sides, romanizations, songwriters and a source attribution
+ * (all optional).
  */
 const val PLUGIN_API_VERSION = "0.3.0"
 

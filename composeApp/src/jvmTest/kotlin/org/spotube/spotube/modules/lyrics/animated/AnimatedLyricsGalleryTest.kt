@@ -1,0 +1,121 @@
+/*
+ * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.spotube.spotube.modules.lyrics.animated
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.use
+import org.jetbrains.skia.EncodedImageFormat
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAttribution
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsContributor
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsSyllable
+import org.spotube.spotube.core.ui.theming.SpotubeTheme
+import org.spotube.spotube.core.ui.theming.appBackground
+import org.spotube.spotube.core.ui.theming.engine.PrecompiledTheme
+import org.spotube.spotube.modules.lyrics.LyricsClockAnchor
+import org.spotube.spotube.modules.settings.LyricsSettings
+import org.spotube.spotube.modules.settings.Theme
+import org.spotube.spotube.modules.settings.UserSettings
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * Renders the word-synced view at fixed moments to PNG files in `build/animated-gallery` (dummy lyrics),
+ * so the highlight, letter emphasis, background vocals, duets and interlude dots can be
+ * looked at without playing a track.
+ */
+class AnimatedLyricsGalleryTest {
+
+    private fun words(start: Long, vararg pieces: Pair<String, Long>): List<LyricsSyllable> {
+        var t = start
+        return pieces.mapIndexed { i, (text, duration) ->
+            val joins = text.endsWith("-")
+            LyricsSyllable(time = t, endTime = t + duration, text = text.removeSuffix("-"), isPartOfWord = joins)
+                .also { t += duration }
+        }
+    }
+
+    private val sample: List<LyricsLine> = listOf(
+        LyricsLine(
+            time = 1_000, text = "", endTime = 3_400,
+            syllables = words(1_000, "Lyr-" to 200, "ics" to 250, "that" to 300, "keep" to 350, "time" to 450, "tonight" to 850)
+        ),
+        LyricsLine(
+            time = 3_500, text = "", endTime = 6_200,
+            syllables = words(3_500, "I" to 200, "keep" to 300, "on" to 300, "hold-" to 300, "ing" to 400, "ooooon" to 1_500),
+            backgroundSyllables = words(5_000, "(hold" to 500, "on)" to 600)
+        ),
+        LyricsLine(
+            time = 6_400, text = "", endTime = 8_200, oppositeAligned = true,
+            syllables = words(6_400, "And" to 300, "I" to 200, "answer" to 500, "back" to 800)
+        ),
+        LyricsLine(
+            time = 13_000, text = "", endTime = 15_000,
+            syllables = words(13_000, "After" to 500, "the" to 300, "break" to 1_200)
+        ),
+        LyricsLine(time = 15_500, text = "A line-synced line sweeps as a whole", endTime = 18_000),
+    ).map { line -> line.copy(text = line.syllables?.let { s -> s.joinToString("") { it.text + if (it.isPartOfWord) "" else " " }.trim() } ?: line.text) }
+
+    private fun render(name: String, timeMs: Long, dark: Boolean = true) {
+        val lines = buildAnimatedLines(sample, trackDurationMs = 20_000)
+        val out = File("build/animated-gallery/$name.png").apply { parentFile.mkdirs() }
+        ImageComposeScene(900, 760) {
+            val settings = UserSettings(theme = if (dark) Theme.DARK else Theme.LIGHT)
+            SpotubeTheme(settings, PrecompiledTheme.create(null, settings.palette, emptyMap())) {
+                AnimatedLyricsView(
+                    lines = lines,
+                    focusIndex = animatedFocusIndex(lines, timeMs),
+                    activeIndices = animatedActiveIndices(lines, timeMs),
+                    clock = MutableStateFlow(LyricsClockAnchor(positionMs = timeMs, playing = false)),
+                    settings = LyricsSettings(),
+                    songwriters = listOf("Writer One", "Writer Two"),
+                    attribution = LyricsAttribution(
+                        provider = "Example Lyrics",
+                        url = "https://example.org",
+                        contributors = listOf(
+                            LyricsContributor("someone", "https://example.org/u/1", role = "Synced by"),
+                            LyricsContributor("someone else", role = "Checked by")
+                        )
+                    ),
+                    onSeek = {},
+                    modifier = Modifier.fillMaxSize().appBackground()
+                )
+            }
+        }.use { scene ->
+            // Let the scroll and the line transitions settle.
+            repeat(60) { scene.render(it * 16_000_000L) }
+            val bytes = scene.render(1_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            out.writeBytes(bytes)
+        }
+        assertTrue(out.length() > 0)
+    }
+
+    @Test
+    fun rendersKeyMoments() {
+        render("1-mid-word", timeMs = 2_300)
+        render("2-letter-emphasis", timeMs = 5_300)
+        render("3-duet", timeMs = 7_200)
+        render("4-interlude", timeMs = 10_500)
+        render("5-line-synced", timeMs = 16_500)
+        render("6-light-theme", timeMs = 2_300, dark = false)
+    }
+}
