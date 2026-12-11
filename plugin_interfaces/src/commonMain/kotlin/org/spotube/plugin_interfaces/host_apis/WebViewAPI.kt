@@ -69,6 +69,8 @@ interface WebViewAPI: ZiplineService {
     fun urlChangeFlow(): Flow<String>
     fun webviewCreatedFlow(): Flow<Unit>
     fun postMessagesFlow(): Flow<String>
+    /** Emits when the WebView opened by this plugin is closed (by the user or [exitWebView]). */
+    fun webviewClosedFlow(): Flow<Unit>
     /** Closes the WebView if this plugin opened it; otherwise does nothing. */
     fun exitWebView()
 }

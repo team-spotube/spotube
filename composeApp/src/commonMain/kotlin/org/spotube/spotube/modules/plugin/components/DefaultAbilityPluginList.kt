@@ -34,6 +34,10 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.composables.MillenniumSpokeSpinner
+import spotube.composeapp.generated.resources.plugin_action_configure
 import spotube.composeapp.generated.resources.plugin_action_login
 import spotube.composeapp.generated.resources.plugin_action_logout
 import androidx.compose.runtime.getValue
@@ -88,6 +92,7 @@ import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
 import org.spotube.spotube.resources.iconsax.IconsaxDocumentText
 import org.spotube.spotube.resources.iconsax.IconsaxMusic
+import org.spotube.spotube.resources.iconsax.IconsaxSetting2
 import org.spotube.spotube.resources.iconsax.IconsaxSound
 import org.spotube.spotube.resources.iconsax.IconsaxTextalignLeft
 import okio.Path
@@ -164,6 +169,7 @@ internal fun DefaultAbilityPluginList(
     onSelected: (PluginAbility, PluginEntry?) -> Unit,
     onLogin: (PluginEntry) -> Unit,
     onLogout: (PluginEntry) -> Unit,
+    onConfigure: (PluginEntry) -> Unit,
     modifier: Modifier = Modifier) {
     PluginListPanel(modifier = modifier) {
         selections.forEachIndexed { index, selection ->
@@ -172,7 +178,8 @@ internal fun DefaultAbilityPluginList(
                 selection = selection,
                 onSelected = { onSelected(selection.ability, it) },
                 onLogin = onLogin,
-                onLogout = onLogout)
+                onLogout = onLogout,
+                onConfigure = onConfigure)
         }
     }
 }
@@ -182,7 +189,8 @@ private fun DefaultAbilityPluginRow(
     selection: AbilitySelection,
     onSelected: (PluginEntry?) -> Unit,
     onLogin: (PluginEntry) -> Unit,
-    onLogout: (PluginEntry) -> Unit) {
+    onLogout: (PluginEntry) -> Unit,
+    onConfigure: (PluginEntry) -> Unit) {
     val ability = selection.ability
     val selected = selection.selectedPlugin
     val noPluginsText = stringResource(Res.string.settings_plugins_no_plugins)
@@ -251,6 +259,9 @@ private fun DefaultAbilityPluginRow(
             DefaultAbilityRowContent(
                 selection = selection,
                 onClick = onClick,
+                onConfigure = selected
+                    ?.takeIf { selection.canConfigure }
+                    ?.let { plugin -> { onConfigure(plugin) } },
                 onAuth = selected
                     ?.takeIf { selection.selectedAuthState.requiresAuth }
                     ?.let { plugin ->
@@ -263,6 +274,7 @@ private fun DefaultAbilityPluginRow(
 private fun DefaultAbilityRowContent(
     selection: AbilitySelection,
     onClick: () -> Unit,
+    onConfigure: (() -> Unit)?,
     onAuth: (() -> Unit)?) {
     val ability = selection.ability
     val colors = MillenniumTheme.colors
@@ -321,15 +333,35 @@ private fun DefaultAbilityRowContent(
                 contentDescription = null,
                 modifier = Modifier.padding(top = 4.dp).size(16.dp),
                 tint = AppTheme.colors.onSurfaceVariant)
-            if (onAuth != null) {
-                val loggedIn = selection.selectedAuthState.isLoggedIn
-                MillenniumButton(
-                    onClick = onAuth,
-                    loading = selection.isAuthInProgress,
-                    style = if (loggedIn) MillenniumButtonStyle.Secondary else MillenniumButtonStyle.Primary) {
-                    Text(
-                        stringResource(if (loggedIn) Res.string.plugin_action_logout else Res.string.plugin_action_login),
-                        style = AppTheme.typography.labelLarge)
+            if (onConfigure != null || onAuth != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (onConfigure != null) {
+                        if (selection.isConfiguring) {
+                            MillenniumSpokeSpinner(size = 16.dp)
+                        } else {
+                            MillenniumIconButton(
+                                onClick = onConfigure,
+                                style = MillenniumIconButtonStyle.Secondary) {
+                                AppIcon(
+                                    imageVector = Iconsax.IconsaxSetting2,
+                                    contentDescription = stringResource(Res.string.plugin_action_configure),
+                                    modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    if (onAuth != null) {
+                        val loggedIn = selection.selectedAuthState.isLoggedIn
+                        MillenniumButton(
+                            onClick = onAuth,
+                            loading = selection.isAuthInProgress,
+                            style = if (loggedIn) MillenniumButtonStyle.Secondary else MillenniumButtonStyle.Primary) {
+                            Text(
+                                stringResource(if (loggedIn) Res.string.plugin_action_logout else Res.string.plugin_action_login),
+                                style = AppTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
         }

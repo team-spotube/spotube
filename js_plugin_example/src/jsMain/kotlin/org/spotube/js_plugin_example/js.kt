@@ -29,6 +29,7 @@ import org.spotube.js_plugin_example.plugin_apis.metadata.RealMetadataSearchAPI
 import org.spotube.js_plugin_example.plugin_apis.metadata.RealMetadataTrackAPI
 import org.spotube.js_plugin_example.plugin_apis.metadata.RealMetadataUserAPI
 import org.spotube.js_plugin_example.plugin_apis.scrobble.RealScrobbleAPI
+import org.spotube.plugin_interfaces.core.runPluginInitialized
 import org.spotube.plugin_interfaces.host_apis.HttpClientAPI
 import org.spotube.plugin_interfaces.host_apis.HttpClientAPI_SERVICE_NAME
 import org.spotube.plugin_interfaces.host_apis.PersistedStorageAPI
@@ -63,13 +64,13 @@ private val zipline by lazy { Zipline.get() }
 
 @OptIn(ExperimentalJsExport::class)
 @JsExport
-fun main() {
+fun main() = runPluginInitialized {
     zipline.take<HttpClientAPI>(HttpClientAPI_SERVICE_NAME)
-    zipline.take<WebViewAPI>(WebViewAPI_SERVICE_NAME)
-    zipline.take<PersistedStorageAPI>(PersistedStorageAPI_SERVICE_NAME)
+    val webViewAPI = zipline.take<WebViewAPI>(WebViewAPI_SERVICE_NAME)
+    val storageAPI = zipline.take<PersistedStorageAPI>(PersistedStorageAPI_SERVICE_NAME)
     console.log("Epoch Time: ${Date.now()}")
 
-    zipline.bind<CoreAPI>(CoreAPI_SERVICE_NAME, RealCoreAPI())
+    zipline.bind<CoreAPI>(CoreAPI_SERVICE_NAME, RealCoreAPI(webViewAPI, storageAPI))
     zipline.bind<AudioAPI>(AudioAPI_SERVICE_NAME, RealAudioAPI())
     zipline.bind<LyricsAPI>(LyricsAPI_SERVICE_NAME, RealLyricsAPI())
     zipline.bind<ScrobbleAPI>(ScrobbleAPI_SERVICE_NAME, RealScrobbleAPI())

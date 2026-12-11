@@ -32,6 +32,7 @@ import org.spotube.spotube.core.zipline.permissions.PublicSuffixListRepository
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.readRemaining
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,8 +110,10 @@ import spotube.composeapp.generated.resources.update_action_update
  * 0.1.0: WebView plugins must declare `cookieDomains`, and cookie reads and scripts are limited to
  * them.
  * 0.2.0: Plugins may request the host-provided NewPipe extraction API with the `newpipe` capability.
+ * 0.3.0: Plugins may declare `configurable: true` in `plugin.json` and implement `CoreAPI.configure()`,
+ * and observe `WebViewAPI.webviewClosedFlow()`.
  */
-const val PLUGIN_API_VERSION = "0.2.0"
+const val PLUGIN_API_VERSION = "0.3.0"
 
 interface PluginProvider {
     val selectedMetadataPlugin: StateFlow<PluginService?>
@@ -248,18 +251,31 @@ class PluginManager(
                 val ziplineServices: MutableMap<PluginAbility, PluginService?> =
                     mutableMapOf()
                 val ziplineServicesByPluginID = mutableMapOf<String, PluginService>()
+                val failedPluginIds = mutableSetOf<String>()
                 try {
                     for (ability in PluginAbility.entries) {
                         val plugin = plugins[ability] ?: continue
 
-                        if (ziplineServicesByPluginID.containsKey(plugin.id)) {
-                            ziplineServices[ability] = ziplineServicesByPluginID[plugin.id]
+                        if (plugin.id in failedPluginIds) continue
+
+                        val existing = ziplineServicesByPluginID[plugin.id]
+                        if (existing != null) {
+                            ziplineServices[ability] = existing
                         } else {
                             logger.d { "ziplineServices: creating service for ${plugin.name} (${plugin.id})" }
                             val service = createService(plugin)
-                            ziplineServices[ability] = service
-                            ziplineServicesByPluginID[plugin.id] = service
-                            service.start()
+                            try {
+                                service.start()
+                                ziplineServices[ability] = service
+                                ziplineServicesByPluginID[plugin.id] = service
+                            } catch (e: CancellationException) {
+                                withContext(NonCancellable) { runCatching { service.stop() } }
+                                throw e
+                            } catch (e: Exception) {
+                                failedPluginIds += plugin.id
+                                logger.e(e) { "ziplineServices: failed to start ${plugin.name} (${plugin.id})" }
+                                withContext(NonCancellable) { runCatching { service.stop() } }
+                            }
                         }
                     }
                     emit(ziplineServices)
