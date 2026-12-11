@@ -280,4 +280,47 @@ class LazyCollectionQueueSourceTest {
         assertEquals((5 until 20).map { "t$it" }.toSet(), allYielded.toSet())
         assertEquals(listOf<String?>("c1", "c2", "c3"), fetchedCursors)
     }
+
+    // ---------- ChainedLazyQueuePager & PreloadedLazyQueuePager ----------
+
+    @Test
+    fun `chained pager drains first playlist completely before lazily fetching second playlist`() = runTest {
+        var secondFetched = false
+        val pager1 = SequentialLazyQueuePager(
+            initialNextPagination = PaginationStrategy.Offset(2, 2),
+            totalCount = 4,
+            initialSeenIds = setOf("a0", "a1"),
+            fetchPage = {
+                PaginationResult(listOf(track("a2"), track("a3")), 4, null)
+            }
+        )
+        val pager2Tail = SequentialLazyQueuePager(
+            initialNextPagination = PaginationStrategy.Offset(1, 2),
+            totalCount = 3,
+            initialSeenIds = setOf("b0"),
+            fetchPage = {
+                secondFetched = true
+                PaginationResult(listOf(track("b1"), track("b2")), 3, null)
+            }
+        )
+        val chained = ChainedLazyQueuePager(listOf(pager1))
+        chained.enqueue(
+            PreloadedLazyQueuePager(
+                initialEntries = listOf(QueueEntry.StreamingTrack(track("b0"), "")),
+                delegate = pager2Tail
+            )
+        )
+
+        // First batch of 2 drains pager1 only — pager2Tail is NOT fetched yet
+        val first = chained.nextBatch(minItems = 2)
+        assertEquals(listOf("a2", "a3"), first.map { it.trackId() })
+        assertFalse(secondFetched)
+        assertTrue(chained.hasMore)
+
+        // Next batch drains b0 then lazily fetches b1, b2
+        val second = chained.nextBatch(minItems = 3)
+        assertEquals(listOf("b0", "b1", "b2"), second.map { it.trackId() })
+        assertTrue(secondFetched)
+        assertFalse(chained.hasMore)
+    }
 }

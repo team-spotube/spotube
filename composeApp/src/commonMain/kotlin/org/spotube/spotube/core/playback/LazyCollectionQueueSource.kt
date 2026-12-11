@@ -291,3 +291,87 @@ class WindowedShuffleQueuePager(
         return out
     }
 }
+
+/**
+ * Wraps an already-fetched initial batch of entries followed by an optional [delegate] pager.
+ * Used when queueing a second lazy collection behind an already-active lazy queue pager.
+ */
+class PreloadedLazyQueuePager(
+    initialEntries: List<QueueEntry>,
+    private val delegate: LazyQueuePager?
+) : LazyQueuePager {
+    private val pending = ArrayDeque(initialEntries)
+
+    override val totalCount: Int?
+        get() {
+            if (delegate == null) return initialCount
+            val dTotal = delegate.totalCount ?: return null
+            // `delegate.totalCount` already includes the collection's full count (including page 0).
+            return dTotal.coerceAtLeast(initialCount)
+        }
+
+    private val initialCount: Int = initialEntries.size
+
+    override val hasMore: Boolean
+        get() = pending.isNotEmpty() || (delegate?.hasMore == true)
+
+    override suspend fun nextBatch(minItems: Int): List<QueueEntry> {
+        val target = minItems.coerceAtLeast(1)
+        val out = mutableListOf<QueueEntry>()
+        while (out.size < target && pending.isNotEmpty()) {
+            out.add(pending.removeFirst())
+        }
+        if (out.size < target && delegate?.hasMore == true) {
+            out.addAll(delegate.nextBatch(target - out.size))
+        }
+        return out
+    }
+}
+
+/**
+ * Chains multiple [LazyQueuePager]s in FIFO order so appending a huge playlist to a queue that
+ * is already lazily loading another playlist stays 100% lazy and preserves exact playback order.
+ */
+class ChainedLazyQueuePager(
+    initialPagers: List<LazyQueuePager>
+) : LazyQueuePager {
+    private val pagers = ArrayDeque<LazyQueuePager>().apply {
+        initialPagers.filter { it.hasMore }.forEach { addLast(it) }
+    }
+
+    /** Appends another pager to be drained after all previously queued pagers finish. */
+    fun enqueue(pager: LazyQueuePager) {
+        if (pager.hasMore) pagers.addLast(pager)
+    }
+
+    override val totalCount: Int?
+        get() {
+            if (pagers.isEmpty()) return 0
+            var sum = 0
+            for (p in pagers) {
+                val t = p.totalCount ?: return null
+                sum += t
+            }
+            return sum
+        }
+
+    override val hasMore: Boolean
+        get() = pagers.any { it.hasMore }
+
+    override suspend fun nextBatch(minItems: Int): List<QueueEntry> {
+        val target = minItems.coerceAtLeast(1)
+        val collected = mutableListOf<QueueEntry>()
+        while (collected.size < target && pagers.isNotEmpty()) {
+            val head = pagers.first()
+            if (!head.hasMore) {
+                pagers.removeFirst()
+                continue
+            }
+            collected.addAll(head.nextBatch(target - collected.size))
+            if (!head.hasMore) {
+                pagers.removeFirst()
+            }
+        }
+        return collected
+    }
+}

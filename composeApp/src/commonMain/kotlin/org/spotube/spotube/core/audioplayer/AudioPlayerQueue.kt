@@ -47,6 +47,13 @@ interface AudioPlayerQueue {
 	fun requestMoreIfNeeded(visibleLastIndex: Int) = Unit
 	suspend fun addToQueue(entry: QueueEntry)
 	suspend fun addAllToQueue(entries: List<QueueEntry>, collectionEntry: QueueCollectionEntry? = null)
+	suspend fun addAllToQueueLazy(
+		entries: List<QueueEntry>,
+		collectionEntry: QueueCollectionEntry? = null,
+		pager: LazyQueuePager? = null
+	) {
+		addAllToQueue(entries, collectionEntry)
+	}
 	suspend fun addAllAfterCurrent(entries: List<QueueEntry>)
 	suspend fun removeFromQueue(entry: QueueEntry)
 	suspend fun removeFromQueueByMediaUrl(mediaUrl: String)

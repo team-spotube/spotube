@@ -87,6 +87,8 @@ data class RemoteControlUiState(
     val volumeLevel: RemoteVolumeLevel = RemoteVolumeLevel.HIGH,
     val queue: List<RemoteQueueItemUi> = emptyList(),
     val currentQueueIndex: Int = -1,
+    val queueTotalCount: Int? = null,
+    val queueHasMore: Boolean = false,
     val isQueueVisible: Boolean = false)
 
 private data class LocalOverrides(
@@ -177,6 +179,8 @@ class RemoteControlViewModel : ViewModel(), KoinComponent {
                     isCurrent = index == currentIndex)
             },
             currentQueueIndex = currentIndex,
+            queueTotalCount = queue?.totalCount,
+            queueHasMore = queue?.hasMore == true,
             isQueueVisible = local.isQueueVisible)
     }
 
@@ -250,6 +254,11 @@ class RemoteControlViewModel : ViewModel(), KoinComponent {
     }
 
     fun removeQueueItem(mediaUrl: String) = send(RemoteControlCommand.RemoveFromQueue(mediaUrl))
+
+    fun requestMoreQueue(visibleLastIndex: Int) {
+        if (visibleLastIndex < 0) return
+        send(RemoteControlCommand.RequestMoreQueue(visibleLastIndex))
+    }
 
     fun toggleQueueVisibility() {
         isQueueVisible.update { !it }

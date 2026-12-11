@@ -94,6 +94,10 @@ sealed class RemoteControlCommand {
     @Serializable
     @SerialName("removeFromQueue")
     data class RemoveFromQueue(val mediaUrl: String) : RemoteControlCommand()
+
+    @Serializable
+    @SerialName("requestMoreQueue")
+    data class RequestMoreQueue(val visibleLastIndex: Int) : RemoteControlCommand()
 }
 
 @Serializable
@@ -125,7 +129,9 @@ sealed class RemoteControlEvent {
     @SerialName("queueUpdated")
     data class QueueUpdated(
         val entries: List<RemoteQueueEntry>,
-        val currentIndex: Int) : RemoteControlEvent()
+        val currentIndex: Int,
+        val totalCount: Int? = null,
+        val hasMore: Boolean = false) : RemoteControlEvent()
 
     @Serializable
     @SerialName("ack")

@@ -46,8 +46,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
+import org.spotube.spotube.core.playback.ChainedLazyQueuePager
 import org.spotube.spotube.core.playback.LazyQueuePager
 import org.spotube.spotube.core.playback.LazyQueueProgress
+import org.spotube.spotube.core.playback.PreloadedLazyQueuePager
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -310,24 +312,55 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun addAllToQueue(entries: List<QueueEntry>, collectionEntry: QueueCollectionEntry?) {
-        if (entries.isEmpty()) {
-            logger.d { "addAllToQueue called with empty list, skipping" }
+        addAllToQueueLazy(entries, collectionEntry, pager = null)
+    }
+
+    override suspend fun addAllToQueueLazy(
+        entries: List<QueueEntry>,
+        collectionEntry: QueueCollectionEntry?,
+        pager: LazyQueuePager?
+    ) {
+        if (entries.isEmpty() && (pager == null || !pager.hasMore)) {
+            logger.d { "addAllToQueueLazy called with empty list and no pager, skipping" }
             return
         }
 
-        logger.i { "Adding ${entries.size} entries to queue" }
-        val resolved = resolveMediaItems(entries)
-        if (resolved.isEmpty()) {
-            logger.w { "addAllToQueue: all entries had blank urls, skipping" }
+        val existingPager = activePager
+        if (existingPager != null && existingPager.hasMore) {
+            // Another lazy collection is still streaming into the tail of the queue: chain this
+            // addition behind it so playback order stays intact and nothing downloads eagerly.
+            val chained = existingPager as? ChainedLazyQueuePager
+                ?: ChainedLazyQueuePager(listOf(existingPager)).also { activePager = it }
+            chained.enqueue(PreloadedLazyQueuePager(entries, pager))
+            refreshLazyProgressCounts()
             return
         }
-        val mediaItems = resolved.map { it.first }
-        entryByMediaUrl.update { it + entriesByUrl(resolved) }
 
-        updateCollectionContext(collectionEntry)
-        audioPlayer.addMediaItems(mediaItems)
+        if (entries.isNotEmpty()) {
+            logger.i { "Adding ${entries.size} entries to queue (lazy=${pager != null})" }
+            val resolved = resolveMediaItems(entries)
+            if (resolved.isEmpty()) {
+                logger.w { "addAllToQueueLazy: all entries had blank urls, skipping" }
+                return
+            }
+            val mediaItems = resolved.map { it.first }
+            entryByMediaUrl.update { it + entriesByUrl(resolved) }
 
-        persistQueueStateIfReady()
+            updateCollectionContext(collectionEntry)
+            audioPlayer.addMediaItems(mediaItems)
+            persistQueueStateIfReady()
+        }
+
+        if (pager != null && pager.hasMore) {
+            val loaded = audioPlayer.playlistFlow.value.size
+            attachPager(pager, loaded)
+            val currentIdx = audioPlayer.currentMediaItemFlow.value?.let { cur ->
+                audioPlayer.playlistFlow.value.indexOfFirst { it.url == cur.url }
+            } ?: 0
+            if ((loaded - currentIdx - 1) <= LAZY_LOOKAHEAD_THRESHOLD) {
+                scheduleNextLazyBatch()
+            }
+        }
         logger.d { "All entries added successfully" }
     }
 

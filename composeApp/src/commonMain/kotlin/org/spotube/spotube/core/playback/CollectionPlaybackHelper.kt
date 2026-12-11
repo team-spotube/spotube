@@ -49,19 +49,14 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun addAlbumToQueue(albumId: String) {
-        val entries = fetchAllAlbumTracks(albumId)
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.addAllToQueue(
-                entries,
-                collectionEntry = QueueCollectionEntry.Album(albumId))
-        }
+        addPaginatedCollectionToQueue(
+            collectionEntry = QueueCollectionEntry.Album(albumId),
+            fetchPage = { pagination -> albumRepository.getAlbumTracks(albumId, pagination) })
     }
 
     suspend fun playAlbumNext(albumId: String) {
-        val entries = fetchAllAlbumTracks(albumId)
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.addAllAfterCurrent(entries)
-        }
+        playPaginatedCollectionNext(
+            fetchPage = { pagination -> albumRepository.getAlbumTracks(albumId, pagination) })
     }
 
     suspend fun playAlbumFromTrack(albumId: String, track: MetadataTrack) {
@@ -80,19 +75,14 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun addPlaylistToQueue(playlistId: String) {
-        val entries = fetchAllPlaylistTracks(playlistId)
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.addAllToQueue(
-                entries,
-                collectionEntry = QueueCollectionEntry.Playlist(playlistId))
-        }
+        addPaginatedCollectionToQueue(
+            collectionEntry = QueueCollectionEntry.Playlist(playlistId),
+            fetchPage = { pagination -> playlistRepository.getPlaylistTracks(playlistId, pagination) })
     }
 
     suspend fun playPlaylistNext(playlistId: String) {
-        val entries = fetchAllPlaylistTracks(playlistId)
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.addAllAfterCurrent(entries)
-        }
+        playPaginatedCollectionNext(
+            fetchPage = { pagination -> playlistRepository.getPlaylistTracks(playlistId, pagination) })
     }
 
     suspend fun playPlaylistFromTrack(playlistId: String, track: MetadataTrack) {
@@ -152,12 +142,9 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun addSavedTracksToQueue() {
-        val entries = fetchAllSavedTracks()
-        if (entries.isNotEmpty()) {
-            audioPlayerQueue.addAllToQueue(
-                entries,
-                collectionEntry = QueueCollectionEntry.SavedTracks)
-        }
+        addPaginatedCollectionToQueue(
+            collectionEntry = QueueCollectionEntry.SavedTracks,
+            fetchPage = { pagination -> savedTracksRepository.getSavedTracks(pagination) })
     }
 
     suspend fun playSavedTracksFromTrack(track: MetadataTrack) {
@@ -165,6 +152,94 @@ class CollectionPlaybackHelper(
             collectionEntry = QueueCollectionEntry.SavedTracks,
             track = track,
             fetchPage = { pagination -> savedTracksRepository.getSavedTracks(pagination) })
+    }
+
+    private suspend fun addPaginatedCollectionToQueue(
+        collectionEntry: QueueCollectionEntry,
+        fetchPage: suspend (PaginationStrategy?) -> PaginationResult<MetadataTrack>?
+    ) {
+        val firstPage = fetchPage(null) ?: return
+        val isBlacklisted = blacklistPredicate()
+        val totalCount = firstPage.totalCount.takeIf { it > 0 }
+        val seenIds = mutableSetOf<String>()
+        val initialEntries = mutableListOf<QueueEntry>()
+        var nextPagination = firstPage.nextPagination
+
+        fun appendFiltered(items: List<MetadataTrack>) {
+            for (track in items) {
+                if (isBlacklisted(track)) continue
+                if (track.id.isNotBlank() && !seenIds.add(track.id)) continue
+                initialEntries.add(QueueEntry.StreamingTrack(track = track, url = ""))
+            }
+        }
+
+        appendFiltered(firstPage.items)
+        while (initialEntries.isEmpty() && nextPagination != null) {
+            val page = fetchPage(nextPagination) ?: break
+            nextPagination = page.nextPagination
+            appendFiltered(page.items)
+        }
+        if (initialEntries.isEmpty()) return
+
+        val pager = nextPagination?.let { next ->
+            SequentialLazyQueuePager(
+                initialNextPagination = next,
+                totalCount = totalCount,
+                initialSeenIds = seenIds,
+                isBlacklisted = isBlacklisted,
+                fetchPage = { strategy -> fetchPage(strategy) })
+        }
+        audioPlayerQueue.addAllToQueueLazy(
+            entries = initialEntries,
+            collectionEntry = collectionEntry,
+            pager = pager)
+    }
+
+    private suspend fun playPaginatedCollectionNext(
+        fetchPage: suspend (PaginationStrategy?) -> PaginationResult<MetadataTrack>?
+    ) {
+        val firstPage = fetchPage(null) ?: return
+        val isBlacklisted = blacklistPredicate()
+        val totalCount = firstPage.totalCount.takeIf { it > 0 }
+        val seenIds = mutableSetOf<String>()
+        val initialEntries = mutableListOf<QueueEntry>()
+        var nextPagination = firstPage.nextPagination
+
+        fun appendFiltered(items: List<MetadataTrack>) {
+            for (track in items) {
+                if (isBlacklisted(track)) continue
+                if (track.id.isNotBlank() && !seenIds.add(track.id)) continue
+                initialEntries.add(QueueEntry.StreamingTrack(track = track, url = ""))
+            }
+        }
+
+        appendFiltered(firstPage.items)
+        while (initialEntries.isEmpty() && nextPagination != null) {
+            val page = fetchPage(nextPagination) ?: break
+            nextPagination = page.nextPagination
+            appendFiltered(page.items)
+        }
+        if (initialEntries.isEmpty()) return
+
+        val queueBefore = audioPlayerQueue.getQueue()
+        val currentBefore = audioPlayerQueue.getCurrentQueueEntry()
+        val atEndOfQueue = queueBefore.isEmpty() ||
+            currentBefore == null ||
+            queueBefore.lastOrNull() == currentBefore
+
+        audioPlayerQueue.addAllAfterCurrent(initialEntries)
+
+        val next = nextPagination ?: return
+        if (atEndOfQueue) {
+            // Nothing after the current track: attach the rest as a lazy tail pager (0 extra upfront fetches).
+            val pager = SequentialLazyQueuePager(
+                initialNextPagination = next,
+                totalCount = totalCount,
+                initialSeenIds = seenIds,
+                isBlacklisted = isBlacklisted,
+                fetchPage = { strategy -> fetchPage(strategy) })
+            audioPlayerQueue.addAllToQueueLazy(entries = emptyList(), pager = pager)
+        }
     }
 
     private suspend fun blacklistPredicate(): (MetadataTrack) -> Boolean {

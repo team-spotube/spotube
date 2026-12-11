@@ -204,4 +204,46 @@ class DeviceAudioPlayerQueueLazyTest {
         assertEquals("Track new0", fakePlayer.playlistFlow.value.first().title)
         assertNull(queue.lazyQueueProgressFlow.value)
     }
+
+    @Test
+    fun `addAllToQueueLazy chains behind an already-active lazy pager in exact order`() = runTest {
+        val queue = createQueue()
+        val initialA = (0 until 15).map { entry("a$it") }
+        val pagerA = SequentialLazyQueuePager(
+            initialNextPagination = PaginationStrategy.Offset(15, 5),
+            totalCount = 20,
+            initialSeenIds = (0 until 15).map { "a$it" }.toSet(),
+            fetchPage = {
+                PaginationResult((15 until 20).map { track("a$it") }, 20, null)
+            }
+        )
+        val pagerB = SequentialLazyQueuePager(
+            initialNextPagination = PaginationStrategy.Offset(2, 3),
+            totalCount = 5,
+            initialSeenIds = setOf("b0", "b1"),
+            fetchPage = {
+                PaginationResult((2 until 5).map { track("b$it") }, 5, null)
+            }
+        )
+
+        queue.loadLazy(initialA, autoPlay = true, startPosition = 0, pager = pagerA)
+        assertEquals(15, fakePlayer.playlistFlow.value.size)
+
+        // Add playlist B lazily while playlist A still has unloaded tail tracks
+        queue.addAllToQueueLazy(
+            entries = listOf(entry("b0"), entry("b1")),
+            collectionEntry = QueueCollectionEntry.Playlist("pl-b"),
+            pager = pagerB
+        )
+        // B's entries must NOT jump ahead of A's remaining tail
+        assertEquals(15, fakePlayer.playlistFlow.value.size)
+
+        // Scroll near the end: pulls A's remaining 5 + B's 5 = 25 total in exact order
+        queue.requestMoreIfNeeded(visibleLastIndex = 12)
+        awaitCondition { fakePlayer.playlistFlow.value.size == 25 }
+        val titles = fakePlayer.playlistFlow.value.map { it.title }
+        assertEquals("Track a19", titles[19])
+        assertEquals("Track b0", titles[20])
+        assertEquals("Track b4", titles[24])
+    }
 }
