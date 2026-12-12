@@ -68,6 +68,7 @@
     <string name="library_filter_source_online">Online</string>
     <string name="library_filter_source_local">Local</string>
     <string name="library_online_hint_playlists">Sign in to your music account to see your online playlists.</string>
+    <string name="library_online_playlists_error">Could not load online playlists.</string>
     <string name="library_online_hint_albums">Sign in to your music account to see your online albums.</string>
     <string name="library_online_hint_artists">Sign in to your music account to see your online artists.</string>
 

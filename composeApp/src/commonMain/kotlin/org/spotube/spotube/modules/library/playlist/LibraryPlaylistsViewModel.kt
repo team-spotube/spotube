@@ -19,9 +19,36 @@ package org.spotube.spotube.modules.library.playlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.vinceglb.filekit.name
+import io.github.vinceglb.filekit.path
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.readBytes
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.core.component.KoinComponent
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.LibrarySourceFilter
 import org.spotube.spotube.modules.library.LibraryState
@@ -29,28 +56,6 @@ import org.spotube.spotube.modules.library.LibraryTab
 import org.spotube.spotube.modules.library.local.LocalPlaylist
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
 import org.spotube.spotube.modules.library.local.reencodeLocalCoverBase64
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.name
-import io.github.vinceglb.filekit.path
-import io.github.vinceglb.filekit.readBytes
-import org.koin.core.component.KoinComponent
-import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.modules.library.playlist.transfer.ParsedImportItem
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkExportDialogState
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkImportDialogState
@@ -79,52 +84,16 @@ sealed interface LibraryPlaylistEntry {
 sealed interface LibraryPlaylistsState {
     data object Loading : LibraryPlaylistsState
 
-    sealed interface Data : LibraryPlaylistsState {
-        val query: String
-        val onlineItems: List<MetadataPlaylist>
-        val localItems: List<LocalPlaylist>
-        val sourceFilter: LibrarySourceFilter
-        val onlineAvailable: Boolean
-        val nextPagination: PaginationStrategy?
-        val items: List<LibraryPlaylistEntry>
-
-        data class Loaded(
-            override val query: String = "",
-            override val onlineItems: List<MetadataPlaylist> = emptyList(),
-            override val localItems: List<LocalPlaylist> = emptyList(),
-            override val sourceFilter: LibrarySourceFilter = LibrarySourceFilter.All,
-            override val onlineAvailable: Boolean = true,
-            override val nextPagination: PaginationStrategy? = null
-        ) : Data {
-            override val items: List<LibraryPlaylistEntry> = mergedPlaylistItems(
-                onlineItems, localItems, sourceFilter, onlineAvailable, query
-            )
-
-            fun toLoadingMore(): LoadingMore = LoadingMore(
-                query = query,
-                onlineItems = onlineItems,
-                localItems = localItems,
-                sourceFilter = sourceFilter,
-                onlineAvailable = onlineAvailable,
-                nextPagination = nextPagination
-            )
-        }
-
-        data class LoadingMore(
-            override val query: String = "",
-            override val onlineItems: List<MetadataPlaylist> = emptyList(),
-            override val localItems: List<LocalPlaylist> = emptyList(),
-            override val sourceFilter: LibrarySourceFilter = LibrarySourceFilter.All,
-            override val onlineAvailable: Boolean = true,
-            override val nextPagination: PaginationStrategy? = null
-        ) : Data {
-            override val items: List<LibraryPlaylistEntry> = mergedPlaylistItems(
-                onlineItems, localItems, sourceFilter, onlineAvailable, query
-            )
-        }
-    }
-
-    data class Error(val message: String) : LibraryPlaylistsState
+    data class Data(
+        val query: String,
+        val sourceFilter: LibrarySourceFilter,
+        val onlineAvailable: Boolean,
+        val items: List<LibraryPlaylistEntry>,
+        val loading: Boolean,
+        val loadingMore: Boolean,
+        val onlineError: String?,
+        val showLikedTracks: Boolean
+    ) : LibraryPlaylistsState
 }
 
 /**
@@ -168,10 +137,14 @@ class LibraryPlaylistsViewModel(
 ) : ViewModel(), KoinComponent {
     private val logger by injectLogger<LibraryPlaylistsViewModel>()
 
-    private val _state = MutableStateFlow<LibraryPlaylistsState>(LibraryPlaylistsState.Loading)
-
-    /** False while no metadata plugin is selected or it isn't logged in; drives the sign-in hint. */
-    private val onlineAvailable = MutableStateFlow(false)
+    private val playlists = LibraryPlaylistLoader(
+        scope = viewModelScope,
+        savedPlaylists = repository::savedPlaylists,
+        errorMessage = { error ->
+            logger.e(error) { "Failed to load online playlists" }
+            error.message ?: getString(Res.string.common_unknown_error)
+        }
+    )
 
     private val _importDialogState = MutableStateFlow<PlaylistImportDialogState?>(null)
     val importDialogState: StateFlow<PlaylistImportDialogState?> = _importDialogState.asStateFlow()
@@ -185,75 +158,21 @@ class LibraryPlaylistsViewModel(
     private val _toastMessages = Channel<String>(Channel.BUFFERED)
     val toastMessages = _toastMessages.receiveAsFlow()
 
-    val uiState: StateFlow<LibraryPlaylistsState> = combine(
-        _state,
+    val uiState: StateFlow<LibraryPlaylistsState> = playlists.uiState(
         libraryState.queryFlow(LibraryTab.Playlists),
         libraryState.sourceFilterFlow(LibraryTab.Playlists),
-        localPlaylistRepository.playlistsFlow,
-        onlineAvailable
-    ) { state, query, sourceFilter, localPlaylists, online ->
-        when (state) {
-            is LibraryPlaylistsState.Data.Loaded -> state.copy(
-                query = query,
-                localItems = localPlaylists,
-                sourceFilter = sourceFilter,
-                onlineAvailable = online
-            )
-            is LibraryPlaylistsState.Data.LoadingMore -> state.copy(
-                query = query,
-                localItems = localPlaylists,
-                sourceFilter = sourceFilter,
-                onlineAvailable = online
-            )
-            else -> state
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryPlaylistsState.Loading)
+        localPlaylistRepository.playlistsFlow
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryPlaylistsState.Loading)
 
     init {
         viewModelScope.launch {
-            combine(
-                repository.pluginManager.selectedMetadataPlugin
-                    // Emits false with no plugin selected or while logged out instead of never
-                    // emitting: the tab is no longer plugin-guarded and must never hang on Loading.
-                    .flatMapLatest { plugin -> plugin?.loggedInFlow ?: flowOf(false) }
-                    .distinctUntilChanged(),
-                repository.savedPlaylistIdsFlow
-            ) { _, _ -> }.collect {
-                onlineAvailable.value = repository.pluginManager.selectedMetadataPlugin.value
-                    ?.loggedInFlow?.value == true
-                loadInitialData()
+            val account = repository.pluginManager.selectedMetadataPlugin.flatMapLatest { plugin ->
+                plugin?.loggedInFlow?.map { loggedIn -> plugin.takeIf { loggedIn } } ?: flowOf(null)
             }
+            combine(account, repository.playlistRevision) { plugin, revision -> plugin to revision }
+                .collect { (plugin, _) -> playlists.loadInitial(onlineAvailable = plugin != null) }
         }
     }
-
-    private suspend fun loadInitialData() = runCatching {
-        _state.value = LibraryPlaylistsState.Loading
-        // null (no plugin/logged out) still lands in Data with empty online items.
-        val result = repository.savedPlaylists()
-        _state.value = LibraryPlaylistsState.Data.Loaded(
-            onlineItems = result?.items ?: emptyList(),
-            nextPagination = result?.nextPagination
-        )
-    }.onFailure { e ->
-        logger.e(e) { "Failed to load playlists" }
-        _state.value = LibraryPlaylistsState.Error(e.message ?: getString(Res.string.common_unknown_error))
-    }
-
-    suspend fun loadMoreData() = runCatching {
-        val currentState = _state.value
-        if (currentState is LibraryPlaylistsState.Data.Loaded && currentState.nextPagination != null) {
-            _state.value = currentState.toLoadingMore()
-            val result = repository.savedPlaylists(currentState.nextPagination)
-            _state.value = LibraryPlaylistsState.Data.Loaded(
-                onlineItems = currentState.onlineItems + (result?.items ?: emptyList()),
-                nextPagination = result?.nextPagination
-            )
-        }
-    }.onFailure { e ->
-        logger.e(e) { "Failed to load more playlists" }
-        _state.value = LibraryPlaylistsState.Error(e.message ?: getString(Res.string.common_unknown_error))
-    }
-
     fun onQueryChange(query: String) {
         libraryState.setQuery(LibraryTab.Playlists, query)
     }
@@ -264,7 +183,7 @@ class LibraryPlaylistsViewModel(
             // (and flash load-more skeletons under the local list).
             val current = uiState.value as? LibraryPlaylistsState.Data ?: return
             if (current.sourceFilter == LibrarySourceFilter.Local) return
-            viewModelScope.launch { loadMoreData() }
+            playlists.loadMore()
         }
     }
 
@@ -301,18 +220,11 @@ class LibraryPlaylistsViewModel(
                     imageBase64 = data.imageBase64,
                     trackIds = emptyList()
                 )
-                repository.invalidateCaches()
-                loadInitialData()
             }
         }
     }
 
-    fun refresh() {
-        viewModelScope.launch {
-            repository.invalidateCaches()
-            loadInitialData()
-        }
-    }
+    fun refresh() = playlists.retry()
 
     fun onImportFilesPicked(files: List<PlatformFile>) {
         if (files.isEmpty()) return
@@ -351,7 +263,7 @@ class LibraryPlaylistsViewModel(
             }
             if (parsedItems.size == 1) {
                 val item = parsedItems.first()
-                val defaultDest = if (item.format != PlaylistTransferFormat.M3U8 && onlineAvailable.value) {
+                val defaultDest = if (item.format != PlaylistTransferFormat.M3U8 && playlists.onlineAvailable) {
                     PlaylistFormSource.Online
                 } else {
                     PlaylistFormSource.Local
@@ -365,7 +277,7 @@ class LibraryPlaylistsViewModel(
                 )
             } else {
                 val allM3u8 = parsedItems.all { it.format == PlaylistTransferFormat.M3U8 }
-                val defaultDest = if (!allM3u8 && onlineAvailable.value) {
+                val defaultDest = if (!allM3u8 && playlists.onlineAvailable) {
                     PlaylistFormSource.Online
                 } else {
                     PlaylistFormSource.Local
@@ -395,7 +307,7 @@ class LibraryPlaylistsViewModel(
         }
         viewModelScope.launch {
             runCatching {
-                val result = playlistTransferService.importPlaylists(
+                playlistTransferService.importPlaylists(
                     items = current.items,
                     destination = current.destination,
                     onProgress = { done, total ->
@@ -404,11 +316,6 @@ class LibraryPlaylistsViewModel(
                         }
                     }
                 )
-                if (current.destination == PlaylistFormSource.Online) {
-                    repository.invalidateCaches()
-                    loadInitialData()
-                }
-                result
             }.onSuccess { result ->
                 _bulkImportDialogState.value = null
                 _toastMessages.trySend(
@@ -508,7 +415,7 @@ class LibraryPlaylistsViewModel(
                     return@launch
                 }
                 val sourceDir = file.path.replace('\\', '/').substringBeforeLast('/', "").takeIf { it.isNotBlank() }
-                val defaultDest = if (format != PlaylistTransferFormat.M3U8 && onlineAvailable.value) {
+                val defaultDest = if (format != PlaylistTransferFormat.M3U8 && playlists.onlineAvailable) {
                     PlaylistFormSource.Online
                 } else {
                     PlaylistFormSource.Local
@@ -556,12 +463,7 @@ class LibraryPlaylistsViewModel(
                         playlist = playlistToImport,
                         sourceDir = current.sourceDir
                     )
-                    PlaylistFormSource.Online -> {
-                        val res = playlistTransferService.importAsOnlinePlaylist(playlistToImport)
-                        repository.invalidateCaches()
-                        loadInitialData()
-                        res
-                    }
+                    PlaylistFormSource.Online -> playlistTransferService.importAsOnlinePlaylist(playlistToImport)
                 }
             }.onSuccess { result ->
                 _importDialogState.value = null
@@ -577,6 +479,86 @@ class LibraryPlaylistsViewModel(
                 logger.e(e) { "Failed to import playlist" }
                 _importDialogState.update { it?.copy(isImporting = false) }
                 _toastMessages.trySend(getString(Res.string.playlist_transfer_import_failed))
+            }
+        }
+    }
+}
+
+/** Online requests have their own state. Combining it with the local flow never waits for a request. */
+internal class LibraryPlaylistLoader(
+    private val scope: CoroutineScope,
+    private val savedPlaylists: suspend (PaginationStrategy?) -> PaginationResult<MetadataPlaylist>?,
+    private val errorMessage: suspend (Exception) -> String
+) {
+    private data class OnlineState(
+        val available: Boolean = false,
+        val items: List<MetadataPlaylist> = emptyList(),
+        val nextPage: PaginationStrategy? = null,
+        val loading: Boolean = false,
+        val error: String? = null
+    )
+
+    private val online = MutableStateFlow(OnlineState())
+    private var request: Job? = null
+
+    val onlineAvailable: Boolean get() = online.value.available
+
+    fun uiState(
+        query: Flow<String>,
+        filter: Flow<LibrarySourceFilter>,
+        local: Flow<List<LocalPlaylist>>
+    ): Flow<LibraryPlaylistsState> = combine(online, query, filter, local) { remote, text, source, playlists ->
+        val includeOnline = remote.available && source != LibrarySourceFilter.Local
+        val items = mergedPlaylistItems(remote.items, playlists, source, remote.available, text)
+        val loading = includeOnline && remote.loading
+        LibraryPlaylistsState.Data(
+            query = text,
+            sourceFilter = source,
+            onlineAvailable = remote.available,
+            items = items,
+            loading = loading && items.isEmpty(),
+            loadingMore = loading && items.isNotEmpty(),
+            onlineError = remote.error.takeIf { includeOnline },
+            showLikedTracks = includeOnline && (remote.error == null || remote.items.isNotEmpty())
+        )
+    }
+
+    fun loadInitial(onlineAvailable: Boolean) {
+        request?.cancel()
+        val initial = OnlineState(available = onlineAvailable)
+        if (onlineAvailable) load(initial, null) else online.value = initial
+    }
+
+    fun loadMore() {
+        val current = online.value
+        val page = current.nextPage ?: return
+        if (current.loading || current.error != null) return
+        load(current, page)
+    }
+
+    fun retry() {
+        val current = online.value
+        if (current.error == null) return
+        load(current, current.nextPage)
+    }
+
+    private fun load(previous: OnlineState, page: PaginationStrategy?) {
+        online.value = previous.copy(loading = true, error = null)
+        request = scope.launch {
+            try {
+                val result = savedPlaylists(page)
+                ensureActive()
+                online.value = previous.copy(
+                    items = previous.items + result?.items.orEmpty(),
+                    nextPage = result?.nextPagination,
+                    loading = false,
+                    error = null
+                )
+            } catch (error: Exception) {
+                ensureActive()
+                val message = errorMessage(error)
+                ensureActive()
+                online.value = previous.copy(loading = false, error = message)
             }
         }
     }
