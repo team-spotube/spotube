@@ -116,8 +116,6 @@ import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.resources.iconsax.IconsaxMusicFilter
 import org.spotube.spotube.resources.iconsax.IconsaxNext
-import org.spotube.spotube.resources.iconsax.IconsaxPause
-import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.spotube.spotube.resources.iconsax.IconsaxPrevious
 import org.spotube.spotube.resources.iconsax.IconsaxRefreshRight
 import org.spotube.spotube.resources.iconsax.IconsaxRepeatMusic
@@ -162,7 +160,6 @@ import spotube.composeapp.generated.resources.player_lyrics
 import spotube.composeapp.generated.resources.player_next_content_description
 import spotube.composeapp.generated.resources.player_now_playing
 import spotube.composeapp.generated.resources.player_options_content_description
-import spotube.composeapp.generated.resources.player_pause_content_description
 import spotube.composeapp.generated.resources.player_play_content_description
 import spotube.composeapp.generated.resources.player_previous_content_description
 import spotube.composeapp.generated.resources.player_seek_label
@@ -621,10 +618,10 @@ fun AppExpandedPlayer(
                         onClick = ::onPlayPause,
                         style = MillenniumIconButtonStyle.Primary
                     ) {
-                        AppIcon(
-                            if (playerUiState.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                            contentDescription = stringResource(if (playerUiState.isPlaying) Res.string.player_pause_content_description else Res.string.player_play_content_description),
-                            modifier = Modifier.size(transport.playIconSize),
+                        PlayPauseIcon(
+                            playerUiState = playerUiState,
+                            playContentDescription = stringResource(Res.string.player_play_content_description),
+                            size = transport.playIconSize,
                             tint = LocalTextStyle.current.color
                         )
                     }
