@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -125,7 +126,7 @@ fun LocalCollectionScreen(
             contentPadding = PaddingValues(0.dp)
         ) {}
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
             state = listState,
             contentPadding = PaddingValues(bottom = LocalAppShellBottomInset.current + 16.dp)
         ) {

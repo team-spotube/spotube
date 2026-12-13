@@ -29,10 +29,9 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.modules.saved_tracks.SavedState
-import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
+import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.modules.saved_tracks.rememberIsSavedTracks
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxHeart
@@ -44,16 +43,15 @@ import spotube.composeapp.generated.resources.player_unlike_content_description
 
 @Composable
 fun PlayerHeartButton(
-    audioPlayerQueue: AudioPlayerQueue,
-    savedTracksViewModel: SavedTracksViewModel,
+    repository: SavedTracksRepository = koinInject(),
     nowPlaying: NowPlayingDisplay = koinInject()) {
     // The track the player shows, which a crossfade's first half keeps on the outgoing one.
     val currentQueueEntry by nowPlaying.entry.collectAsStateWithLifecycle()
     val currentTrackId = (currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
     val isSavedTrackState =
         rememberIsSavedTracks(trackIds = currentTrackId?.let { listOf(it) } ?: emptyList())
-    val savedTrackIds by savedTracksViewModel.savedTrackIdsFlow.collectAsStateWithLifecycle()
-    val pendingSavedTrackIds by savedTracksViewModel.pendingSavedTrackIds.collectAsStateWithLifecycle()
+    val savedTrackIds by repository.savedTracksIdsFlow.collectAsStateWithLifecycle()
+    val pendingSavedTrackIds by repository.pendingSavedTrackIds.collectAsStateWithLifecycle()
 
     val isInSavedIds = if (currentTrackId != null) currentTrackId in savedTrackIds else false
     val isLiked = if (isSavedTrackState is SavedState.Success) {
@@ -63,7 +61,7 @@ fun PlayerHeartButton(
     }
 
     MillenniumIconButton(
-        onClick = { currentTrackId?.let { savedTracksViewModel.toggleSavedTrack(it, isLiked) } },
+        onClick = { currentTrackId?.let { repository.toggleSavedTrack(it, isLiked) } },
         enabled = isSavedTrackState is SavedState.Success,
         loading = currentTrackId != null && currentTrackId in pendingSavedTrackIds,
         style = MillenniumIconButtonStyle.Secondary) {

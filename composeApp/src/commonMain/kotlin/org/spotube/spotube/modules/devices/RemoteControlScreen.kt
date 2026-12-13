@@ -60,10 +60,15 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import com.composeunstyled.Text
 import com.composeunstyled.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.jetbrains.compose.resources.pluralStringResource
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -128,6 +133,9 @@ import spotube.composeapp.generated.resources.player_previous_content_descriptio
 import spotube.composeapp.generated.resources.player_seek_label
 import spotube.composeapp.generated.resources.queue_no_queue_entries
 import spotube.composeapp.generated.resources.queue_title
+import spotube.composeapp.generated.resources.queue_track_count
+import spotube.composeapp.generated.resources.queue_track_count_lazy
+import spotube.composeapp.generated.resources.queue_track_count_lazy_more
 
 // Below this content width the queue moves into a sheet; above it, it sits beside the player.
 private val WideLayoutMinWidth = 760.dp
@@ -232,7 +240,8 @@ fun RemoteControlScreen(
                                     RemoteQueueList(
                                         state = state,
                                         onPlayQueueItem = viewModel::playQueueItem,
-                                        onRemoveQueueItem = viewModel::removeQueueItem
+                                        onRemoveQueueItem = viewModel::removeQueueItem,
+                                        onRequestMoreQueue = viewModel::requestMoreQueue
                                     )
                                 }
                             }
@@ -300,7 +309,8 @@ fun RemoteControlScreen(
                     RemoteQueueList(
                         state = state,
                         onPlayQueueItem = viewModel::playQueueItem,
-                        onRemoveQueueItem = viewModel::removeQueueItem
+                        onRemoveQueueItem = viewModel::removeQueueItem,
+                        onRequestMoreQueue = viewModel::requestMoreQueue
                     )
                 }
             }
@@ -692,17 +702,46 @@ private fun StatusIcon(icon: ImageVector, isError: Boolean) {
 private fun RemoteQueueList(
     state: RemoteControlUiState,
     onPlayQueueItem: (Int) -> Unit,
-    onRemoveQueueItem: (String) -> Unit
+    onRemoveQueueItem: (String) -> Unit,
+    onRequestMoreQueue: (Int) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = stringResource(Res.string.queue_title),
-            style = AppTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(Res.string.queue_title),
+                style = AppTheme.typography.titleLarge
+            )
+            if (state.queue.isNotEmpty()) {
+                val countLabel = when {
+                    state.queueHasMore && state.queueTotalCount != null -> stringResource(
+                        Res.string.queue_track_count_lazy,
+                        state.queue.size,
+                        state.queueTotalCount
+                    )
+                    state.queueHasMore -> stringResource(
+                        Res.string.queue_track_count_lazy_more,
+                        state.queue.size
+                    )
+                    else -> pluralStringResource(
+                        Res.plurals.queue_track_count,
+                        state.queue.size,
+                        state.queue.size
+                    )
+                }
+                Text(
+                    text = countLabel,
+                    style = AppTheme.typography.bodySmall,
+                    color = AppTheme.colors.onSurfaceVariant
+                )
+            }
+        }
 
         if (state.queue.isEmpty()) {
             Box(
@@ -722,10 +761,21 @@ private fun RemoteQueueList(
             val listState = rememberLazyListState(
                 initialFirstVisibleItemIndex = state.currentQueueIndex.coerceAtLeast(0)
             )
+            LaunchedEffect(listState, state.queueHasMore) {
+                if (!state.queueHasMore) return@LaunchedEffect
+                snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+                    .distinctUntilChanged()
+                    .collect { lastVisible ->
+                        if (lastVisible >= 0) {
+                            onRequestMoreQueue(lastVisible)
+                        }
+                    }
+            }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .verticalScrollbar(listState),
                 state = listState,
                 contentPadding = PaddingValues(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)

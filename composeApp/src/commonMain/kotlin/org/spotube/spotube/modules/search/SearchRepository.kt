@@ -38,18 +38,26 @@ import org.spotube.spotube.core.i18n.getString
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.search_error_no_metadata_plugin
 
+private const val RECENT_SEARCH_PAGES = 32L
+
 class SearchRepository(
     private val pluginManager: PluginManager
 ) {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     private val supportedTypesCache = Cache.Builder<Unit, List<MetadataSupportedSearchType>>().build()
-    private val allSearchCache = Cache.Builder<String, List<MetadataSearchResult>>().build()
-    private val trackSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.Track>>().build()
-    private val albumSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.Album>>().build()
-    private val artistSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.Artist>>().build()
-    private val playlistSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.Playlist>>().build()
-    private val userSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.User>>().build()
+    private val allSearchCache = Cache.Builder<String, List<MetadataSearchResult>>()
+        .maximumCacheSize(RECENT_SEARCH_PAGES).build()
+    private val trackSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.Track>>()
+        .maximumCacheSize(RECENT_SEARCH_PAGES).build()
+    private val albumSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.Album>>()
+        .maximumCacheSize(RECENT_SEARCH_PAGES).build()
+    private val artistSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.Artist>>()
+        .maximumCacheSize(RECENT_SEARCH_PAGES).build()
+    private val playlistSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.Playlist>>()
+        .maximumCacheSize(RECENT_SEARCH_PAGES).build()
+    private val userSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.User>>()
+        .maximumCacheSize(RECENT_SEARCH_PAGES).build()
 
     init {
         scope.launch {

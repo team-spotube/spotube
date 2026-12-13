@@ -19,14 +19,15 @@ package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt
 
 import org.koin.core.component.inject
 import org.spotube.spotube.core.network.HttpClientFactory
+import org.spotube.spotube.core.network.HttpJson
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.tools.user_agents.UserAgents
-import io.ktor.client.call.body
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import org.spotube.spotube.core.di.injectLogger
 import org.koin.core.component.KoinComponent
 import io.ktor.client.request.get
+import io.ktor.client.request.accept
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -34,16 +35,21 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.headers
-import io.ktor.serialization.kotlinx.json.json
 import io.ktor.util.appendAll
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 class ISRCProviders : KoinComponent {
     private val logger by injectLogger<ISRCProviders>()
-    private val lenientJson = Json { isLenient = true; ignoreUnknownKeys = true }
 
     companion object {
         val greedyGreenCorp =
@@ -55,7 +61,7 @@ class ISRCProviders : KoinComponent {
     }
 
     private val httpClientFactory: HttpClientFactory by inject()
-    private val client get() = httpClientFactory.json
+    private val client get() = httpClientFactory.default
 
     private fun MetadataTrack.describe() =
         "id=$id title='$title' artists=${artists.map { it.name }} album='${album?.title}' " +
@@ -64,8 +70,8 @@ class ISRCProviders : KoinComponent {
     /** Logs the full raw body (so parse failures are diagnosable) then decodes it. */
     private suspend inline fun <reified T> HttpResponse.decodeLogged(provider: String): T {
         val text = bodyAsText()
-        logger.i { "[ISRC:$provider] status=${status.value} rawBody=$text" }
-        return lenientJson.decodeFromString<T>(text)
+        logger.d { "[ISRC:$provider] status=${status.value} rawBody=$text" }
+        return HttpJson.decodeFromString<T>(text)
     }
 
     private var ifpiSessionToken: String? = null
@@ -134,7 +140,7 @@ class ISRCProviders : KoinComponent {
                 appendAll(ifpiDefaultHeaders)
                 append("Authorization", "Token $sessonToken")
             }
-            setBody(input)
+            setBody(HttpJson.encodeToString(input))
         }
 
         if (res.status.value != 200) {
@@ -161,6 +167,7 @@ class ISRCProviders : KoinComponent {
     suspend fun musicGateway(track: MetadataTrack): String? = withContext(Dispatchers.IO) {
         logger.i { "[ISRC:musicGateway] input: ${track.describe()}" }
         val res = client.get("https://www.musicgateway.com/isrc-finder") {
+            accept(ContentType.Application.Json)
             parameter("search", "${track.title} ${track.artists.joinToString(", ") { it.name }}")
             parameter("type", "name")
             parameter("page", "1")
@@ -232,26 +239,49 @@ class ISRCProviders : KoinComponent {
         body.isrc
     }
 
-    suspend fun auto(track: MetadataTrack): String? {
-        logger.i { "[ISRC:auto] start: ${track.describe()}" }
+    suspend fun auto(track: MetadataTrack, timeout: Duration = 2.seconds): String? {
+        logger.d { "[ISRC:auto] start (parallel, timeout=$timeout): ${track.describe()}" }
         val providers = listOf<Pair<String, suspend (MetadataTrack) -> String?>>(
             "soundplate" to ::soundplate,
             "ifpi" to ::ifpi,
             "musicGateway" to ::musicGateway)
-        for ((name, provider) in providers) {
-            val result = runCatching { provider(track) }
-            result.exceptionOrNull()?.let {
-                if (it is kotlinx.coroutines.CancellationException) throw it
-                logger.w(it) { "[ISRC:auto] provider $name threw" }
+        return raceIsrcProviders(providers, track, timeout)
+    }
+
+    internal suspend fun raceIsrcProviders(
+        providers: List<Pair<String, suspend (MetadataTrack) -> String?>>,
+        track: MetadataTrack,
+        timeout: Duration = 2.seconds
+    ): String? = withTimeoutOrNull(timeout) {
+        if (providers.isEmpty()) return@withTimeoutOrNull null
+        coroutineScope {
+            val results = Channel<Pair<String, String?>>(providers.size)
+            val jobs = providers.map { (name, provider) ->
+                launch {
+                    val isrc = try {
+                        provider(track)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.w(e) { "[ISRC:auto] provider $name threw" }
+                        null
+                    }
+                    results.trySend(name to isrc)
+                }
             }
-            val isrc = result.getOrNull()
-            logger.i { "[ISRC:auto] provider $name -> $isrc" }
-            if (isrc != null) {
-                logger.i { "[ISRC:auto] using isrc=$isrc from $name" }
-                return isrc
+            var winner: String? = null
+            repeat(providers.size) {
+                val (name, isrc) = results.receive()
+                logger.d { "[ISRC:auto] provider $name -> $isrc" }
+                if (winner == null && !isrc.isNullOrBlank()) {
+                    winner = isrc
+                    logger.d { "[ISRC:auto] using isrc=$isrc from $name" }
+                    jobs.forEach { it.cancel() }
+                    return@coroutineScope winner
+                }
             }
+            logger.d { "[ISRC:auto] no provider produced an ISRC" }
+            null
         }
-        logger.w { "[ISRC:auto] no provider produced an ISRC" }
-        return null
     }
 }

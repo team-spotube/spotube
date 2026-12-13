@@ -76,7 +76,6 @@ internal class StreamProxy(
     }
 
     private val fileSystem = FileSystem.SYSTEM
-    private val streamingInProgress = mutableSetOf<String>()
 
     /** Tracks whose response is being written to the music cache right now: one writer per track. */
     private val cacheWriters = mutableSetOf<String>()
@@ -116,53 +115,11 @@ internal class StreamProxy(
                 }
                 return
             }
-
-            val isFirstRequest = streamingMutex.withLock {
-                if (trackId in streamingInProgress) {
-                    false
-                } else {
-                    streamingInProgress.add(trackId)
-                    true
-                }
-            }
-
-            // A range that doesn't start at 0 (a seek, a crossfade tail) can't use a cache that isn't
-            // complete yet, and must not wait for it.
-            val startsAtZero = call.request.headers[HttpHeaders.Range]?.let { wholeFileRangeRequest(it) } ?: true
-            if (!isFirstRequest && startsAtZero) {
-                logger.d { "Track $trackId is being cached, waiting for cache" }
-                var waited = 0
-                while (waited < 30) {
-                    delay(200.milliseconds)
-                    waited++
-                    val entry = cacheManager.findCachedEntry(trackId)
-                    if (entry != null) {
-                        val (filePath, e) = entry
-                        logger.d { "Track $trackId became available from cache" }
-                        when (requestMethod) {
-                            HttpMethod.Head -> cacheManager.serveCacheHead(call, e)
-                            HttpMethod.Get -> cacheManager.serveCacheGet(call, filePath, e)
-                            else -> call.respond(HttpStatusCode.MethodNotAllowed)
-                        }
-                        return
-                    }
-                    // The caching request ended without committing (player disconnected or the
-                    // source was switched); nothing left to wait for.
-                    if (streamingMutex.withLock { trackId !in streamingInProgress }) break
-                }
-                logger.d { "No cache for track $trackId after waiting, falling through to upstream" }
-            }
-
-            try {
-                doStreamFromUpstream(call, trackId, requestMethod)
-            } finally {
-                if (isFirstRequest) {
-                    streamingMutex.withLock { streamingInProgress.remove(trackId) }
-                }
-            }
-            return
         }
 
+        // Stream directly from upstream without stalling on any concurrent prefetch/cache write.
+        // `StreamingUrlRepository` deduplicates concurrent URL resolutions via single-flight, and
+        // `cacheWriters` guarantees only one request writes the `.part` cache file at a time.
         doStreamFromUpstream(call, trackId, requestMethod)
     }
 

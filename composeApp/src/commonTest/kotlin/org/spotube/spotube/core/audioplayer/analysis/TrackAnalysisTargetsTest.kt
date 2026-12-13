@@ -19,6 +19,7 @@ package org.spotube.spotube.core.audioplayer.analysis
 
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.MediaItem
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.server.wholeFileRangeRequest
 import org.spotube.spotube.core.server.wholeFileRangeTotal
@@ -81,6 +82,16 @@ class TrackAnalysisTargetsTest {
         assertTrue(wholeFileRangeRequest("bytes=0-1000"))
         assertTrue(!wholeFileRangeRequest("bytes=3235840-"))
         assertTrue(!wholeFileRangeRequest("bytes=10-20"))
+    }
+
+    @Test
+    fun restoredPositionDoesNotPrefetchWhilePlaybackIsPaused() {
+        assertTrue(!shouldPrefetchNext(PlayerState.PAUSED, 2.minutes, 3.minutes))
+        assertTrue(!shouldPrefetchNext(PlayerState.IDLE, 2.minutes, 3.minutes))
+        assertTrue(!shouldPrefetchNext(PlayerState.BUFFERING, 2.minutes, 3.minutes))
+        assertTrue(!shouldPrefetchNext(PlayerState.PLAYING, 4.seconds, 3.minutes))
+        assertTrue(shouldPrefetchNext(PlayerState.PLAYING, 5.seconds, 3.minutes))
+        assertTrue(shouldPrefetchNext(PlayerState.PLAYING, 2.minutes, 3.minutes))
     }
 }
 

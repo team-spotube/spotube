@@ -57,8 +57,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
-import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
-import org.spotube.spotube.modules.saved_tracks.SAVED_TRACKS_COLLECTION_ID
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxPause
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
@@ -70,8 +68,6 @@ import spotube.composeapp.generated.resources.player_pause_content_description
 import spotube.composeapp.generated.resources.player_nothing_playing
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
-import org.koin.core.parameter.parametersOf
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 
 internal val FloatingPlayerContentHeight = 64.dp
@@ -93,11 +89,7 @@ fun AppFloatingPlayer(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     audioPlayer: AudioPlayerInterface = koinInject(),
-    audioPlayerQueue: AudioPlayerQueue = koinInject(),
-    savedTracksViewModel: SavedTracksViewModel = koinViewModel<SavedTracksViewModel>(
-        key = SAVED_TRACKS_COLLECTION_ID,
-        parameters = { parametersOf() }
-    )
+    audioPlayerQueue: AudioPlayerQueue = koinInject()
 ) {
     val playerUiState = rememberPlayerUiState(audioPlayer, audioPlayerQueue)
     val scope = rememberCoroutineScope()
@@ -120,12 +112,7 @@ fun AppFloatingPlayer(
         onExpand = onExpand,
         albumArtModifier = albumArtModifier,
         onPlayPause = ::onPlayPause,
-        heartButton = {
-            PlayerHeartButton(
-                audioPlayerQueue = audioPlayerQueue,
-                savedTracksViewModel = savedTracksViewModel
-            )
-        }
+        heartButton = { PlayerHeartButton() }
     )
 }
 

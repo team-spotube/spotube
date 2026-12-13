@@ -237,7 +237,11 @@ val sharedModules = module {
     single { org.spotube.spotube.modules.update.ThemeUpdateService(get(), get(), get()) } withOptions { createdAtStart() }
 
     // Downloads
-    singleOf(::DownloadManager)
+    single {
+        DownloadManager(get(), get(), get(), get()) {
+            get<LocalMediaLibraryCoordinator>().scheduleRefresh(reason = "download_completed")
+        }
+    }
     viewModelOf(::DownloadsViewModel)
 
     // Playlist
@@ -327,7 +331,8 @@ val sharedModules = module {
             savedTracksRepository = get(),
             artistRepository = get(),
             audioPlayerQueue = get(),
-            blacklistRepository = get())
+            blacklistRepository = get(),
+            trackPreloader = get())
     }
     singleOf(::MatchedTracksRepository) { bind<TrackSourceRepository>() }
     single {
@@ -364,6 +369,12 @@ val sharedModules = module {
     single { DiscordRpcService(get(), get()) } withOptions { createdAtStart() }
     single { org.spotube.spotube.core.audioplayer.equalizer.EqualizerService(get(), get(), get()) } withOptions { createdAtStart() }
     single { org.spotube.spotube.core.audioplayer.output.AudioOutputService(get(), get()) } withOptions { createdAtStart() }
+    single {
+        org.spotube.spotube.core.audioplayer.TrackPreloader(
+            audioPlayer = get(),
+            queue = get(),
+            streamingUrlRepository = get())
+    } withOptions { createdAtStart() }
     single { TrackAnalysisRepository(get<Database>().trackAnalysisDataStore) }
     single { TrackAnalysisService(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
     single { NormalizationService(get(), get(), get(), get()) } withOptions { createdAtStart() }

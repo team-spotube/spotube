@@ -112,6 +112,8 @@ import org.spotube.spotube.core.ui.component.TrackOptionsState
 import org.spotube.spotube.core.ui.component.UserCard
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.component.dragScrollable
+import org.spotube.spotube.core.ui.component.horizontalScrollbar
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.getPlatform
@@ -974,7 +976,7 @@ private fun <T> SearchGridTab(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Adaptive(minSize = GridMinCellSize),
-                modifier = modifier.padding(horizontal = 12.dp),
+                modifier = modifier.verticalScrollbar(gridState).padding(horizontal = 12.dp),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + bottomInset),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1030,7 +1032,10 @@ private fun SearchHorizontalSection(
             )
         }
 
+        val rowState = rememberLazyListState()
         LazyRow(
+            state = rowState,
+            modifier = Modifier.dragScrollable(rowState),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             content = content

@@ -23,6 +23,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.ui.component.cards.AvatarCard
+import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.koin.compose.koinInject
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.*
@@ -39,7 +40,7 @@ fun ArtistCard(
     AvatarCard(
         title = artist.name,
         subtitle = stringResource(if (isBlacklisted) Res.string.media_blacklisted else Res.string.media_artist),
-        imageURL = artist.thumbnails.firstOrNull()?.url,
+        imageModel = artist.thumbnails.asArtworkModel(),
         onClick = {
             navigationCommands.navigateTo(Routes.Artist(artist.id))
         },

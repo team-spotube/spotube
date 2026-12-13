@@ -64,6 +64,7 @@ import com.composeunstyled.Text
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.settings.sections.JamNameSettingCard
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
@@ -95,8 +96,11 @@ fun JamScreen(navigationCommands: NavigationCommands) {
 
     Column(Modifier.fillMaxSize().appBackground()) {
         ApplicationMainBar(title = { Text(stringResource(Res.string.jam_screen_title)) })
+        val jamScrollState = rememberScrollState()
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.weight(1f).fillMaxWidth()
+                .verticalScrollbar(jamScrollState)
+                .verticalScroll(jamScrollState)
                 .padding(horizontal = 16.dp)
                 .padding(top = 20.dp, bottom = shellBottomInset + 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally

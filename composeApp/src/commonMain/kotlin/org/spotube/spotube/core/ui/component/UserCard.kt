@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUser
 import org.spotube.spotube.core.ui.component.cards.AvatarCard
+import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.*
 
@@ -50,7 +51,7 @@ fun UserCard(
     AvatarCard(
         title = user.displayName ?: user.username,
         subtitle = stringResource(Res.string.media_user),
-        imageURL = user.thumbnails.firstOrNull()?.url,
+        imageModel = user.thumbnails.asArtworkModel(),
         onClick = {
             // TODO: Route to user details screen.
         },

@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 import com.composeunstyled.Text
@@ -238,10 +240,13 @@ private fun SettingsSidebar(
     tabs: List<SettingsTab>,
     selectedTab: SettingsTab,
     onSelect: (SettingsTab) -> Unit) {
+    val sidebarState = rememberLazyListState()
     LazyColumn(
+        state = sidebarState,
         modifier = Modifier
             .width(SettingsSidebarWidth)
             .fillMaxHeight()
+            .verticalScrollbar(sidebarState)
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item {
@@ -291,11 +296,14 @@ private fun SettingsTabContent(
                     MillenniumCircularProgress(size = 40.dp)
                 }
             } else {
+                val contentListState = rememberLazyListState()
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = contentListState,
                         modifier = Modifier
                             .widthIn(max = 1280.dp)
-                            .align(Alignment.TopCenter),
+                            .align(Alignment.TopCenter)
+                            .verticalScrollbar(contentListState),
                         contentPadding = contentPadding) {
                         when (tab) {
                             SettingsTab.LanguageRegion ->

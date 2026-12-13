@@ -17,6 +17,13 @@
 
 <resources>
     <string name="queue_title">Queue</string>
+    <plurals name="queue_track_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <string name="queue_track_count_lazy">%1$d / %2$d tracks</string>
+    <string name="queue_track_count_lazy_more">%1$d+ tracks</string>
+    <string name="queue_track_count_filtered">%1$d of %2$d</string>
     <string name="queue_clear_queue">Clear Queue</string>
     <string name="queue_save_as_playlist">Save queue as playlist</string>
     <string name="queue_play_now">Play now</string>

@@ -58,6 +58,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -305,7 +306,7 @@ internal fun PluginScreenContent(
                     val discoverListState = rememberLazyListState()
                     LazyColumn(
                         state = discoverListState,
-                        modifier = Modifier.widthIn(max = 1280.dp).fillMaxWidth().align(Alignment.TopCenter),
+                        modifier = Modifier.widthIn(max = 1280.dp).fillMaxWidth().align(Alignment.TopCenter).verticalScrollbar(discoverListState),
                         contentPadding = PaddingValues(
                             start = horizontalPadding,
                             end = horizontalPadding,
