@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package org.spotube.spotube.modules.lyrics.animated
+package org.spotube.spotube.modules.lyrics
 
 import kotlin.math.PI
 import kotlin.math.min
@@ -75,7 +75,7 @@ class NaturalSpline(points: List<Pair<Double, Double>>) {
 private fun spline(vararg points: Pair<Double, Double>) = NaturalSpline(points.toList())
 
 /** Curves from Spicy Lyrics' "spring" renderer. Y values are in multiples of the font size. */
-internal object AnimatedCurves {
+internal object LyricsCurves {
     val wordScale = spline(0.0 to 0.95, 0.7 to 1.04, 1.0 to 1.0)
     val wordY = spline(0.0 to 0.01, 0.9 to -1.0 / 60, 1.0 to 0.0)
     val wordGlow = spline(0.0 to 0.0, 0.15 to 1.0, 0.6 to 1.0, 1.0 to 0.0)
@@ -99,15 +99,15 @@ internal object AnimatedCurves {
  * @property glow 0..1 strength of the halo.
  * @property liftEm vertical offset in multiples of the font size (negative = up).
  */
-data class AnimatedVisual(
+data class LyricsVisual(
     val scale: Float,
     val liftEm: Float,
     val glow: Float,
     val fill: Float,
 ) {
     companion object {
-        val NotSung = AnimatedVisual(scale = 0.95f, liftEm = 0.01f, glow = 0f, fill = -0.2f)
-        val Sung = AnimatedVisual(scale = 1f, liftEm = 0f, glow = 0f, fill = 1f)
+        val NotSung = LyricsVisual(scale = 0.95f, liftEm = 0.01f, glow = 0f, fill = -0.2f)
+        val Sung = LyricsVisual(scale = 1f, liftEm = 0f, glow = 0f, fill = 1f)
     }
 }
 
@@ -118,14 +118,14 @@ internal fun progressOf(time: Long, start: Long, end: Long): Double? {
     return (time - start).toDouble() / (end - start).coerceAtLeast(1)
 }
 
-/** Visual of a syllable/word at [time] (Animated "spring" renderer, without spring smoothing). */
-fun wordVisual(time: Long, start: Long, end: Long): AnimatedVisual {
-    if (time < start) return AnimatedVisual.NotSung
-    val p = progressOf(time, start, end) ?: return AnimatedVisual.Sung
-    return AnimatedVisual(
-        scale = AnimatedCurves.wordScale.at(p).toFloat(),
-        liftEm = AnimatedCurves.wordY.at(p).toFloat(),
-        glow = AnimatedCurves.wordGlow.at(p).toFloat().coerceIn(0f, 1f),
+/** Visual of a syllable/word at [time] (spring renderer, without spring smoothing). */
+fun wordVisual(time: Long, start: Long, end: Long): LyricsVisual {
+    if (time < start) return LyricsVisual.NotSung
+    val p = progressOf(time, start, end) ?: return LyricsVisual.Sung
+    return LyricsVisual(
+        scale = LyricsCurves.wordScale.at(p).toFloat(),
+        liftEm = LyricsCurves.wordY.at(p).toFloat(),
+        glow = LyricsCurves.wordGlow.at(p).toFloat().coerceIn(0f, 1f),
         fill = (-0.2 + 1.2 * p).toFloat()
     )
 }
@@ -134,33 +134,33 @@ fun wordVisual(time: Long, start: Long, end: Long): AnimatedVisual {
  * Visual of one emphasized letter. The halo follows the letter's progress to the end of the
  * whole syllable, so the held part keeps glowing; the letter lifts twice as far as a word.
  */
-fun letterVisual(time: Long, letter: AnimatedLetter, wordEnd: Long): AnimatedVisual {
-    if (time < letter.start) return AnimatedVisual(scale = 0.95f, liftEm = 0.02f, glow = 0f, fill = -0.2f)
+fun letterVisual(time: Long, letter: LyricsLetter, wordEnd: Long): LyricsVisual {
+    if (time < letter.start) return LyricsVisual(scale = 0.95f, liftEm = 0.02f, glow = 0f, fill = -0.2f)
     val glowProgress = progressOf(time, letter.start, maxOf(wordEnd, letter.end))
-    val glow = glowProgress?.let { min(1.0, AnimatedCurves.wordGlow.at(it)).toFloat().coerceAtLeast(0f) } ?: 0f
+    val glow = glowProgress?.let { min(1.0, LyricsCurves.wordGlow.at(it)).toFloat().coerceAtLeast(0f) } ?: 0f
     val p = progressOf(time, letter.start, letter.end)
-        ?: return AnimatedVisual(
-            scale = AnimatedCurves.letterScale.at(1.0).toFloat(),
-            liftEm = 2 * AnimatedCurves.letterY.at(1.0).toFloat(),
+        ?: return LyricsVisual(
+            scale = LyricsCurves.letterScale.at(1.0).toFloat(),
+            liftEm = 2 * LyricsCurves.letterY.at(1.0).toFloat(),
             glow = glow,
             fill = 1f
         )
-    return AnimatedVisual(
-        scale = AnimatedCurves.letterScale.at(p).toFloat(),
-        liftEm = 2 * AnimatedCurves.letterY.at(p).toFloat(),
+    return LyricsVisual(
+        scale = LyricsCurves.letterScale.at(p).toFloat(),
+        liftEm = 2 * LyricsCurves.letterY.at(p).toFloat(),
         glow = glow,
         fill = (-0.2 + 1.2 * sin(p * PI / 2)).toFloat()
     )
 }
 
 /** Visual of a line-synced line (no word timing): a top-to-bottom sweep with a soft halo. */
-fun lineVisual(time: Long, start: Long, end: Long): AnimatedVisual {
-    if (time < start) return AnimatedVisual(scale = 1f, liftEm = 0f, glow = 0f, fill = -0.2f)
-    val p = progressOf(time, start, end) ?: return AnimatedVisual(scale = 1f, liftEm = 0f, glow = 0f, fill = 1f)
-    return AnimatedVisual(
+fun lineVisual(time: Long, start: Long, end: Long): LyricsVisual {
+    if (time < start) return LyricsVisual(scale = 1f, liftEm = 0f, glow = 0f, fill = -0.2f)
+    val p = progressOf(time, start, end) ?: return LyricsVisual(scale = 1f, liftEm = 0f, glow = 0f, fill = 1f)
+    return LyricsVisual(
         scale = 1f,
         liftEm = 0f,
-        glow = AnimatedCurves.lineGlow.at(p).toFloat().coerceIn(0f, 1f),
+        glow = LyricsCurves.lineGlow.at(p).toFloat().coerceIn(0f, 1f),
         fill = (-0.2 + 1.2 * p).toFloat()
     )
 }
@@ -175,10 +175,10 @@ fun dotVisual(time: Long, start: Long, end: Long): DotVisual {
         else -> (time - start).toDouble() / (end - start).coerceAtLeast(1)
     }
     return DotVisual(
-        scale = AnimatedCurves.dotScale.at(p).toFloat(),
-        liftEm = AnimatedCurves.dotY.at(p).toFloat(),
-        glow = AnimatedCurves.dotGlow.at(p).toFloat().coerceIn(0f, 1f),
-        alpha = AnimatedCurves.dotOpacity.at(p).toFloat().coerceIn(0f, 1f)
+        scale = LyricsCurves.dotScale.at(p).toFloat(),
+        liftEm = LyricsCurves.dotY.at(p).toFloat(),
+        glow = LyricsCurves.dotGlow.at(p).toFloat().coerceIn(0f, 1f),
+        alpha = LyricsCurves.dotOpacity.at(p).toFloat().coerceIn(0f, 1f)
     )
 }
 

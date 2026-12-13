@@ -20,16 +20,11 @@ package org.spotube.spotube.modules.lyrics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAttribution
-import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.hasWordTiming
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
-import org.spotube.spotube.modules.lyrics.animated.AnimatedLine
-import org.spotube.spotube.modules.lyrics.animated.buildAnimatedLines
-import org.spotube.spotube.modules.lyrics.animated.animatedActiveIndices
-import org.spotube.spotube.modules.lyrics.animated.animatedFocusIndex
 import org.spotube.spotube.modules.plugin.PluginManager
 import org.spotube.spotube.modules.settings.LYRICS_OFFSET_RANGE
 import org.spotube.spotube.modules.settings.LYRICS_SIZE_RANGE
@@ -44,18 +39,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
-@Serializable
-enum class LyricType {
-    STATIC,
-    SYNCED
-}
-
 /**
- * Where playback was at [mark]; the word-synced view extrapolates from it every frame, since the
+ * Where playback was at [mark]; the lyrics view extrapolates from it every frame, since the
  * players only report the position a few times a second.
  *
  * @property positionMs lyrics time at [mark] (playback position minus the user's offset).
@@ -73,23 +61,17 @@ data class LyricsClockAnchor(
 }
 
 data class LyricsUiState(
-    /** [LyricType.SYNCED] or [LyricType.STATIC]. */
-    val mode: LyricType = LyricType.SYNCED,
-    /** Synced lyrics show in the animated word-synced view. */
-    val animated: Boolean = true,
-    val syncedLyrics: List<LyricsLine>? = null,
-    val plainLyrics: String? = null,
+    /** Render model of the lyrics view (word-synced, line-synced, and/or plain lines). */
+    val lines: List<LyricsViewLine> = emptyList(),
+    val isSynced: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
-    val currentIndex: Int = -1,
     val trackTitle: String = "",
     val trackArtists: String = "",
     val coverUrl: String = "",
-    /** Render model of the word-synced view. */
-    val animatedLines: List<AnimatedLine> = emptyList(),
-    /** Line of [animatedLines] the word-synced view follows. */
+    /** Line of [lines] the lyrics view follows (-1 for plain lyrics). */
     val focusIndex: Int = -1,
-    /** Lines of [animatedLines] being sung right now (overlapping lines are all live). */
+    /** Lines of [lines] being sung right now (overlapping lines are all live). */
     val activeIndices: Set<Int> = emptySet(),
     val hasWordTiming: Boolean = false,
     val songwriters: List<String> = emptyList(),
@@ -98,9 +80,8 @@ data class LyricsUiState(
 )
 
 private data class LoadedLyrics(
-    val synced: List<LyricsLine>? = null,
-    val plain: String? = null,
-    val animatedLines: List<AnimatedLine> = emptyList(),
+    val lines: List<LyricsViewLine> = emptyList(),
+    val isSynced: Boolean = false,
     val hasWordTiming: Boolean = false,
     val songwriters: List<String> = emptyList(),
     val attribution: LyricsAttribution? = null,
@@ -117,9 +98,6 @@ class LyricsViewModel(
     private val settingsStore: UserSettingsStore) : ViewModel() {
 
     private val loaded = MutableStateFlow(LoadedLyrics())
-
-    /** The lyrics page's Animated switch for this session; null follows the setting. */
-    private val animatedOverride = MutableStateFlow<Boolean?>(null)
     private val header = MutableStateFlow(TrackHeader())
 
     private val lyricsSettings = settingsStore.userSettings
@@ -145,39 +123,29 @@ class LyricsViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricsClockAnchor())
 
-    // Only re-emits when the active line changes, not on every position tick.
-    private val currentIndexFlow = combine(
-        loaded.map { it.synced }.distinctUntilChanged(),
-        lyricsPosition
-    ) { lyrics, position -> activeLineIndex(lyrics, position) }
-        .distinctUntilChanged()
+    private data class LyricsCursor(val focus: Int = -1, val active: Set<Int> = emptySet())
 
-    private data class AnimatedCursor(val focus: Int = -1, val active: Set<Int> = emptySet())
-
-    private val animatedCursor = combine(
-        loaded.map { it.animatedLines }.distinctUntilChanged(),
+    // Only re-emits when the focused or active lines change, not on every position tick.
+    private val cursor = combine(
+        loaded.map { it.lines }.distinctUntilChanged(),
         lyricsPosition
-    ) { lines, position -> AnimatedCursor(animatedFocusIndex(lines, position), animatedActiveIndices(lines, position)) }
+    ) { lines, position -> LyricsCursor(lyricsFocusIndex(lines, position), lyricsActiveIndices(lines, position)) }
         .distinctUntilChanged()
 
     val uiState: StateFlow<LyricsUiState> = combine(
-        combine(loaded, header, lyricsSettings) { l, h, s -> Triple(l, h, s) },
-        currentIndexFlow,
-        animatedCursor,
-        animatedOverride
-    ) { (lyrics, head, settings), index, cursor, override ->
+        loaded,
+        header,
+        lyricsSettings,
+        cursor
+    ) { lyrics, head, settings, cursor ->
         LyricsUiState(
-            mode = if (settings.view == LyricType.STATIC) LyricType.STATIC else LyricType.SYNCED,
-            animated = override ?: settings.animated,
-            syncedLyrics = lyrics.synced,
-            plainLyrics = lyrics.plain,
+            lines = lyrics.lines,
+            isSynced = lyrics.isSynced,
             isLoading = lyrics.isLoading,
             error = lyrics.error,
-            currentIndex = index,
             trackTitle = head.title,
             trackArtists = head.artists,
             coverUrl = head.coverUrl,
-            animatedLines = lyrics.animatedLines,
             focusIndex = cursor.focus,
             activeIndices = cursor.active,
             hasWordTiming = lyrics.hasWordTiming,
@@ -188,17 +156,6 @@ class LyricsViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricsUiState())
 
     private var currentTrackId: String? = null
-
-    fun setMode(mode: LyricType) = updateLyricsSettings {
-        copy(view = if (mode == LyricType.STATIC) LyricType.STATIC else LyricType.SYNCED)
-    }
-
-    /** Switches the animated view on or off for this session, without changing the setting. */
-    fun toggleAnimated() {
-        val current = animatedOverride.value ?: settingsStore.userSettings.value.lyrics.animated
-        animatedOverride.value = !current
-        if (uiState.value.mode == LyricType.STATIC) setMode(LyricType.SYNCED)
-    }
 
     /** Applies a change to the lyrics preferences (the toggles of the options sheet). */
     fun updateLyricsOptions(transform: LyricsSettings.() -> LyricsSettings) = updateLyricsSettings(transform)
@@ -231,7 +188,7 @@ class LyricsViewModel(
                 is QueueEntry.LocalTrack -> return@launch
             }
 
-            if (!forceReload && currentTrackId == track.id && loaded.value.synced != null) {
+            if (!forceReload && currentTrackId == track.id && loaded.value.lines.isNotEmpty()) {
                 return@launch
             }
 
@@ -247,10 +204,14 @@ class LyricsViewModel(
                 // A newer track started while this one loaded: drop the stale answer.
                 if (currentTrackId != track.id) return@launch
                 val synced = lyrics?.syncedLyrics?.sortedBy { it.time }
-                loaded.value = LoadedLyrics(
+                val lines = buildLyricsLines(
                     synced = synced,
                     plain = lyrics?.plainLyrics,
-                    animatedLines = buildAnimatedLines(synced.orEmpty(), track.durationMs),
+                    trackDurationMs = track.durationMs
+                )
+                loaded.value = LoadedLyrics(
+                    lines = lines,
+                    isSynced = lines.any { it is LyricsViewLine.Timed },
                     hasWordTiming = lyrics?.hasWordTiming == true,
                     songwriters = lyrics?.songwriters.orEmpty(),
                     attribution = lyrics?.attribution,
@@ -291,19 +252,11 @@ class LyricsViewModel(
         }
     }
 
-    fun seekToLine(line: LyricsLine) = seekToMs(line.time)
-
     /** Seeks to lyrics time [timeMs] (the user's offset is added back). */
     fun seekToMs(timeMs: Long) {
         viewModelScope.launch {
             val offset = settingsStore.userSettings.value.lyrics.offsetMs
             audioPlayer.seekTo((timeMs + offset).coerceAtLeast(0).milliseconds)
         }
-    }
-
-    private fun activeLineIndex(lyrics: List<LyricsLine>?, positionMillis: Long): Int {
-        if (lyrics.isNullOrEmpty()) return -1
-        val index = lyrics.indexOfLast { it.time <= positionMillis }
-        return index.coerceAtLeast(0)
     }
 }

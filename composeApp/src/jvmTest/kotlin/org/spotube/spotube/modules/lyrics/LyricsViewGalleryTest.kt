@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package org.spotube.spotube.modules.lyrics.animated
+package org.spotube.spotube.modules.lyrics
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
@@ -29,7 +29,6 @@ import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsSyllable
 import org.spotube.spotube.core.ui.theming.SpotubeTheme
 import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.spotube.core.ui.theming.engine.PrecompiledTheme
-import org.spotube.spotube.modules.lyrics.LyricsClockAnchor
 import org.spotube.spotube.modules.settings.LyricsSettings
 import org.spotube.spotube.modules.settings.Theme
 import org.spotube.spotube.modules.settings.UserSettings
@@ -39,15 +38,15 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Renders the word-synced view at fixed moments to PNG files in `build/animated-gallery` (dummy lyrics),
- * so the highlight, letter emphasis, background vocals, duets and interlude dots can be
- * looked at without playing a track.
+ * Renders [LyricsView] at fixed moments to PNG files in `build/lyrics-gallery` (dummy lyrics),
+ * so word-by-word highlight, letter emphasis, background vocals, duets, interlude dots,
+ * line-synced sweep, and plain lyrics can be inspected without playing a track.
  */
-class AnimatedLyricsGalleryTest {
+class LyricsViewGalleryTest {
 
     private fun words(start: Long, vararg pieces: Pair<String, Long>): List<LyricsSyllable> {
         var t = start
-        return pieces.mapIndexed { i, (text, duration) ->
+        return pieces.map { (text, duration) ->
             val joins = text.endsWith("-")
             LyricsSyllable(time = t, endTime = t + duration, text = text.removeSuffix("-"), isPartOfWord = joins)
                 .also { t += duration }
@@ -75,16 +74,20 @@ class AnimatedLyricsGalleryTest {
         LyricsLine(time = 15_500, text = "A line-synced line sweeps as a whole", endTime = 18_000),
     ).map { line -> line.copy(text = line.syllables?.let { s -> s.joinToString("") { it.text + if (it.isPartOfWord) "" else " " }.trim() } ?: line.text) }
 
-    private fun render(name: String, timeMs: Long, dark: Boolean = true) {
-        val lines = buildAnimatedLines(sample, trackDurationMs = 20_000)
-        val out = File("build/animated-gallery/$name.png").apply { parentFile.mkdirs() }
+    private fun render(
+        name: String,
+        lines: List<LyricsViewLine>,
+        timeMs: Long,
+        dark: Boolean = true,
+    ) {
+        val out = File("build/lyrics-gallery/$name.png").apply { parentFile.mkdirs() }
         ImageComposeScene(900, 760) {
             val settings = UserSettings(theme = if (dark) Theme.DARK else Theme.LIGHT)
             SpotubeTheme(settings, PrecompiledTheme.create(null, settings.palette, emptyMap())) {
-                AnimatedLyricsView(
+                LyricsView(
                     lines = lines,
-                    focusIndex = animatedFocusIndex(lines, timeMs),
-                    activeIndices = animatedActiveIndices(lines, timeMs),
+                    focusIndex = lyricsFocusIndex(lines, timeMs),
+                    activeIndices = lyricsActiveIndices(lines, timeMs),
                     clock = MutableStateFlow(LyricsClockAnchor(positionMs = timeMs, playing = false)),
                     settings = LyricsSettings(),
                     songwriters = listOf("Writer One", "Writer Two"),
@@ -111,11 +114,18 @@ class AnimatedLyricsGalleryTest {
 
     @Test
     fun rendersKeyMoments() {
-        render("1-mid-word", timeMs = 2_300)
-        render("2-letter-emphasis", timeMs = 5_300)
-        render("3-duet", timeMs = 7_200)
-        render("4-interlude", timeMs = 10_500)
-        render("5-line-synced", timeMs = 16_500)
-        render("6-light-theme", timeMs = 2_300, dark = false)
+        val synced = buildLyricsLines(sample, trackDurationMs = 20_000)
+        render("1-mid-word", synced, timeMs = 2_300)
+        render("2-letter-emphasis", synced, timeMs = 5_300)
+        render("3-duet", synced, timeMs = 7_200)
+        render("4-interlude", synced, timeMs = 10_500)
+        render("5-line-synced", synced, timeMs = 16_500)
+        render("6-light-theme", synced, timeMs = 2_300, dark = false)
+
+        val plain = buildLyricsLines(
+            synced = null,
+            plain = "First verse line one\nFirst verse line two\n\nChorus line one\nChorus line two"
+        )
+        render("7-plain-lyrics", plain, timeMs = 0)
     }
 }

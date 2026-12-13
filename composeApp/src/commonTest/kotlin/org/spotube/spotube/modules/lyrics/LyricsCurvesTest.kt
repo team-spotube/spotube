@@ -15,14 +15,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package org.spotube.spotube.modules.lyrics.animated
+package org.spotube.spotube.modules.lyrics
 
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class AnimatedCurvesTest {
+class LyricsCurvesTest {
 
     private fun near(expected: Double, actual: Double, eps: Double = 1e-9) =
         assertTrue(abs(expected - actual) < eps, "expected $expected, was $actual")
@@ -40,14 +40,14 @@ class AnimatedCurvesTest {
     @Test
     fun glowSplineOvershootsLikeTheOriginal() {
         // Spicy Lyrics' glow curve peaks around 1.4 between its two 1.0 points.
-        val peak = (0..100).maxOf { AnimatedCurves.wordGlow.at(it / 100.0) }
+        val peak = (0..100).maxOf { LyricsCurves.wordGlow.at(it / 100.0) }
         assertTrue(peak in 1.3..1.5, "peak was $peak")
     }
 
     @Test
     fun wordVisualStates() {
-        assertEquals(AnimatedVisual.NotSung, wordVisual(time = 0, start = 100, end = 200))
-        assertEquals(AnimatedVisual.Sung, wordVisual(time = 200, start = 100, end = 200))
+        assertEquals(LyricsVisual.NotSung, wordVisual(time = 0, start = 100, end = 200))
+        assertEquals(LyricsVisual.Sung, wordVisual(time = 200, start = 100, end = 200))
         val mid = wordVisual(time = 150, start = 100, end = 200)
         near(0.4, mid.fill.toDouble(), 1e-6) // -0.2 + 1.2 * 0.5
         assertTrue(mid.glow in 0f..1f)
@@ -58,8 +58,8 @@ class AnimatedCurvesTest {
     fun wordStartsWhereNotSungEnds() {
         // No jump when a word becomes active.
         val start = wordVisual(time = 100, start = 100, end = 1_100)
-        near(AnimatedVisual.NotSung.scale.toDouble(), start.scale.toDouble(), 1e-6)
-        near(AnimatedVisual.NotSung.fill.toDouble(), start.fill.toDouble(), 1e-6)
+        near(LyricsVisual.NotSung.scale.toDouble(), start.scale.toDouble(), 1e-6)
+        near(LyricsVisual.NotSung.fill.toDouble(), start.fill.toDouble(), 1e-6)
     }
 
     @Test

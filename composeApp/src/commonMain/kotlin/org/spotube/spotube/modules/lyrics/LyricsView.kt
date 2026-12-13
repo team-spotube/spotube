@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package org.spotube.spotube.modules.lyrics.animated
+package org.spotube.spotube.modules.lyrics
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
@@ -38,8 +38,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -91,7 +93,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import com.composeunstyled.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
@@ -102,7 +103,6 @@ import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAttribution
 import org.spotube.spotube.core.ui.theming.AppTheme
-import org.spotube.spotube.modules.lyrics.LyricsClockAnchor
 import org.spotube.spotube.modules.settings.LyricsSettings
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.lyrics_credit_provider
@@ -111,10 +111,12 @@ import spotube.composeapp.generated.resources.lyrics_credit_written_by
 import spotube.composeapp.generated.resources.lyrics_jump_to_current
 
 /*
- * Word-synced lyrics view modelled on Spicy Lyrics (https://github.com/Spikerko/spicy-lyrics,
- * AGPL-3.0): each syllable lights up with a soft moving edge, swells, lifts and glows while it
- * is sung; syllables held for a second or more animate letter by letter; inactive lines blur
- * with their distance; instrumental gaps show three breathing dots.
+ * Unified lyrics view modelled on Spicy Lyrics (https://github.com/Spikerko/spicy-lyrics,
+ * AGPL-3.0). Renders word-by-word synced lines, line-by-line synced lines, and plain unsynced
+ * lyrics in a single view: syllables light up with a soft moving edge, swell, lift and glow
+ * while sung; long held syllables animate letter by letter; inactive lines blur with their
+ * distance; instrumental gaps show three breathing dots; plain lines render cleanly in the
+ * same typography without timing effects.
  *
  * Everything that changes per frame is read in draw/layer lambdas from one time state, so
  * playback never recomposes the list. Only lines being sung read that state at all.
@@ -137,7 +139,7 @@ private val LineEasing = CubicBezierEasing(0.61f, 1f, 0.88f, 1f)
 private enum class LinePhase { Upcoming, Active, Sung }
 
 /** Which optional effects are on (from the lyrics options). */
-private data class AnimatedEffects(
+private data class LyricsEffects(
     val glow: Boolean = true,
     val letters: Boolean = true,
     val springs: Boolean = true,
@@ -146,7 +148,7 @@ private data class AnimatedEffects(
 )
 
 /** Style bundle shared by every line, computed once per size change. */
-private data class AnimatedTextStyles(
+private data class LyricsTextStyles(
     val main: TextStyle,
     val background: TextStyle,
     val romanized: TextStyle,
@@ -155,8 +157,8 @@ private data class AnimatedTextStyles(
 )
 
 @Composable
-fun AnimatedLyricsView(
-    lines: List<AnimatedLine>,
+fun LyricsView(
+    lines: List<LyricsViewLine>,
     focusIndex: Int,
     activeIndices: Set<Int>,
     clock: StateFlow<LyricsClockAnchor>,
@@ -166,7 +168,8 @@ fun AnimatedLyricsView(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val time = rememberLyricsTime(clock)
+    val hasSynced = remember(lines) { lines.any { it is LyricsViewLine.Timed } }
+    val time = rememberLyricsTime(clock, enabled = hasSynced)
     val listState = rememberLazyListState()
     val textColor = MillenniumTheme.colors.text
     val density = LocalDensity.current
@@ -207,11 +210,13 @@ fun AnimatedLyricsView(
         val styles = remember(maxWidth, settings.sizePercent, textColor, density) {
             val base = (maxWidth * 0.07f).coerceIn(30.dp, 56.dp) * (settings.sizePercent / 100f)
             val fontSize = with(density) { base.toSp() }
-            animatedTextStyles(fontSize, textColor, with(density) { base.toPx() }, base)
+            lyricsTextStyles(fontSize, textColor, with(density) { base.toPx() }, base)
         }
-        val topPadding = maxHeight * 0.3f
+        val fadeEdge = maxHeight * 0.14f
+        val topPadding = if (hasSynced) maxHeight * 0.3f else fadeEdge
+        val bottomPadding = if (hasSynced) maxHeight * 0.6f else maxOf(48.dp, fadeEdge)
         val effects = remember(settings) {
-            AnimatedEffects(
+            LyricsEffects(
                 glow = settings.glow,
                 letters = settings.letterEmphasis,
                 springs = settings.springAnimations,
@@ -221,34 +226,44 @@ fun AnimatedLyricsView(
         }
 
         LaunchedEffect(focusIndex, autoScroll, lines) {
-            if (!autoScroll || focusIndex !in lines.indices) return@LaunchedEffect
+            if (!hasSynced || !autoScroll || focusIndex !in lines.indices) return@LaunchedEffect
             listState.animateScrollToItem(focusIndex)
         }
+
+        val focusStart = (lines.getOrNull(focusIndex) as? LyricsViewLine.Timed)?.start
 
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(userScrollConnection)
-                .fadingEdges(maxHeight * 0.14f),
-            contentPadding = PaddingValues(top = topPadding, bottom = maxHeight * 0.6f, start = 20.dp, end = 20.dp),
+                .fadingEdges(fadeEdge),
+            contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding, start = 20.dp, end = 20.dp),
             verticalArrangement = Arrangement.spacedBy(styles.wordGap * 1.4f)
         ) {
-            itemsIndexed(lines, key = { index, line -> "$index-${line.start}" }) { index, line ->
-                val live = index in activeIndices
+            itemsIndexed(
+                items = lines,
+                key = { index, line ->
+                    when (line) {
+                        is LyricsViewLine.Timed -> "$index-${line.start}"
+                        is LyricsViewLine.Plain -> "plain-$index"
+                    }
+                }
+            ) { index, line ->
                 when (line) {
-                    is AnimatedLine.Interlude -> InterludeDots(
+                    is LyricsViewLine.Interlude -> InterludeDots(
                         line = line,
-                        visible = live && settings.interludeDots,
+                        visible = index in activeIndices && settings.interludeDots,
                         time = time,
                         styles = styles,
                         color = textColor
                     )
 
-                    is AnimatedLine.Vocal -> {
+                    is LyricsViewLine.Vocal -> {
+                        val live = index in activeIndices
                         val phase = when {
                             live -> LinePhase.Active
-                            index < focusIndex || (focusIndex in lines.indices && line.end <= lines[focusIndex].start) -> LinePhase.Sung
+                            index < focusIndex || (focusStart != null && line.end <= focusStart) -> LinePhase.Sung
                             else -> LinePhase.Upcoming
                         }
                         val distance = if (focusIndex < 0) 0 else kotlin.math.abs(index - focusIndex)
@@ -267,6 +282,13 @@ fun AnimatedLyricsView(
                             }
                         )
                     }
+
+                    is LyricsViewLine.Plain -> PlainLine(
+                        line = line,
+                        styles = styles,
+                        color = textColor,
+                        centered = effects.centered
+                    )
                 }
             }
             if (songwriters.isNotEmpty() || attribution != null) {
@@ -276,7 +298,7 @@ fun AnimatedLyricsView(
             }
         }
 
-        if (!autoScroll && !focusVisible && focusIndex in lines.indices) {
+        if (hasSynced && !autoScroll && !focusVisible && focusIndex in lines.indices) {
             MillenniumButton(
                 onClick = { autoScroll = true },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)
@@ -287,7 +309,7 @@ fun AnimatedLyricsView(
     }
 }
 
-private fun animatedTextStyles(fontSize: TextUnit, color: Color, emPx: Float, base: Dp) = AnimatedTextStyles(
+private fun lyricsTextStyles(fontSize: TextUnit, color: Color, emPx: Float, base: Dp) = LyricsTextStyles(
     main = TextStyle(
         fontSize = fontSize,
         lineHeight = 1.1818.em,
@@ -316,13 +338,14 @@ private fun animatedTextStyles(fontSize: TextUnit, color: Color, emPx: Float, ba
  * Each player report gives a new anchor, and reports jitter by a few hundred milliseconds. Jumping
  * to every anchor would make the highlight stutter and step back, so the time runs on at playback
  * speed and only drifts towards the reported position; a difference of over a second (a seek, a
- * stall) is taken at once. While paused it shows the reported position and waits for the next one.
- * The anchors are collected here, not in a composable, so they never cause a recomposition.
+ * stall) is taken at once. While paused (or when [enabled] is false for plain lyrics) it does not
+ * spin frames. The anchors are collected here, not in a composable, so they never cause a recomposition.
  */
 @Composable
-private fun rememberLyricsTime(clock: StateFlow<LyricsClockAnchor>): State<Long> {
+private fun rememberLyricsTime(clock: StateFlow<LyricsClockAnchor>, enabled: Boolean): State<Long> {
     val time = remember { mutableLongStateOf(clock.value.nowMs()) }
-    LaunchedEffect(clock) {
+    LaunchedEffect(clock, enabled) {
+        if (!enabled) return@LaunchedEffect
         var latest = clock.value
         val changed = Channel<Unit>(Channel.CONFLATED)
         launch {
@@ -356,17 +379,40 @@ private fun rememberLyricsTime(clock: StateFlow<LyricsClockAnchor>): State<Long>
     return time
 }
 
+@Composable
+private fun PlainLine(
+    line: LyricsViewLine.Plain,
+    styles: LyricsTextStyles,
+    color: Color,
+    centered: Boolean,
+) {
+    if (line.text.isBlank()) {
+        Spacer(Modifier.height(styles.wordGap * 1.2f))
+        return
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides if (line.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        Text(
+            text = line.text,
+            style = styles.main.copy(color = color.copy(alpha = LIT_ALPHA)),
+            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VocalLine(
-    line: AnimatedLine.Vocal,
+    line: LyricsViewLine.Vocal,
     phase: LinePhase,
     time: State<Long>,
-    styles: AnimatedTextStyles,
+    styles: LyricsTextStyles,
     color: Color,
     blurDp: Float,
     showRomanized: Boolean,
-    effects: AnimatedEffects,
+    effects: LyricsEffects,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -481,9 +527,9 @@ private fun VocalLine(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WordFlow(
-    words: List<AnimatedWord>,
+    words: List<LyricsWord>,
     style: TextStyle,
-    styles: AnimatedTextStyles,
+    styles: LyricsTextStyles,
     time: State<Long>?,
     restingFill: Float,
     lit: Float,
@@ -523,11 +569,11 @@ private fun WordFlow(
 
 @Composable
 private fun WordPiece(
-    piece: AnimatedPiece,
+    piece: LyricsPiece,
     time: State<Long>?,
     restingFill: Float,
     style: TextStyle,
-    styles: AnimatedTextStyles,
+    styles: LyricsTextStyles,
     lit: Float,
     dim: Float,
     rtl: Boolean,
@@ -560,11 +606,11 @@ private fun WordPiece(
 
 @Composable
 private fun LetterPiece(
-    piece: AnimatedPiece,
-    letters: List<AnimatedLetter>,
+    piece: LyricsPiece,
+    letters: List<LyricsLetter>,
     time: State<Long>,
     style: TextStyle,
-    styles: AnimatedTextStyles,
+    styles: LyricsTextStyles,
     lit: Float,
     dim: Float,
     rtl: Boolean,
@@ -607,7 +653,7 @@ private fun LetterPiece(
 private fun GlowCopy(
     text: String,
     style: TextStyle,
-    visual: () -> AnimatedVisual,
+    visual: () -> LyricsVisual,
     emPx: Float,
     blurBase: Float,
     blurGain: Float,
@@ -637,7 +683,7 @@ private fun LineSweepText(
     time: State<Long>?,
     restingFill: Float,
     style: TextStyle,
-    styles: AnimatedTextStyles,
+    styles: LyricsTextStyles,
     textAlign: TextAlign,
     glow: Boolean,
 ) {
@@ -660,10 +706,10 @@ private fun LineSweepText(
 
 @Composable
 private fun InterludeDots(
-    line: AnimatedLine.Interlude,
+    line: LyricsViewLine.Interlude,
     visible: Boolean,
     time: State<Long>,
-    styles: AnimatedTextStyles,
+    styles: LyricsTextStyles,
     color: Color,
 ) {
     AnimatedVisibility(
@@ -868,8 +914,8 @@ private fun rememberSpringVisual(
     time: State<Long>,
     springs: Boolean,
     set: SpringSet,
-    visualAt: (Long) -> AnimatedVisual,
-): () -> AnimatedVisual {
+    visualAt: (Long) -> LyricsVisual,
+): () -> LyricsVisual {
     val currentVisual by rememberUpdatedState(visualAt)
     val state = remember(springs) { SpringState() }
     return remember(state, set) {
@@ -888,7 +934,7 @@ private fun rememberSpringVisual(
                 val scale = state.scale ?: Spring(target.scale.toDouble()).also { state.scale = it }
                 val lift = state.lift ?: Spring(target.liftEm.toDouble()).also { state.lift = it }
                 val glow = state.glow ?: Spring(target.glow.toDouble()).also { state.glow = it }
-                AnimatedVisual(
+                LyricsVisual(
                     scale = scale.step(target.scale.toDouble(), seconds, set.scaleF, set.scaleZ).toFloat(),
                     liftEm = lift.step(target.liftEm.toDouble(), seconds, set.liftF, set.liftZ).toFloat(),
                     glow = glow.step(target.glow.toDouble(), seconds, set.glowF, set.glowZ).toFloat().coerceIn(0f, 1f),
@@ -902,7 +948,7 @@ private fun rememberSpringVisual(
 private class SpringState {
     var mark: TimeSource.Monotonic.ValueTimeMark? = null
     var time: Long = Long.MIN_VALUE
-    var cached: AnimatedVisual? = null
+    var cached: LyricsVisual? = null
     var scale: Spring? = null
     var lift: Spring? = null
     var glow: Spring? = null

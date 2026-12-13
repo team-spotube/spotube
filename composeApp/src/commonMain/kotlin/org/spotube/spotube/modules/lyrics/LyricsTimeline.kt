@@ -15,17 +15,18 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package org.spotube.spotube.modules.lyrics.animated
+package org.spotube.spotube.modules.lyrics
 
 import androidx.compose.runtime.Immutable
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsSyllable
 
 /*
- * Render model of the word-synced ("Animated") lyrics view, built once per track in the
- * ViewModel. Timing rules follow Spicy Lyrics (https://github.com/Spikerko/spicy-lyrics, AGPL-3.0):
- * interludes for gaps of 3 s or more, letter emphasis for syllables held 1 s or longer,
- * three interlude dots ending 550 ms before the next line.
+ * Render model of the lyrics view, built once per track in the ViewModel. Handles word-synced,
+ * line-synced, and plain lyrics in a single timeline. Timing rules follow Spicy Lyrics
+ * (https://github.com/Spikerko/spicy-lyrics, AGPL-3.0): interludes for gaps of 3 s or more,
+ * letter emphasis for syllables held 1 s or longer, three interlude dots ending 550 ms before
+ * the next line.
  */
 
 /** Gap (ms) between two lines, or before the first one, that gets interlude dots. */
@@ -41,31 +42,34 @@ private const val INTERLUDE_PAD_MS = -550L
 private const val LETTER_WINDOW_TAIL_MS = 250L
 
 @Immutable
-data class AnimatedLetter(val text: String, val start: Long, val end: Long)
+data class LyricsLetter(val text: String, val start: Long, val end: Long)
 
 /**
- * One animated piece: a syllable or whole word.
+ * One timed piece: a syllable or whole word.
  *
  * @property joinsNext the next piece continues the same word (no gap is drawn).
  * @property letters per-letter timing when the piece is held long enough for letter emphasis.
  */
 @Immutable
-data class AnimatedPiece(
+data class LyricsPiece(
     val text: String,
     val start: Long,
     val end: Long,
     val joinsNext: Boolean,
-    val letters: List<AnimatedLetter>? = null,
+    val letters: List<LyricsLetter>? = null,
 )
 
 /** A word as laid out: its pieces never wrap apart. */
 @Immutable
-data class AnimatedWord(val pieces: List<AnimatedPiece>)
+data class LyricsWord(val pieces: List<LyricsPiece>)
 
 @Immutable
-sealed interface AnimatedLine {
-    val start: Long
-    val end: Long
+sealed interface LyricsViewLine {
+    /** A line with playback timing (vocal or instrumental interlude). */
+    sealed interface Timed : LyricsViewLine {
+        val start: Long
+        val end: Long
+    }
 
     /** A sung line. [words] is empty for line-synced lyrics, which sweep the whole [text]. */
     @Immutable
@@ -73,14 +77,14 @@ sealed interface AnimatedLine {
         override val start: Long,
         override val end: Long,
         val text: String,
-        val words: List<AnimatedWord>,
-        val background: List<AnimatedWord>,
+        val words: List<LyricsWord>,
+        val background: List<LyricsWord>,
         val oppositeAligned: Boolean,
         val rtl: Boolean,
         val romanized: String?,
         /** Index into the source lyrics list, for seeking. */
         val sourceIndex: Int,
-    ) : AnimatedLine {
+    ) : Timed {
         val isWordSynced: Boolean get() = words.isNotEmpty()
     }
 
@@ -90,16 +94,35 @@ sealed interface AnimatedLine {
         override val start: Long,
         override val end: Long,
         val dotEnds: List<Long>,
-    ) : AnimatedLine
+    ) : Timed
+
+    /** An unsynced plain lyrics line; blank [text] represents a stanza break. */
+    @Immutable
+    data class Plain(
+        val text: String,
+        val rtl: Boolean,
+    ) : LyricsViewLine
 }
 
 /**
- * Builds the render model from provider lines.
+ * Builds the render model from provider lyrics. Uses [synced] (word-by-word and/or line-by-line)
+ * when available, falling back to [plain] when no synced lines exist.
  *
- * @param lines provider lines, sorted by time.
- * @param trackDurationMs used as the end of a last line that has no end time.
+ * @param synced provider synced lines, sorted by time.
+ * @param plain provider plain lyrics text, used when [synced] is null or empty.
+ * @param trackDurationMs used as the end of a last synced line that has no end time.
  */
-fun buildAnimatedLines(lines: List<LyricsLine>, trackDurationMs: Long = 0L): List<AnimatedLine> {
+fun buildLyricsLines(
+    synced: List<LyricsLine>?,
+    plain: String? = null,
+    trackDurationMs: Long = 0L,
+): List<LyricsViewLine> {
+    val timed = buildSyncedLines(synced.orEmpty(), trackDurationMs)
+    if (timed.isNotEmpty()) return timed
+    return buildPlainLines(plain)
+}
+
+private fun buildSyncedLines(lines: List<LyricsLine>, trackDurationMs: Long): List<LyricsViewLine.Timed> {
     val sorted = lines.withIndex()
         .filter { it.value.text.isNotBlank() || !it.value.syllables.isNullOrEmpty() }
         .sortedBy { it.value.time }
@@ -118,7 +141,7 @@ fun buildAnimatedLines(lines: List<LyricsLine>, trackDurationMs: Long = 0L): Lis
             ?: nextStart
             ?: (trackDurationMs.takeIf { it > line.time } ?: (line.time + 5_000))
         val rtl = isRtlText(line.text)
-        AnimatedLine.Vocal(
+        LyricsViewLine.Vocal(
             start = minOf(line.time, syllables.firstOrNull()?.time ?: line.time),
             end = maxOf(end, line.time + 1),
             text = line.text.trim(),
@@ -143,18 +166,36 @@ fun buildAnimatedLines(lines: List<LyricsLine>, trackDurationMs: Long = 0L): Lis
     }
 }
 
-private fun interlude(start: Long, end: Long): AnimatedLine.Interlude {
-    val span = end - start
-    val dotEnds = (1..3).map { k -> start + (k * span + k * INTERLUDE_PAD_MS) / 3 }
-    return AnimatedLine.Interlude(start = start, end = end, dotEnds = dotEnds)
+private fun buildPlainLines(plain: String?): List<LyricsViewLine.Plain> {
+    if (plain.isNullOrBlank()) return emptyList()
+    val trimmed = plain.lines().map { it.trim() }
+        .dropWhile { it.isEmpty() }
+        .dropLastWhile { it.isEmpty() }
+    val out = mutableListOf<LyricsViewLine.Plain>()
+    for (line in trimmed) {
+        if (line.isEmpty()) {
+            if (out.lastOrNull()?.text?.isNotEmpty() == true) {
+                out += LyricsViewLine.Plain(text = "", rtl = false)
+            }
+        } else {
+            out += LyricsViewLine.Plain(text = line, rtl = isRtlText(line))
+        }
+    }
+    return out
 }
 
-private fun groupWords(syllables: List<LyricsSyllable>, allowLetters: Boolean): List<AnimatedWord> {
-    val words = mutableListOf<AnimatedWord>()
-    var current = mutableListOf<AnimatedPiece>()
+private fun interlude(start: Long, end: Long): LyricsViewLine.Interlude {
+    val span = end - start
+    val dotEnds = (1..3).map { k -> start + (k * span + k * INTERLUDE_PAD_MS) / 3 }
+    return LyricsViewLine.Interlude(start = start, end = end, dotEnds = dotEnds)
+}
+
+private fun groupWords(syllables: List<LyricsSyllable>, allowLetters: Boolean): List<LyricsWord> {
+    val words = mutableListOf<LyricsWord>()
+    var current = mutableListOf<LyricsPiece>()
     syllables.forEachIndexed { i, syllable ->
         val joins = syllable.isPartOfWord && i != syllables.lastIndex
-        current += AnimatedPiece(
+        current += LyricsPiece(
             text = syllable.text.trim(),
             start = syllable.time,
             end = maxOf(syllable.endTime, syllable.time + 1),
@@ -162,16 +203,16 @@ private fun groupWords(syllables: List<LyricsSyllable>, allowLetters: Boolean): 
             letters = if (allowLetters) emphasisLetters(syllable) else null
         )
         if (!joins) {
-            words += AnimatedWord(current)
+            words += LyricsWord(current)
             current = mutableListOf()
         }
     }
-    if (current.isNotEmpty()) words += AnimatedWord(current)
+    if (current.isNotEmpty()) words += LyricsWord(current)
     return words
 }
 
 /** Letter timing for a long-held syllable, spread evenly over its window minus a short tail. */
-internal fun emphasisLetters(syllable: LyricsSyllable): List<AnimatedLetter>? {
+internal fun emphasisLetters(syllable: LyricsSyllable): List<LyricsLetter>? {
     val duration = syllable.endTime - syllable.time
     if (duration < LETTER_EMPHASIS_MS) return null
     val letters = splitGraphemes(syllable.text.trim())
@@ -180,7 +221,7 @@ internal fun emphasisLetters(syllable: LyricsSyllable): List<AnimatedLetter>? {
     val end = maxOf(start + letters.size, syllable.endTime - LETTER_WINDOW_TAIL_MS)
     val span = end - start
     return letters.mapIndexed { i, letter ->
-        AnimatedLetter(
+        LyricsLetter(
             text = letter,
             start = start + span * i / letters.size,
             end = start + span * (i + 1) / letters.size
@@ -227,27 +268,32 @@ fun isRtlText(text: String): Boolean {
     return false
 }
 
-/** Index of the line to follow at [time]: the first active vocal, else the last started line. */
-fun animatedFocusIndex(lines: List<AnimatedLine>, time: Long): Int {
+/** Index of the line to follow at [time]: the first active vocal, else the last started timed line. */
+fun lyricsFocusIndex(lines: List<LyricsViewLine>, time: Long): Int {
     if (lines.isEmpty()) return -1
+    var firstTimed = -1
     var lastStarted = -1
     for ((i, line) in lines.withIndex()) {
+        if (line !is LyricsViewLine.Timed) continue
+        if (firstTimed < 0) firstTimed = i
         if (line.start > time) break
         lastStarted = i
-        if (time < line.end && line is AnimatedLine.Vocal) return i
+        if (time < line.end && line is LyricsViewLine.Vocal) return i
     }
+    if (firstTimed < 0) return -1
     if (lastStarted >= 0) {
         // Inside an interlude: follow it.
         val line = lines[lastStarted]
-        if (line is AnimatedLine.Interlude && time < line.end) return lastStarted
+        if (line is LyricsViewLine.Interlude && time < line.end) return lastStarted
     }
-    return lastStarted.coerceAtLeast(0)
+    return if (lastStarted >= 0) lastStarted else firstTimed
 }
 
 /** Indices of lines being sung (or an interlude playing) at [time]. */
-fun animatedActiveIndices(lines: List<AnimatedLine>, time: Long): Set<Int> {
+fun lyricsActiveIndices(lines: List<LyricsViewLine>, time: Long): Set<Int> {
     val active = HashSet<Int>()
     for ((i, line) in lines.withIndex()) {
+        if (line !is LyricsViewLine.Timed) continue
         if (line.start > time) break
         if (time < line.end) active += i
     }
