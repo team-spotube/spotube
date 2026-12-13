@@ -37,12 +37,13 @@ class LocalMediaCacheRepository(private val database: Database) {
         } ?: LocalMediaCache()
     }
 
-    suspend fun save(cache: LocalMediaCache) {
+    suspend fun save(cache: LocalMediaCache): LocalMediaCache {
         val bounded = boundCacheCovers(cache)
         database.localMediaDataStore.edit { prefs ->
             prefs[DatabaseKeys.LOCAL_MEDIA_CACHE_STATE_KEY] = json.encodeToString(bounded)
             prefs[DatabaseKeys.LOCAL_MEDIA_LAST_SCAN_AT_KEY] = cache.indexedAtEpochMs
         }
+        return bounded
     }
 
     companion object {

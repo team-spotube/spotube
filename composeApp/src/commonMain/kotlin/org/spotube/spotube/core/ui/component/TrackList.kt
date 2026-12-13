@@ -99,8 +99,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import coil3.compose.AsyncImage
-import coil3.compose.LocalPlatformContext
-import coil3.request.ImageRequest
+import org.spotube.spotube.core.ui.image.artworkModel
 import coil3.request.crossfade
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbumType
@@ -743,18 +742,8 @@ private fun TrackListRow(
                         .clip(look.artworkShape)
                         .hoverable(interactionSource = artworkInteractionSource),
                     contentAlignment = Alignment.Center) {
-                    val imageUrl = (track.album?.thumbnails ?: track.thumbnails)?.firstOrNull()?.url
-                    val platformContext = LocalPlatformContext.current
-                    val imageRequest = remember(imageUrl) {
-                        ImageRequest.Builder(platformContext)
-                            .data(imageUrl)
-                            .size(128)
-                            .crossfade(false)
-                            .build()
-                    }
-
                     AsyncImage(
-                        model = imageRequest,
+                        model = track.artworkModel(),
                         contentDescription = track.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().shimmerApply())

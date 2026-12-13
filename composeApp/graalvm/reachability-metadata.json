@@ -395,6 +395,19 @@
             "type": "sun.text.resources.cldr.FormatData_en_US"
         },
         {
+            "type": "uk.co.caprica.vlcj.binding.internal.libvlc_audio_output_device_t",
+            "methods": [{ "name": "<init>", "parameterTypes": [] }],
+            "fields": [
+                { "name": "p_next" },
+                { "name": "psz_device" },
+                { "name": "psz_description" }
+            ]
+        },
+        {
+            "type": "uk.co.caprica.vlcj.binding.internal.libvlc_audio_output_device_t$ByReference",
+            "methods": [{ "name": "<init>", "parameterTypes": [] }]
+        },
+        {
             "type": "uk.co.caprica.vlcj.binding.internal.libvlc_callback_t",
             "jniAccessible": true,
             "methods": [

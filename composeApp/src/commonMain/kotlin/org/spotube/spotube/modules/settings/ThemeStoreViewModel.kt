@@ -41,6 +41,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.toArgb
@@ -222,15 +223,26 @@ class ThemeStoreViewModel(
     private val pendingParameters = MutableStateFlow<Map<String, String>?>(null)
     private val importError = MutableStateFlow<Pair<ThemeImportError, String?>?>(null)
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val installedCards = themes.installed.mapLatest { entries ->
+        entries.mapNotNull { entry -> themes.load(entry)?.let { entry to it.toCard("", emptyMap()) } }
+    }
+
     private val baseState: Flow<ThemeStoreUiState> = combine(
-        settings.userSettings, themes.installed, prepared, importError, pendingParameters,
+        settings.userSettings, installedCards, prepared, importError, pendingParameters,
     ) { userSettings, installed, candidate, error, pendingParams ->
         val overrides = pendingParams ?: userSettings.themeParameters
         // Unknown ids and the older builtin:blue/orange/lime values all mean the Millennium look.
-        val selectedId = normalizeSelectedThemeId(userSettings.selectedThemeId, installed.map { it.id })
+        val selectedId = normalizeSelectedThemeId(userSettings.selectedThemeId, installed.map { it.first.id })
         val cards = listOf(millenniumCard(selectedId, userSettings.palette)) +
             modernCard(selectedId, overrides) +
-            installed.map { it.toCard(selectedId, overrides) }
+            installed.map { (entry, card) ->
+                card.copy(
+                    selected = entry.id == selectedId,
+                    parameters = parameterUis(entry.id, entry.doc, overrides),
+                    hasCustomParameters = overrides.keys.any { it.startsWith("${entry.id}.") }
+                )
+            }
         ThemeStoreUiState(
             themes = cards,
             pending = candidate?.let {
@@ -255,7 +267,7 @@ class ThemeStoreViewModel(
             upToDate = status.upToDate,
             updateCheckFailed = status.failed,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeStoreUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), ThemeStoreUiState())
 
     init {
         loadDiscover()
@@ -300,7 +312,7 @@ class ThemeStoreViewModel(
     }
 
     private fun themeDocFor(id: String) =
-        (if (BuiltInThemes.isBuiltIn(id)) themes.modern else themes.installed.value.firstOrNull { it.id == id })?.doc
+        if (BuiltInThemes.isBuiltIn(id)) themes.modern.doc else themes.installed.value.firstOrNull { it.id == id }?.doc
 
     fun select(id: String) {
         viewModelScope.launch {

@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.spotube.spotube.core.network.HttpClientFactory
-import org.spotube.spotube.core.ui.theming.engine.LoadedTheme
+import org.spotube.spotube.core.ui.theming.engine.InstalledTheme
 import org.spotube.spotube.core.ui.theming.engine.ThemeInstallKind
 import org.spotube.spotube.core.ui.theming.engine.ThemePackageRepository
 import org.spotube.spotube.modules.settings.SettingsRepository
@@ -89,7 +89,7 @@ class ThemeUpdateService(
      * Checks one theme; returns the newer release, if any. Network and parse failures count as "none". [background]
      * checks reuse a release list up to a day old (GitHub's unauthenticated limit is 60 requests an hour).
      */
-    private suspend fun check(theme: LoadedTheme, prompt: Boolean, background: Boolean): Result<ThemeUpdate?> {
+    private suspend fun check(theme: InstalledTheme, prompt: Boolean, background: Boolean): Result<ThemeUpdate?> {
         val source = theme.meta.updates ?: return Result.success(null)
         return runCatching {
             val found = latestThemeUpdate(theme.meta.version, github.releases(source.owner, source.repo, background = background), source)

@@ -19,14 +19,15 @@ package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt
 
 import org.koin.core.component.inject
 import org.spotube.spotube.core.network.HttpClientFactory
+import org.spotube.spotube.core.network.HttpJson
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.tools.user_agents.UserAgents
-import io.ktor.client.call.body
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import org.spotube.spotube.core.di.injectLogger
 import org.koin.core.component.KoinComponent
 import io.ktor.client.request.get
+import io.ktor.client.request.accept
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -34,7 +35,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.headers
-import io.ktor.serialization.kotlinx.json.json
 import io.ktor.util.appendAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -45,13 +45,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class ISRCProviders : KoinComponent {
     private val logger by injectLogger<ISRCProviders>()
-    private val lenientJson = Json { isLenient = true; ignoreUnknownKeys = true }
 
     companion object {
         val greedyGreenCorp =
@@ -63,7 +61,7 @@ class ISRCProviders : KoinComponent {
     }
 
     private val httpClientFactory: HttpClientFactory by inject()
-    private val client get() = httpClientFactory.json
+    private val client get() = httpClientFactory.default
 
     private fun MetadataTrack.describe() =
         "id=$id title='$title' artists=${artists.map { it.name }} album='${album?.title}' " +
@@ -73,7 +71,7 @@ class ISRCProviders : KoinComponent {
     private suspend inline fun <reified T> HttpResponse.decodeLogged(provider: String): T {
         val text = bodyAsText()
         logger.d { "[ISRC:$provider] status=${status.value} rawBody=$text" }
-        return lenientJson.decodeFromString<T>(text)
+        return HttpJson.decodeFromString<T>(text)
     }
 
     private var ifpiSessionToken: String? = null
@@ -142,7 +140,7 @@ class ISRCProviders : KoinComponent {
                 appendAll(ifpiDefaultHeaders)
                 append("Authorization", "Token $sessonToken")
             }
-            setBody(input)
+            setBody(HttpJson.encodeToString(input))
         }
 
         if (res.status.value != 200) {
@@ -169,6 +167,7 @@ class ISRCProviders : KoinComponent {
     suspend fun musicGateway(track: MetadataTrack): String? = withContext(Dispatchers.IO) {
         logger.i { "[ISRC:musicGateway] input: ${track.describe()}" }
         val res = client.get("https://www.musicgateway.com/isrc-finder") {
+            accept(ContentType.Application.Json)
             parameter("search", "${track.title} ${track.artists.joinToString(", ") { it.name }}")
             parameter("type", "name")
             parameter("page", "1")

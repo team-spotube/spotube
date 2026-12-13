@@ -19,6 +19,7 @@ package org.spotube.spotube.core.server
 
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.reactivecircus.cache4k.Cache
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioSource
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.db.Database
@@ -49,7 +50,11 @@ interface TrackSourceRepository {
 
 class MatchedTracksRepository(private val database: Database) : TrackSourceRepository {
     private val cacheMutex = Mutex()
-    private val memoryCache = mutableMapOf<String, PluginTaggedAudioSource>()
+    // DataStore is the source of truth. Keep only recent matches in memory, rather than
+    // duplicating every track ever resolved during a long listening session.
+    private val memoryCache = Cache.Builder<String, PluginTaggedAudioSource>()
+        .maximumCacheSize(256)
+        .build()
 
     /**
      * Returns the previously matched source for [track], but only if it was produced by
@@ -58,7 +63,7 @@ class MatchedTracksRepository(private val database: Database) : TrackSourceRepos
      */
     override suspend fun getTrackSource(track: MetadataTrack, pluginId: String): AudioSource.Basic? {
         cacheMutex.withLock {
-            memoryCache[track.id]?.let { cached ->
+            memoryCache.get(track.id)?.let { cached ->
                 return if (cached.pluginId == pluginId) cached.source else null
             }
         }
@@ -73,13 +78,13 @@ class MatchedTracksRepository(private val database: Database) : TrackSourceRepos
             }
         }.first() ?: return null
 
-        cacheMutex.withLock { memoryCache[track.id] = tagged }
+        cacheMutex.withLock { memoryCache.put(track.id, tagged) }
         return if (tagged.pluginId == pluginId) tagged.source else null
     }
 
     override suspend fun saveTrackSource(track: MetadataTrack, source: AudioSource.Basic, pluginId: String) {
         val tagged = PluginTaggedAudioSource(pluginId, source)
-        cacheMutex.withLock { memoryCache[track.id] = tagged }
+        cacheMutex.withLock { memoryCache.put(track.id, tagged) }
         database.matchedTracksDataStore.edit { prefs ->
             prefs[stringPreferencesKey(track.id)] = Json.encodeToString(tagged)
         }

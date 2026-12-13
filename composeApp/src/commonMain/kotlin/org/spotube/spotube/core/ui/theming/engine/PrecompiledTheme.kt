@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -127,15 +130,24 @@ fun parametersFor(themeId: String?, all: Map<String, String>): Map<String, Strin
 class ThemeRuntime(settings: UserSettingsSource, themes: ThemePackageRepository) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** What decides the compiled result; anything else in settings is ignored (and never recompiles). */
-    private data class Selection(val id: String?, val palette: MillenniumPalette, val parameters: Map<String, String>)
-
     val precompiled: StateFlow<PrecompiledTheme> = combine(
-        settings.userSettings.map { Selection(it.selectedThemeId, it.palette, parametersFor(it.selectedThemeId, it.themeParameters)) }
-            .distinctUntilChanged(),
+        settings.userSettings.map { it.selectedThemeId }.distinctUntilChanged(),
         themes.installed,
-    ) { selection, installed -> Pair(themes.themeFor(selection.id, installed), selection) }
-        .distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second }
-        .mapLatest { (loaded, selection) -> PrecompiledTheme.create(loaded, selection.palette, selection.parameters) }
+    ) { id, installed -> id to installed.firstOrNull { it.id == id } }
+        .distinctUntilChanged()
+        .flatMapLatest { (id, entry) ->
+            flow {
+                val loaded = when {
+                    BuiltInThemes.isBuiltIn(id) -> themes.modern
+                    entry != null -> themes.load(entry)
+                    else -> null
+                }
+                // Parameter or palette edits reuse the selected assets without reopening the package.
+                emitAll(settings.userSettings
+                    .map { it.palette to parametersFor(id, it.themeParameters) }
+                    .distinctUntilChanged()
+                    .mapLatest { (palette, parameters) -> PrecompiledTheme.create(loaded, palette, parameters) })
+            }
+        }
         .stateIn(scope, SharingStarted.Eagerly, PrecompiledTheme.create(null, settings.userSettings.value.palette))
 }

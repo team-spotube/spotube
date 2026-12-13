@@ -249,8 +249,6 @@ kotlin {
                 // ktor
                 implementation(libs.ktor.client.core)
                 implementation(libs.ktor.client.logging)
-                implementation(libs.ktor.client.content.negotiation)
-                implementation(libs.ktor.client.serialization.kotlinx.json)
                 implementation(libs.ktor.client.websockets)
                 implementation(libs.ktor.server.core)
                 implementation(libs.ktor.server.cio)
@@ -454,8 +452,24 @@ dependencies {
     debugImplementation(libs.compose.uiTooling)
 }
 
+// Installed plugins are loaded directly from their extracted packages. We never enable
+// ZiplineLoader's optional SQLite download cache; keeping its JDBC driver also runs
+// SQLite's Native Image feature and embeds its native library in every desktop release.
+configurations.matching { it.name == "jvmRuntimeClasspath" || it.name == "jvmTestRuntimeClasspath" }.configureEach {
+    exclude(group = "app.cash.sqldelight", module = "sqlite-driver")
+    exclude(group = "org.xerial", module = "sqlite-jdbc")
+}
+
 nucleus.application {
     mainClass = "org.spotube.spotube.MainKt"
+
+    // On glibc, reuse native allocation arenas across desktop worker threads.
+    // Only collect when the Linux window loses focus or is minimized: ~11 MiB
+    // reclaimed in the idle probe, with no GC while the user is interacting.
+    nucleusOptimization {
+        mallocArenas = true
+        idleGc = System.getProperty("os.name").contains("Linux", ignoreCase = true)
+    }
 
     jvmArgs += listOf(
         "--enable-native-access=ALL-UNNAMED", // need for JNA for compose-webview (wry) to work
@@ -569,10 +583,24 @@ nucleus.application {
         optimization = NativeImageOptimization.SIZE
         // Same ceiling as the JVM distribution's -Xmx
         maxHeapSize = "1g"
+        // Serial GC's automatic free-chunk reserve kept ~30 MiB of already-collected
+        // heap resident in the native app. Return spare chunks to the OS after GC;
+        // 8 MiB gave no further saving, so leave 16 MiB to avoid allocation churn.
+        // Measured on Linux; leave untested desktop platforms at the GC default.
+        // This remains overridable at launch with -XX:MaxHeapFree=... .
+        if (System.getProperty("os.name").contains("Linux", ignoreCase = true)) {
+            buildArgs.add("-R:MaxHeapFree=16m")
+        }
         // Skiko is loaded from lib/ next to the binary (Nucleus copies it there); don't embed
         // a second ~30 MB copy as a resource
         buildArgs.add("-H:+UnlockExperimentalVMOptions")
         buildArgs.add("-H:ExcludeResources=.*skiko-[^/]*\\.(so|dylib|dll)")
+        // Local measurement build only: keep native-image within a small, isolated cgroup.
+        // Release builds retain their normal parallelism and heap unless explicitly opted in.
+        if (providers.gradleProperty("memoryBoundedNativeBuild").orNull == "true") {
+            buildArgs.add("--parallelism=2")
+            buildArgs.add("-J-Xmx8g")
+        }
     }
 }
 

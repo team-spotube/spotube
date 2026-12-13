@@ -25,6 +25,8 @@ import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +84,8 @@ import org.spotube.spotube.core.remote.RemotePlaybackController
 import org.spotube.spotube.core.ui.coverflow.Coverflow
 import org.spotube.spotube.core.ui.coverflow.CoverflowParams
 import org.spotube.spotube.core.ui.coverflow.rememberCoverflowState
+import org.spotube.spotube.core.ui.image.artworkModel
+import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxPause
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
@@ -160,10 +163,10 @@ private fun FeaturedCarouselCard(
     val hazeState = rememberHazeState()
     val look = AppComponents.slot(ContentSlots.FeaturedCarousel)[AppState.Default]
 
-    val thumbnailUrl = when (item) {
-        is MetadataBrowseItem.Album -> item.data.thumbnails.firstOrNull()?.url
-        is MetadataBrowseItem.Playlist -> item.data.thumbnails.firstOrNull()?.url
-        is MetadataBrowseItem.Track -> (item.data.album?.thumbnails ?: item.data.thumbnails)?.firstOrNull()?.url
+    val thumbnail = when (item) {
+        is MetadataBrowseItem.Album -> item.data.thumbnails.asArtworkModel()
+        is MetadataBrowseItem.Playlist -> item.data.thumbnails.asArtworkModel()
+        is MetadataBrowseItem.Track -> item.data.artworkModel()
         else -> null
     }
 
@@ -211,7 +214,7 @@ private fun FeaturedCarouselCard(
             .aspectRatio(1f)
             .hazeSource(hazeState)) {
         AsyncImage(
-            model = thumbnailUrl,
+            model = thumbnail,
             contentDescription = title,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop)
@@ -260,34 +263,31 @@ private fun FeaturedCarouselCard(
                     overflow = TextOverflow.Ellipsis)
             }
 
-            val animatedAlpha by animateFloatAsState(
-                targetValue = if (isCentered) 1f else 0f,
-                animationSpec = tween(durationMillis = look.fadeMillis),
-                label = "ButtonFade"
-            )
-
-            val buttonBlurStyle = remember(look.buttonBlur, look.buttonGlassTint) {
-                HazeBlurStyle {
-                    blurRadius(look.buttonBlur)
-                    colorEffects(listOf(HazeColorEffect.tint(look.buttonGlassTint)))
+            Box(Modifier.size(look.buttonSize)) {
+                // After the fade, remove the effect so Haze can release the off-center artwork capture.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isCentered,
+                    enter = fadeIn(tween(look.fadeMillis)),
+                    exit = fadeOut(tween(look.fadeMillis))
+                ) {
+                    val buttonBlurStyle = remember(look.buttonBlur, look.buttonGlassTint) {
+                        HazeBlurStyle {
+                            blurRadius(look.buttonBlur)
+                            colorEffects(listOf(HazeColorEffect.tint(look.buttonGlassTint)))
+                        }
+                    }
+                    FeaturedPlayButton(
+                        item = item,
+                        audioPlayerQueue = audioPlayerQueue,
+                        navigationCommands = navigationCommands,
+                        enabled = isCentered,
+                        modifier = Modifier.clip(CircleShape).hazeBlur(
+                            input = HazeInput.Sources(hazeState),
+                            style = buttonBlurStyle
+                        )
+                    )
                 }
             }
-
-            FeaturedPlayButton(
-                item = item,
-                audioPlayerQueue = audioPlayerQueue,
-                navigationCommands = navigationCommands,
-                enabled = isCentered,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .graphicsLayer {
-                        alpha = animatedAlpha
-                    }
-                    .hazeBlur(
-                        input = HazeInput.Sources(hazeState),
-                        style = buttonBlurStyle,
-                    )
-            )
 
         }
     }

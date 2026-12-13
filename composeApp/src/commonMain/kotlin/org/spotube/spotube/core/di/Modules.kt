@@ -237,7 +237,11 @@ val sharedModules = module {
     single { org.spotube.spotube.modules.update.ThemeUpdateService(get(), get(), get()) } withOptions { createdAtStart() }
 
     // Downloads
-    singleOf(::DownloadManager)
+    single {
+        DownloadManager(get(), get(), get(), get()) {
+            get<LocalMediaLibraryCoordinator>().scheduleRefresh(reason = "download_completed")
+        }
+    }
     viewModelOf(::DownloadsViewModel)
 
     // Playlist

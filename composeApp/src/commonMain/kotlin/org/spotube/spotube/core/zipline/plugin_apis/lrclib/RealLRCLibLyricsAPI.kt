@@ -25,16 +25,17 @@ import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAPI
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsResponse
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
-import io.ktor.client.call.body
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.logging.SIMPLE
 import io.ktor.client.request.get
+import io.ktor.client.request.accept
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.userAgent
-import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -57,11 +58,9 @@ class RealLRCLibLyricsAPI : LyricsAPI, KoinComponent {
                 level = LogLevel.ALL
                 logger = Logger.SIMPLE
             }
-            install(ContentNegotiation) {
-                json(HttpJson)
-            }
             defaultRequest {
                 url("https://lrclib.net/api/get")
+                accept(ContentType.Application.Json)
                 // TODO: Add the actual version of Spotube instead of hardcoding it
                 userAgent("Spotube/v6.1.0 LRCLib Lyric Plugin")
             }
@@ -71,7 +70,7 @@ class RealLRCLibLyricsAPI : LyricsAPI, KoinComponent {
     private suspend fun getLRCLibLyrics(track: MetadataTrack): LRCLibResponse? =
         withContext(Dispatchers.IO) {
             try {
-                httpClient.get {
+                val response = httpClient.get {
                     url {
                         parameters.append("track_name", track.title)
                         track.artists.firstOrNull()
@@ -82,7 +81,10 @@ class RealLRCLibLyricsAPI : LyricsAPI, KoinComponent {
                             (track.durationMs / 1000).toString()
                         ) // Convert ms to seconds
                     }
-                }.body<LRCLibResponse>()
+                }
+                HttpJson.decodeFromString<LRCLibResponse>(response.bodyAsText())
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 null
             }

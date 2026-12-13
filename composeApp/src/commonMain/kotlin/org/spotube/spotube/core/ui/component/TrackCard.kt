@@ -47,6 +47,7 @@ import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
+import org.spotube.spotube.core.ui.image.artworkModel
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxCd
@@ -116,7 +117,7 @@ fun TrackCard(
     PlayableCard(
         title = track.title,
         subtitle = track.artists.joinToString { it.name },
-        imageURL = (track.album?.thumbnails ?: track.thumbnails)?.firstOrNull()?.url,
+        imageModel = track.artworkModel(),
         onPlay = {
             scope.launch {
                 audioPlayerQueue.load(

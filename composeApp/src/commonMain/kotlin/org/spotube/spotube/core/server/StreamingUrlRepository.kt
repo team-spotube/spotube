@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.core.server
 
+import io.github.reactivecircus.cache4k.Cache
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioSource
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioFormat
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
@@ -94,9 +95,9 @@ class StreamingUrlRepository(
 
     private val logger by injectLogger<StreamingUrlRepository>()
     private val streamUrlCacheMutex = Mutex()
-    private val streamUrlCache = mutableMapOf<String, CachedStreamUrl>()
-    private val alternativesCacheMutex = Mutex()
-    private val alternativesCache = mutableMapOf<String, CachedAlternatives>()
+    // Keep hot playback and diagnostics entries without retaining every track played this session.
+    private val streamUrlCache = Cache.Builder<String, CachedStreamUrl>().maximumCacheSize(128).build()
+    private val alternativesCache = Cache.Builder<String, CachedAlternatives>().maximumCacheSize(64).build()
     private val inFlightMutex = Mutex()
     private val inFlightResolutions = mutableMapOf<InFlightKey, CompletableDeferred<StreamInfo?>>()
 
@@ -374,7 +375,7 @@ class StreamingUrlRepository(
         pluginId: String): StreamInfo? {
         val now = Clock.System.now().toEpochMilliseconds()
         return streamUrlCacheMutex.withLock {
-            val cached = streamUrlCache[trackId] ?: return@withLock null
+            val cached = streamUrlCache.get(trackId) ?: return@withLock null
             if (cached.pluginId != pluginId) {
                 logger.v { "Cached stream URL for track $trackId belongs to a different plugin; ignoring" }
                 return@withLock null
@@ -407,7 +408,7 @@ class StreamingUrlRepository(
             defaultExpiry
         }
         streamUrlCacheMutex.withLock {
-            streamUrlCache[trackId] = CachedStreamUrl(
+            streamUrlCache.put(trackId, CachedStreamUrl(
                 url = info.url,
                 protocol = info.protocol,
                 expiresAtMs = expiresAtMs,
@@ -417,15 +418,15 @@ class StreamingUrlRepository(
                 selectedStream = selectedStream,
                 preferredFormat = preferredFormat,
                 preferredQuality = preferredQuality,
-                pluginId = pluginId)
+                pluginId = pluginId))
         }
     }
 
     suspend fun invalidateCachedStreamUrl(trackId: String, url: String? = null) {
         streamUrlCacheMutex.withLock {
-            val cached = streamUrlCache[trackId] ?: return@withLock
+            val cached = streamUrlCache.get(trackId) ?: return@withLock
             if (url == null || cached.url == url) {
-                streamUrlCache.remove(trackId)
+                streamUrlCache.invalidate(trackId)
                 logger.v { "Invalidated cached stream URL for track $trackId" }
             }
         }
@@ -434,28 +435,24 @@ class StreamingUrlRepository(
 
     /** Returns cached alternatives only if they were produced by [pluginId]. */
     suspend fun getCachedAlternatives(trackId: String, pluginId: String): List<AudioSource>? {
-        return alternativesCacheMutex.withLock {
-            val cached = alternativesCache[trackId] ?: return@withLock null
-            if (cached.pluginId != pluginId) {
-                logger.v { "Cached alternatives for track $trackId belong to a different plugin; ignoring" }
-                return@withLock null
-            }
-            cached.sources
+        val cached = alternativesCache.get(trackId) ?: return null
+        if (cached.pluginId != pluginId) {
+            logger.v { "Cached alternatives for track $trackId belong to a different plugin; ignoring" }
+            return null
         }
+        return cached.sources
     }
 
     suspend fun cacheAlternatives(trackId: String, sources: List<AudioSource>, pluginId: String) {
-        alternativesCacheMutex.withLock {
-            alternativesCache[trackId] = CachedAlternatives(pluginId, sources)
-            logger.v { "Cached ${sources.size} alternative sources for track $trackId" }
-        }
+        alternativesCache.put(trackId, CachedAlternatives(pluginId, sources))
+        logger.v { "Cached ${sources.size} alternative sources for track $trackId" }
     }
 
     /** Returns stream details from the existing playback URL cache; never fetches them. */
     suspend fun getCachedStreamUrlEntry(trackId: String): CachedStreamUrl? {
         val now = Clock.System.now().toEpochMilliseconds()
         return streamUrlCacheMutex.withLock {
-            val entry = streamUrlCache[trackId] ?: return@withLock null
+            val entry = streamUrlCache.get(trackId) ?: return@withLock null
             if (entry.expiresAtMs <= now) {
                 logger.v { "Returning expired stream details for track $trackId" }
             }
@@ -464,9 +461,7 @@ class StreamingUrlRepository(
     }
 
     suspend fun invalidateCachedAlternatives(trackId: String) {
-        alternativesCacheMutex.withLock {
-            alternativesCache.remove(trackId)
-        }
+        alternativesCache.invalidate(trackId)
     }
 
 }

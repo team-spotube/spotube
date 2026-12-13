@@ -17,6 +17,10 @@
 
 package org.spotube.spotube.modules.saved_tracks
 
+import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
@@ -44,11 +48,28 @@ class SavedTracksRepository(
         get() = pluginManager.selectedMetadataPlugin.value
 
     private val savedTracksCache =
-        Cache.Builder<PaginationStrategy, PaginationResult<MetadataTrack>>().build()
+        Cache.Builder<PaginationStrategy, PaginationResult<MetadataTrack>>().maximumCacheSize(64).build()
     private val totalCountCache = Cache.Builder<String, Int>().build()
     private val savedTrackIds = MutableStateFlow<Set<String>>(emptySet())
 
     val savedTracksIdsFlow : StateFlow<Set<String>> = savedTrackIds.asStateFlow()
+    private val _pendingSavedTrackIds = MutableStateFlow<Set<String>>(emptySet())
+    val pendingSavedTrackIds = _pendingSavedTrackIds.asStateFlow()
+
+    fun toggleSavedTrack(id: String, isSaved: Boolean) {
+        if (id in _pendingSavedTrackIds.getAndUpdate { it + id }) return
+        scope.launch {
+            try {
+                if (isSaved) removeSavedTracks(listOf(id)) else saveTracks(listOf(id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.withTag("SavedTracksRepository").e(e) { "Failed to toggle saved track" }
+            } finally {
+                _pendingSavedTrackIds.update { it - id }
+            }
+        }
+    }
 
     /**
      * Bumped only when the library itself changes (save, remove, re-login). [savedTracksIdsFlow]

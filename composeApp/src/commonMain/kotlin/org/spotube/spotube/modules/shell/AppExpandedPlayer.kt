@@ -104,8 +104,6 @@ import org.spotube.spotube.modules.downloads.DownloadStatus
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
 import org.spotube.spotube.modules.lyrics.LyricsViewModel
 import org.spotube.spotube.modules.lyrics.SyncedLyricsList
-import org.spotube.spotube.modules.saved_tracks.SAVED_TRACKS_COLLECTION_ID
-import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
 import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
@@ -131,7 +129,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-import org.koin.core.parameter.parametersOf
 import kotlin.time.Duration.Companion.milliseconds
 import org.spotube.spotube.core.i18n.getString
 import org.jetbrains.compose.resources.stringResource
@@ -198,11 +195,7 @@ fun AppExpandedPlayer(
     onSleepTimer: () -> Unit = {},
     audioPlayer: AudioPlayerInterface = koinInject(),
     audioPlayerQueue: AudioPlayerQueue = koinInject(),
-    playerOptionsViewModel: PlayerOptionsViewModel = koinViewModel(),
-    savedTracksViewModel: SavedTracksViewModel = koinViewModel<SavedTracksViewModel>(
-        key = SAVED_TRACKS_COLLECTION_ID,
-        parameters = { parametersOf() }
-    )
+    playerOptionsViewModel: PlayerOptionsViewModel = koinViewModel()
 ) {
     val playerUiState = rememberPlayerUiState(audioPlayer, audioPlayerQueue)
     val jamRoomService: JamRoomService = koinInject()
@@ -526,10 +519,7 @@ fun AppExpandedPlayer(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PlayerHeartButton(
-                    audioPlayerQueue = audioPlayerQueue,
-                    savedTracksViewModel = savedTracksViewModel
-                )
+                PlayerHeartButton()
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally

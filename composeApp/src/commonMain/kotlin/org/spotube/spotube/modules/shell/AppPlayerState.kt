@@ -63,12 +63,7 @@ internal data class PlayerUiState(
     val seekDuration: Duration
         get() = if (actualDuration.inWholeMilliseconds > 0L) actualDuration else Duration.ZERO
     val progress: Float
-        get() = if (seekDuration.inWholeMilliseconds > 0L) {
-            (position.inWholeMilliseconds.toFloat() / seekDuration.inWholeMilliseconds.toFloat())
-                .coerceIn(0f, 1f)
-        } else {
-            0f
-        }
+        get() = playbackProgress(position, seekDuration)
 
     fun toDebugString(): String {
         return """PlayerUiState(
@@ -83,17 +78,24 @@ internal data class PlayerUiState(
     }
 }
 
+internal fun playbackProgress(position: Duration, duration: Duration): Float {
+    val durationMs = duration.inWholeMilliseconds
+    if (durationMs <= 0L) return 0f
+    return (position.inWholeMilliseconds.toFloat() / durationMs).coerceIn(0f, 1f)
+}
+
 @Composable
 internal fun rememberPlayerUiState(
     audioPlayer: AudioPlayerInterface,
     audioPlayerQueue: AudioPlayerQueue,
-    nowPlaying: NowPlayingDisplay = koinInject()
+    nowPlaying: NowPlayingDisplay = koinInject(),
+    observePosition: Boolean = true
 ): PlayerUiState {
     val queue by audioPlayerQueue.queueFlow.collectAsState(initial = emptyList())
     // Track and progress as shown: a crossfade keeps the outgoing track up until its midpoint.
     val currentQueueEntry by nowPlaying.entry.collectAsState()
     val playerState by audioPlayer.playerStateFlow.collectAsState()
-    val position by nowPlaying.position.collectAsState()
+    val position = if (observePosition) nowPlaying.position.collectAsState().value else Duration.ZERO
     val duration by nowPlaying.duration.collectAsState()
     val loopState by audioPlayer.loopStateFlow.collectAsState()
     val isShuffling by audioPlayer.shuffleModeFlow.collectAsState()
