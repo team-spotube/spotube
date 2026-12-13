@@ -277,7 +277,7 @@ class RealNewPipeAudioAPI(
                 }.awaitAll()
             }
             for ((stage, raw, scored) in batchResults) {
-                raw.forEach { rawVideosById.putIfAbsent(it.id, it) }
+                raw.forEach { if (it.id !in rawVideosById) rawVideosById[it.id] = it }
                 logger.d {
                     "[Search] stage '$stage' -> ${scored.size} results, best confidence=${scored.maxOfOrNull { it.confidence }}"
                 }
