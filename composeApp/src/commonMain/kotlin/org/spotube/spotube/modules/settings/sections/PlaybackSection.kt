@@ -57,6 +57,7 @@ import org.spotube.spotube.modules.settings.components.TextInputSettingCard
 import org.spotube.spotube.resources.iconsax.CustomServer
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxForbidden
+import org.spotube.spotube.resources.iconsax.IconsaxMagic
 import org.spotube.spotube.resources.iconsax.IconsaxMusicPlay
 import org.spotube.spotube.resources.iconsax.IconsaxRepeatArrow
 import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
@@ -238,6 +239,18 @@ internal fun LazyListScope.playbackSection(
                     settingsViewModel.updateSettings {
                         copy(playbackProxyServerPort = value.toInt())
                     }
+                }
+            )
+        }
+        add {
+            val title = stringResource(Res.string.settings_lyrics_animated_title)
+            SwitchSettingCard(
+                title = title,
+                subtitle = stringResource(Res.string.settings_lyrics_animated_subtitle),
+                icon = { SettingsItemIcon(Iconsax.IconsaxMagic, title) },
+                checked = settings.lyrics.animated,
+                onCheckedChange = { enabled ->
+                    settingsViewModel.updateSettings { copy(lyrics = lyrics.copy(animated = enabled)) }
                 }
             )
         }

@@ -102,8 +102,10 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.modules.downloads.DownloadProgressIcon
 import org.spotube.spotube.modules.downloads.DownloadStatus
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
+import org.spotube.spotube.modules.lyrics.LyricType
 import org.spotube.spotube.modules.lyrics.LyricsViewModel
 import org.spotube.spotube.modules.lyrics.SyncedLyricsList
+import org.spotube.spotube.modules.lyrics.animated.AnimatedLyricsView
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
 import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
@@ -713,14 +715,33 @@ private fun LyricsPreviewCard(
             }
         }
 
-        // Passive preview: no onLineClick, so lines never seek playback.
-        SyncedLyricsList(
-            lines = syncedLyrics,
-            currentIndex = uiState.currentIndex,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(lyrics.previewHeight)
-        )
+        // Same choice as the lyrics screen: the animated word-synced view when enabled,
+        // the plain line list as preview otherwise.
+        if (uiState.mode == LyricType.SYNCED && uiState.animated && uiState.animatedLines.isNotEmpty()) {
+            AnimatedLyricsView(
+                lines = uiState.animatedLines,
+                focusIndex = uiState.focusIndex,
+                activeIndices = uiState.activeIndices,
+                clock = viewModel.clock,
+                settings = uiState.settings,
+                songwriters = uiState.songwriters,
+                attribution = uiState.attribution,
+                // Preview is a peek, not a remote: a tap on a line opens the full screen.
+                onSeek = { onExpand() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(lyrics.previewHeight)
+            )
+        } else {
+            // Passive preview: no onLineClick, so lines never seek playback.
+            SyncedLyricsList(
+                lines = syncedLyrics,
+                currentIndex = uiState.currentIndex,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(lyrics.previewHeight)
+            )
+        }
     }
 }
 

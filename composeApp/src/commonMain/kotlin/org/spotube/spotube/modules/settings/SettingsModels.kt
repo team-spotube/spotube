@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.settings
 
+import org.spotube.spotube.modules.lyrics.LyricType
+
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioFormat
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
 import kotlinx.serialization.SerialName
@@ -123,7 +125,48 @@ data class UserSettings(
 
     // Support
     val supportRemindersEnabled: Boolean = true,
-    val lastSupportReminderEpochMs: Long = 0L)
+    val lastSupportReminderEpochMs: Long = 0L,
+
+    // Lyrics
+    val lyrics: LyricsSettings = LyricsSettings())
+
+/**
+ * Lyrics view preferences.
+ *
+ * @property view the lyrics view last picked on the lyrics page: synced or plain.
+ * @property animated show synced lyrics in the animated word-synced view; the lyrics page can
+ * switch it for the current session.
+ * @property sizePercent text size of the animated view, [LYRICS_SIZE_RANGE].
+ * @property blurInactiveLines blur lines by their distance from the active one.
+ * @property showRomanization show a romanization under lines that carry one.
+ * @property offsetMs shifts the lyrics against playback, [LYRICS_OFFSET_RANGE]; positive shows them later.
+ * @property dynamicBackground blurred, slowly turning cover art behind the animated view.
+ * @property glow halo around the syllable being sung.
+ * @property letterEmphasis animate long held syllables letter by letter.
+ * @property springAnimations smooth scale and lift with springs (slight overshoot); off follows
+ * the curves exactly.
+ * @property showBackgroundVocals show background vocals under the lead line.
+ * @property interludeDots show the three dots during instrumental gaps.
+ * @property centerAligned center the lines instead of starting them at the left (duets keep sides).
+ */
+@Serializable
+data class LyricsSettings(
+    val view: LyricType = LyricType.SYNCED,
+    val animated: Boolean = true,
+    val sizePercent: Int = 100,
+    val blurInactiveLines: Boolean = true,
+    val showRomanization: Boolean = true,
+    val offsetMs: Int = 0,
+    val dynamicBackground: Boolean = true,
+    val glow: Boolean = true,
+    val letterEmphasis: Boolean = true,
+    val springAnimations: Boolean = true,
+    val showBackgroundVocals: Boolean = true,
+    val interludeDots: Boolean = true,
+    val centerAligned: Boolean = false)
+
+val LYRICS_SIZE_RANGE = 60..200
+val LYRICS_OFFSET_RANGE = -3_000..3_000
 
 /** Resolves the selected download location, while preserving older custom-folder settings. */
 fun UserSettings.downloadFolderPath(paths: Paths): String =
