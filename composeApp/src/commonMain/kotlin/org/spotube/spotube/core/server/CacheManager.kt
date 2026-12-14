@@ -301,8 +301,16 @@ internal fun parseRange(rangeHeader: String, fileSize: Long): Pair<Long, Long>? 
     val endStr = match.groupValues[2]
     if (startStr.isEmpty() && endStr.isEmpty()) return null
 
-    val start = startStr.toLongOrNull() ?: 0L
-    val end = if (endStr.isNotEmpty()) endStr.toLongOrNull() ?: (fileSize - 1) else (fileSize - 1)
+    // `bytes=-N` is the *last* N bytes, not the first ones.
+    val start: Long
+    val end: Long
+    if (startStr.isEmpty()) {
+        start = (fileSize - (endStr.toLongOrNull() ?: return null)).coerceAtLeast(0)
+        end = fileSize - 1
+    } else {
+        start = startStr.toLongOrNull() ?: return null
+        end = if (endStr.isNotEmpty()) endStr.toLongOrNull() ?: (fileSize - 1) else (fileSize - 1)
+    }
 
     if (start >= fileSize || start > end) return null
     return start to end.coerceAtMost(fileSize - 1)

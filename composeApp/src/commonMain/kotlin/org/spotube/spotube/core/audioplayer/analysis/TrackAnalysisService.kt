@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.core.audioplayer.analysis
 
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.size
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.discard
@@ -138,10 +140,12 @@ class TrackAnalysisService(
         _analyses.value = _analyses.value.filterKeys { url -> wanted.any { it.url == url } }
         if (current != null) ensure(current, fetch = false)
         if (next != null) ensure(next, fetch = nearEnd)
-        // A prefetch for a track that is no longer next is stopped (the proxy drops the partial file).
+        // A prefetch for a track that is no longer next is stopped (the proxy drops the partial file),
+        // and one that already finished or failed is forgotten: [startPrefetch] skips a running
+        // prefetch of the same url, and a finished job left here would block it forever.
         val running = prefetch
-        if (running != null && running.first != next?.url) {
-            running.second.cancel()
+        if (running != null && (running.first != next?.url || !running.second.isActive)) {
+            if (running.second.isActive) running.second.cancel()
             prefetch = null
         }
     }
@@ -153,7 +157,11 @@ class TrackAnalysisService(
         val key = entry.analysisKey()
         if (key in failed) return
         val location = when (entry) {
-            is QueueEntry.LocalTrack -> entry.url to null
+            // The file's size guards the stored analysis: a file replaced at the same path must
+            // be measured again, not play with the previous file's loudness and music end. It is
+            // null only when the size can't be read (a missing file, or no permission), which is
+            // the best that can be done for it.
+            is QueueEntry.LocalTrack -> entry.url to localAudioFileSize(entry.url)
             is QueueEntry.StreamingTrack -> cacheManager.findCachedEntry(entry.track.id)
                 ?.let { (path, cacheEntry) -> path.toString() to cacheEntry.sizeBytes }
         }
@@ -184,6 +192,15 @@ class TrackAnalysisService(
 
     override fun analysis(url: String): AudioAnalysis? = _analyses.value[url]
 
+    /**
+     * The size of a local track's file, so a file replaced at the same path is measured again
+     * instead of trusting the previous one's measurements. Null when it can't be read (the file
+     * is gone, or its folder isn't accessible), which leaves the stored analysis unguarded.
+     */
+    private fun localAudioFileSize(path: String): Long? = runCatching {
+        PlatformFile(path).size().takeIf { it >= 0 }
+    }.getOrNull()
+
     override fun sameAlbum(a: String, b: String): Boolean {
         val entries = entriesByMediaUrl(audioPlayer.playlistFlow.value, queue.queueFlow.value)
         val albumA = entries[a]?.albumKey() ?: return false
@@ -197,7 +214,9 @@ class TrackAnalysisService(
     /** Downloads [entry] through the stream proxy, which stores it in the music cache. */
     private fun startPrefetch(url: String, entry: QueueEntry.StreamingTrack) {
         if (!settings.userSettings.value.enableMusicCaching || entry.protocol != StreamProtocol.PROGRESSIVE) return
-        if (prefetch?.first == url) return
+        // Only a *running* prefetch of the same url is a reason to do nothing: a finished or
+        // failed one must not block prefetching that track again later in the session.
+        if (prefetch?.first == url && prefetch?.second?.isActive == true) return
         prefetch?.second?.cancel()
         log.d { "Prefetching $url" }
         prefetch = url to scope.launch {

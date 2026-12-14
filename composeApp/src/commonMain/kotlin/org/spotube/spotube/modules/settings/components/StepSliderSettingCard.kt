@@ -53,9 +53,18 @@ internal fun <T> StepSliderSettingCard(
     onOptionSelected: (T) -> Unit,
     icon: (@Composable () -> Unit)? = null) {
     val row = AppComponents.slot(ScreensSlots.SettingsRow)[AppState.Default]
-    val savedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
-    // Follows the finger until the saved setting catches up, so the thumb doesn't snap back mid-drag.
-    var selectedIndex by remember(savedIndex) { mutableIntStateOf(savedIndex) }
+    val savedIndex = options.indexOf(selectedOption)
+    val savedValueNotListed = savedIndex < 0
+    // The thumb follows the finger until the saved setting catches up, so it doesn't snap back
+    // mid-drag. A saved value that isn't one of the options left (a preset a newer build
+    // removed) parks the thumb at the first stop but keeps showing that value's label, so the
+    // row never claims a different setting than the stored one.
+    var selectedIndex by remember(savedIndex) { mutableIntStateOf(savedIndex.coerceAtLeast(0)) }
+    val shownOption = if (savedValueNotListed && selectedIndex == 0) {
+        selectedOption
+    } else {
+        options.getOrNull(selectedIndex) ?: selectedOption
+    }
     val lastIndex = options.lastIndex.coerceAtLeast(1)
     MillenniumListTile(
         selected = false,
@@ -87,7 +96,7 @@ internal fun <T> StepSliderSettingCard(
         },
         trailing = {
             Text(
-                optionLabel(options[selectedIndex]),
+                optionLabel(shownOption),
                 style = AppTheme.typography.labelLarge,
                 color = AppTheme.colors.primary)
         })

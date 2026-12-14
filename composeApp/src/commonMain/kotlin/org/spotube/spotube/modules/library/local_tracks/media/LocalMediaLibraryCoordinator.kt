@@ -98,10 +98,15 @@ class LocalMediaLibraryCoordinator(
             return
         }
         scope.launch {
-            runCatching { refreshNow(reason) }
-                .onFailure { throwable ->
-                    logger.w(throwable) { "Local media refresh failed. reason=$reason" }
-                }
+            try {
+                refreshNow(reason)
+            } catch (e: CancellationException) {
+                // A cancelled scope must stay cancelled: swallowing it would keep this coroutine
+                // (and its file scan) running after the owner is gone.
+                throw e
+            } catch (e: Exception) {
+                logger.w(e) { "Local media refresh failed. reason=$reason" }
+            }
         }
     }
 

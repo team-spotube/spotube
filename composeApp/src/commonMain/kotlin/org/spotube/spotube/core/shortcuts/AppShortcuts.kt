@@ -187,7 +187,7 @@ class AppShortcuts(
  */
 fun KeyEvent.isTypedSpace(): Boolean =
     type == KeyEventType.Unknown && utf16CodePoint == ' '.code &&
-        !isCtrlPressed && !isMetaPressed && !isAltPressed
+        !isCtrlPressed && !isMetaPressed && !isAltPressed && !isShiftPressed
 
 fun KeyEvent.isPlainSpaceKey(): Boolean =
     key == Key.Spacebar && !isCtrlPressed && !isMetaPressed && !isAltPressed && !isShiftPressed

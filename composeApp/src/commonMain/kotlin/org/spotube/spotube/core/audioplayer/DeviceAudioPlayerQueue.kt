@@ -58,7 +58,13 @@ class DeviceAudioPlayerQueue(
     private val settingsProvider: SettingsProvider,
     private val repository: QueueStateRepository,
     private val pluginProvider: PluginProvider,
-    private val blacklistRepository: BlacklistRepository) : AudioPlayerQueue, KoinComponent {
+    private val blacklistRepository: BlacklistRepository,
+    /**
+     * The port the playback proxy actually bound. The preferred one can be taken (a second app
+     * instance, another program), and the server then binds a port the settings don't know:
+     * queue URLs must point at the real one or nothing answers them.
+     */
+    private val serverPort: StateFlow<Int?> = MutableStateFlow(null)) : AudioPlayerQueue, KoinComponent {
 
     private val logger by injectLogger<DeviceAudioPlayerQueue>()
 
@@ -148,7 +154,11 @@ class DeviceAudioPlayerQueue(
             }.collect { (currentMedia, playlist, loopState) ->
                 if (currentMedia == null || playlist.isEmpty()) return@collect
 
-                val currentIndex = playlist.indexOfFirst { it.url == currentMedia.url }
+                // Which occurrence of the current item is playing matters when the queue holds a track
+// twice: match the instance first, and only then the url.
+                val currentIndex = playlist.indexOfFirst { it === currentMedia }
+                    .takeIf { it >= 0 }
+                    ?: playlist.indexOfFirst { it.url == currentMedia.url }
                 if (currentIndex < 0) return@collect
 
                 val tracksAfterCurrent = playlist.size - currentIndex - 1
@@ -596,12 +606,21 @@ class DeviceAudioPlayerQueue(
     private suspend fun resolveMediaItems(entries: List<QueueEntry>): List<Pair<MediaItem, QueueEntry>> {
         val needsPort = entries.any { it is QueueEntry.StreamingTrack && it.url.isBlank() }
         val port = if (needsPort) {
-            settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
+            playbackProxyPort()
         } else {
             null
         }
         return entries.mapNotNull { entry -> entry.toMediaItem(port)?.let { it to entry } }
     }
+
+    /**
+     * The port the playback proxy is really listening on: the one the server last bound, which is
+     * not always the configured preference (a taken port is answered with an OS-assigned one the
+     * settings never learn about), and the configured one until it has bound anything.
+     */
+    private suspend fun playbackProxyPort(): Int =
+        serverPort.value
+            ?: settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
 
     /** First entry wins for a repeated url, as before. */
     private fun entriesByUrl(resolved: List<Pair<MediaItem, QueueEntry>>): Map<String, QueueEntry> = buildMap {
@@ -658,7 +677,10 @@ class DeviceAudioPlayerQueue(
         val playlist = audioPlayer.playlistFlow.value
         val currentMedia = audioPlayer.currentMediaItemFlow.value
         val currentIndex = currentMedia?.let { current ->
-            playlist.indexOfFirst { it.url == current.url }.takeIf { it >= 0 }
+            // Which occurrence is playing matters when the queue holds a track twice.
+                playlist.indexOfFirst { it === current }
+                    .takeIf { it >= 0 }
+                    ?: playlist.indexOfFirst { it.url == current.url }.takeIf { it >= 0 }
         } ?: 0
         val normalizedCurrentIndex = currentIndex.coerceIn(0, queueEntries.lastIndex)
 
@@ -729,9 +751,10 @@ class DeviceAudioPlayerQueue(
             url = url)
     }
 
-    private suspend fun buildStreamingUrl(trackId: String, protocol: StreamProtocol, cachedPort: Int? = null): String {
-        val port: Int = cachedPort
-            ?: settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
+private suspend fun buildStreamingUrl(trackId: String, protocol: StreamProtocol, cachedPort: Int? = null): String {
+        // The port the proxy is really listening on: what it last bound, the configured one until
+        // it has bound anything.
+        val port: Int = cachedPort ?: playbackProxyPort()
         val baseUrl = "http://127.0.0.1:$port"
         return when (protocol) {
             StreamProtocol.HLS, StreamProtocol.DASH -> "${baseUrl.trimEnd('/')}/manifest/$trackId"

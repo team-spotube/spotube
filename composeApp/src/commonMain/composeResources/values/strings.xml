@@ -1193,6 +1193,7 @@
     <string name="downloads_error_stream_unresolved">Could not resolve stream URL. Try playing the track first.</string>
     <string name="downloads_error_http">The server refused the download (HTTP %1$d)</string>
     <string name="downloads_error_range_ignored">The server sent an incomplete download. Try again.</string>
+    <string name="downloads_error_size_mismatch">The download was cut short (%1$d bytes); try again</string>
     <string name="downloads_error_video_only">Only a video is available for this track, so it wasn't downloaded</string>
 
     <!-- Saved tracks -->

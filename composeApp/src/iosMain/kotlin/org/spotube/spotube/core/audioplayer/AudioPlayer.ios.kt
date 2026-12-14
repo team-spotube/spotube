@@ -609,8 +609,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
         override suspend fun seekTo(position: Duration) {
             if (released) return
-            clock.report(position.inWholeMilliseconds)
             tail.seekTo(position.inWholeMilliseconds)
+            // Do not claim the position before the engine has actually gone there: a stream that
+            // isn't seekable (yet) silently ignores the request, and the caller reads this
+            // position to line the two players up — a lie here misaligns the crossing. The
+            // listener's time reports keep the clock honest; a seek that never lands makes the
+            // caller give up on the crossfade instead.
         }
 
         override suspend fun position(): Duration = (clock.now(speed) ?: 0L).milliseconds

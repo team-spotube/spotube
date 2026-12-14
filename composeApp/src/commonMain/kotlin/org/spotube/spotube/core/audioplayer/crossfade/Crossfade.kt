@@ -129,7 +129,13 @@ fun libVlcVolumeFor(fadeGain: Float, trackGain: Float): Float =
  */
 fun naturalNextIndex(playlist: List<MediaItem>, current: MediaItem?, loop: LoopState): Int? {
     if (current == null || loop == LoopState.ONE) return null
-    val index = playlist.indexOfFirst { it.url == current.url }
+    // Which occurrence of [current] is playing decides what follows: a queue may hold the same
+    // track twice (add to queue again, a playlist with a repeat), and the url is the same for
+    // every occurrence. The players emit the current item as the very instance from their
+    // playlist, so identity picks the playing one; the url match is only a fallback.
+    val index = playlist.indexOfFirst { it === current }
+        .takeIf { it >= 0 }
+        ?: playlist.indexOfFirst { it.url == current.url }
     if (index < 0) return null
     return when {
         index < playlist.lastIndex -> index + 1
@@ -147,6 +153,14 @@ fun canCrossfade(duration: Duration, fade: Duration): Boolean =
 
 /** How long before the fade starts the tail player is opened. */
 val CROSSFADE_PREPARE_LEAD: Duration = 6.seconds
+
+/**
+ * The widest lead any platform's [CrossfadeSupport.handOverLead] uses: the main player's crossfade
+ * of a track can be in motion this long before the crossing, because the hand-over parks the tail
+ * ahead of it. Anything that asks "is a crossfade of this track still coming?" (the loudness ramp
+ * guard) must cover this much of the track's end.
+ */
+val CROSSFADE_HAND_OVER_LEAD: Duration = 5.seconds
 
 /**
  * How long the tail and the main player overlap on the same audio when the tail takes over: the

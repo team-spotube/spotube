@@ -34,7 +34,11 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    // PREFER_SETTINGS, not FAIL_ON_PROJECT_REPOS: Kotlin/JS registers the nodejs.org distribution
+    // repository itself when :kotlinNodeJsSetup resolves, and Gradle 9 fails the build over a
+    // repository "added by unknown code" in the strict mode. Preferring the settings repositories
+    // ignores that registration (Kotlin's own artifacts come from the settings ones below).
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         mavenLocal()
         google {
@@ -46,6 +50,46 @@ dependencyResolutionManagement {
         }
         mavenCentral()
         maven("https://jitpack.io")
+        // Kotlin/JS downloads its Node distribution from nodejs.org through a repository the
+        // plugin adds at runtime. With FAIL_ON_PROJECT_REPOS Gradle 9 refuses repositories
+        // "added by unknown code" unless they are also declared here, which would fail
+        // :plugin_interfaces:jsTest and :js_plugin_example:jsTest at configuration time.
+        // Declaring it for Kotlin's own artifacts keeps the JS tasks runnable.
+        exclusiveContent {
+            forRepository {
+                ivy {
+                    name = "Node.js distributions (nodejs.org)"
+                    url = uri("https://nodejs.org/dist")
+                    patternLayout {
+                        artifact("v[revision]/[artifact]-v[revision]-[classifier].[ext]")
+                    }
+                    metadataSources {
+                        artifact()
+                    }
+                }
+            }
+            filter {
+                includeModule("org.nodejs", "node")
+            }
+        }
+        // Yarn, which the Kotlin/JS plugin likewise fetches itself (from GitHub releases).
+        exclusiveContent {
+            forRepository {
+                ivy {
+                    name = "Yarn distributions (github.com/yarnpkg/yarn)"
+                    url = uri("https://github.com/yarnpkg/yarn/releases/download")
+                    patternLayout {
+                        artifact("v[revision]/[artifact]-v[revision].[ext]")
+                    }
+                    metadataSources {
+                        artifact()
+                    }
+                }
+            }
+            filter {
+                includeModule("com.yarnpkg", "yarn")
+            }
+        }
     }
 }
 
