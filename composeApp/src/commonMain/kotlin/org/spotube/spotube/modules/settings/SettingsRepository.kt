@@ -19,6 +19,7 @@ package org.spotube.spotube.modules.settings
 
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import co.touchlab.kermit.Logger
 import org.spotube.spotube.core.db.Database
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,15 @@ class SettingsRepository(private val database: Database) : UserSettingsStore {
     override val userSettings: StateFlow<UserSettings> = database.settingsDataStore.data.map { prefs ->
         val json = prefs[SETTINGS_KEY]
         if (json != null) {
-            settingsJson.decodeFromString<UserSettings>(json as String)
+            // A blob this build can't read (a truncated write, or a build that changed a field's
+            // type, i.e. a downgrade) must not kill the flow: everything reads settings from it,
+            // and an exception here would leave the app without settings on every launch.
+            runCatching { settingsJson.decodeFromString<UserSettings>(json as String) }
+                .getOrElse {
+                    Logger.withTag("SettingsRepository")
+                        .w(it) { "Ignoring unreadable stored settings; using defaults" }
+                    UserSettings()
+                }
         } else {
             UserSettings() // Default value
         }
@@ -78,6 +87,11 @@ class SettingsRepository(private val database: Database) : UserSettingsStore {
     suspend fun getCurrentSettings(): UserSettings {
         val preferences = database.settingsDataStore.data.first()
         val storedJson = preferences[SETTINGS_KEY] ?: return UserSettings()
-        return settingsJson.decodeFromString<UserSettings>(storedJson)
+        return runCatching { settingsJson.decodeFromString<UserSettings>(storedJson) }
+            .getOrElse {
+                Logger.withTag("SettingsRepository")
+                    .w(it) { "Ignoring unreadable stored settings; using defaults" }
+                UserSettings()
+            }
     }
 }
