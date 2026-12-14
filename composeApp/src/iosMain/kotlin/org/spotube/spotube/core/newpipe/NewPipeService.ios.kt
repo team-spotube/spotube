@@ -46,14 +46,14 @@ actual class NewPipeService {
 
             results.items.mapNotNull { item ->
                 if (item is StreamInfoItem) {
+                    val id = Url(item.url).parameters["v"] ?: return@mapNotNull null
                     VideoSearchResult(
                         title = item.name,
                         url = item.url,
                         uploader = item.uploaderName ?: "Unknown",
                         durationMs = secondsToMs(item.duration),
-                        thumbnailUrl = item.thumbnails.first().url,
-                        id = Url(item.url).parameters["v"]
-                            ?: throw IllegalArgumentException("Invalid YouTube URL: ${item.url}")
+                        thumbnailUrl = item.thumbnails.firstOrNull()?.url.orEmpty(),
+                        id = id
                     )
                 } else {
                     null
@@ -71,7 +71,7 @@ actual class NewPipeService {
                 url = extractor.url ?: "https://www.youtube.com/watch?v=$id",
                 uploader = extractor.uploaderName,
                 durationMs = secondsToMs(extractor.length),
-                thumbnailUrl = extractor.thumbnails.first().url,
+                thumbnailUrl = extractor.thumbnails.firstOrNull()?.url.orEmpty(),
                 audioStreams = extractor.audioStreams()
                     .filter { stream -> stream.isUrl() && stream.format != null }
                     .map { stream ->

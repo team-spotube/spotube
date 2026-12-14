@@ -51,14 +51,15 @@ actual class NewPipeService {
 
             results.items.mapNotNull { item ->
                 if (item is StreamInfoItem) {
+                    // One unusable result is skipped rather than throwing away the whole page.
+                    val id = Url(item.url).parameters["v"] ?: return@mapNotNull null
                     VideoSearchResult(
-                        id = Url(item.url).parameters["v"]
-                            ?: throw IllegalArgumentException("Invalid YouTube URL: ${item.url}"),
+                        id = id,
                         title = item.name,
                         url = item.url,
                         uploader = item.uploaderName,
                         durationMs = secondsToMs(item.duration),
-                        thumbnailUrl = item.thumbnails.first().url)
+                        thumbnailUrl = item.thumbnails.firstOrNull()?.url.orEmpty())
                 } else {
                     null
                 }
@@ -138,7 +139,7 @@ actual class NewPipeService {
                 url = extractor.url,
                 uploader = extractor.uploaderName,
                 durationMs = secondsToMs(extractor.length),
-                thumbnailUrl = extractor.thumbnails.first().url,
+                thumbnailUrl = extractor.thumbnails.firstOrNull()?.url.orEmpty(),
                 // fallback to video streams if no audio streams are available
                 audioStreams = audioStreams.ifEmpty {
                     logger.w {
