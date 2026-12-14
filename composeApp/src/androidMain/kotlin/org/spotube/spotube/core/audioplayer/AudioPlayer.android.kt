@@ -43,6 +43,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_HAND_OVER
+import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_HAND_OVER_LEAD
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
 import org.spotube.spotube.core.audioplayer.output.AndroidAudioOutputs
 import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
@@ -952,7 +953,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         const val DUCK_VOLUME_MULTIPLIER = 0.2f
 
         /** How early the hand-over begins: time to line the tail up with the main player. */
-        val TAIL_START_LEAD = 5.seconds
+        val TAIL_START_LEAD = CROSSFADE_HAND_OVER_LEAD
 
         /** How far ahead of the main player the tail is parked before it's started. */
         const val TAIL_PARK_AHEAD_MS = 800L

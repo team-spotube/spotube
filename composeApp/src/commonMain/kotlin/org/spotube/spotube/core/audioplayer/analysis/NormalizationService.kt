@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import co.touchlab.kermit.Logger
+import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_HAND_OVER_LEAD
+import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_PREPARE_LEAD
+import org.spotube.spotube.core.audioplayer.crossfade.MAX_FOLLOWED_FADE
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.TrackGainSource
@@ -173,8 +176,15 @@ class NormalizationService(
     private fun rampCurrentTrack(url: String, fromGain: Float, toGain: Float, target: Double) {
         val duration = audioPlayer.durationFlow.value
         val position = audioPlayer.positionFlow.value
-        // Don't adjust gain right as a crossfade is about to happen.
-        if (duration > Duration.ZERO && duration - position < RAMP_END_GUARD) return
+        // Don't adjust gain while a crossfade of this very track is being prepared or running:
+        // the tail captured the track's gain when it was built, and the main player's volume is
+        // re-sent on every ramp step, so changing it mid-fade jumps the outgoing track's loudness.
+        // The whole span (the tail is opened CROSSFADE_PREPARE_LEAD before the fade window, which
+        // may start MAX_FOLLOWED_FADE before the music ends, and the hand-over parks it seconds
+        // ahead) is wider than the fade itself, hence the sum.
+        if (duration > Duration.ZERO &&
+            duration - position < CROSSFADE_PREPARE_LEAD + MAX_FOLLOWED_FADE + CROSSFADE_HAND_OVER_LEAD
+        ) return
 
         val fromDb = gainToDb(fromGain)
         val toDb = gainToDb(toGain)
@@ -212,7 +222,13 @@ class NormalizationService(
         const val MAX_GAINS = 64
         const val RAMP_STEPS = 16
         val RAMP_STEP_DELAY = 75.milliseconds
-        val RAMP_END_GUARD = 10.seconds
+        /**
+         * How far ahead of the music's end a crossfade can already be in motion: the tail is
+         * prepared CROSSFADE_PREPARE_LEAD before the fade window (which the plan may start
+         * MAX_FOLLOWED_FADE before the music ends) and, on the platform with the longest hand-over
+         * lead, parked CROSSFADE_HAND_OVER_LEAD ahead of the crossing.
+         */
+        val RAMP_END_GUARD = CROSSFADE_PREPARE_LEAD + MAX_FOLLOWED_FADE + CROSSFADE_HAND_OVER_LEAD
         const val RAMP_IMMEDIATE_THRESHOLD_DB = 0.3
     }
 }
