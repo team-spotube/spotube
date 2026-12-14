@@ -20,7 +20,9 @@ package org.spotube.spotube.core.zipline.host_apis
 import kotlinx.coroutines.runBlocking
 import org.spotube.plugin_interfaces.host_apis.HttpMethod
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RealHttpClientAPITest {
@@ -34,5 +36,25 @@ class RealHttpClientAPITest {
             }
             assertTrue(error.message?.contains(badUrl) == true)
         }
+    }
+
+    @Test
+    fun formatHttpRequestLogOmitsHeadersAndBodyAndRedactsSensitiveQueryParams() {
+        val formatted = formatHttpRequestLog(
+            HttpMethod.Post,
+            "https://api.example.com/v1/query?page=2&access_token=secret123&api_key=k456&sort=asc",
+        )
+        assertEquals(
+            "[POST] https://api.example.com/v1/query?page=2&access_token=<redacted>&api_key=<redacted>&sort=asc",
+            formatted,
+        )
+        assertFalse("secret123" in formatted)
+        assertFalse("k456" in formatted)
+    }
+
+    @Test
+    fun redactUrlForLogLeavesUrlsWithoutQueryUntouched() {
+        val url = "https://api-partner.spotify.com/pathfinder/v2/query"
+        assertEquals(url, redactUrlForLog(url))
     }
 }

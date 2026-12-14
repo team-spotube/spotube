@@ -283,7 +283,9 @@ class PluginViewModel(
                     abilitySelection(PluginAbility.LYRICS, snapshot.lyricsPlugins),
                     abilitySelection(PluginAbility.SCROBBLE, snapshot.scrobblePlugins)),
                 pendingPlugin = snapshot.pendingPlugin,
-                pendingPluginLogoPath = snapshot.pendingPlugin?.entry?.id?.let { getLogoPath(it) },
+                pendingPluginLogoPath = snapshot.pendingPlugin?.let { pending ->
+                    pending.previewLogoPath ?: getLogoPath(pending.entry.id)
+                },
                 urlInput = screen.urlInput,
                 urlError = screen.urlError,
                 isLoadingUrl = screen.isLoadingUrl,
@@ -335,10 +337,7 @@ class PluginViewModel(
             }
     }
 
-    private fun getLogoPath(pluginId: String): Path? {
-        val path = pluginManager.pluginsDirPath / pluginId.toPath() / "logo.png".toPath()
-        return if (FileSystem.SYSTEM.exists(path)) path else null
-    }
+    private fun getLogoPath(pluginId: String): Path? = pluginManager.logoPathFor(pluginId)
 
     private fun findAbilityForPlugin(pluginId: String): PluginAbility? {
         val state = pluginManagerSnapshot.value.state as? PluginManagerStates.Data
