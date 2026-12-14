@@ -666,6 +666,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (released) return
             val seconds = start.inWholeMilliseconds / 1000.0
             player.media().play(item.toMrl(), ":start-time=$seconds")
+            // From the first sample: the tail is prepared before the main player reaches the
+            // hand-over, and both must run at the user's rate for the crossing to line up (the
+            // main player's rate is already the user's).
+            if (speed != 1f) player.controls().setRate(speed)
         }
 
         override suspend fun pause() {
