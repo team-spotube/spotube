@@ -68,6 +68,13 @@ internal class StreamProxy(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val isCachingEnabled: () -> Boolean,
     private val activePort: () -> Int?,
+    /**
+     * Whether a LAN client presenting this device id may use the media endpoints. Loopback is
+     * always allowed (the player's own requests); while remote control is on the proxy binds
+     * 0.0.0.0 for /control, and without this check the media endpoints would be open to the LAN.
+     * Denies by default: a caller that wants LAN access has to say which devices may have it.
+     */
+    private val isLanClientAllowed: (deviceId: String?) -> Boolean = { false },
     private val scope: CoroutineScope): KoinComponent {
     val logger by injectLogger<StreamProxy>()
 
@@ -88,7 +95,30 @@ internal class StreamProxy(
             ?.track
     }
 
+    /**
+     * Answers a media request from this machine always (the player's own proxy URLs), and one from
+     * the LAN only for a device the user allowed for remote control. Returns true when the request
+     * was refused (so callers just `return`).
+     */
+    private suspend fun ApplicationCall.rejectIfLanClientNotAllowed(): Boolean {
+        val remote = request.local.remoteHost
+        if (remote == null || isLoopbackHost(remote)) return false
+        val deviceId = request.headers["X-Device-Id"]
+        if (deviceId != null && isLanClientAllowed(deviceId)) return false
+        logger.w { "Refusing media request from LAN host $remote (device=${deviceId ?: "none"})" }
+        respond(HttpStatusCode.Forbidden, "Not allowed")
+        return true
+    }
+
+    private fun isLoopbackHost(host: String): Boolean {
+        val trimmed = host.trim().removePrefix("[").removeSuffix("]")
+        return trimmed == "127.0.0.1" || trimmed == "localhost" ||
+            trimmed == "0:0:0:0:0:0:0:1" || trimmed == "::1" ||
+            trimmed.startsWith("127.") || trimmed.startsWith("::ffff:127.")
+    }
+
     suspend fun handleStreamRequest(call: ApplicationCall, requestMethod: HttpMethod) {
+        if (call.rejectIfLanClientNotAllowed()) return
         val trackId = call.parameters["trackId"]?.trim().orEmpty()
         if (trackId.isBlank()) {
             logger.w { "Rejecting /stream request with missing track id" }
@@ -150,6 +180,7 @@ internal class StreamProxy(
     }
 
     suspend fun handleManifestRequest(call: ApplicationCall) {
+        if (call.rejectIfLanClientNotAllowed()) return
         val trackId = call.parameters["trackId"]?.trim().orEmpty()
         if (trackId.isBlank()) {
             logger.w { "Rejecting /manifest request with missing track id" }
@@ -174,6 +205,7 @@ internal class StreamProxy(
     }
 
     suspend fun handleSegmentRequest(call: ApplicationCall) {
+        if (call.rejectIfLanClientNotAllowed()) return
         val trackId = call.parameters["trackId"]?.trim().orEmpty()
         val segmentUrl = call.parameters["url"]?.let { decodeUrl(it) }
 

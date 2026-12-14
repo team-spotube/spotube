@@ -54,13 +54,24 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 
+/**
+ * The proxy port the local server last bound. [LocalServer] writes it whenever it (re)binds, and
+ * anything that builds a proxy URL (the player queue) reads it instead of assuming the configured
+ * one: a taken preferred port is answered with an OS-assigned one the settings never learn about.
+ * It is a separate single so the queue can read it without a dependency cycle through the server.
+ */
+class ProxyPortHolder {
+    val port = MutableStateFlow<Int?>(null)
+}
+
 class LocalServer(
     settingsViewModel: SettingsViewModel,
     private val streamingUrlRepository: StreamingUrlRepository,
     private val audioPlayerQueue: AudioPlayerQueue,
     private val cacheManager: CacheManager,
     private val remoteControlHandler: RemoteControlHandler,
-    httpClientFactory: HttpClientFactory) : KoinComponent {
+    httpClientFactory: HttpClientFactory,
+    private val proxyPort: ProxyPortHolder = ProxyPortHolder()) : KoinComponent {
 
     val logger by injectLogger<LocalServer>()
     private val httpClient = httpClientFactory.create {
@@ -98,6 +109,16 @@ class LocalServer(
             audioPlayerQueue = audioPlayerQueue,
             isCachingEnabled = { cachedCacheEnabled.value },
             activePort = { activePort.value },
+            // The media endpoints exist for this machine's player. With remote control on the
+            // server binds 0.0.0.0 for /control, so keep the media routes to loopback and to
+            // devices the user has paired.
+            isLanClientAllowed = { deviceId ->
+                val settings = settingsViewModel.settingsState.value
+                settings != null &&
+                    settings.allowRemoteControl &&
+                    deviceId != null &&
+                    deviceId in settings.allowedRemoteDevices
+            },
             scope = scope)
     }
 
@@ -173,6 +194,7 @@ class LocalServer(
             serverState.value = bound.engine
             activePort.value = bound.port
             activeHost.value = host
+            proxyPort.port.value = bound.port
             logger.i { "Playback proxy server started at ${baseUrl.value ?: "http://$host:${bound.port}"}" }
         }
     }
@@ -191,6 +213,7 @@ class LocalServer(
         serverState.value = null
         activePort.value = null
         activeHost.value = null
+        proxyPort.port.value = null
     }
 
     private fun Application.configureRoutes() {

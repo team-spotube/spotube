@@ -344,7 +344,8 @@ val sharedModules = module {
     }
     singleOf(::CacheManager)
     singleOf(::AlternativeTracksRepository)
-    singleOf(::LocalServer) withOptions {
+    single { org.spotube.spotube.core.server.ProxyPortHolder() }
+    single { LocalServer(get(), get(), get(), get(), get(), get(), get<org.spotube.spotube.core.server.ProxyPortHolder>()) } withOptions {
         createdAtStart()
     }
     single { RemoteControlHandler(get(), get(), get(), get()) }
@@ -363,7 +364,7 @@ val sharedModules = module {
     }
     singleOf(::AudioPlayerQueueRepository) { bind<QueueStateRepository>() }
     single<AudioPlayerQueue> {
-        DeviceAudioPlayerQueue(get(), get(), get(), get(), get())
+        DeviceAudioPlayerQueue(get(), get(), get(), get(), get(), get<org.spotube.spotube.core.server.ProxyPortHolder>().port)
     }
 
     single { DiscordRpcService(get(), get()) } withOptions { createdAtStart() }
