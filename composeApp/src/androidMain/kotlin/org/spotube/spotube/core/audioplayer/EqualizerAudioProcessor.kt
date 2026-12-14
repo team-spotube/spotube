@@ -75,6 +75,9 @@ internal class EqualizerAudioProcessor : BaseAudioProcessor() {
     private var streamStartUs = 0L
     private var framesSinceFlush = 0L
 
+    /** The media period of the stream in [streamStartUs]; audio thread only. */
+    private var lastPeriodUid: Any? = null
+
     /** Applies [envelope] to the stream playing now (until the next flush). */
     fun setEnvelope(envelope: GainEnvelope?) {
         this.envelope = envelope
@@ -181,15 +184,30 @@ internal class EqualizerAudioProcessor : BaseAudioProcessor() {
         framesSinceFlush = 0
         streamStartUs = streamMetadata.positionOffsetUs.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(0) ?: 0
         // A new stream: the old one's gain doesn't apply to it, except the armed fade-in, which
-        // belongs to the start of the next track. It stays armed (ExoPlayer flushes more than once
-        // when it jumps to a track) until the crossfade ends with clearEnvelopes().
-        envelope = armed?.takeIf { streamStartUs < ARMED_START_LIMIT_US }
+        // belongs to the start of the *next track*. It stays armed (ExoPlayer flushes more than
+        // once when it jumps to a track) until the crossfade ends with clearEnvelopes().
+        //
+        // Which stream this is comes from the media period it carries, not from where it starts:
+        // positionOffsetUs is the stream's position in the timeline, so it only reads as "the
+        // track's first sample" for the very first track of a playlist — a seek or the second
+        // track would look like the middle of one. A different period means a track change
+        // (armed fade-in applies); the same one means a seek or a reconfiguration, and an
+        // envelope the crossfade set for the track survives it, since it is position-based.
+        val trackChanged = streamMetadata.periodUid?.let { it != lastPeriodUid }
+            ?: (streamStartUs < ARMED_START_LIMIT_US)
+        lastPeriodUid = streamMetadata.periodUid
+        when {
+            armed != null && trackChanged -> envelope = armed
+            !trackChanged && envelope != null -> Unit
+            else -> envelope = null
+        }
     }
 
     override fun onReset() {
         dsp = null
         framesSinceFlush = 0
         streamStartUs = 0
+        lastPeriodUid = null
     }
 
     private companion object {
