@@ -50,18 +50,7 @@ class RealHttpClientAPI : HttpClientAPI, KoinComponent {
         ) {
             "HttpClientAPI requires an absolute http(s) URL: $url"
         }
-        logger.i {
-            buildString {
-                append("[${method.name.uppercase()}] $url\n")
-                append("Headers:\n")
-                requestHeaders?.forEach { (key, value) ->
-                    append("  $key: $value\n")
-                }
-                body?.let {
-                    append("Body: $it\n")
-                }
-            }
-        }
+        logger.d { formatHttpRequestLog(method, url) }
         if (method == HttpMethod.Get && isSharedGitHubRequest(url, requestHeaders)) return gitHubGet(url)
 
         val res = httpClient.request {
@@ -117,7 +106,7 @@ class RealHttpClientAPI : HttpClientAPI, KoinComponent {
                 body = res.body,
             )
         } catch (e: GitHubRateLimitedException) {
-            logger.w { "Held back plugin GitHub request (rate limit, ${e.retryAfterSeconds}s): $url" }
+            logger.w { "Held back plugin GitHub request (rate limit, ${e.retryAfterSeconds}s): ${redactUrlForLog(url)}" }
             HttpResponse(
                 statusCode = 429,
                 headers = mapOf("Content-Type" to "application/json", "Retry-After" to e.retryAfterSeconds.toString()),
@@ -125,4 +114,23 @@ class RealHttpClientAPI : HttpClientAPI, KoinComponent {
             )
         }
     }
+}
+
+private val SENSITIVE_QUERY_PARAM = Regex(
+    "(?i)(^|[&?])([^=&]*(?:token|auth|key|secret|password|passwd|cookie|session|sig|signature|credential)[^=&]*)=([^&#]*)"
+)
+
+/** Formats a plugin HTTP request for logs without headers, body, or sensitive query values. */
+internal fun formatHttpRequestLog(method: HttpMethod, url: String): String =
+    "[${method.name.uppercase()}] ${redactUrlForLog(url)}"
+
+internal fun redactUrlForLog(url: String): String {
+    val queryStart = url.indexOf('?')
+    if (queryStart < 0) return url
+    val base = url.substring(0, queryStart)
+    val rest = url.substring(queryStart)
+    val redacted = SENSITIVE_QUERY_PARAM.replace(rest) { match ->
+        "${match.groupValues[1]}${match.groupValues[2]}=<redacted>"
+    }
+    return base + redacted
 }
