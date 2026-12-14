@@ -39,6 +39,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
@@ -65,14 +67,20 @@ class RealWebSocketAPI(
 
     @Volatile
     private var defaultWsClient: HttpClient? = null
+    private val defaultClientLock = Mutex()
 
-    private fun getOrCreateDefaultClient(): HttpClient {
+    private suspend fun getOrCreateDefaultClient(): HttpClient {
         defaultWsClient?.let { return it }
-        val created = httpClientFactory.create {
-            install(WebSockets)
+        // One at a time: two plugins connecting at once would each build a client and only one of
+        // them would ever be closed.
+        return defaultClientLock.withLock {
+            defaultWsClient?.let { return@withLock it }
+            val created = httpClientFactory.create {
+                install(WebSockets)
+            }
+            defaultWsClient = created
+            created
         }
-        defaultWsClient = created
-        return created
     }
 
     override suspend fun connect(

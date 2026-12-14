@@ -302,7 +302,11 @@ class DownloadManager(
             val writtenBytes = fileSystem.metadataOrNull(stagedPath)?.size
             logger.i { "[Download ${item.id}] staged $stagedPath ($writtenBytes bytes, expected $totalSize)" }
             if (totalSize > 0 && writtenBytes != null && writtenBytes != totalSize) {
+                // A short file is not a song: keeping it would put a truncated download in the
+                // library as "Completed". Fail it, so the user can retry from scratch.
                 logger.w { "[Download ${item.id}] SIZE MISMATCH: wrote $writtenBytes bytes, server reported $totalSize" }
+                throw DownloadException(
+                    getString(Res.string.downloads_error_size_mismatch, writtenBytes))
             }
 
             // Write native metadata & cover art onto the local staged file BEFORE copying to the
