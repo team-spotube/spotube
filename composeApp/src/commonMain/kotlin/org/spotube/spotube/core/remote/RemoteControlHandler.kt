@@ -30,7 +30,13 @@ import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
-import kotlin.coroutines.resume
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.coroutineScope
@@ -39,7 +45,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koin.core.component.KoinComponent
@@ -60,7 +65,16 @@ class RemoteControlHandler(
         encodeDefaults = true
     }
 
+    /**
+     * Resolutions keyed by request id. Written from a WebSocket handler thread (a connection
+     * waiting for permission) and read from the UI (the user's answer), so every access goes
+     * through [pendingRequestLock].
+     */
     private val pendingRequestResolutions = mutableMapOf<String, (ConnectionRequestResponse) -> Unit>()
+    private val pendingRequestLock = Mutex()
+
+    /** Answers come from UI click handlers, which can't suspend: hand them to the main dispatcher. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     suspend fun handleConnection(session: WebSocketServerSession) {
         val settings = settingsRepository.userSettings.first()
@@ -132,20 +146,29 @@ class RemoteControlHandler(
     }
 
     fun resolveConnectionRequest(sessionId: String, response: ConnectionRequestResponse) {
-        pendingRequestResolutions.remove(sessionId)?.invoke(response)
+        scope.launch { resolveConnectionRequestNow(sessionId, response) }
+    }
+
+    private suspend fun resolveConnectionRequestNow(sessionId: String, response: ConnectionRequestResponse) {
+        val resolution = pendingRequestLock.withLock { pendingRequestResolutions.remove(sessionId) }
+        resolution?.invoke(response)
     }
 
     private suspend fun waitForRequestResolution(sessionId: String): ConnectionRequestResponse {
-        return suspendCancellableCoroutine { continuation ->
-            pendingRequestResolutions[sessionId] = { response ->
-                if (continuation.isActive) {
-                    continuation.resume(response)
-                }
+        // Nobody has to answer for ever: an ignored prompt denies after this, so a misbehaving
+        // or abandoned connection can't hold its session open indefinitely.
+        return withTimeoutOrNull(PERMISSION_PROMPT_TIMEOUT_MS) {
+            val answer = CompletableDeferred<ConnectionRequestResponse>()
+            val resolution: (ConnectionRequestResponse) -> Unit =
+                { response -> answer.complete(response) }
+            // Registered before waiting for the answer, so one that already arrived is never lost.
+            pendingRequestLock.withLock { pendingRequestResolutions[sessionId] = resolution }
+            try {
+                answer.await()
+            } finally {
+                pendingRequestLock.withLock { pendingRequestResolutions.remove(sessionId) }
             }
-            continuation.invokeOnCancellation {
-                pendingRequestResolutions.remove(sessionId)
-            }
-        }
+        } ?: ConnectionRequestResponse.Deny
     }
 
     private suspend fun handleControlLoop(session: WebSocketServerSession) {
@@ -444,6 +467,9 @@ private const val COLLECTION_PLAYLIST_PREFIX = "spotube://playlist/"
 private const val COLLECTION_ALBUM_PREFIX = "spotube://album/"
 private const val COLLECTION_ARTIST_TOP_PREFIX = "spotube://artist/"
 private const val COLLECTION_SAVED_TRACKS = "spotube://saved_tracks"
+
+/** How long a waiting connection may hold its permission prompt open before it is denied. */
+private const val PERMISSION_PROMPT_TIMEOUT_MS = 120_000L
 
 enum class RemoteCollectionAction {
     Play,
