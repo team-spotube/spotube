@@ -42,6 +42,7 @@ import org.spotube.spotube.resources.iconsax.BrandBuyMeACoffee
 import org.spotube.spotube.resources.iconsax.BrandOpencollective
 import org.spotube.spotube.resources.iconsax.BrandPatreon
 import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxShare
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
@@ -57,6 +58,8 @@ import spotube.composeapp.generated.resources.welcome_donate_bmac_subtitle
 import spotube.composeapp.generated.resources.welcome_donate_bmac_title
 import spotube.composeapp.generated.resources.welcome_donate_opencollective_subtitle
 import spotube.composeapp.generated.resources.welcome_donate_opencollective_title
+import spotube.composeapp.generated.resources.welcome_donate_threads_subtitle
+import spotube.composeapp.generated.resources.welcome_donate_threads_title
 import spotube.composeapp.generated.resources.welcome_donate_patreon_subtitle
 import spotube.composeapp.generated.resources.welcome_donate_patreon_title
 
@@ -80,14 +83,20 @@ val donationOptions: List<DonationOption> = listOf(
         id = "buymeacoffee",
         title = Res.string.welcome_donate_bmac_title,
         subtitle = Res.string.welcome_donate_bmac_subtitle,
-        url = "https://www.buymeacoffee.com/krtirtho",
+        url = "https://buymeacoffee.com/ejjat",
         icon = Iconsax.BrandBuyMeACoffee),
     DonationOption(
         id = "opencollective",
         title = Res.string.welcome_donate_opencollective_title,
         subtitle = Res.string.welcome_donate_opencollective_subtitle,
         url = "https://opencollective.com/spotube",
-        icon = Iconsax.BrandOpencollective))
+        icon = Iconsax.BrandOpencollective),
+    DonationOption(
+        id = "threads",
+        title = Res.string.welcome_donate_threads_title,
+        subtitle = Res.string.welcome_donate_threads_subtitle,
+        url = "https://www.threads.com/@ezat.09",
+        icon = Iconsax.IconsaxShare))
 
 /** Minimum time between two automatic support reminders. */
 const val SupportReminderIntervalMillis: Long = 7L * 24 * 60 * 60 * 1000

@@ -880,6 +880,8 @@
     <string name="welcome_donate_opencollective_title">Open Collective</string>
     <string name="welcome_donate_opencollective_tag">Community Fund</string>
     <string name="welcome_donate_opencollective_subtitle">Transparent, community-governed financial backing</string>
+    <string name="welcome_donate_threads_title">Threads</string>
+    <string name="welcome_donate_threads_subtitle">Follow @ezat.09 for updates and say hi</string>
     <string name="welcome_donate_thanks">Thank you from the bottom of our hearts for believing in open music.</string>
     <string name="welcome_donate_optional">Supporting is completely optional — Spotube stays free either way.</string>
     <string name="welcome_donate_action">Sponsor</string>
