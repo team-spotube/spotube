@@ -49,6 +49,14 @@ sealed interface AppUpdateInstallState {
     data object Failed : AppUpdateInstallState
 }
 
+/** The outcome of the last manual "Check for updates" press, shown in Settings. */
+sealed interface AppUpdateCheckState {
+    data object Idle : AppUpdateCheckState
+    data object Checking : AppUpdateCheckState
+    data object UpToDate : AppUpdateCheckState
+    data object Failed : AppUpdateCheckState
+}
+
 /**
  * Checks the download repository's `version.json` ([APP_UPDATE_MANIFEST_URL]) for a newer app version on startup and
  * exposes it for [AppUpdateDialog]. Where the platform can install packages ([installer], Android) the dialog's
@@ -69,44 +77,69 @@ class AppUpdateService(
     private val _installState = MutableStateFlow<AppUpdateInstallState>(AppUpdateInstallState.Idle)
     val installState: StateFlow<AppUpdateInstallState> = _installState.asStateFlow()
 
+    private val _checkState = MutableStateFlow<AppUpdateCheckState>(AppUpdateCheckState.Idle)
+    val checkState: StateFlow<AppUpdateCheckState> = _checkState.asStateFlow()
+
     init {
         scope.launch {
-            checkForUpdate()
+            checkForUpdate(manual = false)
         }
     }
 
-    private suspend fun checkForUpdate() {
+    /** The Settings "Check for updates" button: ignores the auto-check switch and any ignored version. */
+    fun checkNow() {
+        if (_checkState.value == AppUpdateCheckState.Checking) return
+        _checkState.value = AppUpdateCheckState.Checking
+        scope.launch {
+            _checkState.value = checkForUpdate(manual = true)
+        }
+    }
+
+    /**
+     * Fetches the manifest and, when a newer version is offered, publishes it as [availableUpdate].
+     * Returns [AppUpdateCheckState.UpToDate] or [AppUpdateCheckState.Failed] for the manual check to show,
+     * [AppUpdateCheckState.Idle] when nothing is to be said (the update dialog speaks for itself).
+     */
+    private suspend fun checkForUpdate(manual: Boolean): AppUpdateCheckState {
         try {
             // Read directly from DataStore so the check honors persisted preferences,
             // rather than the repository StateFlow's default value during startup.
             val settings = settingsRepository.getCurrentSettings()
-            if (!settings.autoCheckForUpdates) return
+            if (!manual && !settings.autoCheckForUpdates) return AppUpdateCheckState.Idle
 
             val currentVersion = AppReleaseSelector.parseTag(AppBuildInfo.VERSION)
-                ?: return logger.w { "Ignoring update check for invalid app version: ${AppBuildInfo.VERSION}" }
+            if (currentVersion == null) {
+                logger.w { "Ignoring update check for invalid app version: ${AppBuildInfo.VERSION}" }
+                return AppUpdateCheckState.Failed
+            }
 
             val response = httpClientFactory.default.get(APP_UPDATE_MANIFEST_URL)
             if (!response.status.isSuccess()) {
-                return logger.w { "Update manifest answered ${response.status}" }
+                logger.w { "Update manifest answered ${response.status}" }
+                return AppUpdateCheckState.Failed
             }
             val manifest = json.decodeFromString<AppUpdateManifest>(response.bodyAsText())
             if (!manifest.hasTrustedUrl) {
-                return logger.w { "Ignoring update manifest with an untrusted url: ${manifest.url}" }
+                logger.w { "Ignoring update manifest with an untrusted url: ${manifest.url}" }
+                return AppUpdateCheckState.Failed
             }
 
             val release = AppReleaseSelector.select(
                 currentVersion,
                 listOf(GitHubRelease(tagName = manifest.version, body = manifest.notes)),
-                settings.ignoredAppUpdateVersion)
-            if (release != null) {
-                _availableUpdate.value = AvailableAppUpdate(
-                    tag = release.tagName,
-                    releaseNotesMarkdown = release.body.orEmpty(),
-                    downloadUrl = manifest.url,
-                    sha256 = manifest.sha256)
-            }
+                if (manual) null else settings.ignoredAppUpdateVersion)
+                ?: return AppUpdateCheckState.UpToDate
+            _availableUpdate.value = AvailableAppUpdate(
+                tag = release.tagName,
+                releaseNotesMarkdown = release.body.orEmpty(),
+                // spotube.apk keeps one url for every release; the query makes GitHub's CDN treat each version as a
+                // new file, so a cached older copy can never fail the checksum.
+                downloadUrl = "${manifest.url}?v=${manifest.version}",
+                sha256 = manifest.sha256)
+            return AppUpdateCheckState.Idle
         } catch (e: Exception) {
             logger.w(e) { "Failed to check for app updates" }
+            return AppUpdateCheckState.Failed
         }
     }
 

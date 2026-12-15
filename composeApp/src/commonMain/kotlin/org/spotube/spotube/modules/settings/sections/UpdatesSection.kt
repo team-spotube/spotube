@@ -18,6 +18,11 @@
 package org.spotube.spotube.modules.settings.sections
 
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.spotube.spotube.modules.settings.components.SettingCardItem
+import org.spotube.spotube.modules.update.AppUpdateCheckState
+import org.spotube.spotube.resources.iconsax.IconsaxInformation
 import org.spotube.spotube.modules.settings.SettingsViewModel
 import org.spotube.spotube.modules.settings.UserSettings
 import org.spotube.spotube.modules.settings.components.SwitchSettingCard
@@ -28,6 +33,13 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.settings_section_updates
 import spotube.composeapp.generated.resources.settings_updates_auto_check_subtitle
 import spotube.composeapp.generated.resources.settings_updates_auto_check_title
+import spotube.composeapp.generated.resources.settings_updates_check_failed
+import spotube.composeapp.generated.resources.settings_updates_check_idle
+import spotube.composeapp.generated.resources.settings_updates_check_title
+import spotube.composeapp.generated.resources.settings_updates_checking
+import spotube.composeapp.generated.resources.settings_updates_current_version_subtitle
+import spotube.composeapp.generated.resources.settings_updates_current_version_title
+import spotube.composeapp.generated.resources.settings_updates_up_to_date
 
 internal fun LazyListScope.updatesSection(
     settings: UserSettings,
@@ -54,6 +66,32 @@ internal fun LazyListScope.updatesSection(
                     }
                 }
             )
+        },
+        {
+            val checkState by settingsViewModel.updateCheckState.collectAsStateWithLifecycle()
+            val checkTitle = stringResource(Res.string.settings_updates_check_title)
+            SettingCardItem(
+                title = checkTitle,
+                subtitle = stringResource(
+                    when (checkState) {
+                        AppUpdateCheckState.Idle -> Res.string.settings_updates_check_idle
+                        AppUpdateCheckState.Checking -> Res.string.settings_updates_checking
+                        AppUpdateCheckState.UpToDate -> Res.string.settings_updates_up_to_date
+                        AppUpdateCheckState.Failed -> Res.string.settings_updates_check_failed
+                    }),
+                icon = { SettingsItemIcon(Iconsax.IconsaxRefreshArrow2, checkTitle) },
+                enabled = checkState != AppUpdateCheckState.Checking,
+                onClick = settingsViewModel::checkForUpdates)
+        },
+        {
+            val versionTitle = stringResource(Res.string.settings_updates_current_version_title)
+            SettingCardItem(
+                title = versionTitle,
+                subtitle = stringResource(
+                    Res.string.settings_updates_current_version_subtitle,
+                    settingsViewModel.appVersion,
+                    settingsViewModel.appBuildNumber),
+                icon = { SettingsItemIcon(Iconsax.IconsaxInformation, versionTitle) })
         }
     )
 }

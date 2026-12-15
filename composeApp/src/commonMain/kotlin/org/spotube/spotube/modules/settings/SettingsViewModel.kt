@@ -25,7 +25,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.spotube.spotube.AppBuildInfo
 import org.spotube.spotube.core.paths.Paths
+import org.spotube.spotube.modules.update.AppUpdateCheckState
+import org.spotube.spotube.modules.update.AppUpdateService
 
 interface SettingsProvider {
     val settingsState: StateFlow<UserSettings?>
@@ -33,9 +36,18 @@ interface SettingsProvider {
 
 class SettingsViewModel(
     private val repository: SettingsRepository,
-    private val paths: Paths
+    private val paths: Paths,
+    private val appUpdateService: AppUpdateService
 ) : ViewModel(), SettingsProvider {
     override val settingsState = repository.userSettings
+
+    /** The version this build reports, as `6.2.1` and its build number. */
+    val appVersion: String = AppBuildInfo.VERSION
+    val appBuildNumber: Int = AppBuildInfo.BUILD_NUMBER
+
+    val updateCheckState: StateFlow<AppUpdateCheckState> = appUpdateService.checkState
+
+    fun checkForUpdates() = appUpdateService.checkNow()
 
     private val _isEqualizerOpen = MutableStateFlow(false)
     val isEqualizerOpen: StateFlow<Boolean> = _isEqualizerOpen.asStateFlow()

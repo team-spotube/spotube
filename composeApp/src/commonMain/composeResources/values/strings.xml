@@ -487,6 +487,13 @@
 
     <string name="settings_updates_auto_check_title">Automatically check for updates</string>
     <string name="settings_updates_auto_check_subtitle">Look for new Spotube releases in the background.</string>
+    <string name="settings_updates_check_title">Check for updates</string>
+    <string name="settings_updates_check_idle">Look for a newer version now</string>
+    <string name="settings_updates_checking">Checking…</string>
+    <string name="settings_updates_up_to_date">You’re on the latest version</string>
+    <string name="settings_updates_check_failed">Couldn’t check for updates. Check your connection and try again.</string>
+    <string name="settings_updates_current_version_title">Current version</string>
+    <string name="settings_updates_current_version_subtitle">%1$s (build %2$d)</string>
 
     <string name="settings_plugins_manage_title">Manage Plugins</string>
     <string name="settings_plugins_manage_subtitle">Manage your plugins</string>
