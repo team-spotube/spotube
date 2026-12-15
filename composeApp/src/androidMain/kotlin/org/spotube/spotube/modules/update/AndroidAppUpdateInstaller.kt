@@ -80,10 +80,9 @@ class AndroidAppUpdateInstaller(
     }
 
     private suspend fun download(url: String, target: File, sha256: String?, onProgress: (Float) -> Unit) {
-        // A ~80 MB download on a slow link must not hit a whole-request cap.
+        // No request timeout (the default): an ~80 MB download on a slow link must not hit a whole-request cap.
         val client = httpClientFactory.create {
             install(HttpTimeout) {
-                requestTimeoutMillis = HttpTimeout.INFINITE_TIMEOUT_MS
                 socketTimeoutMillis = SOCKET_TIMEOUT_MS
             }
         }
