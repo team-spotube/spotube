@@ -26,7 +26,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -220,8 +219,8 @@ fun UnfoldAlertDialog(
  */
 @Composable
 fun AppMarkdown(content: String, modifier: Modifier = Modifier) {
-    val text = MillenniumTheme.colors.text
-    CompositionLocalProvider(LocalContentColor provides text) {
-        Markdown(content = content, colors = markdownColor(text = text), modifier = modifier)
-    }
+    Markdown(
+        content = content,
+        colors = markdownColor(text = MillenniumTheme.colors.text),
+        modifier = modifier)
 }
