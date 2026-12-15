@@ -1078,6 +1078,8 @@
 
     <!-- Settings: audio format/quality labels -->
     <string name="settings_audio_format_label">%1$s in %2$s</string>
+    <string name="settings_download_format_m4a">M4A (AAC) – plays everywhere</string>
+    <string name="settings_download_format_webm">WebM (Opus) – smaller files</string>
     <string name="settings_audio_quality_lossy">%1$d kbps</string>
     <string name="settings_audio_quality_lossless">%1$s kHz • %2$d ch</string>
     <string name="search_error_no_metadata_plugin">No metadata plugin selected</string>

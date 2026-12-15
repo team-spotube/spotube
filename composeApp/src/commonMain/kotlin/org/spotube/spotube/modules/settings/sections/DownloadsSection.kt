@@ -73,11 +73,10 @@ internal fun LazyListScope.downloadsSection(
     settingsViewModel: SettingsViewModel,
     includeHeader: Boolean = true
 ) {
-    val downloadFormats = availableAudioFormats(settings.downloadMusicFormat, downloadFormatPresets)
-    val downloadQualities = availableAudioQualities(
-        format = settings.downloadMusicFormat,
-        current = settings.downloadMusicQuality
-    )
+    val downloadFormat = settings.downloadMusicFormat.normalizedForDownload()
+    val downloadQuality = downloadFormat.resolveQuality(settings.downloadMusicQuality)
+    val downloadFormats = availableAudioFormats(downloadFormat, downloadFormatPresets)
+    val downloadQualities = availableAudioQualities(format = downloadFormat, current = downloadQuality)
 
     if (includeHeader) {
         settingsSectionHeader(Res.string.settings_section_downloads)
@@ -135,7 +134,7 @@ internal fun LazyListScope.downloadsSection(
                     title = stringResource(Res.string.settings_download_format_title),
                     subtitle = stringResource(
                         Res.string.settings_download_format_subtitle_current,
-                        settings.downloadMusicFormat.displayLabel()
+                        downloadFormat.downloadDisplayLabel()
                     ),
                     icon = {
                         SettingsItemIcon(
@@ -143,9 +142,9 @@ internal fun LazyListScope.downloadsSection(
                             stringResource(Res.string.settings_download_format_title)
                         )
                     },
-                    selectedOption = settings.downloadMusicFormat,
+                    selectedOption = downloadFormat,
                     options = downloadFormats,
-                    optionLabel = { it.displayLabel() },
+                    optionLabel = { it.downloadDisplayLabel() },
                     onOptionSelected = { format ->
                         settingsViewModel.updateSettings {
                             copy(
@@ -161,7 +160,7 @@ internal fun LazyListScope.downloadsSection(
                     title = stringResource(Res.string.settings_download_quality_title),
                     subtitle = stringResource(
                         Res.string.settings_subtitle_current,
-                        settings.downloadMusicQuality.displayLabel()
+                        downloadQuality.displayLabel()
                     ),
                     icon = {
                         SettingsItemIcon(
@@ -169,7 +168,7 @@ internal fun LazyListScope.downloadsSection(
                             stringResource(Res.string.settings_download_quality_title)
                         )
                     },
-                    selectedOption = settings.downloadMusicQuality,
+                    selectedOption = downloadQuality,
                     options = downloadQualities,
                     optionLabel = { it.displayLabel() },
                     onOptionSelected = { quality ->

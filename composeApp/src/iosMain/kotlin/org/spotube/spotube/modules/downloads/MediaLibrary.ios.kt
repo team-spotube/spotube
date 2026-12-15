@@ -26,6 +26,9 @@ import okio.SYSTEM
 // No system media index to update; files are picked up from the folder directly.
 internal actual fun addToMediaLibrary(path: String) = Unit
 
+internal actual fun downloadedFileExists(location: String): Boolean =
+    FileSystem.SYSTEM.exists(location.toPath())
+
 internal actual fun persistDownloadFolderPermission(directory: PlatformFile) = Unit
 
 internal actual fun saveDownloadFile(

@@ -28,6 +28,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.path
+import java.io.FileNotFoundException
 import okio.FileSystem
 import okio.IOException
 import okio.Path
@@ -42,6 +43,19 @@ internal actual fun addToMediaLibrary(path: String) {
     if (path.startsWith("content:")) return
     val context = GlobalContext.get().get<Context>()
     MediaScannerConnection.scanFile(context, arrayOf(path), null, null)
+}
+
+internal actual fun downloadedFileExists(location: String): Boolean {
+    if (!location.startsWith("content:")) return FileSystem.SYSTEM.exists(location.toPath())
+    val context = GlobalContext.get().get<Context>()
+    return try {
+        context.contentResolver.openAssetFileDescriptor(Uri.parse(location), "r")?.use { true } ?: false
+    } catch (_: FileNotFoundException) {
+        false
+    } catch (_: Exception) {
+        // Anything else (a revoked grant, a busy provider) isn't proof the file is gone: don't re-download.
+        true
+    }
 }
 
 internal actual fun persistDownloadFolderPermission(directory: PlatformFile) {

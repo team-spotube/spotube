@@ -316,6 +316,14 @@ fun AppExpandedPlayer(
         }
     }
 
+    // A finished download whose file was deleted since must not keep saying "Downloaded".
+    LaunchedEffect(playerOptionsUiState.isMoreOptionsSheetOpen, currentDownload?.id, currentDownload?.status) {
+        val download = currentDownload ?: return@LaunchedEffect
+        if (playerOptionsUiState.isMoreOptionsSheetOpen && download.status == DownloadStatus.Completed) {
+            downloadsViewModel.verifyCompleted(download.id)
+        }
+    }
+
     LaunchedEffect(currentTrack?.id, currentDownload?.status) {
         val status = currentDownload?.status ?: return@LaunchedEffect
         if (status == previousDownloadStatus) return@LaunchedEffect
@@ -378,7 +386,16 @@ fun AppExpandedPlayer(
                             onClick = {
                                 when (status) {
                                     DownloadStatus.Completed -> scope.launch {
-                                        snackbarHostState.showSnackbar(getString(Res.string.player_download_already_downloaded))
+                                        if (downloadsViewModel.verifyCompleted(download.id)) {
+                                            snackbarHostState.showSnackbar(getString(Res.string.player_download_already_downloaded))
+                                        } else {
+                                            // The file is gone: download it again.
+                                            currentTrack?.let { track ->
+                                                downloadsViewModel.downloadTrack(track)
+                                                snackbarHostState.showSnackbar(
+                                                    getString(Res.string.player_download_started, track.title))
+                                            }
+                                        }
                                     }
 
                                     is DownloadStatus.Failed, DownloadStatus.Cancelled -> {
