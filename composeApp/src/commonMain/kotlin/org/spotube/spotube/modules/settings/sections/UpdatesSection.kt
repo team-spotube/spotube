@@ -49,50 +49,52 @@ internal fun LazyListScope.updatesSection(
         settingsSectionHeader(Res.string.settings_section_updates)
     }
     settingsSectionCard(
-        items = listOf {
-            SwitchSettingCard(
-                title = stringResource(Res.string.settings_updates_auto_check_title),
-                subtitle = stringResource(Res.string.settings_updates_auto_check_subtitle),
-                icon = {
-                    SettingsItemIcon(
-                        Iconsax.IconsaxRefreshArrow2,
-                        stringResource(Res.string.settings_updates_auto_check_title)
-                    )
-                },
-                checked = settings.autoCheckForUpdates,
-                onCheckedChange = { enabled ->
-                    settingsViewModel.updateSettings {
-                        copy(autoCheckForUpdates = enabled)
+        items = listOf(
+            {
+                SwitchSettingCard(
+                    title = stringResource(Res.string.settings_updates_auto_check_title),
+                    subtitle = stringResource(Res.string.settings_updates_auto_check_subtitle),
+                    icon = {
+                        SettingsItemIcon(
+                            Iconsax.IconsaxRefreshArrow2,
+                            stringResource(Res.string.settings_updates_auto_check_title)
+                        )
+                    },
+                    checked = settings.autoCheckForUpdates,
+                    onCheckedChange = { enabled ->
+                        settingsViewModel.updateSettings {
+                            copy(autoCheckForUpdates = enabled)
+                        }
                     }
-                }
-            )
-        },
-        {
-            val checkState by settingsViewModel.updateCheckState.collectAsStateWithLifecycle()
-            val checkTitle = stringResource(Res.string.settings_updates_check_title)
-            SettingCardItem(
-                title = checkTitle,
-                subtitle = stringResource(
-                    when (checkState) {
-                        AppUpdateCheckState.Idle -> Res.string.settings_updates_check_idle
-                        AppUpdateCheckState.Checking -> Res.string.settings_updates_checking
-                        AppUpdateCheckState.UpToDate -> Res.string.settings_updates_up_to_date
-                        AppUpdateCheckState.Failed -> Res.string.settings_updates_check_failed
-                    }),
-                icon = { SettingsItemIcon(Iconsax.IconsaxRefreshArrow2, checkTitle) },
-                enabled = checkState != AppUpdateCheckState.Checking,
-                onClick = settingsViewModel::checkForUpdates)
-        },
-        {
-            val versionTitle = stringResource(Res.string.settings_updates_current_version_title)
-            SettingCardItem(
-                title = versionTitle,
-                subtitle = stringResource(
-                    Res.string.settings_updates_current_version_subtitle,
-                    settingsViewModel.appVersion,
-                    settingsViewModel.appBuildNumber),
-                icon = { SettingsItemIcon(Iconsax.IconsaxInformation, versionTitle) })
-        }
+                )
+            },
+            {
+                val checkState by settingsViewModel.updateCheckState.collectAsStateWithLifecycle()
+                val checkTitle = stringResource(Res.string.settings_updates_check_title)
+                SettingCardItem(
+                    title = checkTitle,
+                    subtitle = stringResource(
+                        when (checkState) {
+                            AppUpdateCheckState.Idle -> Res.string.settings_updates_check_idle
+                            AppUpdateCheckState.Checking -> Res.string.settings_updates_checking
+                            AppUpdateCheckState.UpToDate -> Res.string.settings_updates_up_to_date
+                            AppUpdateCheckState.Failed -> Res.string.settings_updates_check_failed
+                        }),
+                    icon = { SettingsItemIcon(Iconsax.IconsaxRefreshArrow2, checkTitle) },
+                    enabled = checkState != AppUpdateCheckState.Checking,
+                    onClick = settingsViewModel::checkForUpdates)
+            },
+            {
+                val versionTitle = stringResource(Res.string.settings_updates_current_version_title)
+                SettingCardItem(
+                    title = versionTitle,
+                    subtitle = stringResource(
+                        Res.string.settings_updates_current_version_subtitle,
+                        settingsViewModel.appVersion,
+                        settingsViewModel.appBuildNumber),
+                    icon = { SettingsItemIcon(Iconsax.IconsaxInformation, versionTitle) })
+            }
+        )
     )
 }
 
