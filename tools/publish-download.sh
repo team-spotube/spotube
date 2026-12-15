@@ -2,7 +2,7 @@
 # Publish a built release APK to the download repo that the in-app updater reads.
 #   GH_TOKEN=<github token> tools/publish-download.sh <apk> <version> ["release notes"]
 # spotube.apk is always the latest; spotube_<version>.apk is kept for every release.
-# version.json always points at spotube.apk and carries the APK's sha256.
+# version.json always points at spotube.apk.
 set -euo pipefail
 
 APK=${1:?usage: publish-download.sh <apk> <version> [notes]}
@@ -36,10 +36,9 @@ fi
 
 cp "$APK" "spotube_${VERSION}.apk"
 cp "$APK" spotube.apk
-SHA=$(sha256sum "$APK" | cut -d' ' -f1)
-VERSION="$VERSION" SHA="$SHA" NOTES="$NOTES" RAW="$RAW" python3 - <<'PY'
+VERSION="$VERSION" NOTES="$NOTES" RAW="$RAW" python3 - <<'PY'
 import json, os
-doc = {"version": os.environ["VERSION"], "url": os.environ["RAW"] + "/spotube.apk", "sha256": os.environ["SHA"]}
+doc = {"version": os.environ["VERSION"], "url": os.environ["RAW"] + "/spotube.apk"}
 if os.environ["NOTES"]:
     doc["notes"] = os.environ["NOTES"]
 with open("version.json", "w") as f:
