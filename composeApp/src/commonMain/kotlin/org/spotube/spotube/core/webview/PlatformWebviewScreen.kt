@@ -26,6 +26,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -214,35 +219,51 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
                                 )
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .padding(horizontal = 4.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(AppTheme.colors.surfaceVariant.copy(alpha = 0.5f))
-                                .border(
-                                    BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f)),
-                                    RoundedCornerShape(18.dp)),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            BasicTextField(
-                                value = state.lastLoadedUrl ?: "",
-                                onValueChange = {}, // Read-only
-                                readOnly = true,
-                                singleLine = true,
-                                textStyle = AppTheme.typography.bodyMedium.copy(
-                                    color = AppTheme.colors.onSurface,
-                                    textAlign = TextAlign.Start
-                                ),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                                    .wrapContentHeight(Alignment.CenterVertically)
+                        if (webViewController.showsAddress) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                                    .padding(horizontal = 4.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(AppTheme.colors.surfaceVariant.copy(alpha = 0.5f))
+                                    .border(
+                                        BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f)),
+                                        RoundedCornerShape(18.dp)),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                BasicTextField(
+                                    value = state.lastLoadedUrl ?: "",
+                                    onValueChange = {}, // Read-only
+                                    readOnly = true,
+                                    singleLine = true,
+                                    textStyle = AppTheme.typography.bodyMedium.copy(
+                                        color = AppTheme.colors.onSurface,
+                                        textAlign = TextAlign.Start
+                                    ),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                                        .wrapContentHeight(Alignment.CenterVertically)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = stringResource(Res.string.settings_support_feedback_title),
+                                color = AppTheme.colors.onSurface,
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
                             )
                         }
                     }
                 }
         )
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        // Keeps the page clear of the gesture bar, the keyboard and a notch in landscape; the top bar owns the status bar.
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .clipToBounds()
+        ) {
             WebView(
                 state = state,
                 modifier = Modifier.fillMaxSize(),

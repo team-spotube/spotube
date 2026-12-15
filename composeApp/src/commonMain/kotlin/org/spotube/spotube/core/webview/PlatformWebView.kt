@@ -52,6 +52,9 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
     private var closeJob: Job? = null
     private val _closeCountdown = MutableStateFlow<Int?>(null)
 
+    /** Plugin pages show their address; the feedback form (a page that closes itself) keeps it out of sight. */
+    val showsAddress: Boolean get() = completionUrlMarker == null
+
     /** Seconds until the page closes by itself, or null while no countdown runs. */
     val closeCountdown = _closeCountdown.asStateFlow()
     var currentPluginId: String? = null
