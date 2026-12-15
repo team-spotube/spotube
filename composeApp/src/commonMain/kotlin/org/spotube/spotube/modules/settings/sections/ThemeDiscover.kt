@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.settings.sections
 
+import org.spotube.spotube.core.ui.component.UnfoldDialog
+import org.spotube.spotube.core.ui.component.UnfoldDialogBody
 import org.spotube.spotube.core.ui.theming.appPanelBrush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,8 +45,6 @@ import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogClose
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import org.spotube.millennium.composables.MillenniumDialogHeader
@@ -168,12 +168,12 @@ internal fun ThemeReleasesDialog(
     onDismiss: () -> Unit,
 ) {
     val repo = state.repo ?: return
-    MillenniumDialog(visible = true, onDismissRequest = onDismiss) {
+    UnfoldDialog(visible = true, onDismissRequest = onDismiss) {
         MillenniumDialogHeader {
             MillenniumDialogTitle(repo.fullName)
             MillenniumDialogClose()
         }
-        MillenniumDialogBody {
+        UnfoldDialogBody {
             Column(
                 modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),

@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.settings.sections
 
+import org.spotube.spotube.core.ui.component.UnfoldDialog
+import org.spotube.spotube.core.ui.component.UnfoldDialogBody
 import org.spotube.spotube.core.ui.theming.appPanelBrush
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -71,9 +73,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
 import org.spotube.millennium.composables.MillenniumListTile
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogClose
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import org.spotube.millennium.composables.MillenniumDialogHeader
@@ -389,12 +389,12 @@ private fun ThemeDetailsDialog(
     onSetParameter: (String, String) -> Unit,
     onResetParameters: () -> Unit,
 ) {
-    MillenniumDialog(visible = true, onDismissRequest = onDismiss) {
+    UnfoldDialog(visible = true, onDismissRequest = onDismiss) {
         MillenniumDialogHeader {
             MillenniumDialogTitle(card.displayName())
             MillenniumDialogClose()
         }
-        MillenniumDialogBody {
+        UnfoldDialogBody {
             Column(
                 modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -439,7 +439,7 @@ private fun ThemeDetailsDialog(
 @Composable
 private fun InstallThemeDialog(pending: PendingThemeUi, onConfirm: () -> Unit, onCancel: () -> Unit) {
     val card = pending.card
-    MillenniumDialog(visible = true, onDismissRequest = onCancel) {
+    UnfoldDialog(visible = true, onDismissRequest = onCancel) {
         MillenniumDialogHeader {
             MillenniumDialogTitle(
                 when (pending.kind) {
@@ -450,7 +450,7 @@ private fun InstallThemeDialog(pending: PendingThemeUi, onConfirm: () -> Unit, o
             )
             MillenniumDialogClose()
         }
-        MillenniumDialogBody {
+        UnfoldDialogBody {
             Column(
                 modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

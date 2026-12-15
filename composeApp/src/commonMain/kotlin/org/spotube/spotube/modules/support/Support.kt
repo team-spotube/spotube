@@ -17,10 +17,11 @@
 
 package org.spotube.spotube.modules.support
 
+import org.spotube.spotube.core.ui.component.UnfoldDialog
+import org.spotube.spotube.core.ui.component.UnfoldDialogBody
 import org.spotube.millennium.composables.MillenniumDialogHeader
 import org.spotube.millennium.composables.MillenniumDialogTitle
 import org.spotube.millennium.composables.MillenniumDialogClose
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogDescription
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +48,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
 import org.spotube.spotube.core.ui.theming.AppIcon
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.support_dialog_dismiss
@@ -118,7 +118,7 @@ fun SupportDialog(
     visible: Boolean,
     onDismissRequest: () -> Unit,
     isReminder: Boolean = false) {
-    MillenniumDialog(
+    UnfoldDialog(
         visible = visible,
         onDismissRequest = onDismissRequest,
         modifier = Modifier.safeDrawingPadding()
@@ -127,7 +127,7 @@ fun SupportDialog(
             MillenniumDialogTitle(stringResource(Res.string.support_dialog_title))
             MillenniumDialogClose()
         }
-        MillenniumDialogBody {
+        UnfoldDialogBody {
             MillenniumDialogDescription(stringResource(Res.string.support_dialog_message))
             if (isReminder) {
                 Text(

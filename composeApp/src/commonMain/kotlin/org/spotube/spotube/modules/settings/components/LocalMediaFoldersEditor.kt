@@ -3,6 +3,7 @@
  */
 package org.spotube.spotube.modules.settings.components
 
+import org.spotube.spotube.core.ui.component.UnfoldDialog
 import org.spotube.spotube.core.ui.theming.appBevelBrush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
-import org.spotube.millennium.composables.MillenniumDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -269,7 +269,7 @@ fun LocalMediaFoldersDialogHost(viewModel: LocalMediaFoldersViewModel) {
     val pickerLauncher =
         rememberDirectoryPickerLauncher { directory -> viewModel.addPickedFolder(directory) }
     if (state.isOpen) {
-        MillenniumDialog(
+        UnfoldDialog(
             visible = true,
             onDismissRequest = viewModel::dismiss,
             title = stringResource(Res.string.settings_local_media_folders_title)

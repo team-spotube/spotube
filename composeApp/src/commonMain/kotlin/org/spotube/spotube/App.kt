@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.NavDisplay
 import org.spotube.spotube.core.DebugConfig
@@ -172,6 +174,8 @@ fun App(
         emptyMap()
     }
     val appUpdateService: AppUpdateService = koinInject()
+    // Back from the background: offer a newer version again (see AppUpdateService.onAppResumed).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { appUpdateService.onAppResumed() }
     val pluginUpdateService: PluginUpdateService = koinInject()
     val themeUpdateService: ThemeUpdateService = koinInject()
     val availableThemeUpdate by themeUpdateService.prompt.collectAsStateWithLifecycle()
@@ -278,7 +282,6 @@ fun App(
                         update = update,
                         installState = appUpdateInstallState,
                         onDismiss = appUpdateService::dismissUpdate,
-                        onIgnore = appUpdateService::ignoreUpdate,
                         onUpdate = appUpdateService::installUpdate)
                 }
                 availablePluginUpdate?.let { update ->

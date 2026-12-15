@@ -18,10 +18,11 @@
 package org.spotube.spotube.modules.settings.components
 
 
+import org.spotube.spotube.core.ui.component.UnfoldDialog
+import org.spotube.spotube.core.ui.component.UnfoldDialogBody
 import org.spotube.millennium.composables.MillenniumDialogHeader
 import org.spotube.millennium.composables.MillenniumDialogTitle
 import org.spotube.millennium.composables.MillenniumDialogClose
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import org.spotube.millennium.composables.MillenniumDialogDescription
 import androidx.compose.foundation.layout.Box
@@ -31,7 +32,6 @@ import androidx.compose.ui.Alignment
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
 import org.spotube.millennium.composables.MillenniumRadioGroup
 import org.spotube.millennium.composables.MillenniumSwitch
 import org.spotube.millennium.composables.MillenniumTextField
@@ -149,7 +149,7 @@ internal fun <T> SelectionSettingCard(
 
         if (!isWideLayout && isDialogOpen) {
             val labels = options.map { optionLabel(it) }
-            MillenniumDialog(
+            UnfoldDialog(
                 visible = true,
                 onDismissRequest = { isDialogOpen = false },
                 title = dialogTitle
@@ -244,12 +244,12 @@ internal fun TextInputSettingCard(
             val normalizedValue = normalize(draft)
             val errorMessage = validate(normalizedValue)
 
-            MillenniumDialog(visible = true, onDismissRequest = { isDialogOpen = false }) {
+            UnfoldDialog(visible = true, onDismissRequest = { isDialogOpen = false }) {
                 MillenniumDialogHeader {
                     MillenniumDialogTitle(dialogTitle)
                     MillenniumDialogClose()
                 }
-                MillenniumDialogBody {
+                UnfoldDialogBody {
                     if (dialogDescription != null) {
                         MillenniumDialogDescription(dialogDescription)
                     }
