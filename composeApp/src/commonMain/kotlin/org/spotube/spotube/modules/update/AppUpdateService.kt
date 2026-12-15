@@ -35,7 +35,8 @@ import org.spotube.spotube.AppBuildInfo
 import org.spotube.spotube.core.network.HttpClientFactory
 import org.spotube.spotube.modules.settings.SettingsRepository
 import org.spotube.spotube.openUrlInBrowser
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -141,7 +142,10 @@ class AppUpdateService(
                 return AppUpdateCheckState.Failed
             }
 
-            val response = httpClientFactory.default.get(APP_UPDATE_MANIFEST_URL)
+            // raw.githubusercontent.com keeps a file for 5 minutes; a new query makes it serve the current one, so a
+            // release shows up right after it is published.
+            val response = httpClientFactory.default.get(
+                "$APP_UPDATE_MANIFEST_URL?t=${Clock.System.now().toEpochMilliseconds()}")
             if (!response.status.isSuccess()) {
                 logger.w { "Update manifest answered ${response.status}" }
                 return AppUpdateCheckState.Failed
@@ -218,4 +222,4 @@ class AppUpdateService(
     }
 }
 
-private val RECHECK_INTERVAL = 1.minutes
+private val RECHECK_INTERVAL = 15.seconds
