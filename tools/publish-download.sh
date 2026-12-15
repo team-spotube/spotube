@@ -14,6 +14,7 @@ DIR=${DOWNLOAD_REPO_DIR:-/workspace/spotube-download}
 RAW=https://raw.githubusercontent.com/ejjat0909/spotube-download/main
 
 [ -f "$APK" ] || { echo "no such apk: $APK" >&2; exit 1; }
+APK=$(cd "$(dirname "$APK")" && pwd)/$(basename "$APK") # absolute: the script changes directory below
 
 # The token only travels as a header of the git commands below; it is never written to a remote or config.
 git_auth() { git -c http.extraheader="Authorization: Basic $(printf 'ejjat0909:%s' "$GH_TOKEN" | base64 | tr -d '\n')" "$@"; }
