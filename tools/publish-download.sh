@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Publish a built release APK to the download repo that the in-app updater reads.
-#   GH_TOKEN=<github token> tools/publish-download.sh <apk> <version> ["release notes"]
+#   GH_TOKEN=<github token> tools/publish-download.sh <apk> <version> ["one change" ["another change" ...]]
 # spotube.apk is always the latest; spotube_<version>.apk is kept for every release.
-# version.json always points at spotube.apk.
+# version.json always points at spotube.apk; each notes argument becomes one line of its "notes" list
+# (an argument with line breaks becomes several lines). LEGACY_NOTES=1 writes one markdown string instead, for
+# the releases that older apps (before 6.2.4) must still be able to read.
 set -euo pipefail
 
-APK=${1:?usage: publish-download.sh <apk> <version> [notes]}
-VERSION=${2:?usage: publish-download.sh <apk> <version> [notes]}
-NOTES=${3:-}
+APK=${1:?usage: publish-download.sh <apk> <version> [note...]}
+VERSION=${2:?usage: publish-download.sh <apk> <version> [note...]}
+shift 2
+NOTES=$(printf '%s\n' "$@")
 : "${GH_TOKEN:?set GH_TOKEN to a GitHub token with push access}"
 REPO_URL=https://github.com/ejjat0909/spotube-download.git
 DIR=${DOWNLOAD_REPO_DIR:-/workspace/spotube-download}
@@ -36,11 +39,13 @@ fi
 
 cp "$APK" "spotube_${VERSION}.apk"
 cp "$APK" spotube.apk
-VERSION="$VERSION" NOTES="$NOTES" RAW="$RAW" python3 - <<'PY'
+VERSION="$VERSION" NOTES="$NOTES" RAW="$RAW" LEGACY_NOTES="${LEGACY_NOTES:-}" python3 - <<'PY'
 import json, os
 doc = {"version": os.environ["VERSION"], "url": os.environ["RAW"] + "/spotube.apk"}
-if os.environ["NOTES"]:
-    doc["notes"] = os.environ["NOTES"]
+notes = [line.strip() for line in os.environ["NOTES"].splitlines() if line.strip()]
+if notes:
+    # Apps older than 6.2.4 only parse "notes" as one markdown string: LEGACY_NOTES=1 writes that form.
+    doc["notes"] = "\n".join("- " + n for n in notes) if os.environ.get("LEGACY_NOTES") else notes
 with open("version.json", "w") as f:
     json.dump(doc, f, indent=4)
     f.write("\n")

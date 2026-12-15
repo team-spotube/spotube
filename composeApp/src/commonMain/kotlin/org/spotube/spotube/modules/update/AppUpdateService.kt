@@ -156,7 +156,7 @@ class AppUpdateService(
             // Dismissing the dialog never silences a version, so nothing is ignored here.
             val release = AppReleaseSelector.select(
                 currentVersion,
-                listOf(GitHubRelease(tagName = manifest.version, body = manifest.notes)),
+                listOf(GitHubRelease(tagName = manifest.version, body = manifest.notesMarkdown)),
                 null)
             if (release == null) {
                 latestOffer = null

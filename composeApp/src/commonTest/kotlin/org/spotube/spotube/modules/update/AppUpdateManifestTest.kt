@@ -34,7 +34,7 @@ class AppUpdateManifestTest {
     private fun offered(current: String, manifest: AppUpdateManifest, ignored: String? = null) =
         AppReleaseSelector.select(
             assertNotNull(AppReleaseSelector.parseTag(current)),
-            listOf(GitHubRelease(tagName = manifest.version, body = manifest.notes)),
+            listOf(GitHubRelease(tagName = manifest.version, body = manifest.notesMarkdown)),
             ignored)?.tagName
 
     @Test
@@ -42,11 +42,15 @@ class AppUpdateManifestTest {
         val plain = parse("""{"version": "6.2.1", "url": "$repo/spotube_6.2.1.apk"}""")
         assertEquals("6.2.1", plain.version)
         assertNull(plain.sha256)
-        assertNull(plain.notes)
+        assertTrue(plain.notes.isEmpty())
+        assertNull(plain.notesMarkdown)
 
         val full = parse("""{"version":"6.2.1","url":"$repo/a.apk","sha256":"ab12","notes":"Fixes","extra":1}""")
         assertEquals("ab12", full.sha256)
-        assertEquals("Fixes", full.notes)
+        assertEquals(listOf("Fixes"), full.notes)
+
+        val list = parse("""{"version":"6.2.3","url":"$repo/a.apk","notes":["First"," Second ",""]}""")
+        assertEquals("- First\n- Second", list.notesMarkdown)
     }
 
     @Test

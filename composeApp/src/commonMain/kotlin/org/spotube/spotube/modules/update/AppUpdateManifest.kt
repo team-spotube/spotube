@@ -18,6 +18,12 @@
 package org.spotube.spotube.modules.update
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 /** Where this build looks for new versions: a `version.json` in the download repository. */
 internal const val APP_UPDATE_MANIFEST_URL =
@@ -31,14 +37,26 @@ private const val APP_UPDATE_APK_PREFIX = "https://raw.githubusercontent.com/ejj
 
 /**
  * `version.json` of the download repository: `version` and `url` always; `sha256` (hex digest of the APK)
- * and `notes` (markdown) when the publisher adds them.
+ * and `notes` (a list of lines, one per change; a plain string still works) when the publisher adds them.
  */
 @Serializable
 internal data class AppUpdateManifest(
     val version: String,
     val url: String,
     val sha256: String? = null,
-    val notes: String? = null) {
+    @Serializable(with = NotesSerializer::class)
+    val notes: List<String> = emptyList()) {
+    /** [notes] as a markdown bullet list for the update dialog, or null when there are none. */
+    val notesMarkdown: String?
+        get() = notes.map { it.trim() }.filter { it.isNotEmpty() }
+            .takeIf { it.isNotEmpty() }?.joinToString("\n") { "- $it" }
+
     /** True when [url] points into the download repository over https. */
     val hasTrustedUrl: Boolean get() = url.startsWith(APP_UPDATE_APK_PREFIX)
+}
+
+/** Reads `"notes": ["a", "b"]`, and the older `"notes": "a"` as a one-item list. */
+internal object NotesSerializer : JsonTransformingSerializer<List<String>>(ListSerializer(String.serializer())) {
+    override fun transformDeserialize(element: JsonElement): JsonElement =
+        if (element is JsonPrimitive) JsonArray(listOf(element)) else element
 }
