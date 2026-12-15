@@ -22,15 +22,25 @@ import org.spotube.spotube.modules.settings.SettingsViewModel
 import org.spotube.spotube.modules.settings.UserSettings
 import org.spotube.spotube.modules.settings.components.SettingCardItem
 import org.spotube.spotube.modules.settings.components.SwitchSettingCard
+import org.koin.compose.koinInject
+import org.spotube.spotube.core.webview.WebViewController
 import org.spotube.spotube.modules.support.donationOptions
+import org.spotube.spotube.modules.support.openFeedbackForm
+import org.spotube.spotube.modules.support.openFeedbackSheet
 import org.spotube.spotube.modules.support.openDonation
 import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxDocumentText
+import org.spotube.spotube.resources.iconsax.IconsaxEdit
 import org.spotube.spotube.resources.iconsax.IconsaxHeart2
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.settings_section_support
+import spotube.composeapp.generated.resources.settings_support_feedback_subtitle
+import spotube.composeapp.generated.resources.settings_support_feedback_title
 import spotube.composeapp.generated.resources.settings_support_reminders_subtitle
 import spotube.composeapp.generated.resources.settings_support_reminders_title
+import spotube.composeapp.generated.resources.settings_support_requests_subtitle
+import spotube.composeapp.generated.resources.settings_support_requests_title
 
 /** Support settings: the periodic reminder toggle plus the donation destinations. */
 internal fun LazyListScope.supportSection(
@@ -58,6 +68,31 @@ internal fun LazyListScope.supportSection(
                             copy(supportRemindersEnabled = enabled)
                         }
                     })
+            }
+            add {
+                val webViewController: WebViewController = koinInject()
+                SettingCardItem(
+                    title = stringResource(Res.string.settings_support_feedback_title),
+                    subtitle = stringResource(Res.string.settings_support_feedback_subtitle),
+                    icon = {
+                        SettingsItemIcon(
+                            imageVector = Iconsax.IconsaxEdit,
+                            contentDescription = stringResource(
+                                Res.string.settings_support_feedback_title))
+                    },
+                    onClick = { openFeedbackForm(webViewController) })
+            }
+            add {
+                SettingCardItem(
+                    title = stringResource(Res.string.settings_support_requests_title),
+                    subtitle = stringResource(Res.string.settings_support_requests_subtitle),
+                    icon = {
+                        SettingsItemIcon(
+                            imageVector = Iconsax.IconsaxDocumentText,
+                            contentDescription = stringResource(
+                                Res.string.settings_support_requests_title))
+                    },
+                    onClick = openFeedbackSheet)
             }
             donationOptions.forEach { option ->
                 add {

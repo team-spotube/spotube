@@ -41,7 +41,12 @@ import androidx.compose.ui.draw.clipToBounds
 import org.spotube.spotube.core.ui.theming.AppTheme
 
 import com.composeunstyled.Text
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -246,6 +251,27 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
                 onCreated = { webView ->
                     navigator.evaluateJavaScript(bridgeBootstrapScript)
                 })
+            // Shown while a form page that closes itself (feedback form) counts down after a submit.
+            val closeCountdown by webViewController.closeCountdown.collectAsState()
+            AnimatedVisibility(
+                visible = closeCountdown != null,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp),
+                enter = slideInHorizontally { it },
+                exit = slideOutHorizontally { it }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
+                        .background(AppTheme.colors.primary)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = stringResource(
+                            Res.string.webview_form_closing_countdown, closeCountdown ?: 0),
+                        color = AppTheme.colors.onPrimary
+                    )
+                }
+            }
         }
     }
 }

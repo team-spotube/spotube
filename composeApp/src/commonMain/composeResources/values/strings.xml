@@ -903,6 +903,10 @@
     <string name="support_dialog_dismiss">Maybe later</string>
     <string name="settings_support_reminders_title">Support reminders</string>
     <string name="settings_support_reminders_subtitle">Show a gentle reminder to support the project every 7 days.</string>
+    <string name="settings_support_feedback_title">Request a feature? Complaint a bug</string>
+    <string name="settings_support_feedback_subtitle">Submit to this form</string>
+    <string name="settings_support_requests_title">My requests and complaints</string>
+    <string name="settings_support_requests_subtitle">See what you submitted and how it is going</string>
 
     <!-- Page 3: plugins -->
     <string name="welcome_plugins_eyebrow">Modular Architecture</string>
@@ -1160,6 +1164,7 @@
     <string name="webview_no_url">No URL to load</string>
     <string name="webview_go_back">Go back to browser history</string>
     <string name="webview_go_forward">Go forward to browser history</string>
+    <string name="webview_form_closing_countdown">Closing in %1$d s. Tap “Submit another response” to stay.</string>
 
     <!-- Blacklist -->
     <string name="blacklist_filter_placeholder">Filter blacklist...</string>

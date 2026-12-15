@@ -25,12 +25,19 @@ import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.koin.core.component.KoinComponent
+import kotlin.time.Duration.Companion.seconds
 
 @Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
 class WebViewController(val navigationCommands: NavigationCommands): KoinComponent {
@@ -38,6 +45,15 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
     private var cookieManager: CookieManager? = null
     private val urlFlow = MutableStateFlow("")
     private val webViewCreated = MutableSharedFlow<Unit>(replay = 1)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** Set by [navigateTo] for pages (a feedback form) that close themselves once a URL containing it loads. */
+    private var completionUrlMarker: String? = null
+    private var closeJob: Job? = null
+    private val _closeCountdown = MutableStateFlow<Int?>(null)
+
+    /** Seconds until the page closes by itself, or null while no countdown runs. */
+    val closeCountdown = _closeCountdown.asStateFlow()
     var currentPluginId: String? = null
         private set
 
@@ -84,6 +100,24 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
 
     fun emitUrlChange(url: String) {
         urlFlow.value = url
+        val marker = completionUrlMarker ?: return
+        if (!url.contains(marker)) {
+            cancelCloseCountdown()
+        } else if (closeJob?.isActive != true) {
+            closeJob = scope.launch {
+                for (seconds in AUTO_CLOSE_SECONDS downTo 1) {
+                    _closeCountdown.value = seconds
+                    delay(1.seconds)
+                }
+                closeWebview()
+            }
+        }
+    }
+
+    private fun cancelCloseCountdown() {
+        closeJob?.cancel()
+        closeJob = null
+        _closeCountdown.value = null
     }
 
     fun emitWebViewCreated() {
@@ -113,6 +147,8 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun endSession() {
+        cancelCloseCountdown()
+        completionUrlMarker = null
         cookieManager = null
         content = null
         isHtmlContent = false
@@ -123,7 +159,7 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
         _postMessagesFlow.resetReplayCache()
     }
 
-    fun navigateTo(url: String, pluginId: String) {
+    fun navigateTo(url: String, pluginId: String, completionUrlMarker: String? = null) {
         if (this.content != null) {
             throw IllegalStateException("WebView is already open. Please close the current WebView before navigating to a new URL.")
         }
@@ -131,6 +167,7 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
         this.currentPluginId = pluginId
         this.content = url
         this.isHtmlContent = false
+        this.completionUrlMarker = completionUrlMarker
         navigationCommands.navigateTo(Routes.WebView)
     }
 
@@ -181,3 +218,5 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
 
     val postMessagesFlow = _postMessagesFlow.asSharedFlow()
 }
+
+private const val AUTO_CLOSE_SECONDS = 10
