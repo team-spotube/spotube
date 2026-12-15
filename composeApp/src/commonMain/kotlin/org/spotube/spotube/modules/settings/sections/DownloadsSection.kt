@@ -145,6 +145,7 @@ internal fun LazyListScope.downloadsSection(
                     selectedOption = downloadFormat,
                     options = downloadFormats,
                     optionLabel = { it.downloadDisplayLabel() },
+                    optionDescription = { it.downloadDescription() },
                     onOptionSelected = { format ->
                         settingsViewModel.updateSettings {
                             copy(

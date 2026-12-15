@@ -54,6 +54,8 @@ import spotube.composeapp.generated.resources.settings_audio_format_label
 import spotube.composeapp.generated.resources.settings_audio_quality_lossless
 import spotube.composeapp.generated.resources.settings_audio_quality_lossy
 import spotube.composeapp.generated.resources.settings_download_format_m4a
+import spotube.composeapp.generated.resources.settings_download_format_m4a_info
+import spotube.composeapp.generated.resources.settings_download_format_webm_info
 import spotube.composeapp.generated.resources.settings_download_format_webm
 
 private val standardLossyQualities = listOf(
@@ -190,6 +192,12 @@ internal fun availableAudioQualities(format: AudioFormat, current: AudioQuality)
 internal fun AudioFormat.downloadDisplayLabel(): String = stringResource(
     if (container.equals("webm", ignoreCase = true)) Res.string.settings_download_format_webm
     else Res.string.settings_download_format_m4a)
+
+/** One or two sentences on what picking this download format means, shown in the chooser. */
+@Composable
+internal fun AudioFormat.downloadDescription(): String = stringResource(
+    if (container.equals("webm", ignoreCase = true)) Res.string.settings_download_format_webm_info
+    else Res.string.settings_download_format_m4a_info)
 
 @Composable
 internal fun AudioFormat.displayLabel(): String {

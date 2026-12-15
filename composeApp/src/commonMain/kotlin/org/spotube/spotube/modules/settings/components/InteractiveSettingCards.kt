@@ -96,6 +96,8 @@ internal fun <T> SelectionSettingCard(
     options: List<T>,
     optionLabel: @Composable (T) -> String,
     onOptionSelected: (T) -> Unit,
+    // Shown under each option's label in the chooser, to explain how the options differ.
+    optionDescription: (@Composable (T) -> String?)? = null,
     dialogTitle: String = title,
     icon: (@Composable () -> Unit)? = null,
     inlineSelectorMinWidth: Dp = 700.dp,
@@ -116,7 +118,8 @@ internal fun <T> SelectionSettingCard(
                         AdaptiveMenuItem(
                             label = optionLabel(option),
                             onClick = { onOptionSelected(option) },
-                            selected = option == selectedOption
+                            selected = option == selectedOption,
+                            subtitle = optionDescription?.invoke(option)
                         )
                     },
                     trigger = { onClick ->
