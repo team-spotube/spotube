@@ -253,25 +253,30 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
                 })
             // Shown while a form page that closes itself (feedback form) counts down after a submit.
             val closeCountdown by webViewController.closeCountdown.collectAsState()
-            AnimatedVisibility(
-                visible = closeCountdown != null,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp),
-                enter = slideInHorizontally { it },
-                exit = slideOutHorizontally { it }
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
-                        .background(AppTheme.colors.primary)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = stringResource(
-                            Res.string.webview_form_closing_countdown, closeCountdown ?: 0),
-                        color = AppTheme.colors.onPrimary
-                    )
-                }
-            }
+            CloseCountdownBanner(closeCountdown, Modifier.align(Alignment.TopEnd))
+        }
+    }
+}
+
+/** Slides in while a self-closing page (the feedback form) counts down after a submit. */
+@Composable
+private fun CloseCountdownBanner(seconds: Int?, modifier: Modifier) {
+    AnimatedVisibility(
+        visible = seconds != null,
+        modifier = modifier.padding(top = 10.dp),
+        enter = slideInHorizontally { it },
+        exit = slideOutHorizontally { it }
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
+                .background(AppTheme.colors.primary)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = stringResource(Res.string.webview_form_closing_countdown, seconds ?: 0),
+                color = AppTheme.colors.onPrimary
+            )
         }
     }
 }

@@ -92,7 +92,7 @@ internal fun LazyListScope.supportSection(
                             contentDescription = stringResource(
                                 Res.string.settings_support_requests_title))
                     },
-                    onClick = openFeedbackSheet)
+                    onClick = { openFeedbackSheet() })
             }
             donationOptions.forEach { option ->
                 add {
