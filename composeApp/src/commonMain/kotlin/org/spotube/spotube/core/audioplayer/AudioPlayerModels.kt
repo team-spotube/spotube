@@ -149,3 +149,11 @@ data class PersistedQueueState(
     val currentIndex: Int,
     val currentCollectionEntry: QueueCollectionEntry? = null,
     val collectionHistory: List<QueueCollectionEntry> = emptyList())
+
+/**
+ * A track's loudness gain (linear; 1 plays it unchanged, above 1 raises it) by its [MediaItem.url].
+ * Android calls it on the playback thread as each track starts: it must be quick and thread-safe.
+ */
+fun interface TrackGainSource {
+    fun gainFor(url: String): Float
+}

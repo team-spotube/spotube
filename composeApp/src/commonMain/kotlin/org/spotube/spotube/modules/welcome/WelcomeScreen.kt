@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.modules.welcome.pages.AppearancePage
 import org.spotube.spotube.modules.welcome.pages.BrandingPage
 import org.spotube.spotube.modules.welcome.pages.DonationPage
 import org.spotube.spotube.modules.welcome.pages.HowItWorksPage
@@ -75,7 +76,7 @@ import spotube.composeapp.generated.resources.welcome_skip
  * Each step owns its content and the footer only carries the forward action.
  */
 /** Below this width the welcome card trims its margins and step tabs. */
-private val WelcomeCompactWidth = 480.dp
+private val WelcomeCompactWidth = 520.dp
 
 @Composable
 fun WelcomeScreen(viewModel: WelcomeViewModel) {
@@ -115,7 +116,7 @@ fun WelcomeScreen(viewModel: WelcomeViewModel) {
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
                     contentAlignment = Alignment.Center) {
-                    // Phones get tighter margins so the four step tabs keep whole words.
+                    // Phones get tighter margins so the five step tabs keep whole words.
                     val compact = maxWidth < WelcomeCompactWidth
                     val outerPadding = if (compact) 8.dp else 16.dp
                     MillenniumCard(
@@ -155,9 +156,10 @@ private fun WelcomeStepSwitcher(
     val labels = welcomeStepLabels.map { stringResource(it) }
     val pagePadding = if (compact) 12.dp else 32.dp
     MillenniumTabGroup(
+        listPadding = if (compact) 2.dp else null,
         listInnerSpacing = if (compact) 2.dp else null,
-        tabPadding = if (compact) PaddingValues(vertical = 8.dp, horizontal = 4.dp) else null,
-        tabTextStyle = if (compact) TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold) else null,
+        tabPadding = if (compact) PaddingValues(vertical = 8.dp, horizontal = 2.dp) else null,
+        tabTextStyle = if (compact) TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold) else null,
         selectedTab = state.currentPageIndex,
         onSelectedTabChange = viewModel::goToPage,
         tabs = labels.indices.toList(),
@@ -171,7 +173,9 @@ private fun WelcomeStepSwitcher(
                 onDonate = viewModel::openDonation,
                 contentPadding = pagePadding)
 
-            2 -> PluginsPage()
+            2 -> AppearancePage()
+
+            3 -> PluginsPage()
 
             else -> HowItWorksPage(contentPadding = pagePadding)
         }

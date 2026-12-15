@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.WindowPlacement
 import org.spotube.spotube.core.systemtray.SystemTrayService
 import org.spotube.spotube.modules.settings.SettingsProvider
@@ -73,6 +74,7 @@ actual fun ApplicationMainBar(
     transparent: Boolean) {
     Box(
         modifier = Modifier.fillMaxWidth()
+            .zIndex(1f)
             .windowDragArea(doubleClickAction = WindowDoubleClickAction.ToggleMaximize)
     ) {
         MillenniumTopAppBar(
@@ -94,7 +96,7 @@ actual fun ApplicationMainBar(
             modifier = Modifier.fillMaxWidth()
         )
         LocalWindowScope.current.WindowControls(
-            modifier = Modifier.align(Alignment.TopEnd).heightIn(max = 48.dp),
+            modifier = Modifier.align(Alignment.TopEnd).heightIn(max = 48.dp).zIndex(1f),
             renderer = WindowControlsRenderer.Platform, // default
         )
     }

@@ -72,6 +72,7 @@ data class PlayerOptionsUiState(
     val isMoreOptionsMenuOpen: Boolean = false,
     val isMoreOptionsSheetOpen: Boolean = false,
     val isSleepTimerDialogOpen: Boolean = false,
+    val isEqualizerOpen: Boolean = false,
     val sleepTimerMinutes: String = "30",
     val sleepTimerRemainingMs: Long? = null,
     val trackDetails: PlayerTrackDetails? = null)
@@ -116,6 +117,14 @@ class PlayerOptionsViewModel(
 
     fun dismissSleepTimerDialog() {
         _uiState.update { it.copy(isSleepTimerDialogOpen = false) }
+    }
+
+    fun showEqualizer() {
+        _uiState.update { it.copy(isEqualizerOpen = true) }
+    }
+
+    fun dismissEqualizer() {
+        _uiState.update { it.copy(isEqualizerOpen = false) }
     }
 
     fun updateSleepTimerMinutes(minutes: String) {

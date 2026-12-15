@@ -93,7 +93,7 @@ internal object ThemeInteractionGallery {
                 Box(Modifier.fillMaxSize().appBackground()) { content() }
             }
         }.use { scene ->
-            repeat(3) { scene.render(it * 16_000_000L) }
+            repeat(6) { scene.render(it * 16_000_000L) }
             hover?.let { key ->
                 val r = bounds[key] ?: error("no element '$key'; have ${bounds.keys}")
                 val c = r.center + hoverOffset

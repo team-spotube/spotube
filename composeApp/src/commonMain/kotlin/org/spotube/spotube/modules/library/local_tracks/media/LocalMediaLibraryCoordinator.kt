@@ -18,8 +18,10 @@
 package org.spotube.spotube.modules.library.local_tracks.media
 
 import org.spotube.spotube.core.di.injectLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
@@ -44,6 +47,7 @@ class LocalMediaLibraryCoordinator(
 
     private var observation: LocalMediaObservation? = null
     private var periodicJob: Job? = null
+    private var debouncedRefreshJob: Job? = null
     private var configuredRoots: List<String> = emptyList()
     private val refreshMutex = Mutex()
 
@@ -75,6 +79,20 @@ class LocalMediaLibraryCoordinator(
     }
 
     fun scheduleRefresh(reason: String) {
+        if (reason == "filesystem_change") {
+            // MediaStore ContentObserver fires once per added/modified file; debounce bursts
+            // so importing a folder of N songs triggers one rescan instead of N queued rescans.
+            debouncedRefreshJob?.cancel()
+            debouncedRefreshJob = scope.launch {
+                delay(FILESYSTEM_CHANGE_DEBOUNCE_MS)
+                runCatching { refreshNow(reason) }
+                    .onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                        logger.w(throwable) { "Local media refresh failed. reason=$reason" }
+                    }
+            }
+            return
+        }
         scope.launch {
             runCatching { refreshNow(reason) }
                 .onFailure { throwable ->
@@ -95,7 +113,26 @@ class LocalMediaLibraryCoordinator(
         refreshMutex.withLock {
             logger.i { "Refreshing local media cache. reason=$reason" }
             runCatching {
-                discoveryService.discoverFolders(configuredRoots)
+                val documentRoots = withContext(Dispatchers.IO) { foldersConfig.documentRoots() }
+                val documentIds = documentRoots.mapTo(hashSetOf()) { it.first.trim() }
+                // Document trees are scanned here with their booked access; scanning them again
+                // through a plain path would index every track twice.
+                val discovered = discoveryService.discoverFolders(configuredRoots.filterNot { it in documentIds })
+                val documents = withContext(Dispatchers.IO) {
+                    documentRoots.flatMap { (id, root) ->
+                        try {
+                            scanMusicTree(root, id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logger.w(e) { "Could not index a selected music folder" }
+                            emptyList()
+                        }
+                    }
+                }
+                // Prefer document-scanned folders: they carry the trail the browser needs when a
+                // provider folder is also reachable through the app-data/home scan.
+                (documents + discovered).distinctBy { it.path }
             }.onSuccess { folders ->
                 val cache = LocalMediaCache(
                     folders = folders,
@@ -109,6 +146,7 @@ class LocalMediaLibraryCoordinator(
     }
 
     companion object {
+        private const val FILESYSTEM_CHANGE_DEBOUNCE_MS = 750L
         private const val PERIODIC_REFRESH_MS = 15 * 60 * 1000L
         private const val STALE_AFTER_MS = 30 * 60 * 1000L
     }

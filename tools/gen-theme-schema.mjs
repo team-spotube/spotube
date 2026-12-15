@@ -197,14 +197,14 @@ const typeStyles = ['displaySmall', 'headlineLarge', 'headlineMedium', 'headline
 
 const schema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
-  $id: `https://docs.spotube.cc/schemas/theme/${version}.json`,
+  $id: `https://docs.spotube.org/schemas/theme/${version}.json`,
   title: 'Spotube theme (theme.json)',
-  description: `Theme format ${version}. Semver: a theme of the same major always loads; a newer minor loads with its newer parts ignored. Latest ${major}.x: https://docs.spotube.cc/schemas/theme/${major}.json`,
+  description: `Theme format ${version}. Semver: a theme of the same major always loads; a newer minor loads with its newer parts ignored. Latest ${major}.x: https://docs.spotube.org/schemas/theme/${major}.json`,
   'x-schemaVersion': version,
   type: 'object',
   required: ['schema', 'id', 'name', 'version', 'author'],
   properties: {
-    $schema: { type: 'string', description: `Editor hint: https://docs.spotube.cc/schemas/theme/${major}.json` },
+    $schema: { type: 'string', description: `Editor hint: https://docs.spotube.org/schemas/theme/${major}.json` },
     schema: { type: 'string', pattern: '^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$', description: `The theme schema version this theme is written for (semver), for example "${version}".` },
     id: { type: 'string', pattern: '^[A-Za-z0-9._-]{1,48}$', description: 'Stable identifier; must equal the package folder name.' },
     name: { type: 'string', minLength: 1 },
@@ -257,7 +257,7 @@ const schema = {
         type: { type: 'object', properties: { family: { type: 'string' }, scale: { $ref: '#/$defs/number' }, styles: { type: 'object', properties: Object.fromEntries(typeStyles.map((s) => [s, { $ref: '#/$defs/textStyle' }])), additionalProperties: false } }, additionalProperties: false },
         interaction: { type: 'object', description: 'Hover/press lighting of rows and tabs.', properties: { lighting: { $ref: '#/$defs/bool' }, hover: { $ref: '#/$defs/brush' }, press: { $ref: '#/$defs/brush' } }, additionalProperties: false },
         surface: { type: 'object', description: 'Flatten every Millennium surface.', properties: { shadows: { $ref: '#/$defs/bool' }, glow: { $ref: '#/$defs/bool' } }, additionalProperties: false },
-        app: { type: 'object', description: 'The backdrop behind every screen.', properties: { background: { $ref: '#/$defs/brush' } }, additionalProperties: false },
+        app: { type: 'object', description: 'App-wide fills: the backdrop behind every screen, panels/rows and small raised pieces.', properties: { background: { $ref: '#/$defs/brush' }, panel: { $ref: '#/$defs/brush', description: 'Fill of the app\'s own panels, cards and rows (settings groups, plugin lists, media list tiles...). Unset: the glossy panel gradient, or the flat surface colour when `tokens.surface.glow` is false. (1.4.0)' }, bevel: { $ref: '#/$defs/brush', description: 'Fill of chips, icon boxes and artwork placeholders. Unset: the neutral bevel, or the flat raised colour when `tokens.surface.glow` is false. (1.4.0)' } }, additionalProperties: false },
       },
       additionalProperties: false,
     },

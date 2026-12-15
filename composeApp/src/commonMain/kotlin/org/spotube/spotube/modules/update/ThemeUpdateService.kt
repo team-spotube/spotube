@@ -79,17 +79,20 @@ class ThemeUpdateService(
             themes.ready.first { it }
             settings.userSettings.map { it?.selectedThemeId }.distinctUntilChanged().collect { id ->
                 if (id != null && settings.getCurrentSettings().autoCheckForUpdates && checkedThisRun.add(id)) {
-                    themes.installed.value.firstOrNull { it.id == id }?.let { theme -> check(theme, prompt = true) }
+                    themes.installed.value.firstOrNull { it.id == id }?.let { theme -> check(theme, prompt = true, background = true) }
                 }
             }
         }
     }
 
-    /** Checks one theme; returns the newer release, if any. Network and parse failures count as "none". */
-    private suspend fun check(theme: LoadedTheme, prompt: Boolean): Result<ThemeUpdate?> {
+    /**
+     * Checks one theme; returns the newer release, if any. Network and parse failures count as "none". [background]
+     * checks reuse a release list up to a day old (GitHub's unauthenticated limit is 60 requests an hour).
+     */
+    private suspend fun check(theme: LoadedTheme, prompt: Boolean, background: Boolean): Result<ThemeUpdate?> {
         val source = theme.meta.updates ?: return Result.success(null)
         return runCatching {
-            val found = latestThemeUpdate(theme.meta.version, github.releases(source.owner, source.repo), source)
+            val found = latestThemeUpdate(theme.meta.version, github.releases(source.owner, source.repo, background = background), source)
             if (found != null) {
                 _updates.update { it + (theme.id to found) }
                 val ignored = settings.getCurrentSettings().ignoredThemeUpdateVersions[theme.id]
@@ -119,7 +122,7 @@ class ThemeUpdateService(
             var failures = 0
             var found = 0
             for (theme in candidates) {
-                check(theme, prompt = false).fold({ if (it != null) found++ }, { failures++ })
+                check(theme, prompt = false, background = !manual).fold({ if (it != null) found++ }, { failures++ })
             }
             _status.value = ThemeUpdateStatus(upToDate = manual && found == 0 && failures == 0, failed = manual && failures > 0 && found == 0)
         }

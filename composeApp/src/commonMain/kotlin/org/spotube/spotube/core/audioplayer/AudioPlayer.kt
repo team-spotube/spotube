@@ -18,6 +18,9 @@
 package org.spotube.spotube.core.audioplayer
 
 import kotlinx.coroutines.flow.Flow
+import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
+import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Duration
 
@@ -57,6 +60,25 @@ interface AudioPlayerInterface {
 
     suspend fun setVolume(volume: Float)
     suspend fun setPlaybackSpeed(speed: Float)
+
+    /**
+     * Applies [curve] to everything this player outputs from now on, including the current track;
+     * null removes the equalizer. Driven by `EqualizerService`, never call it from UI code.
+     */
+    suspend fun setEqualizer(curve: EqualizerCurve?)
+
+    /** Hooks for `CrossfadeService`; null where the player can't crossfade. */
+    val crossfadeSupport: CrossfadeSupport? get() = null
+
+    /** Output routing (which device plays); null where the player can't tell. */
+    val outputControl: AudioOutputControl? get() = null
+
+    /**
+     * Loudness normalization (`NormalizationService`): the player asks [source] for each track's
+     * gain as the track starts and keeps it for the whole track (also for a crossfade's tail).
+     * Setting it re-applies the gain to the current track. Null plays every track unchanged.
+     */
+    fun setTrackGainSource(source: TrackGainSource?) {}
 
     fun isDisposed(): Boolean
     fun dispose() // Clean up resources when done. The player should not be used after this is called.
@@ -98,6 +120,10 @@ expect class AudioPlayer(context: Any) : AudioPlayerInterface {
     override val errorFlow: Flow<Throwable>
     override suspend fun setVolume(volume: Float)
     override suspend fun setPlaybackSpeed(speed: Float)
+    override suspend fun setEqualizer(curve: EqualizerCurve?)
+    override val crossfadeSupport: CrossfadeSupport?
+    override val outputControl: AudioOutputControl?
+    override fun setTrackGainSource(source: TrackGainSource?)
     override fun isDisposed(): Boolean
     override fun dispose()
 }

@@ -110,4 +110,49 @@ class CompactPlayerOverlayDragTest {
             assertTrue(floatingCompositions == 1, "floating player was composed $floatingCompositions times, expected 1")
         }
     }
+
+    @Test
+    fun tappingTheFloatingPlayerExpandsTheSheet() {
+        var expandedComposed = false
+        val width = 400
+        val height = 800
+        ImageComposeScene(width, height) {
+            SpotubeTheme(UserSettings(theme = Theme.DARK)) {
+                val navigation = rememberNavigationState(Routes.Home, TOP_LEVEL_ROUTES)
+                val navigator = remember(navigation) { Navigator(navigation) }
+                CompactPlayerOverlay(
+                    navigator = navigator,
+                    navigationState = navigation,
+                    viewModel = remember { AppShellViewModel() },
+                    onQueue = {}, onAlternativeSource = {}, onExpandLyrics = {},
+                    floatingPlayer = { modifier ->
+                        Box(modifier.fillMaxWidth().height(64.dp).background(Color.Gray))
+                    },
+                    expandedPlayer = { modifier, _ ->
+                        DisposableEffect(Unit) {
+                            expandedComposed = true
+                            onDispose { expandedComposed = false }
+                        }
+                        Box(modifier.fillMaxSize().background(Color.Red))
+                    },
+                    bottomBar = { modifier ->
+                        Box(modifier.fillMaxWidth().height(56.dp).background(Color.Blue))
+                    }
+                ) { Box(Modifier.fillMaxSize()) }
+            }
+        }.use { scene ->
+            var t = 0L
+            fun frame() { scene.render(t); t += 16_000_000L }
+            repeat(10) { frame() }
+            assertFalse(expandedComposed, "expanded player should not be composed while collapsed")
+
+            val tap = Offset(width / 2f, height - 100f)
+            scene.sendPointerEvent(PointerEventType.Press, tap, type = PointerType.Touch, timeMillis = t / 1_000_000L)
+            frame()
+            scene.sendPointerEvent(PointerEventType.Release, tap, type = PointerType.Touch, timeMillis = t / 1_000_000L)
+            repeat(120) { frame() }
+
+            assertTrue(expandedComposed, "tapping the floating player should expand the full player (#3235)")
+        }
+    }
 }

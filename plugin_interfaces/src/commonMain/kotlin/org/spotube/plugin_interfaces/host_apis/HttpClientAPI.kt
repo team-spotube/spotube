@@ -41,6 +41,11 @@ enum class HttpMethod(val value: String) {
 }
 
 interface HttpClientAPI: ZiplineService {
+    /**
+     * Executes an HTTP request to [url], which must be an absolute `http://` or `https://` URL.
+     *
+     * @throws IllegalArgumentException if [url] is not an absolute `http://` or `https://` URL.
+     */
     suspend fun request(
         method: HttpMethod,
         url: String,

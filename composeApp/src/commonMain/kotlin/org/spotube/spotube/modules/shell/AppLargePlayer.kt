@@ -21,6 +21,7 @@ package org.spotube.spotube.modules.shell
 import org.spotube.millennium.composables.MillenniumDropdownMenuItem
 import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.resources.iconsax.IconsaxMoon
+import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
 import org.spotube.spotube.resources.iconsax.IconsaxInformation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,13 +54,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.composeunstyled.AnchorAlignment
 import com.composeunstyled.AnchorSide
 import com.composeunstyled.Text
 import com.composeunstyled.LocalTextStyle
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.blurEffect
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.LoopState
@@ -100,6 +103,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.spotube.millennium.composables.MillenniumDropdownMenu
 import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.modules.shell.output.AudioOutputButton
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumSeparator
@@ -107,6 +111,7 @@ import org.spotube.millennium.composables.MillenniumSlider
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.player_go_to_album
 import spotube.composeapp.generated.resources.player_sleep_timer
+import spotube.composeapp.generated.resources.player_equalizer
 import spotube.composeapp.generated.resources.player_track_details
 import kotlin.time.Duration.Companion.milliseconds
 import spotube.composeapp.generated.resources.player_alternative_source_content_description
@@ -159,7 +164,8 @@ fun AppLargePlayer(
         .map { it == JamRole.Guest }
         .collectAsStateWithLifecycle(initialValue = false)
     val scope = rememberCoroutineScope()
-    val currentEntry by audioPlayerQueue.currentQueueEntryFlow.collectAsStateWithLifecycle()
+    // What the player shows: during a crossfade's first half, still the outgoing track.
+    val currentEntry = playerUiState.currentQueueEntry
     val currentTrack = (currentEntry as? QueueEntry.StreamingTrack)?.track
     val playerOptionsUiState by playerOptionsViewModel.uiState.collectAsStateWithLifecycle()
     val navigationCommands: NavigationCommands = koinInject()
@@ -238,17 +244,19 @@ fun AppLargePlayer(
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
         MillenniumSeparator(modifier = Modifier.fillMaxWidth())
+        val playerBlurStyle = remember(root.blurRadius, surfaceTint) {
+            HazeBlurStyle {
+                blurRadius(root.blurRadius)
+                colorEffects(listOf(HazeColorEffect.tint(surfaceTint)))
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .hazeEffect(state = hazeState) {
-                    blurEffect {
-                        blurRadius = root.blurRadius
-                        colorEffects = listOf(
-                            HazeColorEffect.tint(surfaceTint)
-                        )
-                    }
-                }
+                .hazeBlur(
+                    input = HazeInput.Sources(hazeState),
+                    style = playerBlurStyle,
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -430,6 +438,7 @@ fun AppLargePlayer(
                         }
                         val goToAlbumLabel = stringResource(Res.string.player_go_to_album)
                         val sleepTimerLabel = stringResource(Res.string.player_sleep_timer)
+                        val equalizerLabel = stringResource(Res.string.player_equalizer)
                         val trackDetailsLabel = stringResource(Res.string.player_track_details)
                         MillenniumDropdownMenu(
                             expanded = playerOptionsUiState.isMoreOptionsMenuOpen,
@@ -468,6 +477,13 @@ fun AppLargePlayer(
                                     playerOptionsViewModel.showSleepTimerDialog()
                                 })
                             MillenniumDropdownMenuItem(
+                                label = equalizerLabel,
+                                icon = Iconsax.IconsaxVerticalSetting,
+                                onClick = {
+                                    playerOptionsViewModel.dismissMoreOptionsMenu()
+                                    playerOptionsViewModel.showEqualizer()
+                                })
+                            MillenniumDropdownMenuItem(
                                 label = trackDetailsLabel,
                                 icon = Iconsax.IconsaxInformation,
                                 onClick = {
@@ -477,6 +493,7 @@ fun AppLargePlayer(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        AudioOutputButton(side = AnchorSide.Top, alignment = AnchorAlignment.End)
                         MillenniumIconButton(
                             style = MillenniumIconButtonStyle.Quiet,
                             onClick = {

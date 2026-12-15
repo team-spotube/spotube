@@ -47,7 +47,7 @@ plugins {
 }
 
 val bundleId = "org.spotube.spotube"
-val version = "6.0.5"
+val version = "6.2.0"
 // Set to N to release <version>-beta.N (same app id, icons and name as stable); null for a plain stable release.
 // Installer metadata (packageVersion) must stay numeric, so it keeps using plain `version`.
 val betaNumber: Int? = null
@@ -56,8 +56,18 @@ val buildNumber = 56
 // Desktop icon channel; Android picks its icons via the stable/nightly product flavor. Use -Pnightly=true.
 val isNightly = providers.gradleProperty("nightly").map { it.toBoolean() }.getOrElse(false)
 val desktopIconDir = if (isNightly) "icons/nightly" else "icons/stable"
+// Per-machine, git-ignored settings (signing, and buildNumber below).
+val localProps = Properties().apply {
+    val propertiesFile = project.file("local.properties")
+    if (propertiesFile.exists()) {
+        FileInputStream(propertiesFile).use { load(it) }
+    }
+}
 // Nightlies are numbered by the CI run (-PbuildNumber=<run>, or GITHUB_RUN_NUMBER) so every build is traceable to its run.
+// Locally, put buildNumber=<installed nightly's number or higher> in composeApp/local.properties so a
+// debug build (e.g. from Android Studio) installs over the nightly instead of failing as a downgrade.
 val nightlyBuildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull()
+    ?: localProps.getProperty("buildNumber")?.trim()?.toIntOrNull()
     ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
     ?: buildNumber
 // Production = shipping artifacts (installers, distributables, native images). Size/speed
@@ -72,7 +82,7 @@ val isProductionBuild = providers.gradleProperty("production").map { it.toBoolea
     }
 )
 val targetName = "Spotube"
-val homePageUrl = "https://spotube.cc"
+val homePageUrl = "https://spotube.org"
 val repositoryUrl = "https://github.com/team-spotube/spotube"
 val appVersionName = if (betaNumber != null) "$version-beta.$betaNumber" else version
 val appBuildNumber = if (isNightly) nightlyBuildNumber else buildNumber
@@ -183,7 +193,7 @@ kotlin {
     // Full migration support for applications will be available in AGP 9.0.0+
     androidTarget {
         compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_11)
+            jvmTarget.set(JvmTarget.JVM_17)
         }
     }
 
@@ -276,7 +286,7 @@ kotlin {
                 implementation(libs.cryptography.provider.optimal)
 
                 // webview
-                implementation(libs.compose.webview)
+                implementation(libs.nucleus.webview)
 
                 // blur
                 implementation(libs.haze)
@@ -364,8 +374,7 @@ kotlin {
                 implementation(libs.nucleus.core.runtime)
                 implementation(libs.nucleus.graalvm.runtime)
                 implementation(libs.nucleus.nucleus.application)
-                implementation(libs.nucleus.decorated.window.tao)
-                implementation(libs.compose.native.tray)
+                implementation(libs.nucleus.tray)
                 implementation(libs.nucleus.media.control)
                 implementation(libs.nucleus.darkmode.detector)
             }
@@ -376,6 +385,7 @@ kotlin {
 android {
     namespace = "org.spotube.spotube"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     defaultConfig {
         applicationId = bundleId
@@ -438,8 +448,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
 
@@ -607,16 +617,6 @@ tasks.withType<org.gradle.jvm.tasks.Jar>().matching { it.name.endsWith("UberJarF
                 }
             )
     }
-    // The locally built compose-webview SNAPSHOT carries stale CEF binaries (~1.3 GB unstripped
-    // libcef.so) that no code loads (Linux uses WebKitGTK).
-    exclude(
-        "nucleus/native/*/libcef.*",
-        "nucleus/native/*/libcompose_cef_*",
-        "nucleus/native/*/cef_subprocess*",
-        "nucleus/native/*/*.pak",
-        "nucleus/native/*/icudtl.dat",
-        "nucleus/native/*/v8_context_snapshot.bin",
-    )
 }
 
 // Linux: native-image emits 13 KB libjvm.so/libjava.so shims (the image itself provides the JVM

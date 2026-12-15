@@ -44,6 +44,7 @@ import org.spotube.millennium.composables.MillenniumDialog
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -54,6 +55,7 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import com.composeunstyled.Text
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.spotube.modules.plugin.MetadataAuthViewModel
 import org.koin.compose.viewmodel.koinViewModel
@@ -206,7 +208,13 @@ private fun ErrorLogDialog(
     onDismiss: () -> Unit) {
     val clipboardManager = LocalClipboardManager.current
 
-    MillenniumDialog(visible = true, onDismissRequest = onDismiss) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    MillenniumDialog(
+        visible = shown,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.safeDrawingPadding()
+    ) {
         MillenniumDialogHeader {
             MillenniumDialogTitle(
                 text = stringResource(Res.string.error_full_log_title),

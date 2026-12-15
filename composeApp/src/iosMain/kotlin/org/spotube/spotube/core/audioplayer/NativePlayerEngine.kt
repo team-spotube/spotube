@@ -33,7 +33,7 @@ interface NativePlayerEngine {
     fun setListener(listener: NativePlayerListener?)
 
     /** Replaces the current media. Starts playing right away when [autoPlay] is set. */
-    fun load(url: String, autoPlay: Boolean, startPositionMs: Long)
+    fun load(url: String, autoPlay: Boolean, startPositionMs: Long, folderBookmark: String?, relativePath: String?)
     fun play()
     fun pause()
     fun stop()
@@ -42,6 +42,13 @@ interface NativePlayerEngine {
     /** [volume] is 0..1. */
     fun setVolume(volume: Float)
     fun setRate(rate: Float)
+
+    /**
+     * Sets libVLC's equalizer: [bandGainsDb] holds one gain per libVLC band (index order, the
+     * frequencies in `EQUALIZER_BAND_FREQUENCIES`). [preampDb] is already in libVLC's terms (+12 is
+     * unity, see `LIBVLC_PREAMP_UNITY_DB`). Disabled removes it. Must survive media changes.
+     */
+    fun setEqualizer(enabled: Boolean, preampDb: Float, bandGainsDb: FloatArray)
 
     /**
      * Releases the native player. The engine must not be used afterwards. Not named `release`:

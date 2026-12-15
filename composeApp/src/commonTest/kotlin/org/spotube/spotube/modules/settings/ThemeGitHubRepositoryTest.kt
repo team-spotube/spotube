@@ -26,6 +26,13 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import org.spotube.spotube.core.network.github.GitHubClient
+import org.spotube.spotube.core.network.github.GitHubHttpException
+import org.spotube.spotube.core.network.github.GitHubRateLimitedException
+import org.spotube.spotube.core.network.github.testGitHubCacheStore
+import kotlinx.coroutines.test.TestScope
+import org.spotube.spotube.core.network.github.TestClock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -37,8 +44,11 @@ class ThemeGitHubRepositoryTest {
 
     private class Recorder { val requests = mutableListOf<HttpRequestData>() }
 
-    private fun repo(rec: Recorder, answer: (HttpRequestData) -> io.ktor.client.engine.mock.MockRequestHandleScope.() -> io.ktor.client.request.HttpResponseData): ThemeGitHubRepository =
-        ThemeGitHubRepository(HttpClient(MockEngine { req -> rec.requests += req; answer(req)(this) }))
+    private val clock = TestClock()
+
+    private fun TestScope.repo(rec: Recorder, answer: (HttpRequestData) -> io.ktor.client.engine.mock.MockRequestHandleScope.() -> io.ktor.client.request.HttpResponseData): ThemeGitHubRepository =
+        ThemeGitHubRepository(
+            GitHubClient(HttpClient(MockEngine { req -> rec.requests += req; answer(req)(this) }), testGitHubCacheStore(), clock = clock))
 
     @Test
     fun repeatedSearchesWithinTheTtlCostOneRequest() = runTest {
@@ -59,6 +69,7 @@ class ThemeGitHubRepositoryTest {
             else ({ respond(searchJson, HttpStatusCode.OK, headersOf(HttpHeaders.ETag, "\"v1\"")) })
         }
         repo.searchThemes()
+        clock.advance(5.minutes)
         val again = repo.searchThemes(force = true)
         assertEquals(0, again.totalCount)
         assertEquals(2, rec.requests.size)
@@ -76,6 +87,7 @@ class ThemeGitHubRepositoryTest {
         }
         repo.searchThemes()
         limited = true
+        clock.advance(5.minutes)
         // Stale data is served instead of failing, and the limit is remembered...
         assertEquals(0, repo.searchThemes(force = true).totalCount)
         val sent = rec.requests.size
@@ -89,8 +101,8 @@ class ThemeGitHubRepositoryTest {
     fun aPlainForbiddenIsNotTreatedAsARateLimit() = runTest {
         val rec = Recorder()
         val repo = repo(rec) { { respondError(HttpStatusCode.Forbidden, "nope", headersOf("X-RateLimit-Remaining", "30")) } }
-        assertFailsWith<IllegalStateException> { repo.searchThemes() }
-        assertFailsWith<IllegalStateException> { repo.searchThemes(page = 2) }
+        assertFailsWith<GitHubHttpException> { repo.searchThemes() }
+        assertFailsWith<GitHubHttpException> { repo.searchThemes(page = 2) }
         assertEquals(2, rec.requests.size)
     }
 

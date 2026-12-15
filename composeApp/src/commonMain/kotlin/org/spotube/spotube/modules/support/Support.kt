@@ -26,6 +26,7 @@ import org.spotube.millennium.composables.MillenniumDialogFooter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -108,8 +109,11 @@ fun SupportDialog(
     visible: Boolean,
     onDismissRequest: () -> Unit,
     isReminder: Boolean = false) {
-    if (!visible) return
-    MillenniumDialog(visible = true, onDismissRequest = onDismissRequest) {
+    MillenniumDialog(
+        visible = visible,
+        onDismissRequest = onDismissRequest,
+        modifier = Modifier.safeDrawingPadding()
+    ) {
         MillenniumDialogHeader {
             MillenniumDialogTitle(stringResource(Res.string.support_dialog_title))
             MillenniumDialogClose()

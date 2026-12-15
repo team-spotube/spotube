@@ -25,18 +25,15 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.graphics.BitmapFactory
-import android.graphics.Bitmap
 import android.provider.MediaStore
+import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import org.spotube.spotube.core.di.injectLogger
 import org.koin.core.component.KoinComponent
 import java.io.File
@@ -73,8 +70,10 @@ class AndroidLocalMediaDiscoveryService(
     private suspend fun discoverFoldersBlocking(roots: List<String>): List<LocalMediaFolder> {
         logger.i { "discoverFolders: start roots=${roots.size}" }
         if (!hasReadPermission()) {
-            logger.w { "discoverFolders: missing media permission, returning empty result" }
-            return emptyList()
+            logger.w { "discoverFolders: missing media permission; scanning configured filesystem roots only" }
+            val pending = mutableListOf<PendingTrack>()
+            discoverFileSystemFallback(roots, emptySet(), pending)
+            return buildFolders(pending)
         }
 
         val pending = mutableListOf<PendingTrack>()
@@ -254,7 +253,7 @@ class AndroidLocalMediaDiscoveryService(
         if (mimeType.startsWith("audio/", ignoreCase = true)) return true
         val extension = displayName.substringAfterLast('.', missingDelimiterValue = "")
             .lowercase(Locale.getDefault())
-        return extension in SUPPORTED_EXTENSIONS
+        return extension in playableMusicExtensions
     }
 
     private fun discoverFileSystemFallback(
@@ -272,7 +271,7 @@ class AndroidLocalMediaDiscoveryService(
 
         candidateRoots.forEach { root ->
             scanDirectory(root) { file ->
-                if (file.extension.lowercase(Locale.getDefault()) !in SUPPORTED_EXTENSIONS) return@scanDirectory
+                if (file.extension.lowercase(Locale.getDefault()) !in playableMusicExtensions) return@scanDirectory
                 val absolute = file.absolutePath
                 if (absolute in knownFilePaths || !seen.add(absolute)) return@scanDirectory
 
@@ -295,21 +294,40 @@ class AndroidLocalMediaDiscoveryService(
     }
 
     private suspend fun buildFolders(pending: List<PendingTrack>): List<LocalMediaFolder> {
-        val permits = Semaphore(4)
-        val tracks = coroutineScope {
-            pending.map { item ->
-                async(Dispatchers.IO) {
-                    val tag = permits.withPermit { readTags(item) }
-                    item.folderPath to LocalMediaTrack(
-                        path = item.uri,
-                        name = tag?.title?.takeIf { it.isNotBlank() } ?: item.fallbackName,
-                        artists = tag?.artists?.takeIf { it.isNotEmpty() } ?: item.mediaStoreArtists,
-                        durationMs = tag?.durationMs?.takeIf { it > 0 } ?: item.mediaStoreDurationMs,
-                        album = tag?.album?.takeIf { it.isNotBlank() } ?: item.mediaStoreAlbum,
-                        coverBytes = tag?.cover)
-                }
-            }.awaitAll()
+        if (pending.isEmpty()) {
+            tagCache.clear()
+            return emptyList()
         }
+        val nextIndex = AtomicInteger(0)
+        val seenKeys = ConcurrentHashMap.newKeySet<String>()
+        val workerCount = minOf(4, pending.size)
+        val tracks = coroutineScope {
+            List(workerCount) {
+                async(Dispatchers.IO) {
+                    val local = mutableListOf<Pair<String, LocalMediaTrack>>()
+                    while (true) {
+                        val idx = nextIndex.getAndIncrement()
+                        if (idx >= pending.size) break
+                        val item = pending[idx]
+                        val tag = readTags(item, seenKeys)
+                        // Ambiguous containers can be video-only; keep them only when the tag reader
+                        // proved the file has an audio stream (or a download sidecar supplied tags).
+                        val extension = item.filePath?.substringAfterLast('.', "")?.lowercase(Locale.getDefault())
+                        if (tag == null && extension in mixedMusicExtensions) continue
+                        local += item.folderPath to LocalMediaTrack(
+                            path = item.uri,
+                            name = tag?.title?.takeIf { it.isNotBlank() } ?: item.fallbackName,
+                            artists = tag?.artists?.takeIf { it.isNotEmpty() } ?: item.mediaStoreArtists,
+                            durationMs = tag?.durationMs?.takeIf { it > 0 } ?: item.mediaStoreDurationMs,
+                            album = tag?.album?.takeIf { it.isNotBlank() } ?: item.mediaStoreAlbum,
+                            coverBytes = tag?.cover,
+                            browserPath = item.filePath)
+                    }
+                    local
+                }
+            }.awaitAll().flatten()
+        }
+        tagCache.keys.retainAll(seenKeys)
         return tracks.groupBy({ it.first }, { it.second })
             .map { (path, list) ->
                 LocalMediaFolder(
@@ -320,46 +338,31 @@ class AndroidLocalMediaDiscoveryService(
             .sortedBy { it.name.lowercase(Locale.getDefault()) }
     }
 
-    private fun readTags(item: PendingTrack): TagInfo? {
+    private suspend fun readTags(item: PendingTrack, seenKeys: MutableSet<String>): TagInfo? {
         val path = item.filePath ?: return null
-        val key = "$path:${item.modifiedAt}"
-        tagCache[key]?.let { return it }
         val file = File(path)
         if (!file.isFile || !file.canRead()) return null
+        val parent = file.parentFile ?: return null
+        val folder = PlatformFile(parent)
+        val sidecar = File(parent, ".${file.name}.spotube-tags.json")
+        val key = "$path:${file.lastModified()}:${sidecar.lastModified()}"
+        seenKeys.add(key)
+        tagCache[key]?.let { return it }
         val info = try {
-            val meta = uniffi.compose_app.readAudioMetadata(path)
+            val meta = readLocalTrackTags(folder, PlatformFile(file)) ?: return null
             TagInfo(
                 title = meta.title,
-                artists = meta.artists,
+                artists = meta.toTrack(path).artists,
                 album = meta.album,
                 durationMs = meta.durationMs,
-                cover = meta.coverBytes?.let(::thumbnail))
-        } catch (t: Throwable) {
+                cover = meta.cover?.let(::coverThumbnail))
+        } catch (t: Exception) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
             logger.d { "readTags: failed path=$path reason=${t.message}" }
             null
         }
-        if (info != null) tagCache[key] = info
+        if (info != null && tagCache.size < MAX_TAG_CACHE_ENTRIES) tagCache[key] = info
         return info
-    }
-
-    // Embedded covers can be several MB; the cache is serialised as JSON, so keep a small JPEG.
-    private fun thumbnail(bytes: ByteArray): ByteArray? {
-        if (bytes.isEmpty()) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= THUMBNAIL_SIZE && bounds.outHeight / (sample * 2) >= THUMBNAIL_SIZE) sample *= 2
-        val decoded = BitmapFactory.decodeByteArray(
-            bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-        val scale = THUMBNAIL_SIZE.toFloat() / minOf(decoded.width, decoded.height)
-        val bitmap = if (scale < 1f) Bitmap.createScaledBitmap(
-            decoded, (decoded.width * scale).toInt().coerceAtLeast(1),
-            (decoded.height * scale).toInt().coerceAtLeast(1), true) else decoded
-        return ByteArrayOutputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it)
-            it.toByteArray()
-        }
     }
 
     private fun resolveCandidateRoots(roots: List<String>): List<File> {
@@ -399,15 +402,6 @@ class AndroidLocalMediaDiscoveryService(
     }
 
     companion object {
-        private const val THUMBNAIL_SIZE = 160
-        private val SUPPORTED_EXTENSIONS = setOf(
-            "mp3",
-            "m4a",
-            "aac",
-            "flac",
-            "wav",
-            "ogg",
-            "opus",
-            "wma")
+        private const val MAX_TAG_CACHE_ENTRIES = 1000
     }
 }

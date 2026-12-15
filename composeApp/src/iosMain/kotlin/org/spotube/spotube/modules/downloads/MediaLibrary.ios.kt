@@ -17,5 +17,27 @@
 
 package org.spotube.spotube.modules.downloads
 
+import io.github.vinceglb.filekit.PlatformFile
+import okio.FileSystem
+import okio.Path
+import okio.Path.Companion.toPath
+import okio.SYSTEM
+
 // No system media index to update; files are picked up from the folder directly.
 internal actual fun addToMediaLibrary(path: String) = Unit
+
+internal actual fun persistDownloadFolderPermission(directory: PlatformFile) = Unit
+
+internal actual fun saveDownloadFile(
+    sourceFile: Path,
+    targetFolder: String,
+    filename: String,
+    mimeType: String
+): String {
+    val fs = FileSystem.SYSTEM
+    val targetDir = targetFolder.toPath()
+    fs.createDirectories(targetDir)
+    val finalPath = targetDir / filename.toPath()
+    fs.copy(sourceFile, finalPath)
+    return finalPath.toString()
+}

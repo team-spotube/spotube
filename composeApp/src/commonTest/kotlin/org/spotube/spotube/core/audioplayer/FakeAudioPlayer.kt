@@ -43,6 +43,12 @@ class FakeAudioPlayer : AudioPlayerInterface {
         TODO("Not yet implemented")
     }
 
+    var equalizerCurve: org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve? = null
+
+    override suspend fun setEqualizer(curve: org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve?) {
+        equalizerCurve = curve
+    }
+
     override fun isDisposed(): Boolean {
         TODO("Not yet implemented")
     }

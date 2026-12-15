@@ -36,9 +36,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -59,7 +61,6 @@ import org.spotube.millennium.composables.MillenniumModalBottomSheet
 import org.spotube.millennium.composables.MillenniumCard
 import org.spotube.millennium.composables.MillenniumSlider
 import org.spotube.millennium.theme.MillenniumTheme
-import org.spotube.millennium.theme.millenniumPanelBrush
 import org.spotube.millennium.theme.millenniumSurface
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.rememberModalBottomSheetState
@@ -88,12 +89,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import com.composeunstyled.AnchorAlignment
+import com.composeunstyled.AnchorSide
+import org.spotube.spotube.modules.shell.output.AudioOutputButton
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.modules.downloads.DownloadProgressIcon
 import org.spotube.spotube.modules.downloads.DownloadStatus
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
@@ -120,6 +125,7 @@ import org.spotube.spotube.resources.iconsax.IconsaxRepeateMusic
 import org.spotube.spotube.resources.iconsax.IconsaxRepeateOne
 import org.spotube.spotube.resources.iconsax.IconsaxShuffle
 import org.spotube.spotube.resources.iconsax.InconsaxClock
+import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
 import org.spotube.spotube.resources.iconsax.SwapHorizontal2
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -131,13 +137,17 @@ import org.spotube.spotube.core.i18n.getString
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.downloads_status_cancelled
+import spotube.composeapp.generated.resources.downloads_status_downloading
 import spotube.composeapp.generated.resources.downloads_status_failed
+import spotube.composeapp.generated.resources.downloads_status_failed_error
 import spotube.composeapp.generated.resources.downloads_status_queued
 import spotube.composeapp.generated.resources.player_alternative_source
 import spotube.composeapp.generated.resources.player_collapse_content_description
 import spotube.composeapp.generated.resources.player_disable_shuffle_content_description
 import spotube.composeapp.generated.resources.player_download
 import spotube.composeapp.generated.resources.player_download_already_downloaded
+import spotube.composeapp.generated.resources.player_download_completed
+import spotube.composeapp.generated.resources.player_download_in_progress
 import spotube.composeapp.generated.resources.player_download_retrying
 import spotube.composeapp.generated.resources.player_download_started
 import spotube.composeapp.generated.resources.player_download_status_downloaded
@@ -157,6 +167,7 @@ import spotube.composeapp.generated.resources.player_play_content_description
 import spotube.composeapp.generated.resources.player_previous_content_description
 import spotube.composeapp.generated.resources.player_seek_label
 import spotube.composeapp.generated.resources.player_sleep_timer
+import spotube.composeapp.generated.resources.player_equalizer
 import spotube.composeapp.generated.resources.player_track_details
 import spotube.composeapp.generated.resources.queue_title
 
@@ -201,7 +212,8 @@ fun AppExpandedPlayer(
     val scope = rememberCoroutineScope()
     val downloadsViewModel: DownloadsViewModel = koinViewModel()
     val navigationCommands: NavigationCommands = koinInject()
-    val currentEntry by audioPlayerQueue.currentQueueEntryFlow.collectAsStateWithLifecycle()
+    // What the player shows: during a crossfade's first half, still the outgoing track.
+    val currentEntry = playerUiState.currentQueueEntry
     val playerOptionsUiState by playerOptionsViewModel.uiState.collectAsStateWithLifecycle()
     val currentTrack = remember(currentEntry) {
         (currentEntry as? QueueEntry.StreamingTrack)?.track
@@ -209,18 +221,37 @@ fun AppExpandedPlayer(
     val downloads by downloadsViewModel.downloads.collectAsStateWithLifecycle()
     val currentDownload = remember(currentTrack, downloads) {
         currentTrack?.let { t ->
-            downloads.lastOrNull { it.track?.id == t.id }
+            downloads.firstOrNull { it.track?.id == t.id }
         }
     }
     val snackbarHostState = remember { MillenniumSnackbarHostState() }
+    var previousDownloadStatus by remember(currentTrack?.id) {
+        mutableStateOf(currentDownload?.status)
+    }
     val albumArtModifier =
         rememberSharedAlbumArtModifier(sharedTransitionScope, animatedVisibilityScope)
     val coverModel = playerUiState.coverModel
     var isSeeking by remember { mutableStateOf(false) }
     var seekProgress by remember { mutableFloatStateOf(playerUiState.progress) }
     val moreOptionsSheetState = rememberModalBottomSheetState(
-        initialDetent = SheetDetent.FullyExpanded
+        initialDetent = SheetDetent.Hidden,
+        detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded)
     )
+    var moreOptionsWasExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(playerOptionsUiState.isMoreOptionsSheetOpen) {
+        moreOptionsSheetState.targetDetent =
+            if (playerOptionsUiState.isMoreOptionsSheetOpen) SheetDetent.FullyExpanded else SheetDetent.Hidden
+    }
+    LaunchedEffect(moreOptionsSheetState.currentDetent) {
+        if (moreOptionsSheetState.currentDetent != SheetDetent.Hidden) {
+            moreOptionsWasExpanded = true
+        } else if (moreOptionsWasExpanded) {
+            moreOptionsWasExpanded = false
+            if (playerOptionsUiState.isMoreOptionsSheetOpen) {
+                playerOptionsViewModel.dismissMoreOptionsSheet()
+            }
+        }
+    }
 
     PlayerOptionDialogs(viewModel = playerOptionsViewModel)
 
@@ -285,21 +316,36 @@ fun AppExpandedPlayer(
         }
     }
 
+    LaunchedEffect(currentTrack?.id, currentDownload?.status) {
+        val status = currentDownload?.status ?: return@LaunchedEffect
+        if (status == previousDownloadStatus) return@LaunchedEffect
+        previousDownloadStatus = status
+        when (status) {
+            DownloadStatus.Completed -> snackbarHostState.showSnackbar(
+                getString(Res.string.player_download_completed, currentTrack?.title.orEmpty())
+            )
+            is DownloadStatus.Failed -> snackbarHostState.showSnackbar(
+                getString(Res.string.downloads_status_failed_error, currentDownload.errorMessage ?: status.error)
+            )
+            else -> Unit
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize().appBackground()) {
-        if (playerOptionsUiState.isMoreOptionsSheetOpen) {
-            MillenniumModalBottomSheet(
-                state = moreOptionsSheetState,
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-                contentSpacing = 4.dp
+        MillenniumModalBottomSheet(
+            state = moreOptionsSheetState,
+            modifier = Modifier.statusBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+            contentSpacing = 4.dp
+        ) {
+            // Grid of Options
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding()
             ) {
-                // Grid of Options
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
                     item {
                         OptionTile(
                             icon = Iconsax.SwapHorizontal2,
@@ -314,107 +360,53 @@ fun AppExpandedPlayer(
                         val status = download?.status
                         val statusLabel = when (status) {
                             is DownloadStatus.Completed -> stringResource(Res.string.player_download_status_downloaded)
-                            is DownloadStatus.Failed -> stringResource(Res.string.downloads_status_failed)
+                            is DownloadStatus.Failed -> if (download.errorMessage != null) {
+                                stringResource(Res.string.downloads_status_failed_error, download.errorMessage)
+                            } else stringResource(Res.string.downloads_status_failed)
                             is DownloadStatus.Cancelled -> stringResource(Res.string.downloads_status_cancelled)
                             is DownloadStatus.Queued -> stringResource(Res.string.downloads_status_queued)
-                            is DownloadStatus.Downloading -> stringResource(Res.string.player_download_status_downloading)
+                            is DownloadStatus.Downloading -> stringResource(
+                                Res.string.downloads_status_downloading,
+                                (download.progress.coerceIn(0f, 1f) * 100).toInt()
+                            )
                             null -> stringResource(Res.string.player_download)
                         }
-                        val statusColor = when (status) {
-                            is DownloadStatus.Completed -> AppTheme.colors.primary
-                            is DownloadStatus.Failed -> AppTheme.colors.error
-                            else -> AppTheme.colors.onSurfaceVariant
-                        }
+                        DownloadOptionTile(
+                            track = currentTrack,
+                            status = status,
+                            statusLabel = statusLabel,
+                            onClick = {
+                                when (status) {
+                                    DownloadStatus.Completed -> scope.launch {
+                                        snackbarHostState.showSnackbar(getString(Res.string.player_download_already_downloaded))
+                                    }
 
-                        Box(
-                            modifier = Modifier
-                                .aspectRatio(1f)
-                                .millenniumSurface(
-                                    background = millenniumPanelBrush(MillenniumTheme.colors),
-                                    shape = RoundedCornerShape(14.dp),
-                                    borderColor = MillenniumTheme.colors.border,
-                                    borderWidth = 1.dp,
-                                    shadowElevation = 2.dp
-                                )
-                                .clickable {
-                                    playerOptionsViewModel.dismissMoreOptionsSheet()
-                                    when (status) {
-                                        is DownloadStatus.Completed -> {
+                                    is DownloadStatus.Failed, DownloadStatus.Cancelled -> {
+                                        downloadsViewModel.retry(download.id)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(getString(Res.string.player_download_retrying))
+                                        }
+                                    }
+
+                                    is DownloadStatus.Downloading, DownloadStatus.Queued -> scope.launch {
+                                        snackbarHostState.showSnackbar(getString(Res.string.player_download_in_progress))
+                                    }
+
+                                    null -> {
+                                        val track = currentTrack
+                                        if (track != null) {
+                                            downloadsViewModel.downloadTrack(track)
                                             scope.launch {
-                                                snackbarHostState.showSnackbar(getString(Res.string.player_download_already_downloaded))
-                                            }
-                                        }
-
-                                        is DownloadStatus.Failed, is DownloadStatus.Cancelled -> {
-                                            download?.let { downloadsViewModel.retry(it.id) }
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar(getString(Res.string.player_download_retrying))
-                                            }
-                                        }
-
-                                        is DownloadStatus.Downloading, is DownloadStatus.Queued -> {
-                                            // already in progress
-                                        }
-
-                                        null -> {
-                                            val track = currentTrack
-                                            if (track != null) {
-                                                downloadsViewModel.downloadTrack(track)
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(
-                                                        message = getString(Res.string.player_download_started, track.title)
-                                                    )
-                                                }
+                                                snackbarHostState.showSnackbar(
+                                                    message = getString(Res.string.player_download_started, track.title)
+                                                )
                                             }
                                         }
                                     }
-                                    onDownloadTrack()
-                                }) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                if (status is DownloadStatus.Downloading) {
-                                    DownloadProgressIcon(
-                                        track = currentTrack,
-                                        icon = Iconsax.IconsaxDirectboxReceive,
-                                        contentDescription = stringResource(Res.string.player_download),
-                                        modifier = Modifier.size(28.dp),
-                                        tint = AppTheme.colors.onSurface
-                                    )
-                                } else {
-                                    val icon = when (status) {
-                                        is DownloadStatus.Completed -> Iconsax.IconsaxCheckCircle
-                                        is DownloadStatus.Failed -> Iconsax.IconsaxCloseSquare
-                                        is DownloadStatus.Cancelled -> Iconsax.IconsaxRefreshRight
-                                        is DownloadStatus.Queued -> Iconsax.InconsaxClock
-                                        null -> Iconsax.IconsaxDirectboxReceive
-                                    }
-                                    AppIcon(
-                                        imageVector = icon,
-                                        contentDescription = statusLabel,
-                                        modifier = Modifier.size(28.dp),
-                                        tint = when (status) {
-                                            is DownloadStatus.Completed -> AppTheme.colors.primary
-                                            is DownloadStatus.Failed -> AppTheme.colors.error
-                                            else -> AppTheme.colors.onSurface
-                                        }
-                                    )
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = statusLabel,
-                                    style = AppTheme.typography.labelSmall,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = statusColor
-                                )
+                                onDownloadTrack()
                             }
-                        }
+                        )
                     }
                     item {
                         OptionTile(
@@ -424,6 +416,15 @@ fun AppExpandedPlayer(
                                 playerOptionsViewModel.dismissMoreOptionsSheet()
                                 playerOptionsViewModel.showSleepTimerDialog()
                                 onSleepTimer()
+                            })
+                    }
+                    item {
+                        OptionTile(
+                            icon = Iconsax.IconsaxVerticalSetting,
+                            label = stringResource(Res.string.player_equalizer),
+                            onClick = {
+                                playerOptionsViewModel.dismissMoreOptionsSheet()
+                                playerOptionsViewModel.showEqualizer()
                             })
                     }
                     item {
@@ -451,7 +452,6 @@ fun AppExpandedPlayer(
                     }
                 }
             }
-        }
 
         val root = AppComponents.slot(PlayersSlots.ExpandedPlayerRoot)[AppState.Default]
         val art = AppComponents.slot(PlayersSlots.ExpandedPlayerArtwork)[AppState.Default]
@@ -487,6 +487,7 @@ fun AppExpandedPlayer(
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )
+                AudioOutputButton(side = AnchorSide.Bottom, alignment = AnchorAlignment.End)
                 MillenniumIconButton(
                     onClick = playerOptionsViewModel::showMoreOptionsSheet,
                     style = MillenniumIconButtonStyle.Quiet
@@ -765,6 +766,68 @@ private fun OptionTile(
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadOptionTile(
+    track: MetadataTrack?,
+    status: DownloadStatus?,
+    statusLabel: String,
+    onClick: () -> Unit
+) {
+    val tile = AppComponents.slot(PlayersSlots.ExpandedPlayerOptionTile)[AppState.Default]
+    val icon = when (status) {
+        DownloadStatus.Completed -> Iconsax.IconsaxCheckCircle
+        is DownloadStatus.Failed -> Iconsax.IconsaxCloseSquare
+        DownloadStatus.Cancelled -> Iconsax.IconsaxRefreshRight
+        DownloadStatus.Queued -> Iconsax.InconsaxClock
+        DownloadStatus.Downloading, null -> Iconsax.IconsaxDirectboxReceive
+    }
+    val statusTint = when (status) {
+        DownloadStatus.Completed -> AppTheme.colors.primary
+        is DownloadStatus.Failed -> AppTheme.colors.error
+        else -> tile.iconTint
+    }
+
+    MillenniumCard(
+        modifier = Modifier.aspectRatio(1f).clickable(onClick = onClick),
+        contentPadding = tile.contentPadding
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (status is DownloadStatus.Downloading) {
+                    DownloadProgressIcon(
+                        track = track,
+                        icon = icon,
+                        contentDescription = statusLabel,
+                        modifier = Modifier.size(tile.iconSize),
+                        size = tile.iconSize,
+                        tint = statusTint,
+                        progressTint = AppTheme.colors.primary
+                    )
+                } else {
+                    AppIcon(
+                        imageVector = icon,
+                        contentDescription = statusLabel,
+                        modifier = Modifier.size(tile.iconSize),
+                        tint = statusTint
+                    )
+                }
+                Spacer(modifier = Modifier.height(tile.spacing))
+                Text(
+                    text = statusLabel,
+                    style = tile.labelStyle,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (status is DownloadStatus.Failed) AppTheme.colors.error else AppTheme.colors.onSurface
                 )
             }
         }

@@ -174,7 +174,9 @@ class AlbumViewModel(
         _state.value = AlbumScreenState.Loading
         val albumInfo = repository.getAlbumInfo(albumId)
         val tracksResult = repository.getAlbumTracks(albumId)
-        tracksResult?.items?.let { savedTracksRepository.isSavedTracks(it.map { item -> item.id }) }
+        tracksResult?.items?.let { items ->
+            runCatching { savedTracksRepository.isSavedTracks(items.map { item -> item.id }) }
+        }
         _state.value = AlbumScreenState.Data.Loaded(
             album = albumInfo?.first,
             isSaved = albumInfo?.second ?: false,
@@ -190,7 +192,9 @@ class AlbumViewModel(
         if (currentState is AlbumScreenState.Data.Loaded && currentState.nextPagination != null) {
             _state.value = currentState.toLoadingMore()
             val result = repository.getAlbumTracks(albumId, currentState.nextPagination)
-            result?.items?.let { savedTracksRepository.isSavedTracks(it.map { item -> item.id }) }
+            result?.items?.let { items ->
+                runCatching { savedTracksRepository.isSavedTracks(items.map { item -> item.id }) }
+            }
             _state.value = AlbumScreenState.Data.Loaded(
                 album = currentState.album,
                 isSaved = currentState.isSaved,
@@ -356,7 +360,17 @@ class AlbumViewModel(
     }
 
     fun downloadTracks(tracks: List<MetadataTrack>) {
-        tracks.forEach { track -> downloadManager.enqueue(track) }
+        val data = _state.value as? AlbumScreenState.Data
+        if (data != null && tracks.size == data.tracks.size && data.nextPagination != null) {
+            viewModelScope.launch {
+                val all = runCatching {
+                    playbackHelper.resolveCollectionTracks(RemoteCollectionType.Album, albumId)
+                }.getOrDefault(tracks).ifEmpty { tracks }
+                all.forEach { track -> downloadManager.enqueue(track) }
+            }
+        } else {
+            tracks.forEach { track -> downloadManager.enqueue(track) }
+        }
     }
 
     fun addTracksToJam(tracks: List<MetadataTrack>) {

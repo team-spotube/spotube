@@ -182,13 +182,13 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
         // YouTube Music often returns unrelated songs, so every step is scored against the track
         // and the next step runs until one result clears [confidentMatch].
         val plan = buildList {
-            if (isrcCode != null) add("isrc" to (isrcCode to SearchKind.Songs))
-            add("songs: title+artist" to ("${track.title} $artistText".trim() to SearchKind.Songs))
+            if (isrcCode != null) add("isrc" to (isrcCode to SearchKind.SONGS))
+            add("songs: title+artist" to ("${track.title} $artistText".trim() to SearchKind.SONGS))
             if (plainTitle.isNotEmpty() && firstArtist.isNotEmpty() && plainTitle != track.title) {
-                add("songs: plain title+first artist" to ("$plainTitle $firstArtist" to SearchKind.Songs))
+                add("songs: plain title+first artist" to ("$plainTitle $firstArtist" to SearchKind.SONGS))
             }
-            add("videos: title+artist" to ("${track.title} $artistText".trim() to SearchKind.Videos))
-            add("songs: title only" to (plainTitle.ifEmpty { track.title } to SearchKind.Songs))
+            add("videos: title+artist" to ("${track.title} $artistText".trim() to SearchKind.VIDEOS))
+            add("songs: title only" to (plainTitle.ifEmpty { track.title } to SearchKind.SONGS))
         }
 
         val sources = linkedMapOf<String, AudioSource.Basic>()
@@ -239,6 +239,34 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
                 fallback.joinToString { "${it.id} conf=${it.confidence} '${it.title}'" }
         }
         return fallback
+    }
+
+    override suspend fun search(query: String): List<AudioSource> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val results = linkedMapOf<String, AudioSource.Basic>()
+        for (kind in listOf(SearchKind.SONGS, SearchKind.VIDEOS)) {
+            val found = runCatching { newPipeService.searchVideos(trimmed, kind) }.getOrDefault(emptyList())
+            for (video in found) {
+                if (video.id in results) continue
+                results[video.id] = AudioSource.Basic(
+                    id = video.id,
+                    title = video.title,
+                    artist = video.uploader,
+                    album = null,
+                    thumbnails = listOf(
+                        Thumbnail(
+                            url = video.thumbnailUrl,
+                            width = 300,
+                            height = 300
+                        )
+                    ),
+                    externalUri = "https://www.youtube.com/watch?v=${video.id}",
+                    confidence = 1f
+                )
+            }
+        }
+        return results.values.take(20)
     }
 
     override suspend fun getStreamsOfAudioSource(source: AudioSource.Basic): List<AudioSource.Streamed> {

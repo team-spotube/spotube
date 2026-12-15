@@ -59,14 +59,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 
 import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.modules.tutorial.LocalPluginTutorialController
+import org.spotube.spotube.modules.tutorial.PluginTutorialStep
+import org.spotube.spotube.modules.tutorial.PluginTutorialTarget
+import org.spotube.spotube.modules.tutorial.findFeaturedPluginIndex
+import org.spotube.spotube.modules.tutorial.pluginTutorialTarget
 
 import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -192,6 +199,21 @@ internal fun PluginScreenContent(
     modifier: Modifier = Modifier) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val shellBottomInset = LocalAppShellBottomInset.current
+    val tutorialController = if (onboarding) null else LocalPluginTutorialController.current
+    val tutorialState = tutorialController?.uiState?.collectAsStateWithLifecycle()?.value
+
+    val hasOpenDialog = (uiState as? PluginUiState.Data)?.let { data ->
+        data.pendingPlugin != null ||
+            data.showPluginInfo != null ||
+            data.installDialogRepo != null ||
+            data.showInstallSheet
+    } ?: false
+    LaunchedEffect(tutorialController, hasOpenDialog) {
+        tutorialController?.setPausedForDialog(hasOpenDialog)
+    }
+    DisposableEffect(tutorialController) {
+        onDispose { tutorialController?.setPausedForDialog(false) }
+    }
 
     val platform = remember { getPlatform() }
     val launcher = rememberFilePickerLauncher(
@@ -204,23 +226,40 @@ internal fun PluginScreenContent(
 
     val state = uiState
     if (state is PluginUiState.Data) {
-        state.pendingPlugin?.let { pending ->
-            PluginPermissionDialog(
-                pluginInfo = pending.entry,
-                title = pending.title,
-                message = pending.message,
-                confirmLabel = pending.confirmLabel,
-                existingPlugin = pending.existingEntry,
-                permissions = pending.permissions,
-                logoPath = state.pendingPluginLogoPath,
-                onConfirm = if (pending.kind != PluginManager.InstallPromptKind.INFO && pending.confirmLabel != null) {
-                    { viewModel.confirmInstall() }
-                } else {
-                    null
-                },
-                isConfirming = state.isConfirmingInstall,
-                onDismiss = { viewModel.dismissInstall() }
+        if (state.installDialogRepo != null) {
+            val repo = state.installDialogRepo
+            PluginInstallDialog(
+                repo = repo,
+                releases = state.releases,
+                isLoadingReleases = state.isLoadingReleases,
+                isDownloadingRelease = state.discover.installingRepoId == repo.id,
+                downloadError = state.installDialogError,
+                pendingPlugin = state.pendingPlugin,
+                pendingPluginLogoPath = state.pendingPluginLogoPath,
+                isConfirmingInstall = state.isConfirmingInstall,
+                onDismiss = { viewModel.dismissInstallDialog() },
+                onInstallRelease = { release -> viewModel.installPlugin(release, repo.id) },
+                onConfirmInstall = { viewModel.confirmInstall() }
             )
+        } else {
+            state.pendingPlugin?.let { pending ->
+                PluginPermissionDialog(
+                    pluginInfo = pending.entry,
+                    title = pending.title,
+                    message = pending.message,
+                    confirmLabel = pending.confirmLabel,
+                    existingPlugin = pending.existingEntry,
+                    permissions = pending.permissions,
+                    logoPath = state.pendingPluginLogoPath,
+                    onConfirm = if (pending.kind != PluginManager.InstallPromptKind.INFO && pending.confirmLabel != null) {
+                        { viewModel.confirmInstall() }
+                    } else {
+                        null
+                    },
+                    isConfirming = state.isConfirmingInstall,
+                    onDismiss = { viewModel.dismissInstall() }
+                )
+            }
         }
 
         state.showPluginInfo?.let { plugin ->
@@ -232,19 +271,6 @@ internal fun PluginScreenContent(
                 isLoadingSupport = state.isLoadingSupport,
                 onRemove = if (state.pluginInfoRemovable) viewModel::removeShownPlugin else null,
                 onDismiss = { viewModel.dismissPluginInfo() }
-            )
-        }
-
-        state.installDialogRepo?.let { repo ->
-            PluginInstallDialog(
-                repo = repo,
-                releases = state.releases,
-                isLoadingReleases = state.isLoadingReleases,
-                onDismiss = { viewModel.dismissInstallDialog() },
-                onInstall = { release ->
-                    viewModel.dismissInstallDialog()
-                    viewModel.installPlugin(release, repo.id)
-                }
             )
         }
 
@@ -326,7 +352,9 @@ internal fun PluginScreenContent(
                             }
                             item {
                                 DefaultAbilityPluginList(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .let { if (!onboarding) it.pluginTutorialTarget(PluginTutorialTarget.DEFAULT_PLUGINS_SECTION) else it },
                                     selections = data.abilitySelections,
                                     onSelected = { ability, plugin ->
                                         viewModel.selectPlugin(ability, plugin)
@@ -339,7 +367,13 @@ internal fun PluginScreenContent(
                                 PluginSectionHeader(
                                     title = stringResource(Res.string.plugin_installed_title),
                                     action = {
-                                        MillenniumButton(onClick = { viewModel.showInstallSheet() }) {
+                                        MillenniumButton(
+                                            onClick = { viewModel.showInstallSheet() },
+                                            modifier = if (!onboarding) {
+                                                Modifier.pluginTutorialTarget(PluginTutorialTarget.INSTALL_PLUGIN_BUTTON)
+                                            } else {
+                                                Modifier
+                                            }) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -416,10 +450,15 @@ internal fun PluginScreenContent(
                                     )
                                 }
                             }
-                            items(
+                            val featuredRepoIndex = findFeaturedPluginIndex(data.discover.repos)
+                            val highlightedRepoId = when {
+                                featuredRepoIndex >= 0 -> data.discover.repos[featuredRepoIndex].id
+                                else -> data.discover.repos.firstOrNull()?.id
+                            }
+                            itemsIndexed(
                                 data.discover.repos.chunked(discoverColumns),
-                                key = { row -> row.first().id }
-                            ) { row ->
+                                key = { _, row -> row.first().id }
+                            ) { _, row ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -429,7 +468,16 @@ internal fun PluginScreenContent(
                                             repo = repo,
                                             isInstalling = data.discover.installingRepoId == repo.id,
                                             onInstall = { viewModel.showInstallDialog(repo) },
-                                            modifier = Modifier.weight(1f).fillMaxHeight())
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .let {
+                                                    if (!onboarding && repo.id == highlightedRepoId) {
+                                                        it.pluginTutorialTarget(PluginTutorialTarget.DISCOVER_PLUGINS_SECTION)
+                                                    } else {
+                                                        it
+                                                    }
+                                                })
                                     }
                                     repeat(discoverColumns - row.size) {
                                         Spacer(modifier = Modifier.weight(1f))
@@ -499,6 +547,30 @@ internal fun PluginScreenContent(
                     LaunchedEffect(shouldLoadMore.value, onboarding) {
                         if (!onboarding && shouldLoadMore.value) {
                             viewModel.loadNextDiscoverPage()
+                        }
+                    }
+
+                    // Keep the active tutorial spotlight target scrolled into view.
+                    val activeTutorialStep = tutorialState?.step
+                    val featuredRepoIndex = remember(data.discover.repos) {
+                        findFeaturedPluginIndex(data.discover.repos)
+                    }
+                    val hasDiscoverItems = data.discover.repos.isNotEmpty()
+                    LaunchedEffect(activeTutorialStep, hasDiscoverItems, featuredRepoIndex, discoverColumns) {
+                        if (onboarding || activeTutorialStep == null) return@LaunchedEffect
+                        when (activeTutorialStep) {
+                            PluginTutorialStep.SELECT_DEFAULTS -> discoverListState.animateScrollToItem(0)
+                            PluginTutorialStep.DISCOVER_AND_INSTALL -> {
+                                val targetIndex = when {
+                                    featuredRepoIndex >= 0 -> 5 + (featuredRepoIndex / discoverColumns)
+                                    hasDiscoverItems -> 4
+                                    else -> 2
+                                }
+                                if (targetIndex < discoverListState.layoutInfo.totalItemsCount) {
+                                    discoverListState.animateScrollToItem(targetIndex)
+                                }
+                            }
+                            else -> Unit
                         }
                     }
                 }

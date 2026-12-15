@@ -40,5 +40,14 @@ object DebugConfig {
      */
     const val FORCE_SUPPORT_REMINDER: Boolean = false
 
+    /**
+     * Flip to `true` while developing to always run the first-run guided plugin tutorial after
+     * onboarding whenever no metadata plugin is selected, even if the tutorial was already
+     * completed or dismissed. It still dismisses for the session when finished or skipped.
+     *
+     * Keep it `false` when committing.
+     */
+    const val FORCE_PLUGIN_TUTORIAL: Boolean = false
+
     const val FORCE_VLC_LOGS: Boolean = false
 }

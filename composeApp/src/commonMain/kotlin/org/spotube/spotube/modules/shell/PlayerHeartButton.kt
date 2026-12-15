@@ -18,6 +18,8 @@
 package org.spotube.spotube.modules.shell
 
 
+import org.koin.compose.koinInject
+import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
@@ -43,8 +45,10 @@ import spotube.composeapp.generated.resources.player_unlike_content_description
 @Composable
 fun PlayerHeartButton(
     audioPlayerQueue: AudioPlayerQueue,
-    savedTracksViewModel: SavedTracksViewModel) {
-    val currentQueueEntry by audioPlayerQueue.currentQueueEntryFlow.collectAsStateWithLifecycle()
+    savedTracksViewModel: SavedTracksViewModel,
+    nowPlaying: NowPlayingDisplay = koinInject()) {
+    // The track the player shows, which a crossfade's first half keeps on the outgoing one.
+    val currentQueueEntry by nowPlaying.entry.collectAsStateWithLifecycle()
     val currentTrackId = (currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
     val isSavedTrackState =
         rememberIsSavedTracks(trackIds = currentTrackId?.let { listOf(it) } ?: emptyList())

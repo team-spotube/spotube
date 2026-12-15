@@ -24,6 +24,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.server.AlternativeTracksRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,7 +38,9 @@ data class AlternativeTrackUiState(
     val currentTrack: MetadataTrack? = null,
     val alternatives: List<AudioSource> = emptyList(),
     val activeSourceId: String? = null,
-    val isLoading: Boolean = false)
+    val isLoading: Boolean = false,
+    val searchQuery: String = "",
+    val isSearchMode: Boolean = false)
 
 class AlternativeTrackContentViewModel(
     private val audioPlayerQueue: AudioPlayerQueue,
@@ -46,6 +49,9 @@ class AlternativeTrackContentViewModel(
     private val alternativesFlow = MutableStateFlow<List<AudioSource>>(emptyList())
     private val activeSourceIdFlow = MutableStateFlow<String?>(null)
     private val isLoadingFlow = MutableStateFlow(false)
+    private val searchQueryFlow = MutableStateFlow("")
+    private var defaultAlternatives: List<AudioSource> = emptyList()
+    private var loadJob: Job? = null
 
     val isAlternativeVisible: StateFlow<Boolean> = alternativeVisibilityFlow.asStateFlow()
 
@@ -53,13 +59,16 @@ class AlternativeTrackContentViewModel(
         audioPlayerQueue.currentQueueEntryFlow,
         alternativesFlow,
         activeSourceIdFlow,
-        isLoadingFlow) { currentEntry, alternatives, activeSourceId, isLoading ->
+        isLoadingFlow,
+        searchQueryFlow) { currentEntry, alternatives, activeSourceId, isLoading, query ->
         val currentTrack = (currentEntry as? QueueEntry.StreamingTrack)?.track
         AlternativeTrackUiState(
             currentTrack = currentTrack,
             alternatives = alternatives,
             activeSourceId = activeSourceId,
-            isLoading = isLoading)
+            isLoading = isLoading,
+            searchQuery = query,
+            isSearchMode = query.isNotBlank())
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -74,17 +83,39 @@ class AlternativeTrackContentViewModel(
     }
 
     fun loadAlternatives() {
+        loadJob?.cancel()
+        searchQueryFlow.value = ""
         val currentTrack = (audioPlayerQueue.currentQueueEntryFlow.value as? QueueEntry.StreamingTrack)?.track
         if (currentTrack == null) {
+            defaultAlternatives = emptyList()
             alternativesFlow.value = emptyList()
             activeSourceIdFlow.value = null
             return
         }
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             isLoadingFlow.value = true
             val sources = alternativeTracksRepository.resolveAlternatives(currentTrack)
+            defaultAlternatives = sources
             alternativesFlow.value = sources
             activeSourceIdFlow.value = alternativeTracksRepository.getActiveSourceId(currentTrack)
+            isLoadingFlow.value = false
+        }
+    }
+
+    fun searchAlternatives(query: String) {
+        val trimmed = query.trim()
+        searchQueryFlow.value = trimmed
+        loadJob?.cancel()
+        if (trimmed.isEmpty()) {
+            alternativesFlow.value = defaultAlternatives
+            isLoadingFlow.value = false
+            return
+        }
+        val currentTrack = (audioPlayerQueue.currentQueueEntryFlow.value as? QueueEntry.StreamingTrack)?.track
+        loadJob = viewModelScope.launch {
+            isLoadingFlow.value = true
+            val results = alternativeTracksRepository.searchAlternatives(trimmed, currentTrack)
+            alternativesFlow.value = results
             isLoadingFlow.value = false
         }
     }

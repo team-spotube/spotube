@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.TextUnit
 import com.composeunstyled.Text
 import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.core.ui.theming.LocalAppBackground
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.theme.MillenniumTheme
@@ -48,11 +49,16 @@ fun WelcomeTheme(content: @Composable () -> Unit) {
 
 @Composable
 fun WelcomeBackground(modifier: Modifier = Modifier) {
-    val scheme = AppTheme.colors
-    Box(
-        modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(scheme.surfaceContainer, scheme.surface)))
-    )
+    val brush = LocalAppBackground.current
+    if (brush != null) {
+        Box(modifier.fillMaxSize().background(brush))
+    } else {
+        val scheme = AppTheme.colors
+        Box(
+            modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(scheme.surfaceContainer, scheme.surface)))
+        )
+    }
 }
 
 @Composable

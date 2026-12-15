@@ -64,9 +64,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.blurEffect
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
@@ -265,6 +266,13 @@ private fun FeaturedCarouselCard(
                 label = "ButtonFade"
             )
 
+            val buttonBlurStyle = remember(look.buttonBlur, look.buttonGlassTint) {
+                HazeBlurStyle {
+                    blurRadius(look.buttonBlur)
+                    colorEffects(listOf(HazeColorEffect.tint(look.buttonGlassTint)))
+                }
+            }
+
             FeaturedPlayButton(
                 item = item,
                 audioPlayerQueue = audioPlayerQueue,
@@ -275,13 +283,10 @@ private fun FeaturedCarouselCard(
                     .graphicsLayer {
                         alpha = animatedAlpha
                     }
-                    .hazeEffect(state = hazeState) {
-                        blurEffect {
-                            blurRadius = look.buttonBlur
-                            colorEffects =
-                                listOf(HazeColorEffect.tint(look.buttonGlassTint))
-                        }
-                    }
+                    .hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = buttonBlurStyle,
+                    )
             )
 
         }

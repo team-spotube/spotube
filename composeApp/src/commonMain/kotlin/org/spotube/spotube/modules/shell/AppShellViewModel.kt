@@ -42,7 +42,10 @@ data class LyricsOverlayState(
     val isVisible: Boolean = false
 )
 
-data class CompactChromeUiState(val measuredBottomBarHeight: Dp? = null)
+data class CompactChromeUiState(
+    val measuredBottomBarHeight: Dp? = null,
+    val hideFloatingPlayer: Boolean = false
+)
 
 class AppShellViewModel : ViewModel() {
     val sidebarMinWidth = 840.dp
@@ -58,7 +61,11 @@ class AppShellViewModel : ViewModel() {
     val compactChromeUiState = compactChrome.asStateFlow()
 
     fun onBottomBarMeasured(height: Dp) {
-        if (height > 0.dp) compactChrome.value = CompactChromeUiState(height)
+        if (height > 0.dp) compactChrome.update { it.copy(measuredBottomBarHeight = height) }
+    }
+
+    fun setCompactPlayerHidden(hidden: Boolean) {
+        compactChrome.update { it.copy(hideFloatingPlayer = hidden) }
     }
 
     val isLyricsOverlayVisible: StateFlow<Boolean> = lyricsOverlayVisible.asStateFlow()
@@ -78,7 +85,7 @@ class AppShellViewModel : ViewModel() {
     ): Dp =
         if (useSidebar) largePlayerInset + navigationBarInset
         else (chrome.measuredBottomBarHeight ?: (bottomBarHeight + navigationBarInset)) +
-                floatingPlayerHeight
+                if (chrome.hideFloatingPlayer) 0.dp else floatingPlayerHeight
 
     fun sheetProgress(sheetOffsetPx: Float, sheetHeightPx: Float): Float =
         if (sheetHeightPx > 0f) {

@@ -45,15 +45,17 @@ import org.spotube.spotube.modules.settings.sections.SettingsSectionLabel
 
 /** Appearance as its own page on compact screens: the Light/Dark/System choice, then the themes. Large screens show the same inline in Settings. */
 @Composable
-fun ThemeSettingsScreen() {
-    val shellBottomInset = LocalAppShellBottomInset.current
+fun ThemeSettingsScreen(onboarding: Boolean = false) {
+    val shellBottomInset = if (onboarding) 0.dp else LocalAppShellBottomInset.current
     val contentPadding = remember(shellBottomInset) {
         PaddingValues(top = 16.dp, bottom = 16.dp + shellBottomInset)
     }
     val settingsViewModel = koinViewModel<SettingsViewModel>()
     val settings by settingsViewModel.settingsState.collectAsStateWithLifecycle()
     Column(modifier = Modifier.fillMaxSize()) {
-        ApplicationMainBar(title = { Text(stringResource(Res.string.settings_section_appearance)) })
+        if (!onboarding) {
+            ApplicationMainBar(title = { Text(stringResource(Res.string.settings_section_appearance)) })
+        }
         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
             LazyColumn(
                 modifier = Modifier.widthIn(max = 1280.dp).align(Alignment.TopCenter),

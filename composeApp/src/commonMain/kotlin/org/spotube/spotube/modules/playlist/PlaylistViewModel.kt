@@ -53,11 +53,20 @@ import io.github.vinceglb.filekit.PlatformFile
 import org.spotube.spotube.modules.library.playlist.PlaylistFormController
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormUiState
+import org.spotube.spotube.modules.library.playlist.transfer.PendingPlaylistExportFile
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferCodec
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.i18n.getString
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.playlist_transfer_default_name
+import spotube.composeapp.generated.resources.playlist_transfer_export_failed
+import spotube.composeapp.generated.resources.playlist_transfer_export_success
 import spotube.composeapp.generated.resources.common_unknown_error
 
 sealed interface PlaylistScreenState {
@@ -106,8 +115,23 @@ class PlaylistViewModel(
     private val blacklistRepository: BlacklistRepository,
     private val shareService: ShareService,
     private val downloadManager: DownloadManager,
-    private val remotePlaybackController: RemotePlaybackController) : ViewModel(), KoinComponent {
+    private val remotePlaybackController: RemotePlaybackController,
+    private val playlistTransferService: PlaylistTransferService) : ViewModel(), KoinComponent {
     private val logger by injectLogger<PlaylistViewModel>()
+
+    private val _showExportDialog = MutableStateFlow(false)
+    val showExportDialog: StateFlow<Boolean> = _showExportDialog.asStateFlow()
+
+    private val _isExporting = MutableStateFlow(false)
+    val isExporting: StateFlow<Boolean> = _isExporting.asStateFlow()
+
+    private val _exportSaveRequests = Channel<PendingPlaylistExportFile>(Channel.BUFFERED)
+    val exportSaveRequests = _exportSaveRequests.receiveAsFlow()
+
+    private val _toastMessages = Channel<String>(Channel.BUFFERED)
+    val toastMessages = _toastMessages.receiveAsFlow()
+
+    private var pendingExportContent: String? = null
 
     private val _state = MutableStateFlow<PlaylistScreenState>(PlaylistScreenState.Loading)
     val uiState: StateFlow<PlaylistScreenState> = _state.asStateFlow()
@@ -385,8 +409,77 @@ class PlaylistViewModel(
         _showAddToPlaylistPicker.value = false
     }
 
+    fun showExportDialog() {
+        _showExportDialog.value = true
+    }
+
+    fun dismissExportDialog() {
+        if (_isExporting.value) return
+        _showExportDialog.value = false
+    }
+
+    fun requestExport(format: PlaylistTransferFormat) {
+        val data = _state.value as? PlaylistScreenState.Data ?: return
+        if (_isExporting.value) return
+        _isExporting.value = true
+        viewModelScope.launch {
+            try {
+                val exportTitle = data.playlist?.title?.takeIf { it.isNotBlank() }
+                    ?: getString(Res.string.playlist_transfer_default_name)
+                val payload = playlistTransferService.exportOnlinePlaylistFull(
+                    playlistId = playlistId,
+                    title = exportTitle,
+                    description = data.playlist?.description,
+                    loadedTracks = data.tracks,
+                    hasMore = data.nextPagination != null,
+                    format = format
+                )
+                pendingExportContent = payload
+                _showExportDialog.value = false
+                _exportSaveRequests.trySend(
+                    PendingPlaylistExportFile(
+                        suggestedName = PlaylistTransferCodec.sanitizeFileName(exportTitle),
+                        extension = format.extension
+                    )
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to prepare online playlist export" }
+                _toastMessages.trySend(getString(Res.string.playlist_transfer_export_failed))
+            } finally {
+                _isExporting.value = false
+            }
+        }
+    }
+
+    fun onExportFileSelected(file: PlatformFile?) {
+        val payload = pendingExportContent
+        pendingExportContent = null
+        if (file == null || payload == null) return
+        viewModelScope.launch {
+            val saved = runCatching { playlistTransferService.writeExportFile(file, payload) }.isSuccess
+            _toastMessages.trySend(
+                getString(
+                    if (saved) Res.string.playlist_transfer_export_success
+                    else Res.string.playlist_transfer_export_failed
+                )
+            )
+        }
+    }
+
     fun downloadTracks(tracks: List<MetadataTrack>) {
-        tracks.forEach { track -> downloadManager.enqueue(track) }
+        val data = _state.value as? PlaylistScreenState.Data
+        if (data != null && tracks.size == data.tracks.size && data.nextPagination != null) {
+            viewModelScope.launch {
+                val all = runCatching {
+                    playbackHelper.resolveCollectionTracks(RemoteCollectionType.Playlist, playlistId)
+                }.getOrDefault(tracks).ifEmpty { tracks }
+                all.forEach { track -> downloadManager.enqueue(track) }
+            }
+        } else {
+            tracks.forEach { track -> downloadManager.enqueue(track) }
+        }
     }
 
     fun isTrackBlacklisted(track: MetadataTrack): Boolean {

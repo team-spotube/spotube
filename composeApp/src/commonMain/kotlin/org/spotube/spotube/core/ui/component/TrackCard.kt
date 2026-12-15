@@ -43,17 +43,75 @@ import compose.icons.feathericons.PlusSquare
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.navigation.NavigationCommands
+import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
+import org.spotube.spotube.modules.downloads.DownloadManager
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxCd
+import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
+import org.spotube.spotube.resources.iconsax.IconsaxNext
+import org.spotube.spotube.resources.iconsax.IconsaxShare
+import org.spotube.spotube.resources.iconsax.User
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import spotube.composeapp.generated.resources.*
 
 @Composable
 fun TrackCard(
     track: MetadataTrack,
     modifier: Modifier = Modifier,
-    audioPlayerQueue: AudioPlayerQueue = koinInject()) {
+    audioPlayerQueue: AudioPlayerQueue = koinInject(),
+    downloadManager: DownloadManager = koinInject(),
+    navigationCommands: NavigationCommands = koinInject(),
+    shareService: ShareService = koinInject()) {
     val scope = rememberCoroutineScope()
     val queueEntry = QueueEntry.StreamingTrack(track = track, url = "")
+    val extraMenuItems = buildList {
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxNext,
+                label = stringResource(Res.string.track_options_play_next),
+                onClick = { scope.launch { audioPlayerQueue.addAllAfterCurrent(listOf(queueEntry)) } }
+            )
+        )
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxDirectboxReceive,
+                label = stringResource(Res.string.track_options_download),
+                onClick = { downloadManager.enqueue(track) }
+            )
+        )
+        track.album?.let { album ->
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.IconsaxCd,
+                    label = stringResource(Res.string.player_go_to_album),
+                    onClick = { navigationCommands.navigateTo(Routes.Album(album.id)) }
+                )
+            )
+        }
+        track.artists.firstOrNull()?.let { artist ->
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.User,
+                    label = stringResource(Res.string.queue_go_to_artist),
+                    onClick = { navigationCommands.navigateTo(Routes.Artist(artist.id)) }
+                )
+            )
+        }
+        track.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.IconsaxShare,
+                    label = stringResource(Res.string.track_options_share),
+                    onClick = { shareService.share(uri, track.title) }
+                )
+            )
+        }
+    }
 
     PlayableCard(
         title = track.title,
@@ -73,7 +131,8 @@ fun TrackCard(
                 audioPlayerQueue.addToQueue(queueEntry)
             }
         },
-        modifier = modifier
+        modifier = modifier,
+        extraMenuItems = extraMenuItems
     )
 }
 

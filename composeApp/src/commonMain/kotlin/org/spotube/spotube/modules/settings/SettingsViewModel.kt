@@ -19,8 +19,10 @@ package org.spotube.spotube.modules.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.spotube.spotube.core.paths.Paths
@@ -35,8 +37,18 @@ class SettingsViewModel(
 ) : ViewModel(), SettingsProvider {
     override val settingsState = repository.userSettings
 
-    /** Where downloads go when no override folder is set. */
-    val defaultDownloadFolder: String = paths.getUserDownloadsDirPath()
+    private val _isEqualizerOpen = MutableStateFlow(false)
+    val isEqualizerOpen: StateFlow<Boolean> = _isEqualizerOpen.asStateFlow()
+
+    fun showEqualizer() {
+        _isEqualizerOpen.value = true
+    }
+
+    fun dismissEqualizer() {
+        _isEqualizerOpen.value = false
+    }
+
+    fun downloadFolderPath(settings: UserSettings): String = settings.downloadFolderPath(paths)
 
     fun updateSettings(transform: UserSettings.() -> UserSettings) {
         viewModelScope.launch {

@@ -36,7 +36,6 @@ import org.jetbrains.compose.resources.painterResource
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.spotube_logo
 import dev.nucleusframework.application.DecoratedWindow
-import dev.nucleusframework.application.NucleusBackend
 import dev.nucleusframework.application.nucleusApplication
 import dev.nucleusframework.graalvm.GraalVmInitializer
 import dev.nucleusframework.window.tao.TaoScreenGeometry
@@ -142,7 +141,7 @@ private fun runOnWorkerThread(name: String, block: () -> Unit) {
 }
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
-fun main() {
+fun main(args: Array<String>) {
     // Sets compose.application.resources.dir in the native image. initKoin() creates the audio
     // player, whose VLC loader reads it, so it can't wait for nucleusApplication() (which calls
     // this again, harmlessly). Without it the bundled VLC is skipped for the system one.
@@ -164,7 +163,7 @@ fun main() {
     }
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    nucleusApplication(backend = NucleusBackend.Tao) {
+    nucleusApplication(args) {
         val windowStateRepository = remember { KoinServicesProvider.windowStateRepository }
         // Needed before the window is created, so the one-time read at startup is blocking
         val restored = remember { restoreWindowState(runBlocking { windowStateRepository.load() }) }
@@ -220,7 +219,7 @@ fun main() {
         DecoratedWindow(
             state = windowState,
             onCloseRequest = {
-                if (minimizeToTray) {
+                if (minimizeToTray && !isQuitting) {
                     isWindowVisible = false
                 } else {
                     persistWindowStateBlocking()

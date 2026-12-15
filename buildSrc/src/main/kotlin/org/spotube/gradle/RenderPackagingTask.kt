@@ -153,7 +153,8 @@ abstract class RenderPackagingTask : DefaultTask() {
         }
 
         val changelog = changelogContext.orNull?.asFile?.let(::readChangelog).orEmpty()
-        val tagged = changelog.filter { it.version != null }.sortedByDescending { it.timestamp }
+        // Stable releases only (v1.2.3); betas, nightly and other pre-release tags stay out of the metainfo
+        val tagged = changelog.filter { it.version?.matches(VERSION_TAG) == true }.sortedByDescending { it.timestamp }
         // The release being packaged; nightlies have no tag, so they get the unreleased commits
         val current = changelog.firstOrNull { it.version == tag }
             ?: changelog.firstOrNull { it.version == null }
@@ -236,6 +237,7 @@ abstract class RenderPackagingTask : DefaultTask() {
 
     private companion object {
         const val TEMPLATE_SUFFIX = ".mustache"
+        val VERSION_TAG = Regex("""v\d+(\.\d+)*""")
         val XML_EXTENSIONS = setOf("xml", "nuspec")
         val HTML_COMMENT = Regex("<!--.*?-->")
         val MARKDOWN_LINK = Regex("""\[([^\]]+)]\([^)]+\)""")

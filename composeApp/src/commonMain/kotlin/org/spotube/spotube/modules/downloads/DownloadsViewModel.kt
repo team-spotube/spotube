@@ -49,9 +49,10 @@ data class DownloadsUiState(
 )
 
 internal fun downloadsUiState(items: List<DownloadItem>, folder: String = ""): DownloadsUiState {
-    val completedCount = items.count { it.status == DownloadStatus.Completed }
+    val sorted = items.sortedWith(DownloadItemComparator)
+    val completedCount = sorted.count { it.status == DownloadStatus.Completed }
     return DownloadsUiState(
-        items = items.map { item ->
+        items = sorted.map { item ->
             val progress = item.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
             DownloadRowUiState(
                 item.id, item.title, item.artists,

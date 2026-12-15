@@ -45,23 +45,23 @@ class MetadataPluginGuardViewModel(
     private val navigationCommands: NavigationCommands,
     private val libraryState: LibraryState
 ) : ViewModel() {
-    val uiState: StateFlow<MetadataPluginGuardState> = pluginManager.state
-        .map { state ->
-            when (state) {
-                is PluginManagerStates.Loading -> MetadataPluginGuardState.Loading
-                is PluginManagerStates.Data ->
-                    if (PluginAbility.METADATA in state.selectedPlugins) {
-                        MetadataPluginGuardState.Available
-                    } else {
-                        MetadataPluginGuardState.Missing(
-                            hasInstalledPlugins = state.plugins.any { PluginAbility.METADATA in it.abilities })
-                    }
+    private fun mapState(state: PluginManagerStates): MetadataPluginGuardState = when (state) {
+        is PluginManagerStates.Loading -> MetadataPluginGuardState.Loading
+        is PluginManagerStates.Data ->
+            if (PluginAbility.METADATA in state.selectedPlugins) {
+                MetadataPluginGuardState.Available
+            } else {
+                MetadataPluginGuardState.Missing(
+                    hasInstalledPlugins = state.plugins.any { PluginAbility.METADATA in it.abilities })
             }
-        }
+    }
+
+    val uiState: StateFlow<MetadataPluginGuardState> = pluginManager.state
+        .map(::mapState)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = MetadataPluginGuardState.Loading)
+            initialValue = mapState(pluginManager.state.value))
 
     fun openPlugins() {
         navigationCommands.navigateTo(Routes.Plugins)

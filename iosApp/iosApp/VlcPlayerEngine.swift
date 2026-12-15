@@ -35,6 +35,14 @@ final class VlcPlayerEngineFactory: NSObject, NativePlayerEngineFactory {
 ///
 /// Every VLC call is made on the main queue, in the order the Kotlin side issued it.
 final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegate {
+    /// Input buffering in ms; also the delay before an equalizer change is heard.
+    private static let cachingMs = 300
+
+    /// Engines not destroyed yet (main queue only). The audio session is shared by the whole app,
+    /// and a crossfade runs a second engine next to the main one: only the last engine to go may
+    /// deactivate it, or ending a crossfade would cut off the main player.
+    private static var liveEngines = 0
+
     private let player = VLCMediaPlayer()
     private let audioSession = AVAudioSession.sharedInstance()
     private var listener: NativePlayerListener?
@@ -44,10 +52,14 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     private var volumePercent: Int32 = 100
     private var lastReportedDurationMs: Int64 = 0
     private var lastReportedState: NativePlayerState?
+    private var scopedFolder: URL?
+    /// The curve last sent from Kotlin, or nil while the equalizer is off.
+    private var equalizerCurve: (preamp: Float, gains: [Float])?
 
     override init() {
         super.init()
         player.delegate = self
+        onMain { VlcPlayerEngine.liveEngines += 1 }
     }
 
     // MARK: NativePlayerEngine
@@ -56,15 +68,55 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
         onMain { self.listener = listener }
     }
 
-    func load(url: String, autoPlay: Bool, startPositionMs: Int64) {
+    func load(url: String, autoPlay: Bool, startPositionMs: Int64, folderBookmark: String?, relativePath: String?) {
         onMain {
             guard !self.released else { return }
-            guard let mediaUrl = URL(string: url) else {
+            let mediaUrl: URL
+            var nextScope: URL?
+            if let folderBookmark, let relativePath {
+                guard let data = Data(base64Encoded: folderBookmark) else {
+                    self.listener?.onError(message: "Invalid music folder bookmark")
+                    return
+                }
+                let components = relativePath.split(separator: "/")
+                guard !components.isEmpty, !components.contains(".."), !components.contains(".") else {
+                    self.listener?.onError(message: "Invalid path inside the selected music folder")
+                    return
+                }
+                do {
+                    var isStale = false
+                    let folder = try URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale)
+                    mediaUrl = components.reduce(folder) { $0.appendingPathComponent(String($1)) }
+                    if folder.startAccessingSecurityScopedResource() {
+                        nextScope = folder
+                    } else if !FileManager.default.isReadableFile(atPath: mediaUrl.path) {
+                        self.listener?.onError(message: "Access to the selected music folder has expired")
+                        return
+                    }
+                } catch {
+                    self.listener?.onError(message: "Could not open the selected music folder: \(error.localizedDescription)")
+                    return
+                }
+            } else if url.hasPrefix("/") {
+                mediaUrl = URL(fileURLWithPath: url)
+            } else if let parsed = URL(string: url) {
+                mediaUrl = parsed
+            } else {
                 self.listener?.onError(message: "Invalid URL: \(url)")
                 return
             }
 
+            if self.scopedFolder != nil {
+                self.player.stop()
+                self.player.media = nil
+                self.releaseFolderAccess()
+            }
+            self.scopedFolder = nextScope
             let media = VLCMedia(url: mediaUrl)
+            // VLC decodes this far ahead of the speakers and the equalizer runs before that buffer;
+            // the default 1000 ms made equalizer changes audibly late.
+            media.addOption(":network-caching=\(Self.cachingMs)")
+            media.addOption(":file-caching=\(Self.cachingMs)")
             if startPositionMs > 0 {
                 media.addOption(":start-time=\(Double(startPositionMs) / 1000.0)")
             }
@@ -94,6 +146,8 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
         onMain {
             guard !self.released else { return }
             self.player.stop()
+            self.player.media = nil
+            self.releaseFolderAccess()
         }
     }
 
@@ -106,7 +160,8 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
 
     func setVolume(volume: Float) {
         onMain {
-            self.volumePercent = Int32((min(max(volume, 0), 1) * 100).rounded())
+            // Up to 200 %: loudness normalization may raise a quiet track above the user's volume.
+            self.volumePercent = Int32((min(max(volume, 0), 2) * 100).rounded())
             self.player.audio?.volume = self.volumePercent
         }
     }
@@ -118,6 +173,18 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
         }
     }
 
+    func setEqualizer(enabled: Bool, preampDb: Float, bandGainsDb: KotlinFloatArray) {
+        var gains: [Float] = []
+        for index in 0..<bandGainsDb.size {
+            gains.append(bandGainsDb.get(index: index))
+        }
+        onMain {
+            guard !self.released else { return }
+            self.equalizerCurve = enabled ? (preampDb, gains) : nil
+            self.applyEqualizer()
+        }
+    }
+
     func destroy() {
         onMain {
             guard !self.released else { return }
@@ -125,10 +192,14 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
             self.player.delegate = nil
             self.player.stop()
             self.player.media = nil
-            do {
-                try self.audioSession.setActive(false, options: .notifyOthersOnDeactivation)
-            } catch {
-                self.listener?.onError(message: "Could not deactivate audio session: \(error.localizedDescription)")
+            self.releaseFolderAccess()
+            VlcPlayerEngine.liveEngines -= 1
+            if VlcPlayerEngine.liveEngines <= 0 {
+                do {
+                    try self.audioSession.setActive(false, options: .notifyOthersOnDeactivation)
+                } catch {
+                    self.listener?.onError(message: "Could not deactivate audio session: \(error.localizedDescription)")
+                }
             }
             self.listener = nil
         }
@@ -150,16 +221,23 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
             case .paused:
                 self.report(.paused)
             case .ended:
+                self.releaseFolderAccess()
                 self.report(.ended)
             case .stopped:
                 self.report(.idle)
             case .error:
+                self.releaseFolderAccess()
                 self.listener?.onError(message: "VLC could not play this media")
                 self.report(.idle)
             default:
                 break
             }
         }
+    }
+
+    private func releaseFolderAccess() {
+        scopedFolder?.stopAccessingSecurityScopedResource()
+        scopedFolder = nil
     }
 
     func mediaPlayerTimeChanged(_ aNotification: Notification) {
@@ -207,6 +285,21 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     private func applyPlaybackSettings() {
         player.audio?.volume = volumePercent
         if player.rate != rate { player.rate = rate }
+    }
+
+    /// Installs a fresh `VLCAudioEqualizer` built from `equalizerCurve` (assigning one applies it to
+    /// the player right away and it stays across media), or removes it.
+    private func applyEqualizer() {
+        guard let curve = equalizerCurve else {
+            player.equalizer = nil
+            return
+        }
+        let equalizer = VLCAudioEqualizer()
+        equalizer.preAmplification = curve.preamp
+        for band in equalizer.bands where Int(band.index) < curve.gains.count {
+            band.amplification = curve.gains[Int(band.index)]
+        }
+        player.equalizer = equalizer
     }
 
     /// MobileVLCKit has no length callback, so the length is read from the media as it plays.

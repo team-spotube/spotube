@@ -16,6 +16,10 @@
     "studio": {
       "url": "http://127.0.0.1:64342/stream",
       "type": "remote"
+    },
+    "notion": {
+      "url": "https://mcp.notion.com/mcp",
+      "type": "remote"
     }
   }
 }

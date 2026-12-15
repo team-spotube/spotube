@@ -120,6 +120,8 @@ fun ArtistScreen(
     val trackOptionsContext by viewModel.trackOptionsContext.collectAsStateWithLifecycle()
     val showAddToPlaylistPicker by viewModel.showAddToPlaylistPicker.collectAsStateWithLifecycle()
 
+    val listState = rememberLazyListState()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -140,12 +142,12 @@ fun ArtistScreen(
                 }
 
                 is ArtistScreenState.Loaded -> {
-                    val listState = rememberLazyListState()
-
+                    val bottomInset = org.spotube.spotube.modules.shell.LocalAppShellBottomInset.current
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
                         verticalArrangement = Arrangement.spacedBy(24.dp)
                     ) {
                         item {
