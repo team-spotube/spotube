@@ -95,6 +95,7 @@ import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
 import org.spotube.spotube.modules.search.SearchRepository
 import org.spotube.spotube.modules.search.SearchScreenViewModel
+import org.spotube.spotube.modules.update.AppUpdateInstaller
 import org.spotube.spotube.modules.update.AppUpdateService
 import org.spotube.spotube.modules.update.PluginUpdateService
 import org.spotube.spotube.modules.settings.SettingsProvider
@@ -223,7 +224,7 @@ val sharedModules = module {
     }
 
     // Updates
-    single { AppUpdateService(get(), get()) } withOptions { createdAtStart() }
+    single { AppUpdateService(get(), get(), getOrNull<AppUpdateInstaller>()) } withOptions { createdAtStart() }
     single { PluginUpdateService(get(), get()) } withOptions { createdAtStart() }
     // The one GitHub API client (persistent cache + rate-limit tracking) and the repositories built on it.
     single {

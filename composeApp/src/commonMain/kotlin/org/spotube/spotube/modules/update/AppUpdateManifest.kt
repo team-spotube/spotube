@@ -1,0 +1,44 @@
+/*
+ * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.spotube.spotube.modules.update
+
+import kotlinx.serialization.Serializable
+
+/** Where this build looks for new versions: a `version.json` in the download repository. */
+internal const val APP_UPDATE_MANIFEST_URL =
+    "https://raw.githubusercontent.com/ejjat0909/spotube-download/main/version.json"
+
+/** Opened in the browser when this platform can't install an update itself. */
+internal const val APP_UPDATE_PAGE_URL = "https://github.com/ejjat0909/spotube-download"
+
+/** APKs are only ever fetched from the download repository, whatever the manifest says. */
+private const val APP_UPDATE_APK_PREFIX = "https://raw.githubusercontent.com/ejjat0909/spotube-download/"
+
+/**
+ * `version.json` of the download repository: `version` and `url` always; `sha256` (hex digest of the APK)
+ * and `notes` (markdown) when the publisher adds them.
+ */
+@Serializable
+internal data class AppUpdateManifest(
+    val version: String,
+    val url: String,
+    val sha256: String? = null,
+    val notes: String? = null) {
+    /** True when [url] points into the download repository over https. */
+    val hasTrustedUrl: Boolean get() = url.startsWith(APP_UPDATE_APK_PREFIX)
+}

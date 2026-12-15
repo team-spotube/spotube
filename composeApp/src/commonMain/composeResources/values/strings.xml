@@ -815,7 +815,10 @@
     <string name="update_action_ignore">Ignore</string>
     <string name="update_action_update">Update</string>
     <string name="app_update_dialog_title">Spotube %1$s is available</string>
-    <string name="app_update_dialog_no_notes">See what’s new in this release on the Spotube downloads page.</string>
+    <string name="app_update_dialog_no_notes">A new version of Spotube is ready to download.</string>
+    <string name="app_update_dialog_downloading">Downloading… %1$d%</string>
+    <string name="app_update_dialog_needs_permission">Allow Spotube to install apps in the settings page that just opened, then press Update again.</string>
+    <string name="app_update_dialog_failed">Couldn’t download the update. Check your connection and try again.</string>
     <string name="theme_update_dialog_title">%1$s %2$s is available</string>
     <string name="theme_update_dialog_current_version">Currently installed: %1$s</string>
     <string name="theme_update_dialog_no_notes">See what’s new on the theme’s GitHub page.</string>

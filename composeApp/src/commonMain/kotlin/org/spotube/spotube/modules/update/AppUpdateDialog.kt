@@ -26,19 +26,23 @@ import org.spotube.millennium.composables.MillenniumAlertDialog
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.app_update_dialog_downloading
+import spotube.composeapp.generated.resources.app_update_dialog_failed
+import spotube.composeapp.generated.resources.app_update_dialog_needs_permission
 import spotube.composeapp.generated.resources.app_update_dialog_no_notes
 import spotube.composeapp.generated.resources.app_update_dialog_title
 import spotube.composeapp.generated.resources.update_action_ignore
 import spotube.composeapp.generated.resources.update_action_update
 
 /**
- * Prompts the user that a newer Spotube release is available on GitHub. [onUpdate]
- * should take the user to the downloads page; [onIgnore] persistently silences this
- * specific release tag so the check moves on to the next newer one.
+ * Prompts the user that a newer Spotube version is available. [onUpdate] downloads and installs it (or opens the
+ * download page on platforms that can't install); [installState] tells how that is going; [onIgnore] persistently
+ * silences this specific version so the check moves on to the next newer one.
  */
 @Composable
 fun AppUpdateDialog(
     update: AvailableAppUpdate,
+    installState: AppUpdateInstallState,
     onDismiss: () -> Unit,
     onIgnore: () -> Unit,
     onUpdate: () -> Unit) {
@@ -54,13 +58,24 @@ fun AppUpdateDialog(
             } else {
                 Text(stringResource(Res.string.app_update_dialog_no_notes))
             }
+            when (installState) {
+                AppUpdateInstallState.Idle -> Unit
+                is AppUpdateInstallState.Downloading ->
+                    Text(stringResource(Res.string.app_update_dialog_downloading, installState.percent))
+                AppUpdateInstallState.NeedsInstallPermission ->
+                    Text(stringResource(Res.string.app_update_dialog_needs_permission))
+                AppUpdateInstallState.Failed ->
+                    Text(stringResource(Res.string.app_update_dialog_failed))
+            }
         }) {
         MillenniumButton(
             onClick = onIgnore,
             style = MillenniumButtonStyle.Secondary) {
             Text(stringResource(Res.string.update_action_ignore))
         }
-        MillenniumButton(onClick = onUpdate) {
+        MillenniumButton(
+            onClick = onUpdate,
+            enabled = installState !is AppUpdateInstallState.Downloading) {
             Text(stringResource(Res.string.update_action_update))
         }
     }
