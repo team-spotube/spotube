@@ -32,6 +32,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.savedstate.compose.serialization.serializers.MutableStateSerializer
 import androidx.savedstate.serialization.SavedStateConfiguration
 import org.spotube.spotube.core.di.injectLogger
@@ -133,7 +134,11 @@ fun NavigationState.toEntries(
 ): SnapshotStateList<NavEntry<NavKey>> {
     val decoratedEntries = backStacks.mapValues { (_, stack) ->
         val decorators = listOf(
-            rememberSaveableStateHolderNavEntryDecorator<NavKey>())
+            rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+            // Collection detail models can hold thousands of tracks and active collectors.
+            // Clear them when their entries are popped instead of keeping them for the whole window.
+            rememberViewModelStoreNavEntryDecorator<NavKey>()
+        )
         rememberDecoratedNavEntries(
             backStack = stack,
             entryDecorators = decorators,

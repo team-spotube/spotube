@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composeunstyled.Text
-import org.spotube.spotube.core.ui.component.VerticalScrollbar
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.settings.LocalMediaFolderRowUi
 import org.spotube.spotube.modules.settings.LocalMediaFoldersUiState
@@ -131,7 +131,7 @@ internal fun LocalMediaFoldersEditorContent(
                 }
             } else {
                 LazyColumn(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().verticalScrollbar(listState),
                     state = listState,
                     contentPadding = PaddingValues(vertical = 4.dp)
                 ) {
@@ -144,12 +144,6 @@ internal fun LocalMediaFoldersEditorContent(
                             !state.isSaving
                         ) { onRemoveFolder(folder.path) }
                     }
-                }
-                if (listState.canScrollForward || listState.canScrollBackward) {
-                    VerticalScrollbar(
-                        listState = listState,
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                    )
                 }
             }
         }

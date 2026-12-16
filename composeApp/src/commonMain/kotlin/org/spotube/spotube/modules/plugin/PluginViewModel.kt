@@ -70,7 +70,9 @@ data class AbilitySelection(
     val pluginLogoPaths: Map<String, Path?> = emptyMap(),
     /** Auth state of [selectedPlugin], so the row can offer Login / Logout right where it's used. */
     val selectedAuthState: PluginAuthState = PluginAuthState(),
-    val isAuthInProgress: Boolean = false)
+    val isAuthInProgress: Boolean = false,
+    val canConfigure: Boolean = false,
+    val isConfiguring: Boolean = false)
 
 data class PluginDiscoverState(
     val repos: List<GitHubRepo> = emptyList(),
@@ -136,6 +138,7 @@ private data class PluginScreenState(
     val isPreparingFile: Boolean = false,
     val isConfirmingInstall: Boolean = false,
     val authInProgressIds: Set<String> = emptySet(),
+    val configuringIds: Set<String> = emptySet(),
     val removingIds: Set<String> = emptySet(),
     val showInstallSheet: Boolean = false,
     val showPluginInfo: PluginEntry? = null,
@@ -258,7 +261,9 @@ class PluginViewModel(
                         selectedPlugin = selected,
                         pluginLogoPaths = logoPaths,
                         selectedAuthState = selected?.let { authStates[it.id] } ?: PluginAuthState(),
-                        isAuthInProgress = selected != null && selected.id in screen.authInProgressIds)
+                        isAuthInProgress = selected != null && selected.id in screen.authInProgressIds,
+                        canConfigure = selected?.configurable == true,
+                        isConfiguring = selected != null && selected.id in screen.configuringIds)
                 }
                 PluginUiState.Data(
                 onboardingDiscover = screen.onboardingDiscover,
@@ -278,7 +283,9 @@ class PluginViewModel(
                     abilitySelection(PluginAbility.LYRICS, snapshot.lyricsPlugins),
                     abilitySelection(PluginAbility.SCROBBLE, snapshot.scrobblePlugins)),
                 pendingPlugin = snapshot.pendingPlugin,
-                pendingPluginLogoPath = snapshot.pendingPlugin?.entry?.id?.let { getLogoPath(it) },
+                pendingPluginLogoPath = snapshot.pendingPlugin?.let { pending ->
+                    pending.previewLogoPath ?: getLogoPath(pending.entry.id)
+                },
                 urlInput = screen.urlInput,
                 urlError = screen.urlError,
                 isLoadingUrl = screen.isLoadingUrl,
@@ -330,10 +337,7 @@ class PluginViewModel(
             }
     }
 
-    private fun getLogoPath(pluginId: String): Path? {
-        val path = pluginManager.pluginsDirPath / pluginId.toPath() / "logo.png".toPath()
-        return if (FileSystem.SYSTEM.exists(path)) path else null
-    }
+    private fun getLogoPath(pluginId: String): Path? = pluginManager.logoPathFor(pluginId)
 
     private fun findAbilityForPlugin(pluginId: String): PluginAbility? {
         val state = pluginManagerSnapshot.value.state as? PluginManagerStates.Data
@@ -494,6 +498,30 @@ class PluginViewModel(
         if (plugin.isBuiltIn) return
         dismissPluginInfo()
         removePlugin(plugin)
+    }
+
+    fun configurePlugin(plugin: PluginEntry) {
+        if (!plugin.configurable || plugin.id in _screenState.value.configuringIds) return
+        val service = findServiceForPlugin(plugin.id) ?: return
+        val task = pluginManager.launchTask {
+            try {
+                service.use {
+                    coreAPI.configure()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to configure plugin ${plugin.name}" }
+            }
+        }
+        _screenState.update { it.copy(configuringIds = it.configuringIds + plugin.id) }
+        viewModelScope.launch {
+            try {
+                task.join()
+            } finally {
+                _screenState.update { it.copy(configuringIds = it.configuringIds - plugin.id) }
+            }
+        }
     }
 
     fun removePlugin(plugin: PluginEntry) {

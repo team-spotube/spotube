@@ -259,6 +259,9 @@ class RemoteControlHandler(
                     logger.w { "Remote remove: no matching queue entry for ${command.mediaUrl}" }
                 }
             }
+            is RemoteControlCommand.RequestMoreQueue -> {
+                audioPlayerQueue.requestMoreIfNeeded(command.visibleLastIndex)
+            }
         }
         sendAck(session, envelope.commandId)
         broadcastState(session)
@@ -367,9 +370,12 @@ class RemoteControlHandler(
         } else {
             -1
         }
+        val lazyProgress = audioPlayerQueue.lazyQueueProgressFlow.value
         val event = RemoteControlEvent.QueueUpdated(
             entries = queue.map { it.toRemoteQueueEntry() },
-            currentIndex = currentIndex)
+            currentIndex = currentIndex,
+            totalCount = lazyProgress?.totalCount?.coerceAtLeast(queue.size),
+            hasMore = lazyProgress?.hasMore == true)
         val text = json.encodeToString(RemoteControlEvent.serializer(), event)
         session.send(Frame.Text(text))
     }

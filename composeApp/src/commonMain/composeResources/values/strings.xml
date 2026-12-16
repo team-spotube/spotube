@@ -17,6 +17,13 @@
 
 <resources>
     <string name="queue_title">Queue</string>
+    <plurals name="queue_track_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <string name="queue_track_count_lazy">%1$d / %2$d tracks</string>
+    <string name="queue_track_count_lazy_more">%1$d+ tracks</string>
+    <string name="queue_track_count_filtered">%1$d of %2$d</string>
     <string name="queue_clear_queue">Clear Queue</string>
     <string name="queue_save_as_playlist">Save queue as playlist</string>
     <string name="queue_play_now">Play now</string>
@@ -564,6 +571,7 @@
     <string name="plugin_state_active">Active</string>
     <string name="plugin_version_label">v%1$s</string>
     <string name="plugin_state_builtin">Built-in</string>
+    <string name="plugin_action_configure">Configure plugin</string>
     <string name="plugin_action_remove">Remove plugin</string>
     <string name="plugin_action_login">Login</string>
     <string name="plugin_action_logout">Logout</string>
@@ -1075,10 +1083,36 @@
     <string name="home_title_browse">Browse</string>
 
     <!-- Lyrics -->
-    <string name="lyrics_mode_synced">Synced</string>
-    <string name="lyrics_mode_plain">Plain</string>
-    <string name="lyrics_no_synced">No synced lyrics available</string>
-    <string name="lyrics_no_plain">No plain lyrics available</string>
+    <string name="lyrics_no_lyrics">No lyrics available</string>
+    <string name="lyrics_options">Lyrics options</string>
+    <string name="lyrics_options_title">Lyrics options</string>
+    <string name="lyrics_jump_to_current">Back to the current line</string>
+    <string name="lyrics_credit_written_by">Written by %1$s</string>
+    <string name="lyrics_credit_provider">Lyrics from</string>
+    <string name="lyrics_credit_source_unknown">Lyrics source unknown</string>
+    <string name="lyrics_option_size">Text size</string>
+    <string name="lyrics_option_size_value">%1$d %</string>
+    <string name="lyrics_option_offset">Timing offset</string>
+    <string name="lyrics_option_offset_value">%1$d ms</string>
+    <string name="lyrics_option_reset">Reset</string>
+    <string name="lyrics_option_background">Cover background</string>
+    <string name="lyrics_option_background_desc">The blurred, slowly turning cover art behind the lyrics</string>
+    <string name="lyrics_option_glow">Glow</string>
+    <string name="lyrics_option_glow_desc">A soft halo around the word being sung</string>
+    <string name="lyrics_option_letters">Letter emphasis</string>
+    <string name="lyrics_option_letters_desc">Long held words light up letter by letter</string>
+    <string name="lyrics_option_springs">Springy motion</string>
+    <string name="lyrics_option_springs_desc">Words bounce slightly as they swell and settle</string>
+    <string name="lyrics_option_bg_vocals">Background vocals</string>
+    <string name="lyrics_option_bg_vocals_desc">Show background vocals under the lead line</string>
+    <string name="lyrics_option_dots">Interlude dots</string>
+    <string name="lyrics_option_dots_desc">Three dots during instrumental parts</string>
+    <string name="lyrics_option_center">Centered lines</string>
+    <string name="lyrics_option_center_desc">Center the lyrics instead of aligning them left</string>
+    <string name="lyrics_option_blur">Blur other lines</string>
+    <string name="lyrics_option_blur_desc">Blur lines more the further they are from the one being sung</string>
+    <string name="lyrics_option_romanization">Show romanization</string>
+    <string name="lyrics_option_romanization_desc">Show a romanized line under lyrics that come with one</string>
 
     <!-- Settings: audio format/quality labels -->
     <string name="settings_audio_format_label">%1$s in %2$s</string>
@@ -1377,6 +1411,8 @@
     <string name="plugin_error_api_webview_outdated">%1$s targets plugin API %2$s, from before WebView plugins had to declare which sites they read cookies from. Install a version built for plugin API 0.1 or newer.</string>
     <string name="plugin_error_invalid_cookie_domains">%1$s declares invalid cookieDomains in plugin.json: %2$s. Use a host like example.com, or *.example.com for its subdomains. Shared suffixes such as *.co.uk or *.github.io aren't allowed.</string>
     <string name="plugin_error_suffix_list_unavailable">%1$s asks for cookies from every subdomain of %2$s. Spotube checks these against the public suffix list from publicsuffix.org, which hasn't been downloaded yet. Connect to the internet and try again.</string>
+    <string name="plugin_error_update_identity_mismatch">This update archive is for %2$s, not %1$s, and was rejected.</string>
+    <string name="plugin_error_update_not_installed">Can't update a plugin that isn't installed.</string>
     <string name="plugin_update_install_failed">Couldn't install the update: %1$s</string>
 
     <!-- Plugin install prompts -->

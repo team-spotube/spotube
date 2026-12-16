@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -145,8 +147,10 @@ internal fun MusicBrowserContent(
                 val folders = if (isCurrent) state.folders else page.folders
                 val tracks = if (isCurrent) state.tracks else page.tracks
                 val loading = if (isCurrent) state.loading else page.loading
+                val browserListState = rememberLazyListState()
                 LazyColumn(
-                    Modifier.fillMaxSize(),
+                    Modifier.fillMaxSize().verticalScrollbar(browserListState),
+                    state = browserListState,
                     contentPadding = PaddingValues(bottom = inset + if (showFloatingFileActions) 116.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {

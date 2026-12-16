@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.core.ui.theming.engine
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.swiftzer.semver.SemVer
 import okio.FileSystem
@@ -75,9 +78,16 @@ class PreparedTheme internal constructor(
     internal val raw: ByteArray,
     val theme: LoadedTheme,
     /** The installed theme this would replace (same id), if any. */
-    val replaces: LoadedTheme?,
+    val replaces: InstalledTheme?,
 ) {
     val kind: ThemeInstallKind = classifyThemeInstall(replaces?.meta?.version, theme.meta.version, isInstalled = replaces != null)
+}
+
+/** A validated package's catalog entry. Decoded assets belong to the active theme or settings UI. */
+class InstalledTheme internal constructor(val doc: ThemeDocument, val licenseText: String?) {
+    val id: String get() = doc.id
+    val name: String get() = doc.name
+    val meta: ThemeMetadata get() = doc.meta
 }
 
 /**
@@ -94,16 +104,23 @@ class ThemePackageRepository(private val dataDir: String, private val cacheDir: 
     private val fs = FileSystem.SYSTEM
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
-    private val _installed = MutableStateFlow<List<LoadedTheme>>(emptyList())
-    val installed: StateFlow<List<LoadedTheme>> = _installed.asStateFlow()
+    private val packageMutex = Mutex()
+    private val _installed = MutableStateFlow<List<InstalledTheme>>(emptyList())
+    val installed: StateFlow<List<InstalledTheme>> = _installed.asStateFlow()
 
     /** The bundled Modern theme (`builtin:modern`); no package, nothing to install or remove. */
-    val modern: LoadedTheme = BuiltInThemes.loadModern(cacheDir)
+    val modern: LoadedTheme by lazy { BuiltInThemes.loadModern(cacheDir) }
 
-    /** The theme to apply for the selected id: a built-in one, an installed one, or null for the plain Millennium look. */
-    fun themeFor(selectedId: String?, installed: List<LoadedTheme>): LoadedTheme? = when {
-        BuiltInThemes.isBuiltIn(selectedId) -> modern
-        else -> installed.firstOrNull { it.id == selectedId }
+    internal suspend fun load(entry: InstalledTheme): LoadedTheme? = withContext(Dispatchers.Default) {
+        // Validate again: a package may have changed on disk since the catalog was read.
+        try {
+            loadTheme(readArchive(root / entry.id / ZIP_NAME), cacheDir, LinkedHashSet())
+                ?.takeIf { it.id == entry.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /** False until the first scan of the themes folder finished, so the UI doesn't flash defaults. */
@@ -113,19 +130,22 @@ class ThemePackageRepository(private val dataDir: String, private val cacheDir: 
     private val root: Path get() = "$dataDir/themes".toPath()
 
     init {
-        scope.launch { loadInstalled() }
+        scope.launch { packageMutex.withLock { loadInstalled() } }
     }
 
     private suspend fun loadInstalled() = withContext(Dispatchers.Default) {
-        val loaded = ArrayList<LoadedTheme>()
+        val loaded = ArrayList<InstalledTheme>()
         if (fs.exists(root)) {
             for (dir in fs.list(root)) {
                 val zip = dir / ZIP_NAME
                 if (!fs.exists(zip)) continue
                 try {
-                    val theme = loadTheme(readThemeArchive(fs.read(zip) { readByteArray() }), cacheDir, LinkedHashSet())
+                    val pkg = readArchive(zip)
+                    val doc = parseThemeDocument(pkg.json, LinkedHashSet()) ?: continue
                     // The folder name must be the theme id, otherwise a swapped file could shadow another theme.
-                    if (theme != null && theme.id == dir.name) loaded += theme
+                    if (doc.id == dir.name) loaded += InstalledTheme(doc, pkg.licenseText)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     // Invalid on disk: skip it; the folder stays so the user can remove it by reinstalling.
                 }
@@ -133,6 +153,11 @@ class ThemePackageRepository(private val dataDir: String, private val cacheDir: 
         }
         _installed.value = loaded.sortedBy { it.name.lowercase() }
         _ready.value = true
+    }
+
+    private fun readArchive(zip: Path): ThemePackage = fs.read(zip) {
+        if (request(ThemeLimits.MAX_ARCHIVE_BYTES + 1L)) throw ThemePackageException(ThemePackageError.TooLarge)
+        readThemeArchive(readByteArray())
     }
 
     /**
@@ -150,19 +175,24 @@ class ThemePackageRepository(private val dataDir: String, private val cacheDir: 
     }
 
     suspend fun install(prepared: PreparedTheme) = withContext(Dispatchers.Default) {
-        val id = prepared.theme.id
-        require(THEME_DIR.matches(id)) { "unsafe theme id" }
-        val dir = root / id
-        fs.createDirectories(dir)
-        val tmp = dir / "incoming.tmp"
-        fs.write(tmp) { write(prepared.raw) }
-        fs.atomicMove(tmp, dir / ZIP_NAME)
-        _installed.update { list -> (list.filter { it.id != id } + prepared.theme).sortedBy { it.name.lowercase() } }
+        packageMutex.withLock {
+            val id = prepared.theme.id
+            require(THEME_DIR.matches(id)) { "unsafe theme id" }
+            val dir = root / id
+            fs.createDirectories(dir)
+            val tmp = dir / "incoming.tmp"
+            fs.write(tmp) { write(prepared.raw) }
+            fs.atomicMove(tmp, dir / ZIP_NAME)
+            val entry = InstalledTheme(prepared.theme.doc, prepared.theme.licenseText)
+            _installed.update { list -> (list.filter { it.id != id } + entry).sortedBy { it.name.lowercase() } }
+        }
     }
 
     suspend fun remove(id: String) = withContext(Dispatchers.Default) {
-        if (THEME_DIR.matches(id)) fs.deleteRecursively(root / id, mustExist = false)
-        _installed.update { list -> list.filter { it.id != id } }
+        packageMutex.withLock {
+            if (THEME_DIR.matches(id)) fs.deleteRecursively(root / id, mustExist = false)
+            _installed.update { list -> list.filter { it.id != id } }
+        }
     }
 
     private companion object {

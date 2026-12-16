@@ -21,7 +21,6 @@ import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.paths.Paths
-import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaLibraryCoordinator
 import org.spotube.spotube.modules.library.local_tracks.media.LocalTrackTags
 import org.spotube.spotube.modules.library.local_tracks.media.saveDownloadedTrackTags
 import io.github.vinceglb.filekit.PlatformFile
@@ -121,7 +120,7 @@ class DownloadManager(
     private val paths: Paths,
     private val streamingUrlRepository: StreamingUrlRepository,
     private val httpClientFactory: HttpClientFactory,
-    private val localMediaLibraryCoordinator: LocalMediaLibraryCoordinator
+    private val onDownloadSaved: () -> Unit
 ) {
     companion object {
         const val MAX_CONCURRENT_DOWNLOADS = 4
@@ -137,12 +136,14 @@ class DownloadManager(
     private val fileSystem = FileSystem.SYSTEM
     private val queueMutex = Mutex()
 
-    private val httpClient = httpClientFactory.create {
-        install(HttpTimeout) {
-            requestTimeoutMillis = 300_000
-            connectTimeoutMillis = 30_000
+    private val httpClient by lazy {
+        httpClientFactory.create {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 300_000
+                connectTimeoutMillis = 30_000
+            }
+            expectSuccess = false
         }
-        expectSuccess = false
     }
 
     private val downloadsMap = MutableStateFlow<Map<String, DownloadItem>>(emptyMap())
@@ -353,7 +354,7 @@ class DownloadManager(
                 (settings.downloadFolderLocation == DownloadFolderLocation.APP_DATA ||
                     settings.downloadFolderLocation == DownloadFolderLocation.APP_CACHE)
             if (appPrivateDownload || savedLocation.startsWith("content:")) {
-                localMediaLibraryCoordinator.scheduleRefresh(reason = "download_completed")
+                onDownloadSaved()
             } else {
                 addToMediaLibrary(savedLocation)
             }

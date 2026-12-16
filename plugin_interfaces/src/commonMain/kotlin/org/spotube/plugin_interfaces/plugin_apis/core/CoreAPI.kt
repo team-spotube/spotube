@@ -33,4 +33,14 @@ interface CoreAPI: ZiplineService {
     val loggedInFlow: StateFlow<Boolean>
     suspend fun login()
     suspend fun logout()
+
+    /**
+     * Opens the plugin's configuration UI (typically via [org.spotube.plugin_interfaces.host_apis.WebViewAPI.navigateToHTML]
+     * or [org.spotube.plugin_interfaces.host_apis.WebViewAPI.navigateTo]) and suspends until the
+     * user finishes or closes it.
+     *
+     * Plugins that implement this must also declare `"configurable": true` in `plugin.json` so the
+     * host shows the configure button for the active plugin in the "In use" section.
+     */
+    suspend fun configure() {}
 }

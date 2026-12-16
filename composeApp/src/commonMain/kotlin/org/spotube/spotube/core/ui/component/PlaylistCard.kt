@@ -33,6 +33,7 @@ import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
 import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
+import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxShare
 import kotlinx.coroutines.launch
@@ -70,7 +71,7 @@ fun PlaylistCard(
     PlayableCard(
         title = playlist.title,
         subtitle = playlist.description,
-        imageURL = playlist.thumbnails.firstOrNull()?.url,
+        imageModel = playlist.thumbnails.asArtworkModel(),
         isPlaying = currentCollectionEntry?.id == playlist.id,
         onClick = {
             navigationCommands.navigateTo(Routes.Playlist(playlist.id))

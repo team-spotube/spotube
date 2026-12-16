@@ -46,6 +46,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -113,6 +116,16 @@ fun PlayerQueueContent(
     var selectedParticipant by remember { mutableStateOf<JamParticipant?>(null) }
 
     val lazyListState = rememberLazyListState()
+    LaunchedEffect(lazyListState, state.hasMore) {
+        if (!state.hasMore) return@LaunchedEffect
+        snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .distinctUntilChanged()
+            .collect { lastVisible ->
+                if (lastVisible >= 0) {
+                    viewModel.onQueueVisibleRangeChanged(lastVisible)
+                }
+            }
+    }
     val reorderableLazyListState = rememberReorderableLazyListState(
         lazyListState,
         onMove = { from, to ->
@@ -127,10 +140,44 @@ fun PlayerQueueContent(
                 .padding(queueTheme.contentPadding),
             verticalArrangement = Arrangement.spacedBy(queueTheme.spacing)
         ) {
-            Text(
-                text = stringResource(Res.string.queue_title),
-                style = queueTheme.titleStyle
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(Res.string.queue_title),
+                    style = queueTheme.titleStyle
+                )
+                if (state.loadedCount > 0) {
+                    val countLabel = when {
+                        state.isFiltered -> stringResource(
+                            Res.string.queue_track_count_filtered,
+                            displayItems.size,
+                            state.loadedCount
+                        )
+                        state.hasMore && state.totalCount != null -> stringResource(
+                            Res.string.queue_track_count_lazy,
+                            state.loadedCount,
+                            state.totalCount!!
+                        )
+                        state.hasMore -> stringResource(
+                            Res.string.queue_track_count_lazy_more,
+                            state.loadedCount
+                        )
+                        else -> pluralStringResource(
+                            Res.plurals.queue_track_count,
+                            state.loadedCount,
+                            state.loadedCount
+                        )
+                    }
+                    Text(
+                        text = countLabel,
+                        style = AppTheme.typography.bodySmall,
+                        color = AppTheme.colors.onSurfaceVariant
+                    )
+                }
+            }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(queueTheme.filterSpacing),
@@ -182,7 +229,9 @@ fun PlayerQueueContent(
             } else {
 
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScrollbar(lazyListState),
                     state = lazyListState,
                     contentPadding = queueTheme.listPadding
                 ) {

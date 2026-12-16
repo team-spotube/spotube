@@ -19,6 +19,7 @@ package org.spotube.spotube.core.audioplayer
 
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.ui.image.asArtworkModel
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -60,11 +61,14 @@ sealed interface QueueEntry {
 
     /**
      * Single source of truth for a queue entry's artwork, in a form Coil can load directly:
-     * a URL `String` for streaming tracks, embedded cover `ByteArray` for local ones.
+     * provider thumbnails for streaming tracks, embedded cover `ByteArray` for local ones.
      * Every UI surface (players, queue, lists) must use this instead of reading thumbnails itself.
      */
     val artworkModel: Any?
-        get() = (this as? LocalTrack)?.coverBytes?.takeIf { it.isNotEmpty() } ?: artworkUrl
+        get() = when (this) {
+            is StreamingTrack -> track.thumbnails.asArtworkModel() ?: track.album?.thumbnails.asArtworkModel()
+            is LocalTrack -> coverBytes?.takeIf { it.isNotEmpty() }
+        }
 
     @Serializable
     @SerialName("streaming")

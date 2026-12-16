@@ -23,6 +23,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Transient
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -109,7 +110,14 @@ data class PluginEntry(
     val contact: String,
     val repository: String,
     val bugs: String,
-    val license: String) {
+    val license: String,
+    /** Whether this plugin provides a WebView configuration flow via `CoreAPI.configure()`. */
+    val configurable: Boolean = false) {
+    /**
+     * Always host-derived from [name] and [author]; marked `@Transient` so an untrusted
+     * `plugin.json` can never supply or override `id` (e.g. with path traversal segments).
+     */
+    @Transient
     @Suppress("REDUNDANT_CALL_OF_CONVERSION_METHOD")
     val id: String = MurmurHash3().hash32x86("$name:$author".encodeToByteArray())
         .toUInt()

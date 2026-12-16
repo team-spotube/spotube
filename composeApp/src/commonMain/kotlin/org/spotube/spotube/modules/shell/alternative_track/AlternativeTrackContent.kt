@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -188,8 +190,10 @@ fun AlternativeTrackContent(
                 return@Column
             }
 
+            val altListState = rememberLazyListState()
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = altListState,
+                modifier = Modifier.fillMaxSize().verticalScrollbar(altListState),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsWithUniqueKeys(
                     items = uiState.alternatives,

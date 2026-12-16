@@ -150,6 +150,7 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun endSession() {
+        val closedPluginId = currentPluginId
         cancelCloseCountdown()
         completionUrlMarker = null
         cookieManager = null
@@ -160,6 +161,9 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
         urlFlow.value = ""
         webViewCreated.resetReplayCache()
         _postMessagesFlow.resetReplayCache()
+        if (closedPluginId != null) {
+            _webviewClosedFlow.tryEmit(closedPluginId)
+        }
     }
 
     fun navigateTo(url: String, pluginId: String, completionUrlMarker: String? = null) {
@@ -214,6 +218,8 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
 
     val urlChangedFlow = urlFlow.asStateFlow()
     val webviewCreatedFlow = webViewCreated.asSharedFlow()
+    private val _webviewClosedFlow = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val webviewClosedFlow = _webviewClosedFlow.asSharedFlow()
     private val _postMessagesFlow = MutableSharedFlow<String>(replay = 1)
     fun emitPostMessage(message: String) {
         _postMessagesFlow.tryEmit(message)

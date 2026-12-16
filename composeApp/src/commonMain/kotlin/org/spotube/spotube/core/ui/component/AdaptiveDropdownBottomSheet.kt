@@ -248,9 +248,12 @@ private fun AdaptiveBottomSheetContent(
                         .padding(horizontal = 12.dp, vertical = 8.dp))
             }
 
+            val dropdownListState = androidx.compose.foundation.lazy.rememberLazyListState()
             LazyColumn(
+                state = dropdownListState,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScrollbar(dropdownListState)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(

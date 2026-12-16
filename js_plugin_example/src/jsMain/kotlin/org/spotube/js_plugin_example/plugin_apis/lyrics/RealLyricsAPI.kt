@@ -17,34 +17,36 @@
 
 package org.spotube.js_plugin_example.plugin_apis.lyrics
 
-import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricType
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAPI
-import org.spotube.plugin_interfaces.plugin_apis.lyrics.SyncLyricsLine
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsResponse
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 
 class RealLyricsAPI : LyricsAPI {
-    override val supportedLyricTypes: List<LyricType> = listOf(LyricType.STATIC, LyricType.SYNCED)
+    override suspend fun getLyrics(track: MetadataTrack): LyricsResponse {
+        val plainLyrics = """
+            Dummy lyrics for track ${track.id}
 
-    override suspend fun getStaticLyrics(trackId: String): String {
-        return """
-            Dummy lyrics for track $trackId
-            
             Verse 1:
             This is a placeholder line
             Singing through the test design
-            
+
             Chorus:
             La la la, plugin sample song
             Everything compiles all along
         """.trimIndent()
-    }
 
-    override suspend fun getSyncedLyrics(trackId: String): List<SyncLyricsLine> {
-        return listOf(
-            SyncLyricsLine(time = 0L, text = "[$trackId] Intro"),
-            SyncLyricsLine(time = 10_000L, text = "This is a synced dummy lyric line"),
-            SyncLyricsLine(time = 20_000L, text = "Another line appears right on time"),
-            SyncLyricsLine(time = 30_000L, text = "Chorus: La la la, plugin sample song"),
-            SyncLyricsLine(time = 40_000L, text = "Outro: End of demo lyrics")
+        val syncedLyrics = listOf(
+            LyricsLine(time = 0L, text = "[${track.id}] Intro"),
+            LyricsLine(time = 10_000L, text = "This is a synced dummy lyric line"),
+            LyricsLine(time = 20_000L, text = "Another line appears right on time"),
+            LyricsLine(time = 30_000L, text = "Chorus: La la la, plugin sample song"),
+            LyricsLine(time = 40_000L, text = "Outro: End of demo lyrics")
+        )
+
+        return LyricsResponse(
+            syncedLyrics = syncedLyrics,
+            plainLyrics = plainLyrics
         )
     }
 }

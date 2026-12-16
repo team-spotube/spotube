@@ -2,21 +2,26 @@
   "name": "js_plugin_example",
   "version": "1.0.0",
   "description": "A simple JavaScript plugin example.",
-  "apiVersion": "0.2.0",
+  "apiVersion": "0.3.0",
+  "configurable": true,
   "author": "Kingkor Roy Tirtho",
   "capabilities": [
-    "PERSISTENT_STORAGE",
-    "NETWORK_REQUESTS",
-    "WEBVIEW"
+    "persistent_storage",
+    "network_requests",
+    "webview"
   ],
   "cookieDomains": [
     "example.com",
     "*.example.com"
   ],
   "abilities": [
-    "METADATA",
-    "AUDIO",
-    "LYRICS",
-    "SCROBBLE"
-  ]
+    "metadata",
+    "audio",
+    "lyrics",
+    "scrobble"
+  ],
+  "contact": "",
+  "repository": "https://github.com/team-spotube/spotube",
+  "bugs": "https://github.com/team-spotube/spotube/issues",
+  "license": "AGPL-3.0-or-later"
 }

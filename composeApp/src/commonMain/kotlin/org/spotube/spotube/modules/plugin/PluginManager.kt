@@ -32,6 +32,7 @@ import org.spotube.spotube.core.zipline.permissions.PublicSuffixListRepository
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.readRemaining
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +89,9 @@ import spotube.composeapp.generated.resources.plugin_error_invalid_plugin_json
 import spotube.composeapp.generated.resources.plugin_error_plugin_json_missing
 import spotube.composeapp.generated.resources.plugin_error_read_failed
 import spotube.composeapp.generated.resources.plugin_error_replace_needs_confirmation
+import spotube.composeapp.generated.resources.plugin_error_update_identity_mismatch
 import spotube.composeapp.generated.resources.plugin_error_update_needs_confirmation
+import spotube.composeapp.generated.resources.plugin_error_update_not_installed
 import spotube.composeapp.generated.resources.plugin_error_zipline_manifest_missing
 import spotube.composeapp.generated.resources.plugin_prompt_incompatible_title
 import spotube.composeapp.generated.resources.plugin_prompt_install_message
@@ -109,8 +112,12 @@ import spotube.composeapp.generated.resources.update_action_update
  * 0.1.0: WebView plugins must declare `cookieDomains`, and cookie reads and scripts are limited to
  * them.
  * 0.2.0: Plugins may request the host-provided NewPipe extraction API with the `newpipe` capability.
+ * 0.3.0: Plugins may declare `configurable: true` in `plugin.json` and implement `CoreAPI.configure()`,
+ * and observe `WebViewAPI.webviewClosedFlow()`. Lyrics plugins may return word/syllable
+ * timing, background vocals, duet sides, romanizations, songwriters and a source attribution
+ * (all optional).
  */
-const val PLUGIN_API_VERSION = "0.2.0"
+const val PLUGIN_API_VERSION = "0.3.0"
 
 interface PluginProvider {
     val selectedMetadataPlugin: StateFlow<PluginService?>
@@ -133,6 +140,25 @@ interface ScrobblePluginSource {
 /** plugin.json is a small manifest; anything bigger is not one. */
 private const val MAX_PLUGIN_JSON_BYTES = 1024 * 1024
 
+/** MurmurHash3 32-bit unsigned hex id produced by [PluginEntry.id]. */
+private val PLUGIN_ID_REGEX = Regex("^[0-9a-f]{1,8}$")
+
+/**
+ * Resolves a plugin's directory strictly as a direct child of [baseDir], rejecting any id that
+ * isn't a valid host-derived hex hash or that escapes [baseDir].
+ */
+internal fun resolvePluginDir(baseDir: Path, pluginId: String): Path {
+    require(PLUGIN_ID_REGEX.matches(pluginId)) {
+        "Invalid plugin id: $pluginId"
+    }
+    val normalizedBase = baseDir.normalized()
+    val resolved = (normalizedBase / pluginId.toPath()).normalized()
+    require(resolved.parent == normalizedBase) {
+        "Plugin directory escapes base directory: $pluginId"
+    }
+    return resolved
+}
+
 class PluginManager(
     val database: Database,
     val paths: Paths,
@@ -147,8 +173,15 @@ class PluginManager(
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + pluginExceptionHandler)
     private val pluginsDir = "${paths.getApplicationDataDirPath()}/plugins".toPath()
+    private val pendingLogoDir = "${paths.getApplicationCacheDirPath()}/pending-plugin-logos".toPath()
     val pluginsDirPath: Path get() = pluginsDir
     private val httpClient get() = httpClientFactory.default
+
+    fun logoPathFor(pluginId: String): Path? {
+        val dir = runCatching { resolvePluginDir(pluginsDir, pluginId) }.getOrNull() ?: return null
+        val path = dir / "logo.png".toPath()
+        return if (FileSystem.SYSTEM.exists(path)) path else null
+    }
 
     enum class InstallPromptKind {
         INSTALL,
@@ -169,9 +202,11 @@ class PluginManager(
         /** What the incoming build asks for beyond [existingEntry], highlighted in the prompt. */
         val permissionChanges: PluginPermissionChanges = PluginPermissionChanges(),
         /** [entry]'s permissions, ready to render. */
-        val permissions: PluginPermissionsSummary = entry.permissionsSummary(permissionChanges)) {
+        val permissions: PluginPermissionsSummary = entry.permissionsSummary(permissionChanges),
+        /** Staged preview logo in the app cache (never written into [pluginsDir] before confirmation). */
+        val previewLogoPath: Path? = null) {
         fun withMessage(message: String) = PendingPlugin(
-            entry, kind, title, message, bytes, existingEntry, confirmLabel, permissionChanges, permissions)
+            entry, kind, title, message, bytes, existingEntry, confirmLabel, permissionChanges, permissions, previewLogoPath)
     }
 
     /** Outcome of [updatePluginFromURL]. */
@@ -199,7 +234,7 @@ class PluginManager(
                 )
             } else {
                 try {
-                    val res = Json.decodeFromString<PluginManagerStates.Data>(json)
+                    val res = pluginJsonParser.decodeFromString<PluginManagerStates.Data>(json)
                     // Built-in plugins always come from the current app build, never from the
                     // saved state: a saved copy can be from an older version and differ from
                     // today's definition, so match by id and drop it, then add the current
@@ -248,18 +283,31 @@ class PluginManager(
                 val ziplineServices: MutableMap<PluginAbility, PluginService?> =
                     mutableMapOf()
                 val ziplineServicesByPluginID = mutableMapOf<String, PluginService>()
+                val failedPluginIds = mutableSetOf<String>()
                 try {
                     for (ability in PluginAbility.entries) {
                         val plugin = plugins[ability] ?: continue
 
-                        if (ziplineServicesByPluginID.containsKey(plugin.id)) {
-                            ziplineServices[ability] = ziplineServicesByPluginID[plugin.id]
+                        if (plugin.id in failedPluginIds) continue
+
+                        val existing = ziplineServicesByPluginID[plugin.id]
+                        if (existing != null) {
+                            ziplineServices[ability] = existing
                         } else {
                             logger.d { "ziplineServices: creating service for ${plugin.name} (${plugin.id})" }
                             val service = createService(plugin)
-                            ziplineServices[ability] = service
-                            ziplineServicesByPluginID[plugin.id] = service
-                            service.start()
+                            try {
+                                service.start()
+                                ziplineServices[ability] = service
+                                ziplineServicesByPluginID[plugin.id] = service
+                            } catch (e: CancellationException) {
+                                withContext(NonCancellable) { runCatching { service.stop() } }
+                                throw e
+                            } catch (e: Exception) {
+                                failedPluginIds += plugin.id
+                                logger.e(e) { "ziplineServices: failed to start ${plugin.name} (${plugin.id})" }
+                                withContext(NonCancellable) { runCatching { service.stop() } }
+                            }
                         }
                     }
                     emit(ziplineServices)
@@ -293,7 +341,7 @@ class PluginManager(
         } else {
             ZiplinePluginService(
                 applicationName = plugin.name,
-                manifestUrl = "http://localhost?path=${(pluginsDir / plugin.id.toPath() / "manifest.zipline.json")}",
+                manifestUrl = "http://localhost?path=${(resolvePluginDir(pluginsDir, plugin.id) / "manifest.zipline.json")}",
                 pluginInfo = plugin)
         }
 
@@ -387,16 +435,34 @@ class PluginManager(
     }
 
     /**
-     * Downloads a newer plugin build and installs it over the installed one without prompting,
-     * unless it asks for permissions (capabilities or cookie domains) the installed build didn't
-     * have. Then nothing is installed and the caller must let the user review it first.
+     * Downloads a newer build of [expectedPluginId] and installs it over the installed one without
+     * prompting, unless it asks for permissions (capabilities or cookie domains) the installed
+     * build didn't have. Then nothing is installed and the caller must let the user review it
+     * first. Archives whose derived id does not match [expectedPluginId] are rejected so one
+     * plugin's update can never overwrite another plugin or silently install a new one.
      */
-    suspend fun updatePluginFromURL(url: String): UpdateResult = withContext(Dispatchers.IO) {
+    suspend fun updatePluginFromURL(
+        expectedPluginId: String,
+        url: String,
+    ): UpdateResult = withContext(Dispatchers.IO) {
         val response = httpClient.get(url)
         val bytes = response.bodyAsChannel().readRemaining().readByteArray()
+        updatePluginFromByteArray(expectedPluginId = expectedPluginId, bytes = bytes)
+    }
+
+    internal suspend fun updatePluginFromByteArray(
+        expectedPluginId: String,
+        bytes: ByteArray,
+    ): UpdateResult = withContext(Dispatchers.IO) {
+        val installed = findInstalledPlugin(expectedPluginId)
+            ?: throw IllegalArgumentException(getString(Res.string.plugin_error_update_not_installed))
         val incoming = readPluginEntry(bytes)
-        val installed = findInstalledPlugin(incoming.id)
-        if (installed != null && !incoming.permissionChangesSince(installed).isEmpty) {
+        if (incoming.id != expectedPluginId) {
+            throw IllegalArgumentException(
+                getString(Res.string.plugin_error_update_identity_mismatch, installed.name, incoming.name)
+            )
+        }
+        if (!incoming.permissionChangesSince(installed).isEmpty) {
             val pending = buildPendingPlugin(incoming, bytes)
             // An INFO prompt (incompatible or invalid build) already says why it can't be installed.
             return@withContext UpdateResult.NeedsPermissionReview(
@@ -406,7 +472,11 @@ class PluginManager(
                     pending.withMessage(getString(Res.string.plugin_permissions_update_adds))
                 })
         }
-        addPluginFromByteArray(bytes = bytes, allowReplacingInstalled = true)
+        addPluginFromByteArray(
+            bytes = bytes,
+            allowReplacingInstalled = true,
+            expectedPluginId = expectedPluginId,
+        )
         UpdateResult.Installed
     }
 
@@ -452,16 +522,22 @@ class PluginManager(
                     FileSystem.SYSTEM.source(pluginJsonPath).buffer().use { it.readUtf8() }
                 val pluginEntry = decodePluginEntry(pluginJson)
 
-                // Preserve logo.png before deleting temp dir so the permission dialog can show it
+                // Stage logo.png in the cache dir so the permission dialog can preview it
+                // without touching pluginsDir before the user confirms installation.
                 val logoPngPath = tempDir / "logo.png".toPath()
-                if (FileSystem.SYSTEM.exists(logoPngPath)) {
-                    val logoDir = pluginsDirPath / pluginEntry.id.toPath()
-                    if (!FileSystem.SYSTEM.exists(logoDir)) FileSystem.SYSTEM.createDirectories(logoDir)
-                    val destLogo = logoDir / "logo.png".toPath()
-                    FileSystem.SYSTEM.copy(logoPngPath, destLogo)
+                val previewLogoPath = if (FileSystem.SYSTEM.exists(logoPngPath)) {
+                    if (FileSystem.SYSTEM.exists(pendingLogoDir)) {
+                        FileSystem.SYSTEM.deleteRecursively(pendingLogoDir)
+                    }
+                    FileSystem.SYSTEM.createDirectories(pendingLogoDir)
+                    val stagedLogo = pendingLogoDir / "${pluginEntry.id}.png".toPath()
+                    FileSystem.SYSTEM.copy(logoPngPath, stagedLogo)
+                    stagedLogo
+                } else {
+                    null
                 }
 
-                pendingPlugin.value = buildPendingPlugin(pluginEntry, bytes)
+                pendingPlugin.value = buildPendingPlugin(pluginEntry, bytes, previewLogoPath)
             } catch (e: Exception) {
                 throw Exception(getString(Res.string.plugin_error_read_failed, e.message.orEmpty()), e)
             } finally {
@@ -497,7 +573,9 @@ class PluginManager(
                 )
             } finally {
                 // Only close our own prompt; another plugin may have been queued meanwhile.
-                pendingPlugin.compareAndSet(pending, null)
+                if (pendingPlugin.compareAndSet(pending, null)) {
+                    clearPendingPreviewLogo()
+                }
             }
         }
     }
@@ -505,11 +583,21 @@ class PluginManager(
     /** Called when the user closes or denies the dialog. */
     fun dismissInstall() {
         pendingPlugin.value = null
+        clearPendingPreviewLogo()
+    }
+
+    private fun clearPendingPreviewLogo() {
+        runCatching {
+            if (FileSystem.SYSTEM.exists(pendingLogoDir)) {
+                FileSystem.SYSTEM.deleteRecursively(pendingLogoDir)
+            }
+        }
     }
 
     suspend fun addPluginFromByteArray(
         bytes: ByteArray,
-        allowReplacingInstalled: Boolean = false) {
+        allowReplacingInstalled: Boolean = false,
+        expectedPluginId: String? = null) {
         withContext(Dispatchers.IO) {
             if (!FileSystem.SYSTEM.exists(pluginsDir)) {
                 FileSystem.SYSTEM.createDirectories(pluginsDir)
@@ -544,6 +632,13 @@ class PluginManager(
 
                 val pluginEntry = decodePluginEntry(pluginJson)
 
+                if (expectedPluginId != null && pluginEntry.id != expectedPluginId) {
+                    val expectedName = findInstalledPlugin(expectedPluginId)?.name ?: expectedPluginId
+                    throw IllegalArgumentException(
+                        getString(Res.string.plugin_error_update_identity_mismatch, expectedName, pluginEntry.name)
+                    )
+                }
+
                 ensurePluginApiCompatible(pluginEntry)
                 getPluginPermissionError(pluginEntry)?.let { throw IllegalArgumentException(it) }
 
@@ -557,7 +652,7 @@ class PluginManager(
                     )
                 }
 
-                val finalPluginDir = pluginsDir / pluginEntry.id.toPath()
+                val finalPluginDir = resolvePluginDir(pluginsDir, pluginEntry.id)
                 if (FileSystem.SYSTEM.exists(finalPluginDir)) {
                     FileSystem.SYSTEM.deleteRecursively(finalPluginDir)
                 }
@@ -650,7 +745,7 @@ class PluginManager(
             )
 
             withContext(Dispatchers.IO) {
-                val pluginDir = pluginsDir / plugin.id.toPath()
+                val pluginDir = resolvePluginDir(pluginsDir, plugin.id)
                 if (FileSystem.SYSTEM.exists(pluginDir)) {
                     FileSystem.SYSTEM.deleteRecursively(pluginDir)
                 }
@@ -681,14 +776,19 @@ class PluginManager(
         Replace,
     }
 
-    private suspend fun buildPendingPlugin(pluginEntry: PluginEntry, bytes: ByteArray): PendingPlugin {
+    private suspend fun buildPendingPlugin(
+        pluginEntry: PluginEntry,
+        bytes: ByteArray,
+        previewLogoPath: Path? = null,
+    ): PendingPlugin {
         val apiError = getPluginApiCompatibilityError(pluginEntry)
         if (apiError != null) {
             return PendingPlugin(
                 entry = pluginEntry,
                 kind = InstallPromptKind.INFO,
                 title = getString(Res.string.plugin_prompt_incompatible_title),
-                message = apiError)
+                message = apiError,
+                previewLogoPath = previewLogoPath)
         }
 
         val permissionError = getPluginPermissionError(pluginEntry)
@@ -697,7 +797,8 @@ class PluginManager(
                 entry = pluginEntry,
                 kind = InstallPromptKind.INFO,
                 title = getString(Res.string.plugin_prompt_invalid_title),
-                message = permissionError)
+                message = permissionError,
+                previewLogoPath = previewLogoPath)
         }
 
         val installedPlugin = findInstalledPlugin(pluginEntry.id) ?: return PendingPlugin(
@@ -706,7 +807,8 @@ class PluginManager(
             title = getString(Res.string.plugin_prompt_install_title),
             message = getString(Res.string.plugin_prompt_install_message, pluginEntry.name),
             bytes = bytes,
-            confirmLabel = getString(Res.string.plugin_action_install))
+            confirmLabel = getString(Res.string.plugin_action_install),
+            previewLogoPath = previewLogoPath)
 
         return when (compareVersions(installedPlugin, pluginEntry)) {
             VersionRelation.Update -> PendingPlugin(
@@ -720,7 +822,8 @@ class PluginManager(
                 bytes = bytes,
                 existingEntry = installedPlugin,
                 confirmLabel = getString(Res.string.update_action_update),
-                permissionChanges = pluginEntry.permissionChangesSince(installedPlugin))
+                permissionChanges = pluginEntry.permissionChangesSince(installedPlugin),
+                previewLogoPath = previewLogoPath)
 
             VersionRelation.Replace -> PendingPlugin(
                 entry = pluginEntry,
@@ -730,7 +833,8 @@ class PluginManager(
                 bytes = bytes,
                 existingEntry = installedPlugin,
                 confirmLabel = getString(Res.string.plugin_action_replace),
-                permissionChanges = pluginEntry.permissionChangesSince(installedPlugin))
+                permissionChanges = pluginEntry.permissionChangesSince(installedPlugin),
+                previewLogoPath = previewLogoPath)
         }
     }
 

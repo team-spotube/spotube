@@ -84,8 +84,6 @@ import com.composeunstyled.Sheet
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.UnstyledBottomSheet
 import com.composeunstyled.rememberBottomSheetState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.NavigationState
 import org.spotube.spotube.core.navigation.Navigator
@@ -110,6 +108,7 @@ import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.ui.theming.appBackground
 
 val LocalAppShellBottomInset = staticCompositionLocalOf { 0.dp }
+internal val LocalAppShellViewModel = staticCompositionLocalOf<AppShellViewModel?> { null }
 val LocalAppSnackbarHostState = staticCompositionLocalOf<MillenniumSnackbarHostState?> { null }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -224,18 +223,15 @@ fun AppShell(
 
         CompositionLocalProvider(
             LocalAppShellBottomInset provides bottomOverlayInset,
+            LocalAppShellViewModel provides viewModel,
             LocalAppSnackbarHostState provides snackbarHostState
         ) {
             if (useSidebar) {
-                val hazeState = rememberHazeState()
-                val bgHazeState = rememberHazeState()
-
                 Box(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .appBackground()
-                            .hazeSource(state = bgHazeState) // <-- Put it here!
                     )
                     Column(modifier = Modifier.fillMaxSize()) {
                         Row(modifier = Modifier.weight(1f)) {
@@ -248,13 +244,12 @@ fun AppShell(
                                 vertical = true
                             )
                             Box(
-                                modifier = Modifier.weight(1f).fillMaxHeight().hazeSource(hazeState)
+                                modifier = Modifier.weight(1f).fillMaxHeight()
                             ) {
                                 content()
                             }
                         }
                         AppLargePlayer(
-                            hazeState = hazeState,
                             modifier = Modifier.fillMaxWidth(),
                             onQueue = queueViewModel::toggleQueueVisibility,
                             onAlternativeSource = alternativeViewModel::toggleAlternativeVisibility,

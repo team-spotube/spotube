@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.spotube.core.audioplayer.crossfade.TransitionHints
@@ -108,8 +109,10 @@ class TrackAnalysisService(
                     fun target(url: String?) = url?.let { u -> byUrl[u]?.let { Target(u, it) } }
                     target(current?.url) to target(next?.url)
                 }.distinctUntilChanged()
-                val shouldPrefetchNext = combine(audioPlayer.positionFlow, audioPlayer.durationFlow) { position, duration ->
-                    position >= PREFETCH_AFTER_START || (duration > Duration.ZERO && duration - position <= PREFETCH_LEAD)
+                val shouldPrefetchNext = combine(
+                    audioPlayer.playerStateFlow, audioPlayer.positionFlow, audioPlayer.durationFlow
+                ) { playerState, position, duration ->
+                    shouldPrefetchNext(playerState, position, duration)
                 }.distinctUntilChanged()
                 // A newly cached track may be one we wait for.
                 val cached = cacheManager.committed.map { }.onStart { emit(Unit) }
@@ -216,3 +219,9 @@ class TrackAnalysisService(
         val PREFETCH_LEAD: Duration = 90.seconds
     }
 }
+
+/** A restored, paused queue must not download the next track just because its saved position is past the lead. */
+internal fun shouldPrefetchNext(state: PlayerState, position: Duration, duration: Duration): Boolean =
+    state == PlayerState.PLAYING &&
+        (position >= TrackAnalysisService.PREFETCH_AFTER_START ||
+            (duration > Duration.ZERO && duration - position <= TrackAnalysisService.PREFETCH_LEAD))

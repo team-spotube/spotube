@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -53,8 +54,11 @@ class LocalMediaLibraryCoordinator(
 
     init {
         scope.launch {
-            cacheRepository.cacheFlow.collect { cache ->
-                _cacheState.value = cache
+            refreshMutex.withLock {
+                // A refresh may have already populated the cache before this coroutine ran.
+                if (_cacheState.value.indexedAtEpochMs == 0L) {
+                    _cacheState.value = cacheRepository.cacheFlow.first()
+                }
             }
         }
 
@@ -137,8 +141,7 @@ class LocalMediaLibraryCoordinator(
                 val cache = LocalMediaCache(
                     folders = folders,
                     indexedAtEpochMs = Clock.System.now().toEpochMilliseconds())
-                cacheRepository.save(cache)
-                _cacheState.value = cache
+                _cacheState.value = cacheRepository.save(cache)
             }.onFailure { throwable ->
                 logger.w(throwable) { "Failed to discover local media. reason=$reason" }
             }

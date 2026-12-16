@@ -77,7 +77,7 @@ import org.spotube.spotube.core.ui.component.PlaylistCard
 import org.spotube.spotube.core.ui.component.TrackCard
 import org.spotube.spotube.core.ui.component.UserCard
 import org.spotube.spotube.core.ui.component.FeaturedCarousel
-import org.spotube.spotube.core.ui.component.VerticalScrollbar
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.component.dragScrollable
 import org.spotube.spotube.core.ui.misc.SkeletonTree
@@ -235,12 +235,6 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
                         onGenreSelected = { viewModel.selectGenre(it) })
                 }
             }
-
-            VerticalScrollbar(
-                listState = listState,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-            )
         }
     }
 }
@@ -260,7 +254,7 @@ private fun HomeContent(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing)
     ) {
