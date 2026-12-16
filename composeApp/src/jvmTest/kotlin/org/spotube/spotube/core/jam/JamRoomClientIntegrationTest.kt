@@ -24,10 +24,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.spotube.spotube.core.network.HttpClientFactory
-import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Runs the real client against a room server. Skipped unless `JAM_TEST_URL` is set:
@@ -49,29 +47,25 @@ class JamRoomClientIntegrationTest {
             val hostWelcome = host.connect(url, code, JamRoomCode.newClientKey(), "Host", create = true).getOrThrow()
             val hostId = hostWelcome.you
             assertEquals(hostId, hostWelcome.host)
-            // Same machine: the clock offset is just measurement noise.
-            assertTrue(abs(host.clock.offsetMs!!) < 50, "offset ${host.clock.offsetMs}")
 
             val queue = JamQueue(listOf(JamMediaItem(url = "", trackId = "t1", title = "Song", artist = "A",
-                album = "", durationMs = 1_000, coverUrl = "", protocol = "PROGRESSIVE")))
+                album = "", durationMs = 1_000, coverUrl = "", protocol = "PROGRESSIVE", entryId = "e1")))
             host.sendQueue(queue)
-            val anchor = JamAnchor("t1", 0, positionMs = 1_234, serverTimeMs = host.clock.serverTime(0), playing = true)
-            host.sendAnchor(anchor)
             Thread.sleep(300)
 
-            // Late joiners get the retained queue and anchor in the welcome.
+            // Late joiners get the retained list in the welcome.
             val guestKey = JamRoomCode.newClientKey()
             val guestWelcome = guest.connect(url, code, guestKey, "Guest", create = false).getOrThrow()
             val guestId = guestWelcome.you
             assertEquals(queue, guestWelcome.queue)
-            assertEquals(anchor, guestWelcome.anchor)
             assertEquals(listOf(hostId, guestId), guestWelcome.participants.map { it.id })
 
             val received = async(start = CoroutineStart.UNDISPATCHED) { host.events.filterIsInstance<JamRoomEvent.Command>().first() }
-            guest.sendCommand(JamCommand.SeekTo(42_000))
+            val added = JamCommand.Add(queue.items)
+            guest.sendCommand(added)
             val command = withTimeout(5_000) { received.await() }
             assertEquals(guestId, command.from)
-            assertEquals(JamCommand.SeekTo(42_000), command.command)
+            assertEquals(added, command.command)
 
             val closed = async(start = CoroutineStart.UNDISPATCHED) { guest.events.filterIsInstance<JamRoomEvent.Closed>().first() }
             host.kick(guestId, ban = false)
@@ -79,6 +73,30 @@ class JamRoomClientIntegrationTest {
 
             val wrongRoom = guest.connect(url, JamRoomCode.generate(), guestKey, "Guest", create = false)
             assertEquals("room_not_found", (wrongRoom.exceptionOrNull() as JamRoomException).code)
+        } finally {
+            host.disconnect()
+            guest.disconnect()
+            http.close()
+        }
+    }
+
+    /** Needs a room server that knows `transfer` (this repo's jam-server after the hand-over change). */
+    @Test
+    fun hostCanHandHostingToAListener() = runBlocking {
+        val url = serverUrl ?: return@runBlocking
+        val http = HttpClientFactory()
+        val host = JamRoomClient(http)
+        val guest = JamRoomClient(http)
+        val code = JamRoomCode.generate()
+        try {
+            host.connect(url, code, JamRoomCode.newClientKey(), "Host", create = true).getOrThrow()
+            val guestId = guest.connect(url, code, JamRoomCode.newClientKey(), "Guest", create = false).getOrThrow().you
+
+            val promoted = async(start = CoroutineStart.UNDISPATCHED) {
+                guest.events.filterIsInstance<JamRoomEvent.Presence>().first { it.host == guestId }
+            }
+            host.transferHost(guestId)
+            assertEquals(guestId, withTimeout(5_000) { promoted.await() }.host)
         } finally {
             host.disconnect()
             guest.disconnect()

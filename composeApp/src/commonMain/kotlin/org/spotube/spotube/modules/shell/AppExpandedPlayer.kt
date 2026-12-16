@@ -199,9 +199,6 @@ fun AppExpandedPlayer(
 ) {
     val playerUiState = rememberPlayerUiState(audioPlayer, audioPlayerQueue)
     val jamRoomService: JamRoomService = koinInject()
-    val isJamGuest by jamRoomService.role
-        .map { it == JamRole.Guest }
-        .collectAsStateWithLifecycle(initialValue = false)
     val scope = rememberCoroutineScope()
     val downloadsViewModel: DownloadsViewModel = koinViewModel()
     val navigationCommands: NavigationCommands = koinInject()
@@ -265,22 +262,18 @@ fun AppExpandedPlayer(
     }
 
     fun onSkipPrevious() {
-        if (isJamGuest) return
         scope.launch { audioPlayer.skipToPrevious() }
     }
 
     fun onSkipNext() {
-        if (isJamGuest) return
         scope.launch { audioPlayer.skipToNext() }
     }
 
     fun onShuffleToggle() {
-        if (isJamGuest) return
         scope.launch { audioPlayer.shuffle(!playerUiState.isShuffling) }
     }
 
     fun onLoopToggle() {
-        if (isJamGuest) return
         scope.launch { audioPlayer.loop(playerUiState.loopState.next()) }
     }
 
@@ -608,7 +601,6 @@ fun AppExpandedPlayer(
                 ) {
                     MillenniumIconButton(
                         onClick = ::onShuffleToggle,
-                        enabled = !isJamGuest,
                         style = MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(
@@ -619,7 +611,6 @@ fun AppExpandedPlayer(
                     }
                     MillenniumIconButton(
                         onClick = ::onSkipPrevious,
-                        enabled = !isJamGuest,
                         style = MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(Iconsax.IconsaxPrevious, contentDescription = stringResource(Res.string.player_previous_content_description))
@@ -637,14 +628,12 @@ fun AppExpandedPlayer(
                     }
                     MillenniumIconButton(
                         onClick = ::onSkipNext,
-                        enabled = !isJamGuest,
                         style = MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(Iconsax.IconsaxNext, contentDescription = stringResource(Res.string.player_next_content_description))
                     }
                     MillenniumIconButton(
                         onClick = ::onLoopToggle,
-                        enabled = !isJamGuest,
                         style = MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(

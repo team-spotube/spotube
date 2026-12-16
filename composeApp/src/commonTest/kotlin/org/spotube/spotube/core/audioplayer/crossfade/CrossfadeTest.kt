@@ -299,18 +299,16 @@ class CrossfadeTest {
     }
 
     @Test
-    fun offLastTrackLoopOneAndJamDontCrossfade() = runTest {
+    fun offLastTrackAndLoopOneDontCrossfade() = runTest {
         val off = Sim(this, fadeSeconds = 0)
         off.player.startPlaying(listOf(item("a"), item("b")))
         val last = Sim(this, fadeSeconds = 6)
         last.player.startPlaying(listOf(item("a")))
         val loopOne = Sim(this, fadeSeconds = 6, loop = LoopState.ONE)
         loopOne.player.startPlaying(listOf(item("a"), item("b")))
-        val jam = Sim(this, fadeSeconds = 6, jam = true)
-        jam.player.startPlaying(listOf(item("a"), item("b")))
 
         advanceTimeBy(59.seconds)
-        for (sim in listOf(off, last, loopOne, jam)) {
+        for (sim in listOf(off, last, loopOne)) {
             assertTrue(sim.tails.isEmpty())
             assertTrue(sim.player.jumps.isEmpty())
             assertEquals(1f, sim.player.fadeGain)
@@ -411,7 +409,6 @@ class CrossfadeTest {
         scope: TestScope,
         fadeSeconds: Int,
         loop: LoopState = LoopState.NONE,
-        jam: Boolean = false,
         tailStarts: Boolean = true,
         tailHonoursStart: Boolean = true,
         hints: TransitionHints? = null,
@@ -429,7 +426,6 @@ class CrossfadeTest {
                 object : UserSettingsSource {
                     override val userSettings: StateFlow<UserSettings> = MutableStateFlow(UserSettings(crossfadeSeconds = fadeSeconds, smartTransitions = smart))
                 },
-                MutableStateFlow(jam),
                 hints = hints,
                 scope = scope.backgroundScope)
         }

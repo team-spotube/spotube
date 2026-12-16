@@ -544,6 +544,12 @@
     <string name="no_metadata_plugin_action_install">Install a plugin</string>
     <string name="no_metadata_plugin_action_select">Choose a plugin</string>
     <string name="no_metadata_plugin_action_local">Play local music</string>
+    <string name="no_metadata_plugin_description_quick">Log in with your music account and Spotube sets everything up for you.</string>
+    <string name="no_metadata_plugin_login_spotify">Log in with Spotify</string>
+    <string name="no_metadata_plugin_login_youtube_music">Log in with YouTube Music</string>
+    <string name="no_metadata_plugin_login_busy">Setting up…</string>
+    <string name="no_metadata_plugin_quick_error">Couldn't set that up. Check your connection and try again, or browse the plugins yourself.</string>
+    <string name="no_metadata_plugin_action_other">Browse other plugins</string>
     <string name="no_metadata_plugin_local_hint">Your local tracks and downloads work without a plugin.</string>
     <string name="plugin_tutorial_step_counter">Step %1$d of %2$d</string>
     <string name="plugin_tutorial_skip">Skip</string>
@@ -600,7 +606,7 @@
     <string name="plugin_permissions_new_badge">New</string>
     <string name="plugin_permissions_update_adds">This update asks for permissions the installed version doesn't have. Review them before updating.</string>
     <string name="settings_section_jam">Group Jam</string>
-    <string name="settings_jam_join_subtitle">Enter a room code to listen along with friends</string>
+    <string name="settings_jam_join_subtitle">Enter a room code to share a song list with friends</string>
     <string name="settings_jam_server_title">Room server</string>
     <string name="settings_jam_server_url">Server URL</string>
     <string name="settings_jam_server_url_invalid">Enter a URL starting with https://</string>
@@ -639,6 +645,13 @@
     <string name="jam_participants_waiting">Waiting for listeners…</string>
     <string name="jam_participants_remove">Remove</string>
     <string name="jam_participants_ban">Ban</string>
+    <string name="jam_participants_cohost">Co-host</string>
+    <string name="jam_participants_make_cohost">Make co-host</string>
+    <string name="jam_participants_remove_cohost">Remove co-host</string>
+    <string name="jam_leave_title">Choose the next host</string>
+    <string name="jam_leave_message">Pick who runs the room after you leave. They get the same powers as you.</string>
+    <string name="jam_leave_pick_cohost">%1$s (co-host)</string>
+    <string name="jam_leave_anyone">Leave without choosing</string>
     <string name="jam_participants_manage">Manage</string>
     <string name="jam_session_leave">Leave room</string>
     <string name="jam_error_title">Couldn’t connect</string>
@@ -1013,9 +1026,9 @@
 
     <!-- Group Jam: play destination picker -->
     <string name="jam_destination_title">Play Where?</string>
-    <string name="jam_destination_message">You have an active jam session. Choose where to play this collection.</string>
+    <string name="jam_destination_message">You’re in a room. Play this collection here, or add it to the room’s list.</string>
     <string name="jam_destination_play_here">Play here</string>
-    <string name="jam_destination_suggest">Suggest to Jam</string>
+    <string name="jam_destination_suggest">Add to room</string>
 
     <!-- Group Jam: connection errors -->
     <string name="jam_error_no_server">No jam server configured</string>
@@ -1031,16 +1044,22 @@
 
 
     <!-- Group Jam: queue snackbar -->
-    <string name="jam_queue_heading">Queue (%1$d)</string>
-    <string name="jam_queue_empty">No songs yet. Add some and everyone in the room will hear them.</string>
+    <string name="jam_queue_heading">Songs (%1$d)</string>
+    <string name="jam_queue_empty">No songs yet. Add some and everyone in the room can play them.</string>
+    <string name="jam_queue_play_all">Play all</string>
+    <string name="jam_queue_remove">Remove song</string>
+    <string name="jam_mode_title">Your play mode</string>
+    <string name="jam_mode_loop_one">Loop one</string>
+    <string name="jam_mode_play_all">Play all</string>
+    <string name="jam_mode_shuffle">Shuffle</string>
     <string name="jam_queue_add_songs">Add songs</string>
     <string name="jam_queue_now_playing">Now playing</string>
     <string name="jam_queue_added_by">Added by %1$s</string>
     <string name="jam_queue_more">+%1$d more</string>
-    <string name="jam_queue_added_track">Added to the jam queue</string>
+    <string name="jam_queue_added_track">Added to the room’s list</string>
     <plurals name="jam_queue_added_tracks">
-        <item quantity="one">Added %1$d to the jam queue</item>
-        <item quantity="other">Added %1$d to the jam queue</item>
+        <item quantity="one">Added %1$d to the room’s list</item>
+        <item quantity="other">Added %1$d to the room’s list</item>
     </plurals>
 
     <!-- Remote control: connection request dialog -->
@@ -1524,4 +1543,5 @@
     <string name="media_browser_featured">Featured</string>
     <string name="media_browser_saved_tracks">Saved Tracks</string>
     <string name="media_browser_top_tracks">Top Tracks</string>
+    <string name="webview_plugin_title">Sign in</string>
 </resources>

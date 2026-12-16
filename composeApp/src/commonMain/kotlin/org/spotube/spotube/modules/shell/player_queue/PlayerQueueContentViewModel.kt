@@ -211,7 +211,6 @@ class PlayerQueueContentViewModel(
             hasMore = lazyProgress?.hasMore == true,
             isLoadingMore = lazyProgress?.isLoadingMore == true,
             isFiltered = isFiltered,
-            isReadOnly = role == JamRole.Guest,
             isJamHost = role == JamRole.Host,
             participants = participants,
             canSaveAsPlaylist = items.isNotEmpty(),

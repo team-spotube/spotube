@@ -219,39 +219,13 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
                                 )
                             }
                         }
-                        if (webViewController.showsAddress) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(36.dp)
-                                    .padding(horizontal = 4.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(AppTheme.colors.surfaceVariant.copy(alpha = 0.5f))
-                                    .border(
-                                        BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f)),
-                                        RoundedCornerShape(18.dp)),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                BasicTextField(
-                                    value = state.lastLoadedUrl ?: "",
-                                    onValueChange = {}, // Read-only
-                                    readOnly = true,
-                                    singleLine = true,
-                                    textStyle = AppTheme.typography.bodyMedium.copy(
-                                        color = AppTheme.colors.onSurface,
-                                        textAlign = TextAlign.Start
-                                    ),
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                                        .wrapContentHeight(Alignment.CenterVertically)
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = stringResource(Res.string.settings_support_feedback_title),
-                                color = AppTheme.colors.onSurface,
-                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
-                            )
-                        }
+                        Text(
+                            text = stringResource(
+                                if (webViewController.showsAddress) Res.string.webview_plugin_title
+                                else Res.string.settings_support_feedback_title),
+                            color = AppTheme.colors.onSurface,
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                        )
                     }
                 }
         )

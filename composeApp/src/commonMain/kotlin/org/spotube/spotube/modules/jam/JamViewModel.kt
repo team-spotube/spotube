@@ -22,9 +22,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.snapshotFlow
 import org.spotube.spotube.PlatformType
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.jam.JamMediaItem
 import org.spotube.spotube.core.jam.JamParticipant
+import org.spotube.spotube.core.jam.jamKey
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomCode
 import org.spotube.spotube.core.jam.JamRoomService
@@ -51,17 +55,25 @@ data class JamParticipantUi(
     val isHost: Boolean,
     val canModerate: Boolean,
     val isYou: Boolean = false,
+    val isCoHost: Boolean = false,
     val menuExpanded: Boolean = false
 )
 
-/** One song of the room's shared queue. */
+/** How this device plays the room's songs (a personal choice). */
+enum class JamPlayMode { LoopOne, PlayAll, Shuffle }
+
+/** One song of the room's shared list. */
 data class JamQueueItemUi(
+    val entryId: String,
     val index: Int,
     val title: String,
     val artist: String,
-    /** Who added it (empty for the host's own picks or when they've left). */
+    /** Who added it (empty when they've left). */
     val addedBy: String,
-    val isCurrent: Boolean
+    /** This device is playing it now. */
+    val isCurrent: Boolean,
+    /** Added by the user, or the user is a host or co-host. */
+    val canRemove: Boolean
 )
 
 data class JamUiState(
@@ -80,10 +92,12 @@ data class JamUiState(
     val isBusy: Boolean = false,
     val isLeaving: Boolean = false,
     val isHost: Boolean = false,
-    /** The song playing now and what comes after it; songs already played are left out. */
+    /** A host leaving picks who takes over; true while that choice is open. */
+    val showLeaveChoice: Boolean = false,
+    /** Every song in the room. */
     val queue: List<JamQueueItemUi> = emptyList(),
-    /** Songs in the queue past what [queue] shows. */
-    val queueHiddenCount: Int = 0,
+    /** Null when neither loop nor shuffle is on. */
+    val playMode: JamPlayMode? = null,
     val supportsNativeShare: Boolean = false,
     val codeCopied: Boolean = false,
     /** The name the user picked (blank when they haven't). */
@@ -94,6 +108,7 @@ data class JamUiState(
 
 class JamViewModel(
     private val jamRoomService: JamRoomService,
+    private val audioPlayer: AudioPlayerInterface,
     private val audioPlayerQueue: AudioPlayerQueue,
     private val shareService: ShareService,
     private val settingsProvider: SettingsProvider
@@ -108,6 +123,7 @@ class JamViewModel(
     private var copyFeedbackJob: Job? = null
     private val participantMenu = MutableStateFlow<String?>(null)
     private val defaultName = MutableStateFlow("")
+    private val leaveChoice = MutableStateFlow(false)
 
     val supportsNativeShare: Boolean =
         getPlatform().type == PlatformType.Android || getPlatform().type == PlatformType.IOS
@@ -127,8 +143,12 @@ class JamViewModel(
         participantMenu,
         isLeaving,
         defaultName,
-        audioPlayerQueue.queueFlow,
-        audioPlayerQueue.currentQueueEntryFlow
+        jamRoomService.roomItems,
+        audioPlayerQueue.currentQueueEntryFlow,
+        audioPlayer.loopStateFlow,
+        audioPlayer.shuffleModeFlow,
+        jamRoomService.coHosts,
+        leaveChoice
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val role = values[0] as JamRole?
@@ -144,9 +164,13 @@ class JamViewModel(
         val serverConfigured = !settings?.jamServerUrl.isNullOrBlank()
 
         @Suppress("UNCHECKED_CAST")
-        val queueEntries = values[14] as List<QueueEntry>
+        val roomItems = values[14] as List<JamMediaItem>
         val currentEntry = values[15] as QueueEntry?
-        val shownQueue = jamQueueItems(queueEntries, currentEntry, participants)
+        @Suppress("UNCHECKED_CAST")
+        val coHosts = values[18] as Set<String>
+        val me = jamRoomService.participantClientId
+        val canModerate = role == JamRole.Host || me in coHosts
+        val shownQueue = jamQueueItems(roomItems, currentEntry, participants, me, canModerate)
 
         JamUiState(
             isActive = role != null,
@@ -158,8 +182,9 @@ class JamViewModel(
                     displayName = participant.displayName,
                     initial = participant.displayName.firstOrNull()?.uppercase() ?: "?",
                     isHost = participant.isHost,
-                    canModerate = role == JamRole.Host && !participant.isHost,
-                    isYou = participant.id == jamRoomService.participantClientId,
+                    canModerate = canModerate && !participant.isHost && participant.id != me,
+                    isYou = participant.id == me,
+                    isCoHost = participant.id in coHosts,
                     menuExpanded = values[11] == participant.id
                 )
             },
@@ -177,8 +202,9 @@ class JamViewModel(
             canJoin = serverConfigured &&
                     JamRoomCode.isValid(JamRoomCode.normalize(values[10] as String)),
             isHost = role == JamRole.Host,
-            queue = shownQueue.take(MAX_QUEUE_ROWS),
-            queueHiddenCount = (shownQueue.size - MAX_QUEUE_ROWS).coerceAtLeast(0),
+            showLeaveChoice = values[19] as Boolean,
+            queue = shownQueue,
+            playMode = jamPlayMode(values[16] as LoopState, values[17] as Boolean),
             supportsNativeShare = supportsNativeShare,
             customName = settings?.jamParticipantName.orEmpty(),
             defaultName = values[13] as String
@@ -193,8 +219,19 @@ class JamViewModel(
         viewModelScope.launch { defaultName.value = jamRoomService.defaultParticipantName() }
     }
 
-    /** The host jumps itself; a guest asks the host. */
-    fun jumpTo(index: Int) = jamRoomService.jumpTo(index)
+    /** Plays the room's songs on this device from [index]; nobody else's player moves. */
+    fun play(index: Int) {
+        viewModelScope.launch { jamRoomService.playFromRoom(index) }
+    }
+
+    fun removeSong(entryId: String) = jamRoomService.removeItem(entryId)
+
+    fun setPlayMode(mode: JamPlayMode) {
+        viewModelScope.launch {
+            audioPlayer.shuffle(mode == JamPlayMode.Shuffle)
+            audioPlayer.loop(if (mode == JamPlayMode.LoopOne) LoopState.ONE else LoopState.ALL)
+        }
+    }
 
     fun setParticipantName(name: String) {
         viewModelScope.launch { jamRoomService.setParticipantName(name) }
@@ -267,12 +304,24 @@ class JamViewModel(
         }
     }
 
+    /** A host with company picks who takes over first; anyone else just leaves. */
     fun leave() {
+        val state = uiState.value
+        if (state.isHost && state.participants.size > 1) leaveChoice.value = true else leaveNow(null)
+    }
+
+    fun dismissLeaveChoice() {
+        leaveChoice.value = false
+    }
+
+    /** Leaves; a host can name who becomes host ([nextHost]), otherwise the server picks. */
+    fun leaveNow(nextHost: String?) {
+        leaveChoice.value = false
         if (isLeaving.value) return
         isLeaving.value = true
         viewModelScope.launch {
             try {
-                jamRoomService.leaveRoom()
+                jamRoomService.leaveRoom(nextHost)
                 _localError.value = null
             } finally {
                 isLeaving.value = false
@@ -296,35 +345,46 @@ class JamViewModel(
         viewModelScope.launch { jamRoomService.banParticipant(participantId) }
     }
 
+    fun setCoHost(participantId: String, on: Boolean) {
+        participantMenu.value = null
+        jamRoomService.setCoHost(participantId, on)
+    }
+
     fun showParticipantMenu(participantId: String?) {
         participantMenu.value = participantId
     }
 }
 
-private const val MAX_QUEUE_ROWS = 30
-
-/** The current song and everything after it (the whole queue when nothing is current), with who added each. */
+/** Every song of the room, with who added it, whether this device is playing it now, and whether the user may remove it ([canRemoveAny]: host or co-host). */
 internal fun jamQueueItems(
-    entries: List<QueueEntry>,
+    items: List<JamMediaItem>,
     current: QueueEntry?,
-    participants: List<JamParticipant>
+    participants: List<JamParticipant>,
+    selfId: String,
+    canRemoveAny: Boolean
 ): List<JamQueueItemUi> {
     val names = participants.associate { it.id to it.displayName }
-    val currentIndex = current?.let(entries::indexOf)?.takeIf { it >= 0 }
-    return entries.mapIndexedNotNull { index, entry ->
-        if (currentIndex != null && index < currentIndex) return@mapIndexedNotNull null
+    val currentKey = current?.jamKey()
+    var currentMarked = false
+    return items.mapIndexed { index, item ->
+        val isCurrent = !currentMarked && currentKey != null && item.jamKey() == currentKey
+        if (isCurrent) currentMarked = true
         JamQueueItemUi(
+            entryId = item.entryId,
             index = index,
-            title = when (entry) {
-                is QueueEntry.StreamingTrack -> entry.track.title
-                is QueueEntry.LocalTrack -> entry.name
-            },
-            artist = when (entry) {
-                is QueueEntry.StreamingTrack -> entry.track.artists.joinToString(", ") { it.name }
-                is QueueEntry.LocalTrack -> entry.artists.joinToString(", ")
-            },
-            addedBy = names[entry.addedBy].orEmpty(),
-            isCurrent = index == currentIndex
+            title = item.title,
+            artist = item.artist,
+            addedBy = names[item.addedBy].orEmpty(),
+            isCurrent = isCurrent,
+            canRemove = canRemoveAny || (item.addedBy.isNotBlank() && item.addedBy == selfId)
         )
     }
+}
+
+/** What the player's loop/shuffle settings mean as one of the three room modes (null: neither). */
+internal fun jamPlayMode(loop: LoopState, shuffle: Boolean): JamPlayMode? = when {
+    shuffle -> JamPlayMode.Shuffle
+    loop == LoopState.ONE -> JamPlayMode.LoopOne
+    loop == LoopState.ALL -> JamPlayMode.PlayAll
+    else -> null
 }

@@ -196,7 +196,6 @@ fun TrackList(
     onBulkAddToPlaylist: (List<MetadataTrack>) -> Unit = {},
     onBulkAddToJam: (List<MetadataTrack>) -> Unit = {},
     isInJam: Boolean = false,
-    isJamGuest: Boolean = false,
     currentTrackId: String? = null,
     isCurrentTrackPlaying: Boolean = false,
     trackOptionsState: (MetadataTrack) -> TrackOptionsState = { TrackOptionsState() },
@@ -292,8 +291,6 @@ fun TrackList(
                             } else {
                                 selectedTrackIds + track.id
                             }
-                    } else if (isJamGuest) {
-                        onTrackOptionsAction(track, TrackOptionsAction.AddToJam)
                     } else {
                         onTrackClick(track)
                     }
@@ -326,7 +323,6 @@ fun TrackList(
                 },
                 trackOptionsState = trackOptionsState(track),
                 isInJam = isInJam,
-                isJamGuest = isJamGuest,
                 onShowOptionsClick = { selectedTrackForOptions = track },
                 onArtistClick = onArtistClick,
                 onAlbumClick = onAlbumClick,
@@ -479,18 +475,16 @@ fun TrackList(
                                     icon = Iconsax.IconsaxDirectboxReceive,
                                     label = if (isAll) stringResource(Res.string.track_list_download_all) else stringResource(Res.string.track_list_download_count, trackCount),
                                     onClick = { onBulkDownload(targetTracks) }))
-                            if (!isJamGuest) {
-                                add(
-                                    AdaptiveMenuItem(
-                                        icon = Iconsax.IconsaxAddSquare,
-                                        label = if (isAll) stringResource(Res.string.track_list_add_all_to_queue) else stringResource(Res.string.track_list_add_count_to_queue, trackCount),
-                                        onClick = { onBulkAddToQueue(targetTracks) }))
-                                add(
-                                    AdaptiveMenuItem(
-                                        icon = Iconsax.IconsaxNext,
-                                        label = if (isAll) stringResource(Res.string.track_list_play_all_next) else stringResource(Res.string.track_list_play_count_next, trackCount),
-                                        onClick = { onBulkPlayNext(targetTracks) }))
-                            }
+                            add(
+                                AdaptiveMenuItem(
+                                    icon = Iconsax.IconsaxAddSquare,
+                                    label = if (isAll) stringResource(Res.string.track_list_add_all_to_queue) else stringResource(Res.string.track_list_add_count_to_queue, trackCount),
+                                    onClick = { onBulkAddToQueue(targetTracks) }))
+                            add(
+                                AdaptiveMenuItem(
+                                    icon = Iconsax.IconsaxNext,
+                                    label = if (isAll) stringResource(Res.string.track_list_play_all_next) else stringResource(Res.string.track_list_play_count_next, trackCount),
+                                    onClick = { onBulkPlayNext(targetTracks) }))
                             add(
                                 AdaptiveMenuItem(
                                     icon = Iconsax.IconsaxMusicPlaylist,
@@ -593,8 +587,7 @@ fun TrackList(
                             selectedTrackForOptions = null
                         },
                         onAlbumClick = { track.album?.let { onAlbumClick(it) } },
-                        isInJam = isInJam,
-                        isJamGuest = isJamGuest)
+                        isInJam = isInJam)
                 }
             }
         }
@@ -650,7 +643,6 @@ private fun TrackListRow(
     onTrackOptionsAction: (TrackOptionsAction) -> Unit,
     trackOptionsState: TrackOptionsState,
     isInJam: Boolean,
-    isJamGuest: Boolean,
     onShowOptionsClick: () -> Unit,
     onArtistClick: (MetadataArtist.Basic) -> Unit,
     onAlbumClick: (MetadataAlbum.Detailed) -> Unit,
@@ -815,8 +807,7 @@ private fun TrackListRow(
                         state = trackOptionsState,
                         onAction = onTrackOptionsAction,
                         onAlbumClick = { track.album?.let { onAlbumClick(it) } },
-                        isInJam = isInJam,
-                        isJamGuest = isJamGuest)
+                        isInJam = isInJam)
                 } else {
                     MillenniumIconButton(
                         onClick = onShowOptionsClick,
@@ -842,7 +833,6 @@ private fun TrackListRow(
                     onAction = onTrackOptionsAction,
                     onAlbumClick = { track.album?.let { onAlbumClick(it) } },
                     isInJam = isInJam,
-                    isJamGuest = isJamGuest
                 ),
                 headerDisplayMode = HeaderDisplayMode.OnlyInBottomSheet,
                 header = { TrackOptionsSheetHeader(track = track) },
@@ -928,7 +918,6 @@ private fun ShimmerTrackListRow(
             onTrackOptionsAction = {},
             trackOptionsState = TrackOptionsState(),
             isInJam = false,
-            isJamGuest = false,
             onShowOptionsClick = {},
             onArtistClick = {},
             onAlbumClick = {},

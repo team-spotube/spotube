@@ -301,6 +301,7 @@ val sharedModules = module {
     viewModel {
         JamViewModel(
             jamRoomService = get(),
+            audioPlayer = get(),
             audioPlayerQueue = get(),
             shareService = get(),
             settingsProvider = get())
@@ -358,11 +359,7 @@ val sharedModules = module {
     single { RemotePlaybackController(get(), get(), get(), get(), get()) }
     single { AppShortcuts(get(), get(), get()) }
     singleOf(::JamRoomClient)
-    single {
-        JamRoomService(
-            get(), get(), get(), get(), get(), get(), get(),
-            evictCachedAudio = get<CacheManager>()::invalidateCacheEntry)
-    }
+    single { JamRoomService(get(), get(), get(), get()) }
     singleOf(::AudioPlayerQueueRepository) { bind<QueueStateRepository>() }
     single<AudioPlayerQueue> {
         DeviceAudioPlayerQueue(get(), get(), get(), get(), get())
@@ -381,7 +378,7 @@ val sharedModules = module {
     single { TrackAnalysisService(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
     single { NormalizationService(get(), get(), get(), get()) } withOptions { createdAtStart() }
     single {
-        CrossfadeService(get(), get(), jamActive = get<JamRoomService>().role.map { it != null }, hints = get<TrackAnalysisService>())
+        CrossfadeService(get(), get(), hints = get<TrackAnalysisService>())
     } withOptions { createdAtStart() }
     single { NowPlayingDisplay(get(), get(), get()) }
 

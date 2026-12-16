@@ -60,6 +60,7 @@ import org.spotube.spotube.core.ui.misc.TextWithShimmer
 import org.spotube.spotube.core.ui.misc.shimmerApply
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
+import org.spotube.spotube.resources.iconsax.IconsaxMusicPlaylist
 import org.spotube.spotube.resources.iconsax.IconsaxEdit
 import org.spotube.spotube.resources.iconsax.IconsaxHeart
 import org.spotube.spotube.resources.iconsax.IconsaxHeart2
@@ -87,8 +88,8 @@ fun CollectionDetails(
     onShufflePlay: () -> Unit,
     onAddToQueue: () -> Unit,
     isPlaying: Boolean = false,
-    /** Guest in a jam session: play/shuffle are replaced by Add to Jam. */
-    isJamGuest: Boolean = false,
+    /** In a jam room: shows an Add to Jam button. */
+    isInJam: Boolean = false,
     onAddToJam: (() -> Unit)? = null,
     isFollowing: Boolean = false,
     isFollowLoading: Boolean = false,
@@ -113,49 +114,32 @@ fun CollectionDetails(
         val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
 
         val playPauseButton = @Composable {
-            if (isJamGuest) {
-                if (onAddToJam != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(look.buttonSpacing)) {
-                        MillenniumButton(
-                            modifier = if (isCompact) Modifier.weight(1f) else Modifier,
-                            onClick = onAddToJam!!) {
-                            AppIcon(
-                                imageVector = Iconsax.IconsaxAddSquare,
-                                contentDescription = stringResource(Res.string.track_options_add_to_jam))
-                            TextWithShimmer(text = stringResource(Res.string.track_options_add_to_jam))
-                        }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(look.buttonSpacing)) {
+                val modifier = if (isCompact) {
+                    Modifier.weight(1f)
+                } else {
+                    Modifier
                 }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(look.buttonSpacing)) {
-                    val modifier = if (isCompact) {
-                        Modifier.weight(1f)
-                    } else {
-                        Modifier
-                    }
 
-                    MillenniumButton(
-                        modifier = modifier,
-                        onClick = onPlay,
-                        loading = isPlayLoading) {
-                        AppIcon(
-                            imageVector = if (isPlaying) Iconsax.IconsaxPauseCircle else Iconsax.IconsaxPlayCircle2,
-                            contentDescription = if (isPlaying) stringResource(Res.string.player_pause_content_description) else stringResource(Res.string.player_play_content_description))
-                        TextWithShimmer(text = if (isPlaying) stringResource(Res.string.player_pause_content_description) else stringResource(Res.string.player_play_content_description))
-                    }
-                    MillenniumButton(
-                        modifier = modifier,
-                        onClick = onShufflePlay,
-                        loading = isShuffleLoading,
-                        style = MillenniumButtonStyle.Secondary
-                    ) {
-                        AppIcon(imageVector = Iconsax.IconsaxShuffle, contentDescription = stringResource(Res.string.collection_details_shuffle_play))
-                        TextWithShimmer(text = stringResource(Res.string.collection_details_shuffle))
-                    }
+                MillenniumButton(
+                    modifier = modifier,
+                    onClick = onPlay,
+                    loading = isPlayLoading) {
+                    AppIcon(
+                        imageVector = if (isPlaying) Iconsax.IconsaxPauseCircle else Iconsax.IconsaxPlayCircle2,
+                        contentDescription = if (isPlaying) stringResource(Res.string.player_pause_content_description) else stringResource(Res.string.player_play_content_description))
+                    TextWithShimmer(text = if (isPlaying) stringResource(Res.string.player_pause_content_description) else stringResource(Res.string.player_play_content_description))
+                }
+                MillenniumButton(
+                    modifier = modifier,
+                    onClick = onShufflePlay,
+                    loading = isShuffleLoading,
+                    style = MillenniumButtonStyle.Secondary
+                ) {
+                    AppIcon(imageVector = Iconsax.IconsaxShuffle, contentDescription = stringResource(Res.string.collection_details_shuffle_play))
+                    TextWithShimmer(text = stringResource(Res.string.collection_details_shuffle))
                 }
             }
         }
@@ -170,6 +154,16 @@ fun CollectionDetails(
                         imageVector = Iconsax.IconsaxAddSquare,
                         contentDescription = stringResource(Res.string.player_add_to_queue_content_description)
                     )
+                }
+                if (isInJam && onAddToJam != null) {
+                    MillenniumIconButton(
+                        onClick = onAddToJam,
+                        style = MillenniumIconButtonStyle.Quiet) {
+                        AppIcon(
+                            imageVector = Iconsax.IconsaxMusicPlaylist,
+                            contentDescription = stringResource(Res.string.track_options_add_to_jam)
+                        )
+                    }
                 }
                 if (showFollowButton || onEdit != null || extraActions != null) {
                     MillenniumSeparator(modifier = Modifier.height(look.actionSeparatorHeight), vertical = true)

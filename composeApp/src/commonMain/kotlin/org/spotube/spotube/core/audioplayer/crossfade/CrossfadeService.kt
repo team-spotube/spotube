@@ -69,8 +69,6 @@ import kotlin.time.TimeSource
 class CrossfadeService(
     private val audioPlayer: AudioPlayerInterface,
     private val settings: UserSettingsSource,
-    /** True while in a Jam room: guests follow the host's clock, so neither side crossfades. */
-    jamActive: Flow<Boolean>?,
     private val hints: TransitionHints? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
     private val log = Logger.withTag("CrossfadeService")
@@ -93,12 +91,11 @@ class CrossfadeService(
             scope.launch {
                 combine(
                     settings.userSettings,
-                    jamActive ?: flowOf(false),
-                    audioPlayer.playerStateFlow) { s, jam, state ->
+                    audioPlayer.playerStateFlow) { s, state ->
                     // Buffering/ready blips (libVLC reports them all the time while playing) must not
                     // restart the watch: that would drop a prepared tail. Only a real stop does.
                     when {
-                        jam || state !in RUNNING_STATES -> Mode.OFF
+                        state !in RUNNING_STATES -> Mode.OFF
                         else -> Mode(crossfadeDuration(s.crossfadeSeconds), s.smartTransitions && hints != null)
                     }
                 }.distinctUntilChanged().collectLatest { mode ->
