@@ -29,6 +29,10 @@ class NavigationCommands {
     val navigationPopCommandFlow = _navigationPopCommand.receiveAsFlow()
 
     fun navigateTo(route: Routes) {
+        // A plugin can hand out an artist or album with no id (YouTube Music lists "1M views" as an artist);
+        // opening it only makes the plugin fail, so there is nowhere to go.
+        if (route is Routes.Artist && route.artistId.isBlank()) return
+        if (route is Routes.Album && route.albumId.isBlank()) return
         _navigationCommand.trySend(route)
     }
 
