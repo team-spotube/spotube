@@ -24,6 +24,7 @@ import org.spotube.spotube.core.newpipe.NewPipeDownloader
 import org.spotube.spotube.core.paths.Paths
 import org.spotube.spotube.core.server.PlayTrace
 import org.spotube.spotube.widget.NowPlayingWidget
+import org.spotube.spotube.widget.LyricsWidget
 import org.spotube.spotube.widget.WidgetTrace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +55,7 @@ class MyApplication : Application(), KoinComponent {
         // proxy's diagnostics at the on-device trace file.
         PlayTrace.sink = { WidgetTrace.log(this, it) }
         NowPlayingWidget.startIfPlaced(this)
+        LyricsWidget.startIfPlaced(this)
     }
 
     override fun onTerminate() {

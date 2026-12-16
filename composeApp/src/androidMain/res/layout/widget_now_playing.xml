@@ -16,11 +16,21 @@
 
     <!-- Shading, edge and sheen: the same for every cover. -->
     <ImageView
+        android:id="@+id/widget_shade"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
         android:src="@drawable/widget_background" />
+
+    <!-- A themed widget's flat card (see NowPlayingWidget.applySkin). -->
+    <ImageView
+        android:id="@+id/widget_skin_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/widget_root"
@@ -111,6 +121,16 @@
             android:text="@string/widget_idle_subtitle"
             android:textColor="#FFF2F6FC"
             android:textSize="13sp" />
+
+        <!-- A themed widget's title and artist, drawn in the theme's font. -->
+        <ImageView
+            android:id="@+id/widget_text_img"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:adjustViewBounds="true"
+            android:importantForAccessibility="no"
+            android:scaleType="fitStart"
+            android:visibility="gone" />
 
         <!-- Three equal-weight cells with the buttons centred in them, so the row spans the
              text column at any widget width instead of bunching at its left edge. -->

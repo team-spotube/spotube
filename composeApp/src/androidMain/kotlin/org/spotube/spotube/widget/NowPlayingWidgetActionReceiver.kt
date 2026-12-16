@@ -49,7 +49,7 @@ class NowPlayingWidgetActionReceiver : BroadcastReceiver() {
         NowPlayingWidget.scope.launch {
             try {
                 if (remoteCommand != null) NowPlayingWidget.sendRemote(remoteCommand)
-                else NowPlayingWidget.handleLocal(action)
+                else NowPlayingWidget.handleLocal(action, intent.getLongExtra(LyricsWidget.EXTRA_SEEK_MS, -1L))
                 WidgetTrace.log(context, "action $action returned")
             } catch (e: Exception) {
                 WidgetTrace.log(context, "action $action failed: $e")

@@ -64,6 +64,7 @@ import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.modules.lyrics.LyricLineFollower
 import org.spotube.spotube.widget.WidgetTrace
 import org.spotube.spotube.widget.NowPlayingWidget
+import org.spotube.spotube.widget.LyricsWidget
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.notification_playback_channel_description
 import spotube.composeapp.generated.resources.notification_playback_channel_name
@@ -254,6 +255,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         // Repaint now while the process is still here: the launcher keeps the last widget frame,
         // and a spinning disc over silence is what "it plays but there is no sound" looked like.
         runCatching { NowPlayingWidget.startIfPlaced(this) }
+        runCatching { LyricsWidget.startIfPlaced(this) }
             .onFailure { WidgetTrace.log(this, "task removed: widget repaint failed: $it") }
     }
 

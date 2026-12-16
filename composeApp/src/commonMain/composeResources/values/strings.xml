@@ -1527,6 +1527,7 @@
     <!-- Android playback notification -->
     <string name="notification_playback_channel_name">Playback</string>
     <string name="notification_playback_channel_description">Media playback controls</string>
+    <string name="widget_lyrics_none">No synced lyrics for this song</string>
     <string name="widget_nothing_playing">Nothing playing</string>
     <string name="widget_open_to_play">Open Spotube to pick something</string>
     <string name="widget_play">Play</string>

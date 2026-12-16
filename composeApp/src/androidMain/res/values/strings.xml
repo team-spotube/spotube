@@ -22,4 +22,6 @@
     <string name="widget_now_playing_description">Control music from your home screen</string>
     <string name="widget_idle_title">Nothing playing</string>
     <string name="widget_idle_subtitle">Open Spotube to pick something</string>
+    <string name="widget_lyrics_label">Lyrics</string>
+    <string name="widget_lyrics_description">Follow the lyrics of the song playing; make it taller to see more lines</string>
 </resources>

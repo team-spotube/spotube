@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Lyrics widget in its large form (see LyricsWidget): a card, the song, a scrolling list of its lyrics
+     and the player's buttons along the bottom. Only classes a widget may inflate: no plain View. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/lw_frame"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- The Millennium card: tinted by the cover in code. 72% opaque so the wallpaper shows through. -->
+    <ImageView
+        android:id="@+id/lw_glass"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0.72"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_glass_base"
+        android:tint="#FF0B3553" />
+
+    <ImageView
+        android:id="@+id/lw_shade"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_background" />
+
+    <!-- A themed card, drawn in code. -->
+    <ImageView
+        android:id="@+id/lw_skin_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
+
+    <!-- The song: cover, title, artist. Drawn in code (see LyricsWidget.drawHeader). -->
+    <ImageView
+        android:id="@+id/lw_header"
+        android:layout_width="match_parent"
+        android:layout_height="76dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <!-- The lyrics: one picture in a flipper. A new line flips to the other picture, which plays the slide
+         (res/anim/widget_lyric_*), so the lines glide up past the fixed row of the sung one. -->
+    <ViewFlipper
+        android:id="@+id/lw_flipper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="76dp"
+        android:layout_marginBottom="64dp"
+        android:inAnimation="@anim/widget_lyric_in"
+        android:outAnimation="@anim/widget_lyric_out">
+
+        <ImageView
+            android:id="@+id/lw_frame_a"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+
+        <ImageView
+            android:id="@+id/lw_frame_b"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+    </ViewFlipper>
+
+    <!-- One tap zone per lyric row, same height as a row in the picture (LyricsWidget.SLOT_DP). -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="76dp"
+        android:layout_marginBottom="64dp"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/lw_zone0"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+        <FrameLayout
+            android:id="@+id/lw_zone1"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+        <FrameLayout
+            android:id="@+id/lw_zone2"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+        <FrameLayout
+            android:id="@+id/lw_zone3"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+        <FrameLayout
+            android:id="@+id/lw_zone4"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+        <FrameLayout
+            android:id="@+id/lw_zone5"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+        <FrameLayout
+            android:id="@+id/lw_zone6"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+        <FrameLayout
+            android:id="@+id/lw_zone7"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+        <FrameLayout
+            android:id="@+id/lw_zone8"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_gravity="bottom"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/lw_previous"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/widget_button_ripple"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_previous" />
+
+        <FrameLayout
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:layout_marginHorizontal="22dp">
+
+            <ImageView
+                android:id="@+id/lw_play_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_button_orb" />
+
+            <ImageButton
+                android:id="@+id/lw_play_pause"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/widget_button_ripple"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_widget_play" />
+        </FrameLayout>
+
+        <ImageButton
+            android:id="@+id/lw_next"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/widget_button_ripple"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_next" />
+    </LinearLayout>
+</FrameLayout>

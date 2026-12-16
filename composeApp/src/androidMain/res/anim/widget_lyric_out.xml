@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The picture of the lines before the change: slides up one row at the same pace as widget_lyric_in, so the
+     two move as one and each line glides to the row above while the picture behind it fades in. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <translate
+        android:duration="520"
+        android:fromYDelta="0"
+        android:interpolator="@android:interpolator/fast_out_slow_in"
+        android:toYDelta="-48dp" />
+    <alpha
+        android:duration="520"
+        android:fromAlpha="1"
+        android:interpolator="@android:interpolator/linear"
+        android:toAlpha="0" />
+</set>

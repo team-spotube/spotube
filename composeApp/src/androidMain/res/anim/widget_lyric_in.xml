@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The picture of the lines after a change: one row (LyricsWidget.SLOT_DP) below its place, sliding up into it. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <translate
+        android:duration="520"
+        android:fromYDelta="48dp"
+        android:interpolator="@android:interpolator/fast_out_slow_in"
+        android:toYDelta="0" />
+    <alpha
+        android:duration="520"
+        android:fromAlpha="0"
+        android:interpolator="@android:interpolator/linear"
+        android:toAlpha="1" />
+</set>

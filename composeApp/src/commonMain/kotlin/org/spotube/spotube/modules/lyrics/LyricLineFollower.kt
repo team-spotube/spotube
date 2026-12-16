@@ -21,15 +21,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
@@ -52,12 +55,26 @@ class LyricLineFollower : KoinComponent {
     /** The previous, current and next lines (see [windowAt]); empty without synced lyrics. */
     val window: StateFlow<List<LyricRow>> = _window.asStateFlow()
 
+    private val _lines = MutableStateFlow<List<LyricsLine>>(emptyList())
+
+    /** All the synced lines of the playing track (empty without them), for a view that scrolls through them. */
+    val lines: StateFlow<List<LyricsLine>> = _lines.asStateFlow()
+
+    private val _index = MutableStateFlow(-1)
+
+    /** The index in [lines] of the line being sung, -1 before the first one or without lyrics. */
+    val index: StateFlow<Int> = _index.asStateFlow()
+
     private val _line = MutableStateFlow<String?>(null)
 
     /** Just the line being sung, which is what a one-line slot (the media session's artist/album) shows. */
     val line: StateFlow<String?> = _line.asStateFlow()
 
     private var scope: CoroutineScope? = null
+
+    private companion object {
+        const val GAP_GRACE_MS = 2_500L
+    }
 
     fun start() {
         if (scope != null) return
@@ -66,6 +83,12 @@ class LyricLineFollower : KoinComponent {
         newScope.launch {
             queue.currentQueueEntryFlow
                 .map { (it as? QueueEntry.StreamingTrack)?.track }
+                // The entry can read as "not a streaming track" for a moment (pause, a stream URL refresh): clearing the
+                // lines then would refetch them and make the widget redraw its lyrics. A real change outlasts the wait.
+                .transformLatest { track ->
+                    if (track == null) delay(GAP_GRACE_MS)
+                    emit(track)
+                }
                 .distinctUntilChanged { old, new -> old?.id == new?.id }
                 .collectLatest { track ->
                     publish(emptyList())
@@ -77,9 +100,13 @@ class LyricLineFollower : KoinComponent {
                     }.getOrNull().orEmpty()
                     if (lines.isEmpty()) return@collectLatest
                     player.positionFlow
-                        .map { lines.windowAt(it.inWholeMilliseconds) }
+                        .map { position -> lines.indexOfLast { it.time <= position.inWholeMilliseconds } }
                         .distinctUntilChanged()
-                        .collect { publish(it) }
+                        .collect { i ->
+                            _lines.value = lines
+                            _index.value = i
+                            publish(lines.windowAt(if (i >= 0) lines[i].time else -1L))
+                        }
                 }
         }
     }
@@ -92,6 +119,10 @@ class LyricLineFollower : KoinComponent {
 
     private fun publish(rows: List<LyricRow>) {
         _window.value = rows
+        if (rows.isEmpty()) {
+            _lines.value = emptyList()
+            _index.value = -1
+        }
         _line.value = rows.firstOrNull { it.current }?.text?.takeIf { it != LYRIC_GAP_TEXT }
     }
 }

@@ -22,6 +22,7 @@ import android.app.WallpaperColors
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -47,11 +48,14 @@ import coil3.size.Size
 import coil3.toBitmap
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -67,6 +71,9 @@ import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.remote.ConnectionState
 import org.spotube.spotube.core.remote.RemoteControlClient
 import org.spotube.spotube.core.remote.RemoteControlCommand
+import org.spotube.spotube.core.ui.theming.engine.ThemeRuntime
+import org.spotube.spotube.modules.settings.Theme
+import org.spotube.spotube.modules.settings.UserSettingsSource
 import org.spotube.spotube.media.PlaybackService
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.widget_next
@@ -95,11 +102,14 @@ object NowPlayingWidget : KoinComponent {
     private const val GLASS_ALPHA = 184 // 72%, matches android:alpha on widget_glass
     private const val GLASS_TEXT = 0xFFF2F6FC.toInt() // the artist line, the dimmest text on the card
     private const val MIN_TEXT_CONTRAST = 4.5
+    private const val PLAIN_CAPTION = 0xFFA9D4FF.toInt() // the caption's colour in widget_now_playing.xml
+    private const val TEXT_COLUMN_OFFSET_DP = 134 // padding 20 + disc 100 + its margin 14
 
     const val ACTION_PAUSE = "org.spotube.spotube.widget.PAUSE"
     const val ACTION_PLAY = "org.spotube.spotube.widget.PLAY"
     const val ACTION_NEXT = "org.spotube.spotube.widget.NEXT"
     const val ACTION_PREVIOUS = "org.spotube.spotube.widget.PREVIOUS"
+    const val ACTION_SEEK = "org.spotube.spotube.widget.SEEK"
     const val ACTION_REMOTE_TOGGLE = "org.spotube.spotube.widget.REMOTE_TOGGLE"
     const val ACTION_REMOTE_NEXT = "org.spotube.spotube.widget.REMOTE_NEXT"
     const val ACTION_REMOTE_PREVIOUS = "org.spotube.spotube.widget.REMOTE_PREVIOUS"
@@ -112,10 +122,11 @@ object NowPlayingWidget : KoinComponent {
      * out of recents the queue was restored into an idle player, so Play set a flag and nothing
      * played. The pause/next/previous buttons use 1-3 and Play 4.
      */
-    private const val PLAY_REQUEST_CODE = 10
+    internal const val PLAY_REQUEST_CODE = 10
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
+    private var lastState: WidgetState? = null
 
     // Skips re-fetching the cover when only play/pause changed.
     private var cachedArtwork: Pair<Any, Artwork>? = null
@@ -129,6 +140,26 @@ object NowPlayingWidget : KoinComponent {
     private val discOverlay: Bitmap by lazy { drawDiscOverlay() }
     private var appLogo: Bitmap? = null
 
+    /**
+     * The selected theme as a widget sees it (card, colours, font, button), re-emitted when the theme or the
+     * Light/Dark/System choice changes. The plain Millennium look gives null: its widgets keep the cover-tinted
+     * glass card, their original design.
+     */
+    internal fun skinFlow(app: Context): Flow<WidgetSkin?> {
+        val themeRuntime = get<ThemeRuntime>()
+        val settings = get<UserSettingsSource>()
+        return combine(themeRuntime.precompiled, settings.userSettings.map { it.theme }.distinctUntilChanged()) { theme, mode ->
+            if (theme.loaded == null) return@combine null
+            val dark = when (mode) {
+                Theme.LIGHT -> false
+                Theme.DARK -> true
+                Theme.SYSTEM ->
+                    app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            }
+            skinOf(app, theme.forAppearance(dark))
+        }.distinctUntilChanged()
+    }
+
     /** Starts observing the player when the user has at least one widget placed. */
     fun startIfPlaced(context: Context) {
         if (widgetIds(context).isNotEmpty()) start(context)
@@ -140,20 +171,23 @@ object NowPlayingWidget : KoinComponent {
         val player = get<AudioPlayerInterface>()
         get<AudioPlayerQueue>() // creating it restores the last queue, so Play works from a cold start
         val remote = get<RemoteControlClient>()
+        val skins = skinFlow(app)
         job = scope.launch {
             combine(
                 player.currentMediaItemFlow,
                 player.playerStateFlow,
                 remote.connectionState,
                 remote.latestPlayerState,
-            ) { item, state, connection, remoteState ->
+                skins,
+            ) { item, state, connection, remoteState, skin ->
                 if (connection is ConnectionState.Connected) {
                     WidgetState(
                         title = remoteState?.currentTrackTitle,
                         artist = remoteState?.currentTrackArtists,
                         artwork = remoteState?.currentTrackCoverUrl?.takeIf { it.isNotBlank() },
                         playing = remoteState?.isPlaying == true,
-                        remoteDevice = connection.deviceName.ifBlank { connection.host })
+                        remoteDevice = connection.deviceName.ifBlank { connection.host },
+                        skin = skin)
                 } else {
                     WidgetState(
                         title = item?.title,
@@ -161,9 +195,11 @@ object NowPlayingWidget : KoinComponent {
                         artwork = item?.coverBytes?.takeIf { it.isNotEmpty() }
                             ?: item?.coverURL?.takeIf { it.isNotBlank() },
                         playing = state == PlayerState.PLAYING,
-                        remoteDevice = null)
+                        remoteDevice = null,
+                        skin = skin)
                 }
             }.distinctUntilChanged().collectLatest { widgetState ->
+                lastState = widgetState
                 try {
                     render(app, widgetState)
                 } catch (e: CancellationException) {
@@ -175,21 +211,30 @@ object NowPlayingWidget : KoinComponent {
         }
     }
 
+    /** Draws the latest state again, e.g. after the widget was resized. */
+    fun refresh(context: Context) {
+        val state = lastState ?: return
+        val app = context.applicationContext
+        scope.launch { runCatching { render(app, state) } }
+    }
+
     fun stop() {
         job?.cancel()
         job = null
+        lastState = null
         cachedArtwork = null
         spinStartedAt = 0L
     }
 
     /** Runs Play / Pause / Next / Previous on this device's player directly. */
-    suspend fun handleLocal(action: String) {
+    suspend fun handleLocal(action: String, seekMs: Long = -1L) {
         val player = get<AudioPlayerInterface>()
         when (action) {
             ACTION_PLAY -> player.play()
             ACTION_PAUSE -> player.pause()
             ACTION_NEXT -> player.skipToNext()
             ACTION_PREVIOUS -> player.skipToPrevious()
+            ACTION_SEEK -> if (seekMs >= 0) player.seekTo(seekMs.milliseconds)
         }
     }
 
@@ -214,14 +259,20 @@ object NowPlayingWidget : KoinComponent {
         return discAngle
     }
 
+    /** The widgets this draws: its own, and the Lyrics widgets that are too small to show lyrics (they are the player). */
     private fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context)
-            .getAppWidgetIds(ComponentName(context, NowPlayingWidgetProvider::class.java))
+            .getAppWidgetIds(ComponentName(context, NowPlayingWidgetProvider::class.java)) + LyricsWidget.smallIds(context)
+
+    /** Called when a Lyrics widget goes: stops watching the player once no widget of either kind is left. */
+    internal fun stopIfUnused(context: Context) {
+        if (widgetIds(context).isEmpty() && LyricsWidget.allIds(context).isEmpty()) stop()
+    }
 
     private suspend fun render(context: Context, state: WidgetState) {
         val ids = widgetIds(context)
         if (ids.isEmpty()) {
-            stop()
+            stopIfUnused(context)
             return
         }
         val manager = AppWidgetManager.getInstance(context)
@@ -236,12 +287,12 @@ object NowPlayingWidget : KoinComponent {
             next = getString(Res.string.widget_next),
             previous = getString(Res.string.widget_previous),
         )
-        manager.updateAppWidget(ids, buildViews(context, texts, state, cached))
+        ids.forEach { manager.updateAppWidget(it, buildViews(context, texts, state, cached, widgetSizeDp(context, manager, it))) }
 
         if (state.artwork != null && cached == null) {
             val loaded = loadArtwork(context, state.artwork) ?: return
             cachedArtwork = state.artwork to loaded
-            manager.updateAppWidget(ids, buildViews(context, texts, state, loaded))
+            ids.forEach { manager.updateAppWidget(it, buildViews(context, texts, state, loaded, widgetSizeDp(context, manager, it))) }
         }
     }
 
@@ -371,13 +422,15 @@ object NowPlayingWidget : KoinComponent {
         texts: WidgetTexts,
         state: WidgetState,
         artwork: Artwork?,
+        sizeDp: Pair<Int, Int>,
     ): RemoteViews = RemoteViews(context.packageName, R.layout.widget_now_playing).apply {
         val playing = state.playing
         val remote = state.remoteDevice != null
         setViewVisibility(R.id.widget_caption, if (remote) View.VISIBLE else View.GONE)
         if (texts.caption != null) setTextViewText(R.id.widget_caption, texts.caption)
-        setImageViewBitmap(R.id.widget_play_bg, PlayOrb.draw(artwork?.accent ?: PlayOrb.DEFAULT_ACCENT))
-        setInt(R.id.widget_glass, "setColorFilter", glassTint(artwork?.accent ?: PlayOrb.DEFAULT_ACCENT))
+        val accent = artwork?.accent ?: PlayOrb.DEFAULT_ACCENT
+        setImageViewBitmap(R.id.widget_play_bg, PlayOrb.draw(accent))
+        setInt(R.id.widget_glass, "setColorFilter", glassTint(accent))
         setTextViewText(R.id.widget_title, texts.title)
         setTextViewText(R.id.widget_artist, texts.subtitle)
         val disc = artwork?.disc ?: appLogo(context) // no cover: the logo, which turns like a cover
@@ -427,9 +480,49 @@ object NowPlayingWidget : KoinComponent {
             R.id.widget_previous,
             broadcast(context, if (remote) ACTION_REMOTE_PREVIOUS else ACTION_PREVIOUS, 3))
         setOnClickPendingIntent(R.id.widget_root, openApp(context))
+        val skin = state.skin
+        if (skin != null) applySkin(context, skin, texts, sizeDp) else resetSkin()
     }
 
-    private fun openApp(context: Context): PendingIntent =
+    /** Puts back the plain Millennium look after a themed one (see [applySkin]). */
+    private fun RemoteViews.resetSkin() {
+        setViewVisibility(R.id.widget_glass, View.VISIBLE)
+        setViewVisibility(R.id.widget_shade, View.VISIBLE)
+        setViewVisibility(R.id.widget_skin_card, View.GONE)
+        setViewVisibility(R.id.widget_title, View.VISIBLE)
+        setViewVisibility(R.id.widget_artist, View.VISIBLE)
+        setViewVisibility(R.id.widget_text_img, View.GONE)
+        setTextColor(R.id.widget_caption, PLAIN_CAPTION)
+        setInt(R.id.widget_play_pause, "setColorFilter", Color.WHITE)
+        setInt(R.id.widget_previous, "setColorFilter", Color.WHITE)
+        setInt(R.id.widget_next, "setColorFilter", Color.WHITE)
+    }
+
+    /**
+     * Re-dresses the widget in the selected theme: its card and border, text colours and font (text is drawn
+     * as a picture, since a widget's TextView can't load a theme font) and the theme's primary icon button.
+     * Runs after the default look is set, so it overrides it.
+     */
+    private fun RemoteViews.applySkin(context: Context, skin: WidgetSkin, texts: WidgetTexts, sizeDp: Pair<Int, Int>) {
+        val d = context.resources.displayMetrics.density
+        setViewVisibility(R.id.widget_glass, View.GONE)
+        setViewVisibility(R.id.widget_shade, View.GONE)
+        setViewVisibility(R.id.widget_skin_card, View.VISIBLE)
+        setImageViewBitmap(R.id.widget_skin_card, skin.cardBitmap(sizeDp.first, sizeDp.second, d))
+        // The text column is what the card has left of its width after the disc, its margin and the padding.
+        val columnPx = ((sizeDp.first - TEXT_COLUMN_OFFSET_DP).coerceAtLeast(60) * d).toInt()
+        setViewVisibility(R.id.widget_title, View.GONE)
+        setViewVisibility(R.id.widget_artist, View.GONE)
+        setViewVisibility(R.id.widget_text_img, View.VISIBLE)
+        setImageViewBitmap(R.id.widget_text_img, skin.textBlock(context, texts.title, texts.subtitle, columnPx))
+        setTextColor(R.id.widget_caption, skin.accent)
+        setImageViewBitmap(R.id.widget_play_bg, skin.buttonBitmap(46, d))
+        setInt(R.id.widget_play_pause, "setColorFilter", skin.buttonGlyph)
+        setInt(R.id.widget_previous, "setColorFilter", skin.text)
+        setInt(R.id.widget_next, "setColorFilter", skin.text)
+    }
+
+    internal fun openApp(context: Context): PendingIntent =
         PendingIntent.getActivity(
             context,
             0,
@@ -437,7 +530,7 @@ object NowPlayingWidget : KoinComponent {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     /** Handled by the non-exported [NowPlayingWidgetActionReceiver], which runs in this process. */
-    private fun broadcast(context: Context, action: String, requestCode: Int): PendingIntent =
+    internal fun broadcast(context: Context, action: String, requestCode: Int): PendingIntent =
         PendingIntent.getBroadcast(
             context,
             requestCode,
@@ -453,7 +546,7 @@ object NowPlayingWidget : KoinComponent {
      * behind the card at its 72% opacity with the finish's light top edge, so a pale or yellow cover
      * can't wash the text out.
      */
-    private fun glassTint(accent: Int): Int {
+    internal fun glassTint(accent: Int): Int {
         val hsv = FloatArray(3)
         Color.colorToHSV(PlayOrb.pair(accent).first, hsv)
         fun tint(value: Float) = Color.HSVToColor(floatArrayOf(hsv[0], hsv[1], value))
@@ -473,6 +566,8 @@ object NowPlayingWidget : KoinComponent {
         val artwork: Any?,
         val playing: Boolean,
         val remoteDevice: String?,
+        /** The selected theme's look, or null for the plain Millennium look (cover-tinted glass). */
+        val skin: WidgetSkin?,
     )
 
     private data class WidgetTexts(
