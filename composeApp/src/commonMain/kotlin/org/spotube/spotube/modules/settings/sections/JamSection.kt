@@ -22,8 +22,11 @@ import org.spotube.spotube.modules.settings.UserSettings
 import org.spotube.spotube.modules.settings.components.SettingCardItem
 import org.spotube.spotube.resources.iconsax.CustomServer
 import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.jam_setup_join_button
+import spotube.composeapp.generated.resources.settings_jam_join_subtitle
 import spotube.composeapp.generated.resources.settings_jam_server_title
 import spotube.composeapp.generated.resources.settings_section_jam
 
@@ -33,6 +36,25 @@ internal fun LazyListScope.jamSection(
     settingsSectionHeader(Res.string.settings_section_jam)
     settingsSectionCard(
         items = listOf(
+            {
+                // The Jam tab and the Home button are hidden until a metadata plugin is set up, so a new
+                // user would have no way to enter a room code. This is the always-available way in.
+                SettingCardItem(
+                    title = stringResource(Res.string.jam_setup_join_button),
+                    subtitle = stringResource(Res.string.settings_jam_join_subtitle),
+                    icon = {
+                        SettingsItemIcon(
+                            Iconsax.IconsaxSoundTwotone,
+                            stringResource(Res.string.jam_setup_join_button))
+                    },
+                    trailingContent = {
+                        AppIcon(
+                            imageVector = FeatherIcons.ChevronRight,
+                            contentDescription = stringResource(Res.string.jam_setup_join_button),
+                            tint = AppTheme.colors.onSurfaceVariant)
+                    },
+                    onClick = { navigationCommands.navigateTo(Routes.Jam) })
+            },
             {
                 SettingCardItem(
                     title = stringResource(Res.string.settings_jam_server_title),

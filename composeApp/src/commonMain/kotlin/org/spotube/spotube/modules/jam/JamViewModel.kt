@@ -22,6 +22,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.snapshotFlow
 import org.spotube.spotube.PlatformType
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.jam.JamParticipant
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomCode
@@ -52,6 +54,16 @@ data class JamParticipantUi(
     val menuExpanded: Boolean = false
 )
 
+/** One song of the room's shared queue. */
+data class JamQueueItemUi(
+    val index: Int,
+    val title: String,
+    val artist: String,
+    /** Who added it (empty for the host's own picks or when they've left). */
+    val addedBy: String,
+    val isCurrent: Boolean
+)
+
 data class JamUiState(
     val isActive: Boolean = false,
     val isConnected: Boolean = false,
@@ -68,6 +80,10 @@ data class JamUiState(
     val isBusy: Boolean = false,
     val isLeaving: Boolean = false,
     val isHost: Boolean = false,
+    /** The song playing now and what comes after it; songs already played are left out. */
+    val queue: List<JamQueueItemUi> = emptyList(),
+    /** Songs in the queue past what [queue] shows. */
+    val queueHiddenCount: Int = 0,
     val supportsNativeShare: Boolean = false,
     val codeCopied: Boolean = false,
     /** The name the user picked (blank when they haven't). */
@@ -78,6 +94,7 @@ data class JamUiState(
 
 class JamViewModel(
     private val jamRoomService: JamRoomService,
+    private val audioPlayerQueue: AudioPlayerQueue,
     private val shareService: ShareService,
     private val settingsProvider: SettingsProvider
 ) : ViewModel() {
@@ -109,7 +126,9 @@ class JamViewModel(
         snapshotFlow { codeInput.text.toString() },
         participantMenu,
         isLeaving,
-        defaultName
+        defaultName,
+        audioPlayerQueue.queueFlow,
+        audioPlayerQueue.currentQueueEntryFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val role = values[0] as JamRole?
@@ -123,6 +142,11 @@ class JamViewModel(
         val localError = values[6] as String?
         val busy = values[8] as Boolean
         val serverConfigured = !settings?.jamServerUrl.isNullOrBlank()
+
+        @Suppress("UNCHECKED_CAST")
+        val queueEntries = values[14] as List<QueueEntry>
+        val currentEntry = values[15] as QueueEntry?
+        val shownQueue = jamQueueItems(queueEntries, currentEntry, participants)
 
         JamUiState(
             isActive = role != null,
@@ -153,6 +177,8 @@ class JamViewModel(
             canJoin = serverConfigured &&
                     JamRoomCode.isValid(JamRoomCode.normalize(values[10] as String)),
             isHost = role == JamRole.Host,
+            queue = shownQueue.take(MAX_QUEUE_ROWS),
+            queueHiddenCount = (shownQueue.size - MAX_QUEUE_ROWS).coerceAtLeast(0),
             supportsNativeShare = supportsNativeShare,
             customName = settings?.jamParticipantName.orEmpty(),
             defaultName = values[13] as String
@@ -166,6 +192,9 @@ class JamViewModel(
     init {
         viewModelScope.launch { defaultName.value = jamRoomService.defaultParticipantName() }
     }
+
+    /** The host jumps itself; a guest asks the host. */
+    fun jumpTo(index: Int) = jamRoomService.jumpTo(index)
 
     fun setParticipantName(name: String) {
         viewModelScope.launch { jamRoomService.setParticipantName(name) }
@@ -269,5 +298,33 @@ class JamViewModel(
 
     fun showParticipantMenu(participantId: String?) {
         participantMenu.value = participantId
+    }
+}
+
+private const val MAX_QUEUE_ROWS = 30
+
+/** The current song and everything after it (the whole queue when nothing is current), with who added each. */
+internal fun jamQueueItems(
+    entries: List<QueueEntry>,
+    current: QueueEntry?,
+    participants: List<JamParticipant>
+): List<JamQueueItemUi> {
+    val names = participants.associate { it.id to it.displayName }
+    val currentIndex = current?.let(entries::indexOf)?.takeIf { it >= 0 }
+    return entries.mapIndexedNotNull { index, entry ->
+        if (currentIndex != null && index < currentIndex) return@mapIndexedNotNull null
+        JamQueueItemUi(
+            index = index,
+            title = when (entry) {
+                is QueueEntry.StreamingTrack -> entry.track.title
+                is QueueEntry.LocalTrack -> entry.name
+            },
+            artist = when (entry) {
+                is QueueEntry.StreamingTrack -> entry.track.artists.joinToString(", ") { it.name }
+                is QueueEntry.LocalTrack -> entry.artists.joinToString(", ")
+            },
+            addedBy = names[entry.addedBy].orEmpty(),
+            isCurrent = index == currentIndex
+        )
     }
 }

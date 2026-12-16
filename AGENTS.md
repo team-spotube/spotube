@@ -16,6 +16,9 @@
 - CarPlay can launch the app with **no phone window**, so `initKoin` and `NewPipe.init` must not depend on the Compose view: both go through the idempotent `AppBootstrap` (`iosMain`). Never call `initKoin()` directly on iOS.
 - The `com.apple.developer.carplay-audio` entitlement is granted per Apple developer account. Device builds only get it when `CARPLAY_ENTITLEMENTS=iosApp/iosApp.entitlements` is set in `iosApp/Configuration/Config.xcconfig`, because signing with it before the profile has it fails for everyone. Simulator builds always include it (I/O > External Displays > CarPlay).
 
+## Open music files with Spotube
+- The OS hands a music file to `ExternalUriHandler` (Android: the audio `VIEW` filter on `MainActivity`, `singleTask` so a running app gets `onNewIntent`; iOS: `CFBundleDocumentTypes` `public.audio` + `onOpenURL`; desktop: `main` args and the AWT open-file event). `App()` installs the one listener: `openedAudioEntry` (`core/deeplink/OpenedAudioFile.kt`) turns a `content:`/`file:`/plain-path audio file into a `QueueEntry.LocalTrack` (tags via the local-library readers) and plays it, with no metadata plugin needed. Non-audio URIs are ignored. Desktop installers don't register file associations yet, so "Open With" in Finder/Explorer is not offered there; the command line and the macOS open-file event work.
+
 ## High-value commands
 - Use Gradle wrapper (`./gradlew` or `./gradlew.bat`) only.
 - Run desktop: `:composeApp:run`

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -135,7 +136,9 @@ fun JamScreen(navigationCommands: NavigationCommands) {
                         onLeave = viewModel::leave,
                         onKick = viewModel::kickParticipant,
                         onBan = viewModel::banParticipant,
-                        onMenuChange = viewModel::showParticipantMenu
+                        onMenuChange = viewModel::showParticipantMenu,
+                        onJumpTo = viewModel::jumpTo,
+                        onAddSongs = { navigationCommands.navigateTo(Routes.Search) }
                     )
                 } else {
                     SetupPanel(
@@ -330,7 +333,9 @@ internal fun SessionPanel(
     onLeave: () -> Unit,
     onKick: (String) -> Unit,
     onBan: (String) -> Unit,
-    onMenuChange: (String?) -> Unit
+    onMenuChange: (String?) -> Unit,
+    onJumpTo: (Int) -> Unit = {},
+    onAddSongs: () -> Unit = {}
 ) {
     JamPanel {
         Row(
@@ -468,6 +473,8 @@ internal fun SessionPanel(
                 }
             }
         }
+        MillenniumSeparator()
+        JamQueueSection(state, onJumpTo, onAddSongs)
         MillenniumButton(
             onClick = onLeave,
             loading = state.isLeaving,
@@ -505,5 +512,69 @@ internal fun ServerStatus(state: JamUiState, onConfigure: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** The room's shared queue: what plays now and next, who added it, and a way to add more. */
+@Composable
+private fun JamQueueSection(state: JamUiState, onJumpTo: (Int) -> Unit, onAddSongs: () -> Unit) {
+    Text(
+        stringResource(Res.string.jam_queue_heading, state.queue.size + state.queueHiddenCount),
+        style = AppTheme.typography.titleSmall
+    )
+    Column(
+        Modifier.fillMaxWidth().millenniumSurface(
+            background = SolidColor(MillenniumTheme.colors.background),
+            shape = RoundedCornerShape(5.dp),
+            borderColor = MillenniumTheme.colors.border,
+            borderWidth = 1.dp
+        ).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (state.queue.isEmpty()) Text(
+            stringResource(Res.string.jam_queue_empty),
+            style = AppTheme.typography.bodySmall,
+            color = AppTheme.colors.onSurfaceVariant
+        )
+        state.queue.forEach { item ->
+            Column(Modifier.fillMaxWidth().clickable { onJumpTo(item.index) }) {
+                if (item.isCurrent) Text(
+                    stringResource(Res.string.jam_queue_now_playing),
+                    style = AppTheme.typography.labelSmall,
+                    color = AppTheme.colors.primary
+                )
+                Text(
+                    item.title,
+                    style = AppTheme.typography.bodyMedium,
+                    fontWeight = if (item.isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    color = if (item.isCurrent) AppTheme.colors.primary else AppTheme.colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val subtitle = listOf(
+                    item.artist,
+                    if (item.addedBy.isNotBlank()) stringResource(Res.string.jam_queue_added_by, item.addedBy) else ""
+                ).filter(String::isNotBlank).joinToString(" · ")
+                if (subtitle.isNotBlank()) Text(
+                    subtitle,
+                    style = AppTheme.typography.labelSmall,
+                    color = AppTheme.colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (state.queueHiddenCount > 0) Text(
+            stringResource(Res.string.jam_queue_more, state.queueHiddenCount),
+            style = AppTheme.typography.labelSmall,
+            color = AppTheme.colors.onSurfaceVariant
+        )
+    }
+    MillenniumButton(
+        onClick = onAddSongs,
+        style = MillenniumButtonStyle.Secondary,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(stringResource(Res.string.jam_queue_add_songs))
     }
 }

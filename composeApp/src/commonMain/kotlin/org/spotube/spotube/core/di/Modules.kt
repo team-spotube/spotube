@@ -301,6 +301,7 @@ val sharedModules = module {
     viewModel {
         JamViewModel(
             jamRoomService = get(),
+            audioPlayerQueue = get(),
             shareService = get(),
             settingsProvider = get())
     }

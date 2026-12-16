@@ -69,7 +69,9 @@ data class DonationOption(
     val title: StringResource,
     val subtitle: StringResource,
     val url: String,
-    val icon: ImageVector)
+    val icon: ImageVector,
+    /** A single-colour icon: drawn in the theme's text colour, so it shows on light and dark backgrounds. */
+    val monochrome: Boolean = false)
 
 /** The donation destinations shown in onboarding, settings and the support prompt. */
 val donationOptions: List<DonationOption> = listOf(
@@ -78,7 +80,8 @@ val donationOptions: List<DonationOption> = listOf(
         title = Res.string.welcome_donate_patreon_title,
         subtitle = Res.string.welcome_donate_patreon_subtitle,
         url = "https://patreon.com/krtirtho",
-        icon = Iconsax.BrandPatreon),
+        icon = Iconsax.BrandPatreon,
+        monochrome = true),
     DonationOption(
         id = "buymeacoffee",
         title = Res.string.welcome_donate_bmac_title,
@@ -96,7 +99,8 @@ val donationOptions: List<DonationOption> = listOf(
         title = Res.string.welcome_donate_threads_title,
         subtitle = Res.string.welcome_donate_threads_subtitle,
         url = "https://www.threads.com/@ezat.09",
-        icon = Iconsax.IconsaxShare))
+        icon = Iconsax.IconsaxShare,
+        monochrome = true))
 
 /** Minimum time between two automatic support reminders. */
 const val SupportReminderIntervalMillis: Long = 7L * 24 * 60 * 60 * 1000
@@ -150,7 +154,7 @@ fun SupportDialog(
                             imageVector = option.icon,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = if (option.id == "patreon") {
+                            tint = if (option.monochrome) {
                                 AppTheme.colors.onSurface
                             } else {
                                 Color.Unspecified

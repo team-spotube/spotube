@@ -600,6 +600,7 @@
     <string name="plugin_permissions_new_badge">New</string>
     <string name="plugin_permissions_update_adds">This update asks for permissions the installed version doesn't have. Review them before updating.</string>
     <string name="settings_section_jam">Group Jam</string>
+    <string name="settings_jam_join_subtitle">Enter a room code to listen along with friends</string>
     <string name="settings_jam_server_title">Room server</string>
     <string name="settings_jam_server_url">Server URL</string>
     <string name="settings_jam_server_url_invalid">Enter a URL starting with https://</string>
@@ -1030,6 +1031,12 @@
 
 
     <!-- Group Jam: queue snackbar -->
+    <string name="jam_queue_heading">Queue (%1$d)</string>
+    <string name="jam_queue_empty">No songs yet. Add some and everyone in the room will hear them.</string>
+    <string name="jam_queue_add_songs">Add songs</string>
+    <string name="jam_queue_now_playing">Now playing</string>
+    <string name="jam_queue_added_by">Added by %1$s</string>
+    <string name="jam_queue_more">+%1$d more</string>
     <string name="jam_queue_added_track">Added to the jam queue</string>
     <plurals name="jam_queue_added_tracks">
         <item quantity="one">Added %1$d to the jam queue</item>
@@ -1116,8 +1123,8 @@
 
     <!-- Settings: audio format/quality labels -->
     <string name="settings_audio_format_label">%1$s in %2$s</string>
-    <string name="settings_download_format_m4a">M4A (AAC) – plays everywhere</string>
-    <string name="settings_download_format_webm">WebM (Opus) – smaller files</string>
+    <string name="settings_download_format_m4a">M4A (AAC)</string>
+    <string name="settings_download_format_webm">WebM (Opus)</string>
     <string name="settings_download_format_m4a_info">Plays on almost every phone, car stereo and music player. Best if you copy your music to other devices.</string>
     <string name="settings_download_format_webm_info">Smaller files with the same sound quality, but some players and Apple devices cannot play .webm. Fine if you only listen in Spotube.</string>
     <string name="settings_audio_quality_lossy">%1$d kbps</string>
