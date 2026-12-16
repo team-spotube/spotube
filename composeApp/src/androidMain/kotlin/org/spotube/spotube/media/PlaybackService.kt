@@ -27,8 +27,11 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.car.app.connection.CarConnection
 import androidx.core.app.NotificationCompat
+import androidx.lifecycle.Observer
 import androidx.media3.common.MediaItem as Media3MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -51,12 +54,14 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.modules.lyrics.LyricLineFollower
 import org.spotube.spotube.widget.WidgetTrace
 import org.spotube.spotube.widget.NowPlayingWidget
 import spotube.composeapp.generated.resources.Res
@@ -74,6 +79,12 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
     private lateinit var librarySession: MediaLibrarySession
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val lyricFollower = LyricLineFollower()
+    private val carConnection by lazy { CarConnection(this) }
+    private var lyricJob: Job? = null
+    private var lyricItemId: String? = null
+    private var lyricOriginal: MediaMetadata? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -141,6 +152,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
                 .build()
 
         addSession(librarySession)
+        carConnection.type.observeForever(carConnectionObserver)
 
         Log.i(TAG, "Library session created")
     }
@@ -204,6 +216,8 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         Log.i(TAG, "onDestroy")
         WidgetTrace.log(this, "service destroyed")
         if (running === this) running = null
+        carConnection.type.removeObserver(carConnectionObserver)
+        stopCarLyrics()
         removeSession(librarySession)
         librarySession.release()
         super.onDestroy()
@@ -267,6 +281,71 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 
     /** Whether this service is currently running in the foreground (own-process query only). */
     @Suppress("DEPRECATION")
+    /**
+     * Android Auto's Now Playing shows only the title and artist the session publishes, so while it is
+     * projecting the line being sung takes the artist's place. Media3 builds that metadata from the
+     * current item (the player's playlist metadata is ignored), so the current item's metadata is
+     * replaced in place: ExoPlayer applies a metadata-only change without restarting playback. The
+     * phone's notification shows the line too while the car is connected.
+     */
+    private val carConnectionObserver = Observer<Int> { type ->
+        if (type == CarConnection.CONNECTION_TYPE_PROJECTION) startCarLyrics() else stopCarLyrics()
+    }
+
+    private fun startCarLyrics() {
+        if (lyricJob != null) return
+        lyricFollower.start()
+        lyricJob = serviceScope.launch {
+            launch { lyricFollower.line.collect { line -> withContext(Dispatchers.Main) { showLyric(line) } } }
+            launch {
+                lyricFollower.window.collect { rows ->
+                    withContext(Dispatchers.Main) {
+                        librarySession.notifyChildrenChanged(
+                            MediaBrowseHelper.MEDIA_ID_LYRICS, rows.size.coerceAtLeast(1), null)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopCarLyrics() {
+        lyricJob?.cancel()
+        lyricJob = null
+        lyricFollower.stop()
+        restoreLyricItem()
+    }
+
+    /** Main thread. Shows [line] as the current item's artist, or puts the real metadata back when it is null. */
+    private fun showLyric(line: String?) {
+        val player = audioPlayer.player
+        val current = player.currentMediaItem
+        if (lyricItemId != null && (line == null || lyricItemId != current?.mediaId)) restoreLyricItem()
+        if (line == null || current == null) return
+        val original = lyricOriginal.takeIf { lyricItemId == current.mediaId } ?: current.mediaMetadata
+        lyricItemId = current.mediaId
+        lyricOriginal = original
+        player.replaceMediaItem(
+            player.currentMediaItemIndex,
+            current.buildUpon()
+                .setMediaMetadata(original.buildUpon().setArtist(line).build())
+                .build())
+    }
+
+    /** Main thread. Gives the item showing a lyric its own metadata back, wherever it is in the queue now. */
+    private fun restoreLyricItem() {
+        val id = lyricItemId ?: return
+        val original = lyricOriginal ?: return
+        lyricItemId = null
+        lyricOriginal = null
+        val player = audioPlayer.player
+        for (i in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(i)
+            if (item.mediaId != id) continue
+            player.replaceMediaItem(i, item.buildUpon().setMediaMetadata(original).build())
+            break
+        }
+    }
+
     private fun isServiceForeground(): Boolean = runCatching {
         getSystemService(ActivityManager::class.java)
             ?.getRunningServices(Int.MAX_VALUE)
@@ -299,6 +378,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
                 playerCommands
             )
         }
+
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
@@ -344,7 +424,11 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             serviceScope.launch {
                 try {
                     Log.d(TAG, "onGetChildren: parentId=$parentId, page=$page, pageSize=$pageSize")
-                    val children = mediaBrowseHelper.getChildren(parentId)
+                    val children = if (parentId == MediaBrowseHelper.MEDIA_ID_LYRICS) {
+                        mediaBrowseHelper.buildLyricItems(lyricFollower.window.value)
+                    } else {
+                        mediaBrowseHelper.getChildren(parentId)
+                    }
                     val paged = if (pageSize in 1 until children.size) {
                         val start = page * pageSize
                         val end = minOf(start + pageSize, children.size)
@@ -442,6 +526,20 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
             serviceScope.launch {
                 try {
+                    val lyricId = mediaItems.singleOrNull()?.mediaId
+                        ?.takeIf { it.startsWith("${MediaBrowseHelper.MEDIA_ID_LYRICS}:") }
+                    if (lyricId != null) {
+                        // A tap on a lyric row: keep the queue and the track, jump to that line.
+                        val seekMs = lyricId.substringAfter(':').toLongOrNull()
+                        val (current, index, position) = withContext(Dispatchers.Main) {
+                            Triple(
+                                buildCurrentMediaItemList(),
+                                audioPlayer.player.currentMediaItemIndex,
+                                seekMs ?: audioPlayer.player.currentPosition)
+                        }
+                        future.set(MediaSession.MediaItemsWithStartPosition(current, index, position))
+                        return@launch
+                    }
                     handlePlaybackRequest(mediaItems, startIndex, startPositionMs)
                     val currentItems = buildCurrentMediaItemList()
                     future.set(

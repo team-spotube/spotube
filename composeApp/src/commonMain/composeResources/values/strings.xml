@@ -1512,6 +1512,8 @@
     <!-- Android Auto / media browser -->
     <string name="media_browser_browse">Browse</string>
     <string name="media_browser_now_playing">Now Playing</string>
+    <string name="media_browser_lyrics">Lyrics</string>
+    <string name="media_browser_no_lyrics">No synced lyrics for this song</string>
     <string name="media_browser_featured">Featured</string>
     <string name="media_browser_saved_tracks">Saved Tracks</string>
     <string name="media_browser_top_tracks">Top Tracks</string>

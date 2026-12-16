@@ -52,6 +52,9 @@ import spotube.composeapp.generated.resources.library_tab_playlists
 import spotube.composeapp.generated.resources.library_toolbar_compact_title
 import spotube.composeapp.generated.resources.media_browser_browse
 import spotube.composeapp.generated.resources.media_browser_featured
+import spotube.composeapp.generated.resources.media_browser_lyrics
+import spotube.composeapp.generated.resources.media_browser_no_lyrics
+import org.spotube.spotube.modules.lyrics.LyricRow
 import spotube.composeapp.generated.resources.media_browser_now_playing
 import spotube.composeapp.generated.resources.media_browser_saved_tracks
 import spotube.composeapp.generated.resources.media_browser_top_tracks
@@ -86,6 +89,7 @@ class MediaBrowseHelper(
         const val MEDIA_ID_ARTIST_ALBUMS = "artist:albums"
         const val MEDIA_ID_TRACK = "track"
         const val MEDIA_ID_QUEUE = "queue"
+        const val MEDIA_ID_LYRICS = "lyrics"
 
         private const val CONTENT_STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
         private const val CONTENT_STYLE_GRID = 2
@@ -293,6 +297,35 @@ class MediaBrowseHelper(
                 )
                 .build())
     }
+
+    /**
+     * The scrolling lyrics: one text row per line, the one being sung marked with a note. Android Auto
+     * can't draw a custom view, so this list is the "lyrics screen"; the service re-publishes it on every
+     * line change and the current line always sits at the same row.
+     */
+    suspend fun buildLyricItems(rows: List<LyricRow>): List<MediaItem> {
+        if (rows.isEmpty()) {
+            return listOf(lyricItem("empty", getString(Res.string.media_browser_no_lyrics), current = false, seekable = false))
+        }
+        return rows.map { row ->
+            lyricItem(row.timeMs.toString(), row.text, row.current, seekable = true)
+        }
+    }
+
+    /**
+     * The line being sung wears the player's play orb (Android Auto can't bold or colour a row's text).
+     * A row is playable so a tap isn't an empty page: the service turns it into a seek to that line.
+     */
+    private fun lyricItem(id: String, title: String, current: Boolean, seekable: Boolean) = MediaItem.Builder()
+        .setMediaId("$MEDIA_ID_LYRICS:$id")
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setIsBrowsable(false)
+                .setIsPlayable(seekable)
+                .apply { if (current) setArtworkData(playOrbIcon, MediaMetadata.PICTURE_TYPE_OTHER) }
+                .build())
+        .build()
 
     private suspend fun buildBrowseItems(): List<MediaItem> {
         val gridExtras = Bundle().apply { putInt(CONTENT_STYLE_BROWSABLE, CONTENT_STYLE_GRID) }
@@ -548,7 +581,17 @@ class MediaBrowseHelper(
 
     private suspend fun buildQueueItems(): List<MediaItem> {
         val queue = audioPlayerQueue.queueFlow.value
-        val items = mutableListOf<MediaItem>()
+        // Android Auto shows only three root tabs, so the lyrics list opens from the top of this one.
+        val items = mutableListOf(
+            MediaItem.Builder()
+                .setMediaId(MEDIA_ID_LYRICS)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(getString(Res.string.media_browser_lyrics))
+                        .setIsBrowsable(true)
+                        .setIsPlayable(false)
+                        .build())
+                .build())
         for (entry in queue) {
             val item = when (entry) {
                 is QueueEntry.StreamingTrack -> buildTrackMediaItem(entry.track)

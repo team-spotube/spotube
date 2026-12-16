@@ -17,7 +17,11 @@
 
 package org.spotube.spotube.carplay
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -29,6 +33,8 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.library_tab_albums
 import spotube.composeapp.generated.resources.library_tab_playlists
 import spotube.composeapp.generated.resources.library_toolbar_compact_title
+import spotube.composeapp.generated.resources.media_browser_lyrics
+import spotube.composeapp.generated.resources.media_browser_no_lyrics
 import spotube.composeapp.generated.resources.media_browser_saved_tracks
 
 enum class CarPlayItemKind { Playlists, Albums, SavedTracks, Playlist, Album }
@@ -45,6 +51,9 @@ data class CarPlayItem(
         get() = kind == CarPlayItemKind.Playlists || kind == CarPlayItemKind.Albums
 }
 
+/** One row of the CarPlay lyrics screen; [current] is the line being sung. */
+data class CarPlayLyricRow(val text: String, val current: Boolean)
+
 /**
  * What the CarPlay scene (iosApp/iosApp/CarPlaySceneDelegate.swift) shows and plays. Swift owns the
  * CarPlay templates, since CarPlay is UIKit only; this owns the content and the localized titles, so
@@ -58,12 +67,45 @@ data class CarPlayItem(
 object CarPlayBridge : KoinComponent {
     private val library: LibraryRepository by inject()
     private val playback: CollectionPlaybackHelper by inject()
+    private val lyrics = CarPlayLyrics()
 
     /** Starts what CarPlay needs when it launches the app without the phone UI. */
     @Throws(Exception::class)
     suspend fun start() = withContext(Dispatchers.Main) {
         AppBootstrap.start()
         AppBootstrap.ensureNewPipe()
+        lyrics.start()
+    }
+
+    /** CarPlay left: stop following the lyrics so the lock screen shows the real album again. */
+    fun disconnected() {
+        stopWatchingLyrics()
+        lyrics.stop()
+    }
+
+    @Throws(Exception::class)
+    suspend fun lyricsTitle(): String = getString(Res.string.media_browser_lyrics)
+
+    @Throws(Exception::class)
+    suspend fun noLyricsText(): String = getString(Res.string.media_browser_no_lyrics)
+
+    private val watchScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var lyricsWatch: Job? = null
+
+    /**
+     * Calls [onChange] on the main thread with the lines around the one being sung (at once, then on every
+     * line change; empty when the song has no synced lyrics). One watcher at a time: a new call replaces it.
+     */
+    fun watchLyrics(onChange: (List<CarPlayLyricRow>) -> Unit) {
+        lyricsWatch?.cancel()
+        lyricsWatch = watchScope.launch {
+            lyrics.window.collect { rows -> onChange(rows.map { CarPlayLyricRow(it.text, it.current) }) }
+        }
+    }
+
+    fun stopWatchingLyrics() {
+        lyricsWatch?.cancel()
+        lyricsWatch = null
     }
 
     @Throws(Exception::class)

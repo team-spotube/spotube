@@ -29,6 +29,7 @@ import ComposeApp
 @MainActor
 final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplicationSceneDelegate {
     private var interfaceController: CPInterfaceController?
+    private weak var lyricsTemplate: CPListTemplate?
 
     func templateApplicationScene(
         _ templateApplicationScene: CPTemplateApplicationScene,
@@ -43,6 +44,8 @@ final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplica
         didDisconnectInterfaceController interfaceController: CPInterfaceController
     ) {
         self.interfaceController = nil
+        lyricsTemplate = nil
+        CarPlayBridge.shared.disconnected()
     }
 
     private func showRoot(on controller: CPInterfaceController) async {
@@ -55,6 +58,11 @@ final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplica
                 title: libraryTitle,
                 sections: [CPListSection(items: root.map(row(for:)))])
             try await controller.setRootTemplate(library, animated: false)
+            CPNowPlayingTemplate.shared.updateNowPlayingButtons([
+                CPNowPlayingImageButton(image: UIImage(systemName: "text.quote") ?? UIImage()) { [weak self] _ in
+                    Task { @MainActor in await self?.showLyrics() }
+                }
+            ])
         } catch {
             NSLog("CarPlay: could not show the root template: \(error)")
         }
@@ -90,6 +98,36 @@ final class CarPlaySceneDelegate: UIResponder, @preconcurrency CPTemplateApplica
             _ = try? await CarPlayBridge.shared.play(item: item)
             await showNowPlaying()
         }
+    }
+
+    /// The scrolling lyrics: the lines before and after the one being sung, rebuilt on every line change
+    /// (CarPlay can't draw custom views, so a list template is the lyrics screen). The line being sung
+    /// wears the play orb and the lines already sung are greyed out.
+    private func showLyrics() async {
+        guard let controller = interfaceController else { return }
+        let title = (try? await CarPlayBridge.shared.lyricsTitle()) ?? ""
+        let empty = (try? await CarPlayBridge.shared.noLyricsText()) ?? ""
+        let template = CPListTemplate(title: title, sections: [])
+        lyricsTemplate = template
+        CarPlayBridge.shared.watchLyrics { [weak template] rows in
+            var passedCurrent = false
+            let items: [CPListItem] = rows.isEmpty
+                ? [CPListItem(text: empty, detailText: nil)]
+                : rows.map { row in
+                    let item = CPListItem(text: row.text, detailText: nil)
+                    if row.current {
+                        // The line being sung wears the player's play orb.
+                        item.setImage(PlayOrbImage.make(size: CPListItem.maximumImageSize))
+                        passedCurrent = true
+                    } else if !passedCurrent {
+                        // Lines already sung are greyed out.
+                        item.isEnabled = false
+                    }
+                    return item
+                }
+            template?.updateSections([CPListSection(items: items)])
+        }
+        _ = try? await controller.pushTemplate(template, animated: true)
     }
 
     /// Opens Now Playing, or comes back to it if it is already on the stack (it can only be there once).
