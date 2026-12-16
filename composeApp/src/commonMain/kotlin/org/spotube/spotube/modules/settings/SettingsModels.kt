@@ -46,7 +46,10 @@ data class UserSettings(
     // it had no effect, so reading it would force English on existing users.
     @SerialName("appLanguage")
     val language: SupportedLanguages = SupportedLanguages.SYSTEM,
-    val country: CountryCode = CountryCode.BD,
+    // Null until the user picks one: the device's region then applies (see [effectiveCountry]). Stored
+    // under a new name because the old "country" field was persisted as BD for everyone, chosen or not.
+    @SerialName("countryChoice")
+    val country: CountryCode? = null,
 
     // Appearance
     val theme: Theme = Theme.SYSTEM,
@@ -186,3 +189,7 @@ internal fun defaultStreamingMusicFormat(): AudioFormat = AudioFormat(
         AudioQuality.Lossy(bitrate = 96_000),
         AudioQuality.Lossy(bitrate = 128_000),
         AudioQuality.Lossy(bitrate = 256_000)))
+
+/** The region in use: the user's choice, else the device's region. */
+val UserSettings.effectiveCountry: CountryCode
+    get() = country ?: CountryCode.device

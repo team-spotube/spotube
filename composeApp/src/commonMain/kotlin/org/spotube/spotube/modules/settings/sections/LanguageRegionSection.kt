@@ -20,6 +20,7 @@ package org.spotube.spotube.modules.settings.sections
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import org.spotube.spotube.modules.settings.CountryCode
+import org.spotube.spotube.modules.settings.effectiveCountry
 import org.spotube.spotube.modules.settings.SettingsViewModel
 import org.spotube.spotube.modules.settings.SupportedLanguages
 import org.spotube.spotube.modules.settings.UserSettings
@@ -74,7 +75,7 @@ internal fun LazyListScope.languageRegionSection(
                     title = stringResource(Res.string.settings_country_title),
                     subtitle = stringResource(
                         Res.string.settings_country_subtitle_current,
-                        settings.country.displayName
+                        settings.effectiveCountry.displayName
                     ),
                     icon = {
                         SettingsItemIcon(
@@ -82,7 +83,7 @@ internal fun LazyListScope.languageRegionSection(
                             stringResource(Res.string.settings_country_title)
                         )
                     },
-                    selectedOption = settings.country,
+                    selectedOption = settings.effectiveCountry,
                     options = CountryCode.entries,
                     optionLabel = {
                         stringResource(Res.string.settings_option_name_and_code, it.displayName, it.code)
