@@ -52,6 +52,7 @@ class JvmLocalMediaDiscoveryService : LocalMediaDiscoveryService {
 
         val folders = linkedMapOf<String, MutableList<LocalMediaTrack>>()
         val scanned = AtomicLong(0)
+        val folderCovers = mutableMapOf<String, ByteArray?>()
 
         resolvedRoots.forEach { root ->
             try {
@@ -80,7 +81,11 @@ class JvmLocalMediaDiscoveryService : LocalMediaDiscoveryService {
                                 artists = metadata?.toTrack(trackPath)?.artists.orEmpty(),
                                 durationMs = metadata?.durationMs ?: 0L,
                                 album = metadata?.album?.takeIf(String::isNotBlank),
-                                coverBytes = metadata?.cover?.let(::coverThumbnail))
+                                coverBytes = metadata?.cover?.let(::coverThumbnail)
+                                    ?: folderCovers.getOrPut(parent) { folderCover(filePath.parent) },
+                                albumArtist = metadata?.albumArtist?.takeIf(String::isNotBlank),
+                                trackNumber = metadata?.track,
+                                discNumber = metadata?.disc)
                             folders.getOrPut(parent) { mutableListOf() }.add(track)
                         }
                 }
@@ -188,6 +193,14 @@ class JvmLocalMediaDiscoveryService : LocalMediaDiscoveryService {
         private const val MAX_FILES_PER_SCAN = 100_000L
     }
 }
+
+private val folderCoverNames = listOf("cover.jpg", "cover.png", "folder.jpg", "folder.png")
+
+/** Album art stored next to the tracks, for files without embedded art. */
+internal fun folderCover(dir: Path): ByteArray? = folderCoverNames
+    .map(dir::resolve)
+    .firstOrNull(Files::isRegularFile)
+    ?.let { coverThumbnail(Files.readAllBytes(it)) }
 
 /**
  * Embedded covers can be several MB each and the index is serialised to JSON, so keep a small

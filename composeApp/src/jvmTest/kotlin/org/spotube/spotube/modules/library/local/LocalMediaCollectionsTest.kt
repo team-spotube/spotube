@@ -29,9 +29,13 @@ class LocalMediaCollectionsTest {
         name: String = path,
         artists: List<String> = emptyList(),
         album: String? = null,
-        coverBytes: ByteArray? = null) = LocalMediaTrack(
+        coverBytes: ByteArray? = null,
+        albumArtist: String? = null,
+        trackNumber: Int? = null,
+        discNumber: Int? = null) = LocalMediaTrack(
         path = path, name = name, artists = artists,
-        durationMs = 0, album = album, coverBytes = coverBytes)
+        durationMs = 0, album = album, coverBytes = coverBytes,
+        albumArtist = albumArtist, trackNumber = trackNumber, discNumber = discNumber)
 
     @Test
     fun tracksAreGroupedByAlbumNameCaseInsensitively() {
@@ -58,6 +62,27 @@ class LocalMediaCollectionsTest {
         assertEquals(3, albums[0].tracks.size)
         // Alphabetical order first (alpha, Mike, zeta), then the first with a cover.
         assertTrue(byteArrayOf(1).contentEquals(albums[0].coverBytes!!))
+    }
+
+    @Test
+    fun albumTracksFollowDiscAndTrackNumbers() {
+        val albums = buildLocalAlbums(
+            listOf(
+                track("untagged", name = "Aardvark", album = "Album"),
+                track("d2t1", name = "Bonus", album = "Album", discNumber = 2, trackNumber = 1),
+                track("t2", name = "Alpha", album = "Album", trackNumber = 2),
+                track("t1", name = "Zulu", album = "Album", trackNumber = 1)))
+        assertEquals(listOf("t1", "t2", "untagged", "d2t1"), albums[0].tracks.map { it.path })
+    }
+
+    @Test
+    fun sameAlbumNameByDifferentAlbumArtistsStaysApart() {
+        val albums = buildLocalAlbums(
+            listOf(
+                track("a", album = "Greatest Hits", albumArtist = "A"),
+                track("b", album = "Greatest Hits", albumArtist = "B"),
+                track("c", album = "greatest hits", albumArtist = "b")))
+        assertEquals(listOf(listOf("a"), listOf("b", "c")), albums.map { album -> album.tracks.map { it.path } })
     }
 
     @Test

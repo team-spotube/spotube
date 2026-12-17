@@ -48,7 +48,10 @@ class AndroidLocalMediaDiscoveryService(
         val artists: List<String>,
         val album: String?,
         val durationMs: Long,
-        val cover: ByteArray?)
+        val cover: ByteArray?,
+        val albumArtist: String?,
+        val trackNumber: Int?,
+        val discNumber: Int?)
 
     private class PendingTrack(
         val uri: String,
@@ -321,7 +324,10 @@ class AndroidLocalMediaDiscoveryService(
                             durationMs = tag?.durationMs?.takeIf { it > 0 } ?: item.mediaStoreDurationMs,
                             album = tag?.album?.takeIf { it.isNotBlank() } ?: item.mediaStoreAlbum,
                             coverBytes = tag?.cover,
-                            browserPath = item.filePath)
+                            browserPath = item.filePath,
+                            albumArtist = tag?.albumArtist,
+                            trackNumber = tag?.trackNumber,
+                            discNumber = tag?.discNumber)
                     }
                     local
                 }
@@ -355,7 +361,10 @@ class AndroidLocalMediaDiscoveryService(
                 artists = meta.toTrack(path).artists,
                 album = meta.album,
                 durationMs = meta.durationMs,
-                cover = meta.cover?.let(::coverThumbnail))
+                cover = meta.cover?.let(::coverThumbnail),
+                albumArtist = meta.albumArtist.takeIf(String::isNotBlank),
+                trackNumber = meta.track,
+                discNumber = meta.disc)
         } catch (t: Exception) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             logger.d { "readTags: failed path=$path reason=${t.message}" }
