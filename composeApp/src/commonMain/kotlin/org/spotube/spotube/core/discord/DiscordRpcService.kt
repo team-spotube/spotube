@@ -26,12 +26,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import uniffi.compose_app.DiscordRpcClient
 import kotlin.time.Clock
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DiscordRpcService(
     private val audioPlayer: AudioPlayerInterface,
     private val settingsProvider: SettingsProvider) : KoinComponent, AutoCloseable {
@@ -55,25 +61,28 @@ class DiscordRpcService(
         logger.d { "Starting Discord RPC service" }
         observerJob?.cancel()
         observerJob = scope.launch {
-            combine(
-                settingsProvider.settingsState,
-                audioPlayer.playerStateFlow,
-                audioPlayer.currentMediaItemFlow,
-                audioPlayer.positionFlow,
-                audioPlayer.durationFlow) { settings, playerState, mediaItem, position, duration ->
-                DiscordRpcState(settings?.discordRichPresence == true, playerState, mediaItem, position, duration)
-            }.collect { state ->
-                handleStateChange(state)
-            }
+            settingsProvider.settingsState
+                .map { it?.discordRichPresence == true }
+                .distinctUntilChanged()
+                .flatMapLatest { enabled ->
+                    if (!enabled) {
+                        disconnectClient()
+                        return@flatMapLatest emptyFlow()
+                    }
+                    combine(
+                        audioPlayer.playerStateFlow,
+                        audioPlayer.currentMediaItemFlow,
+                        audioPlayer.positionFlow,
+                        audioPlayer.durationFlow) { playerState, mediaItem, position, duration ->
+                        DiscordRpcState(playerState, mediaItem, position, duration)
+                    }
+                }.collect { state ->
+                    handleStateChange(state)
+                }
         }
     }
 
     private fun handleStateChange(state: DiscordRpcState) {
-        if (!state.enabled) {
-            disconnectClient()
-            return
-        }
-
         when (state.playerState) {
             PlayerState.PLAYING -> {
                 val mediaItem = state.mediaItem ?: return
@@ -185,8 +194,9 @@ class DiscordRpcService(
     }
 
     private fun disconnectClient() {
+        val client = rpcClient ?: return
         try {
-            rpcClient?.disconnect()
+            client.disconnect()
             rpcClient = null
             logger.d { "Disconnected from Discord RPC" }
         } catch (e: Exception) {
@@ -200,7 +210,6 @@ class DiscordRpcService(
     }
 
     private data class DiscordRpcState(
-        val enabled: Boolean,
         val playerState: PlayerState,
         val mediaItem: org.spotube.spotube.core.audioplayer.MediaItem?,
         val position: kotlin.time.Duration,
