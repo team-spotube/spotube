@@ -297,6 +297,7 @@ class LyricsViewModel(
                     canvasUrl = safeCanvasUrl(lyrics?.canvasUrl),
                 )
             } catch (e: Exception) {
+                co.touchlab.kermit.Logger.withTag("Lyrics").e(e) { "Lyrics lookup failed for ${track.id} (durationMs=${track.durationMs})" }
                 // A newer track started meanwhile: its state is not ours to overwrite.
                 if (currentTrackId == track.id) loaded.value = LoadedLyrics(error = e.message)
             }
