@@ -25,7 +25,9 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.modules.plugin.PluginAbility
 import org.spotube.spotube.modules.plugin.PluginManager
+import kotlinx.coroutines.CancellationException
 import org.spotube.spotube.modules.settings.LYRICS_OFFSET_RANGE
 import org.spotube.spotube.modules.settings.LYRICS_SIZE_RANGE
 import org.spotube.spotube.modules.settings.LyricsSettings
@@ -77,6 +79,12 @@ data class LyricsUiState(
     val attribution: LyricsAttribution? = null,
     /** Canvas video of the current track (https only), shown according to [settings]. */
     val canvasUrl: String? = null,
+    /** Whether the options that need the Spicy Lyrics plugin are usable. */
+    val spicyPlugin: SpicyPluginState = SpicyPluginState.ACTIVE,
+    val pluginInstalling: Boolean = false,
+    val pluginInstallFailed: Boolean = false,
+    /** The prompt of an install started from the lyrics options, for the user to confirm. */
+    val pendingPlugin: PluginManager.PendingPlugin? = null,
     val settings: LyricsSettings = LyricsSettings(),
 )
 
@@ -134,12 +142,30 @@ class LyricsViewModel(
     ) { lines, position -> LyricsCursor(lyricsFocusIndex(lines, position), lyricsActiveIndices(lines, position)) }
         .distinctUntilChanged()
 
+    private val installRequested = MutableStateFlow(false)
+    private val installing = MutableStateFlow(false)
+    private val installFailed = MutableStateFlow(false)
+
+    private data class PluginUi(
+        val spicy: SpicyPluginState = SpicyPluginState.ACTIVE,
+        val installing: Boolean = false,
+        val failed: Boolean = false,
+        val pending: PluginManager.PendingPlugin? = null,
+    )
+
+    private val pluginUi = combine(
+        pluginManager.state, pluginManager.pendingPlugin, installRequested, installing, installFailed
+    ) { state, pending, requested, busy, failed ->
+        PluginUi(spicyPluginState(state), busy, failed, pending.takeIf { requested })
+    }.distinctUntilChanged()
+
     val uiState: StateFlow<LyricsUiState> = combine(
         loaded,
         header,
         lyricsSettings,
-        cursor
-    ) { lyrics, head, settings, cursor ->
+        cursor,
+        pluginUi
+    ) { lyrics, head, settings, cursor, plugin ->
         LyricsUiState(
             lines = lyrics.lines,
             isSynced = lyrics.isSynced,
@@ -154,11 +180,56 @@ class LyricsViewModel(
             songwriters = lyrics.songwriters,
             attribution = lyrics.attribution,
             canvasUrl = lyrics.canvasUrl,
+            spicyPlugin = plugin.spicy,
+            pluginInstalling = plugin.installing,
+            pluginInstallFailed = plugin.failed,
+            pendingPlugin = plugin.pending,
             settings = settings
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricsUiState())
 
     private var currentTrackId: String? = null
+
+    /** Downloads the Spicy Lyrics plugin; the user then confirms it in the usual install prompt. */
+    fun installSpicyPlugin() {
+        if (installing.value) return
+        viewModelScope.launch {
+            installing.value = true
+            installFailed.value = false
+            installRequested.value = true
+            try {
+                pluginManager.addPluginFromURL(SPICY_PLUGIN_URL)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                installFailed.value = true
+                installRequested.value = false
+            } finally {
+                installing.value = false
+            }
+        }
+    }
+
+    /** Installs the prompted plugin and, since the user asked for it here, uses it for lyrics. */
+    fun confirmPluginInstall() {
+        val task = pluginManager.confirmInstall() ?: return
+        viewModelScope.launch {
+            task.join()
+            installRequested.value = false
+            activateSpicyPlugin()
+        }
+    }
+
+    fun dismissPluginInstall() {
+        pluginManager.dismissInstall()
+        installRequested.value = false
+    }
+
+    /** Makes the installed Spicy Lyrics plugin the lyrics source. */
+    fun activateSpicyPlugin() {
+        val plugin = installedSpicyPlugin(pluginManager.state.value) ?: return
+        pluginManager.setSelectedPlugin(PluginAbility.LYRICS, plugin)
+    }
 
     /** Applies a change to the lyrics preferences (the toggles of the options sheet). */
     fun updateLyricsOptions(transform: LyricsSettings.() -> LyricsSettings) = updateLyricsSettings(transform)

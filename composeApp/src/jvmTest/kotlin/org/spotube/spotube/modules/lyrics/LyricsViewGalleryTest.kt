@@ -167,13 +167,14 @@ class LyricsViewGalleryTest {
 
     @Test
     fun rendersOptionsSheet() {
-        for ((name, w, h) in listOf(Triple("phone", 412, 915), Triple("desktop", 1000, 760))) {
+        for ((name, w, h) in listOf(Triple("phone", 412, 915), Triple("desktop", 1000, 760), Triple("phone-locked", 412, 915))) {
             val out = File("build/lyrics-gallery/options-$name.png").apply { parentFile.mkdirs() }
             ImageComposeScene(w, h) {
                 val settings = UserSettings(theme = Theme.DARK)
                 SpotubeTheme(settings, PrecompiledTheme.create(null, settings.palette, emptyMap())) {
                     LyricsOptionsSheet(
                         settings = LyricsSettings(),
+                        spicyPlugin = if (name.endsWith("locked")) SpicyPluginState.MISSING else SpicyPluginState.ACTIVE,
                         onDismiss = {},
                         onSizeChange = {},
                         onBlurChange = {},

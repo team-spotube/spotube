@@ -961,4 +961,12 @@
     <string name="media_browser_featured">Empfohlen</string>
     <string name="media_browser_saved_tracks">Gespeicherte Titel</string>
     <string name="media_browser_top_tracks">Top-Titel</string>
+    <string name="lyrics_option_locked">Braucht das Spicy-Lyrics-Plugin</string>
+    <string name="lyrics_plugin_promo_title">Mehr mit dem Spicy-Lyrics-Plugin</string>
+    <string name="lyrics_plugin_promo_desc">Wort-für-Wort-Animation, Glow, Buchstabeneffekte, Hintergrundstimmen, Romanisierung und Canvas-Videos brauchen das Spicy-Lyrics-Plugin. Installiere es, um die abgedunkelten Optionen freizuschalten.</string>
+    <string name="lyrics_plugin_use_desc">Das Spicy-Lyrics-Plugin ist installiert, aber nicht deine Lyrics-Quelle. Wechsle dazu, um die abgedunkelten Optionen freizuschalten.</string>
+    <string name="lyrics_plugin_install">Plugin installieren</string>
+    <string name="lyrics_plugin_installing">Wird geladen…</string>
+    <string name="lyrics_plugin_use">Spicy Lyrics nutzen</string>
+    <string name="lyrics_plugin_failed">Das Plugin konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.</string>
 </resources>

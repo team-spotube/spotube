@@ -1491,4 +1491,12 @@
     <string name="media_browser_featured">Featured</string>
     <string name="media_browser_saved_tracks">Saved Tracks</string>
     <string name="media_browser_top_tracks">Top Tracks</string>
+    <string name="lyrics_option_locked">Needs the Spicy Lyrics plugin</string>
+    <string name="lyrics_plugin_promo_title">More with the Spicy Lyrics plugin</string>
+    <string name="lyrics_plugin_promo_desc">Word-by-word animation, glow, letter effects, background vocals, romanization and canvas videos need the Spicy Lyrics plugin. Install it to unlock the dimmed options.</string>
+    <string name="lyrics_plugin_use_desc">The Spicy Lyrics plugin is installed but not your lyrics source. Switch to it to unlock the dimmed options.</string>
+    <string name="lyrics_plugin_install">Install the plugin</string>
+    <string name="lyrics_plugin_installing">Downloading…</string>
+    <string name="lyrics_plugin_use">Use Spicy Lyrics</string>
+    <string name="lyrics_plugin_failed">Could not download the plugin. Check your connection and try again.</string>
 </resources>

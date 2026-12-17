@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
+import org.spotube.spotube.modules.plugin.PluginManager
+import org.spotube.spotube.modules.plugin.components.PluginPermissionDialog
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.composables.MillenniumBarsLoader
@@ -95,12 +97,32 @@ fun LyricsScreen(
     if (showOptions) {
         LyricsOptionsSheet(
             settings = uiState.settings,
+            spicyPlugin = uiState.spicyPlugin,
+            pluginInstalling = uiState.pluginInstalling,
+            pluginInstallFailed = uiState.pluginInstallFailed,
+            onInstallPlugin = viewModel::installSpicyPlugin,
+            onUsePlugin = viewModel::activateSpicyPlugin,
             onDismiss = { showOptions = false },
             onSizeChange = viewModel::setSizePercent,
             onBlurChange = viewModel::setBlurInactiveLines,
             onRomanizationChange = viewModel::setShowRomanization,
             onOffsetChange = viewModel::setOffsetMs,
             onOptionsChange = viewModel::updateLyricsOptions
+        )
+    }
+
+    uiState.pendingPlugin?.let { pending ->
+        PluginPermissionDialog(
+            pluginInfo = pending.entry,
+            title = pending.title,
+            message = pending.message,
+            confirmLabel = pending.confirmLabel,
+            existingPlugin = pending.existingEntry,
+            permissions = pending.permissions,
+            onConfirm = viewModel::confirmPluginInstall.takeIf {
+                pending.kind != PluginManager.InstallPromptKind.INFO && pending.confirmLabel != null
+            },
+            onDismiss = viewModel::dismissPluginInstall
         )
     }
 
