@@ -3,7 +3,7 @@ use lofty::error::{FileParseError, UnknownFormatError, UnsupportedTagError};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::picture::{Picture, PictureType};
 use lofty::probe::Probe;
-use lofty::tag::{Accessor, Tag, TagExt};
+use lofty::tag::{Accessor, ItemKey, Tag, TagExt};
 use lofty::tag::items::Timestamp;
 use std::path::Path;
 
@@ -12,6 +12,7 @@ pub struct AudioMetadata {
     pub title: Option<String>,
     pub artists: Vec<String>,
     pub album: Option<String>,
+    pub album_artist: Option<String>,
     pub duration_ms: i64,
     pub track_number: Option<u32>,
     pub disc_number: Option<u32>,
@@ -65,6 +66,7 @@ fn extract_audio_metadata(tagged_file: &TaggedFile) -> AudioMetadata {
     let mut title = None;
     let mut artists = Vec::new();
     let mut album = None;
+    let mut album_artist = None;
     let mut track_number = None;
     let mut disc_number = None;
     let mut cover_bytes = None;
@@ -81,6 +83,7 @@ fn extract_audio_metadata(tagged_file: &TaggedFile) -> AudioMetadata {
         }
 
         album = tag.album().map(|s| s.to_string());
+        album_artist = tag.get_string(ItemKey::AlbumArtist).map(|s| s.to_string());
         track_number = tag.track();
         disc_number = tag.disk();
 
@@ -96,6 +99,7 @@ fn extract_audio_metadata(tagged_file: &TaggedFile) -> AudioMetadata {
         title,
         artists,
         album,
+        album_artist,
         duration_ms,
         track_number,
         disc_number,
