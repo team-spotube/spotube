@@ -37,7 +37,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -76,6 +75,8 @@ data class LyricsUiState(
     val hasWordTiming: Boolean = false,
     val songwriters: List<String> = emptyList(),
     val attribution: LyricsAttribution? = null,
+    /** Canvas video of the current track (https only), shown according to [settings]. */
+    val canvasUrl: String? = null,
     val settings: LyricsSettings = LyricsSettings(),
 )
 
@@ -85,6 +86,7 @@ private data class LoadedLyrics(
     val hasWordTiming: Boolean = false,
     val songwriters: List<String> = emptyList(),
     val attribution: LyricsAttribution? = null,
+    val canvasUrl: String? = null,
     val isLoading: Boolean = false,
     val error: String? = null,
 )
@@ -151,6 +153,7 @@ class LyricsViewModel(
             hasWordTiming = lyrics.hasWordTiming,
             songwriters = lyrics.songwriters,
             attribution = lyrics.attribution,
+            canvasUrl = lyrics.canvasUrl,
             settings = settings
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricsUiState())
@@ -185,7 +188,10 @@ class LyricsViewModel(
             val entry = audioPlayerQueue.currentQueueEntryFlow.value ?: return@launch
             val track = when (entry) {
                 is QueueEntry.StreamingTrack -> entry.track
-                is QueueEntry.LocalTrack -> return@launch
+                is QueueEntry.LocalTrack -> {
+                    showNoLyricsForLocalTrack(entry)
+                    return@launch
+                }
             }
 
             if (!forceReload && currentTrackId == track.id && loaded.value.lines.isNotEmpty()) {
@@ -193,7 +199,9 @@ class LyricsViewModel(
             }
 
             currentTrackId = track.id
-            loaded.update { it.copy(isLoading = true, error = null) }
+            // Start from nothing: the previous track's lines must not stay around (and show in the
+            // player's preview card) while this one loads or if loading it fails.
+            loaded.value = LoadedLyrics(isLoading = true)
             try {
                 val plugin = pluginManager.selectedLyricsPlugin.value
                 if (plugin == null) {
@@ -215,16 +223,41 @@ class LyricsViewModel(
                     hasWordTiming = lyrics?.hasWordTiming == true,
                     songwriters = lyrics?.songwriters.orEmpty(),
                     attribution = lyrics?.attribution,
+                    canvasUrl = safeCanvasUrl(lyrics?.canvasUrl),
                 )
             } catch (e: Exception) {
-                loaded.update { it.copy(isLoading = false, error = e.message) }
+                // A newer track started meanwhile: its state is not ours to overwrite.
+                if (currentTrackId == track.id) loaded.value = LoadedLyrics(error = e.message)
             }
         }
+    }
+
+    /**
+     * Local files have no lyrics lookup. Drop whatever the previous streaming track left behind,
+     * so its lyrics are never shown (or seeked) under a file that is playing now, and ignore an
+     * answer still on its way for that previous track.
+     */
+    private fun showNoLyricsForLocalTrack(entry: QueueEntry.LocalTrack) {
+        currentTrackId = "local:${entry.url}"
+        header.value = TrackHeader(
+            title = entry.name,
+            artists = entry.artists.joinToString(", ")
+        )
+        loaded.value = LoadedLyrics()
     }
 
     init {
         viewModelScope.launch {
             audioPlayerQueue.currentQueueEntryFlow.collect { entry ->
+                if (entry is QueueEntry.LocalTrack) {
+                    showNoLyricsForLocalTrack(entry)
+                    return@collect
+                }
+                if (entry == null) {
+                    currentTrackId = null
+                    loaded.value = LoadedLyrics()
+                    return@collect
+                }
                 val trackId = when (entry) {
                     is QueueEntry.StreamingTrack -> entry.track.id
                     else -> null

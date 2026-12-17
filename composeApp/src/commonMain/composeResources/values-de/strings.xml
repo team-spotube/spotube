@@ -596,6 +596,11 @@
     <string name="lyrics_animated_toggle_off">Animierte Lyrics aus</string>
     <string name="lyrics_option_background">Cover-Hintergrund</string>
     <string name="lyrics_option_background_desc">Das unscharfe, langsam drehende Cover hinter den Lyrics</string>
+    <string name="lyrics_option_canvas">Canvas-Video</string>
+    <string name="lyrics_option_canvas_desc">Ein kurzes Endlosvideo zum Song, wenn die Lyrics-Quelle eins hat</string>
+    <string name="lyrics_option_canvas_off">Aus</string>
+    <string name="lyrics_option_canvas_background">Hintergrund</string>
+    <string name="lyrics_option_canvas_cover">Cover</string>
     <string name="lyrics_option_glow">Leuchten</string>
     <string name="lyrics_option_glow_desc">Ein weicher Schein um das gerade gesungene Wort</string>
     <string name="lyrics_option_letters">Buchstaben-Betonung</string>

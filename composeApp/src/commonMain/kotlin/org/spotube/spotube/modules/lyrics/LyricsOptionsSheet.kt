@@ -37,9 +37,12 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.core.ui.component.CanvasVideoSupported
 import org.spotube.spotube.modules.settings.LYRICS_OFFSET_RANGE
+import org.spotube.spotube.modules.settings.LyricsCanvasMode
 import org.spotube.spotube.modules.settings.LYRICS_SIZE_RANGE
 import org.spotube.spotube.modules.settings.LyricsSettings
 import org.spotube.spotube.modules.settings.components.SwitchSettingCard
@@ -47,6 +50,11 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.lyrics_option_background
 import spotube.composeapp.generated.resources.lyrics_option_background_desc
 import spotube.composeapp.generated.resources.lyrics_option_bg_vocals
+import spotube.composeapp.generated.resources.lyrics_option_canvas
+import spotube.composeapp.generated.resources.lyrics_option_canvas_background
+import spotube.composeapp.generated.resources.lyrics_option_canvas_cover
+import spotube.composeapp.generated.resources.lyrics_option_canvas_desc
+import spotube.composeapp.generated.resources.lyrics_option_canvas_off
 import spotube.composeapp.generated.resources.lyrics_option_bg_vocals_desc
 import spotube.composeapp.generated.resources.lyrics_option_blur
 import spotube.composeapp.generated.resources.lyrics_option_blur_desc
@@ -114,6 +122,9 @@ fun LyricsOptionsSheet(
             Toggle(Res.string.lyrics_option_background, Res.string.lyrics_option_background_desc, settings.dynamicBackground) {
                 onOptionsChange { copy(dynamicBackground = it) }
             }
+            if (CanvasVideoSupported) {
+                CanvasModePicker(settings.canvasMode) { mode -> onOptionsChange { copy(canvasMode = mode) } }
+            }
             Toggle(Res.string.lyrics_option_glow, Res.string.lyrics_option_glow_desc, settings.glow) {
                 onOptionsChange { copy(glow = it) }
             }
@@ -140,6 +151,35 @@ fun LyricsOptionsSheet(
                 onRomanizationChange
             )
 
+        }
+    }
+}
+
+/** Off / Background / Cover, as three buttons in a row; the chosen one is highlighted. */
+@Composable
+private fun CanvasModePicker(selected: LyricsCanvasMode, onSelect: (LyricsCanvasMode) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(stringResource(Res.string.lyrics_option_canvas), style = AppTheme.typography.bodyLarge)
+        Text(
+            stringResource(Res.string.lyrics_option_canvas_desc),
+            style = AppTheme.typography.bodySmall,
+            color = MillenniumTheme.colors.muted
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((mode, label) in listOf(
+                LyricsCanvasMode.OFF to Res.string.lyrics_option_canvas_off,
+                LyricsCanvasMode.BACKGROUND to Res.string.lyrics_option_canvas_background,
+                LyricsCanvasMode.COVER to Res.string.lyrics_option_canvas_cover,
+            )) {
+                MillenniumButton(
+                    onClick = { onSelect(mode) },
+                    modifier = Modifier.weight(1f),
+                    style = if (mode == selected) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary
+                ) { Text(stringResource(label), maxLines = 1, textAlign = TextAlign.Center) }
+            }
         }
     }
 }
@@ -183,7 +223,7 @@ private fun Stepper(
             )
             MillenniumButton(onClick = onPlus, style = MillenniumButtonStyle.Secondary) { Text("+") }
             Spacer(Modifier.weight(1f))
-            MillenniumButton(onClick = onReset, style = MillenniumButtonStyle.Quiet) {
+            MillenniumButton(onClick = onReset, style = MillenniumButtonStyle.Secondary) {
                 Text(stringResource(Res.string.lyrics_option_reset), maxLines = 1)
             }
         }

@@ -167,6 +167,11 @@ fun LyricsView(
     attribution: LyricsAttribution?,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Small text and a short lead-in, for the preview card in the player: lines are wrapped in
+     * a narrow, low box there, and the full-size type cut them off so they could not be read.
+     */
+    compact: Boolean = false,
 ) {
     val hasSynced = remember(lines) { lines.any { it is LyricsViewLine.Timed } }
     val time = rememberLyricsTime(clock, enabled = hasSynced)
@@ -207,13 +212,17 @@ fun LyricsView(
     }
 
     BoxWithConstraints(modifier) {
-        val styles = remember(maxWidth, settings.sizePercent, textColor, density) {
-            val base = (maxWidth * 0.07f).coerceIn(30.dp, 56.dp) * (settings.sizePercent / 100f)
+        val styles = remember(maxWidth, settings.sizePercent, textColor, density, compact) {
+            val base = if (compact) {
+                (maxWidth * 0.06f).coerceIn(18.dp, 26.dp) * (settings.sizePercent / 100f)
+            } else {
+                (maxWidth * 0.07f).coerceIn(30.dp, 56.dp) * (settings.sizePercent / 100f)
+            }
             val fontSize = with(density) { base.toSp() }
             lyricsTextStyles(fontSize, textColor, with(density) { base.toPx() }, base)
         }
         val fadeEdge = maxHeight * 0.14f
-        val topPadding = if (hasSynced) maxHeight * 0.3f else fadeEdge
+        val topPadding = if (hasSynced) maxHeight * (if (compact) 0.08f else 0.3f) else fadeEdge
         val bottomPadding = if (hasSynced) maxHeight * 0.6f else maxOf(48.dp, fadeEdge)
         val effects = remember(settings) {
             LyricsEffects(
@@ -273,7 +282,7 @@ fun LyricsView(
                             time = time,
                             styles = styles,
                             color = textColor,
-                            blurDp = if (settings.blurInactiveLines && !live && !userScrolling) lineBlurDp(distance) else 0f,
+                            blurDp = if (settings.blurInactiveLines && !compact && !live && !userScrolling) lineBlurDp(distance) else 0f,
                             showRomanized = settings.showRomanization,
                             effects = effects,
                             onClick = {

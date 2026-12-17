@@ -1080,6 +1080,11 @@
     <string name="lyrics_option_reset">Reset</string>
     <string name="lyrics_option_background">Cover background</string>
     <string name="lyrics_option_background_desc">The blurred, slowly turning cover art behind the lyrics</string>
+    <string name="lyrics_option_canvas">Canvas video</string>
+    <string name="lyrics_option_canvas_desc">A short looping video for the track, when the lyrics source has one</string>
+    <string name="lyrics_option_canvas_off">Off</string>
+    <string name="lyrics_option_canvas_background">Background</string>
+    <string name="lyrics_option_canvas_cover">Cover</string>
     <string name="lyrics_option_glow">Glow</string>
     <string name="lyrics_option_glow_desc">A soft halo around the word being sung</string>
     <string name="lyrics_option_letters">Letter emphasis</string>
