@@ -80,6 +80,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private val currentPlaylist = mutableListOf<MediaItem>()
 
     private var currentIndex = -1
+    /** The URL the native engine has loaded (null when nothing is loaded). */
+    private var loadedUrl: String? = null
     private var shuffleEnabled = false
     private var disposed = false
     private var positionPollingJob: Job? = null
@@ -129,12 +131,24 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 currentIndex = 0
             }
             val item = currentPlaylist.getOrNull(currentIndex) ?: return
-            // The engine already has the track loaded (possibly paused after a load(autoPlay=false)
-            // and seeked). engine.play() resumes it, or respawns the source from the saved position
-            // after a stop(), a completed track or a failed attempt.
             lastReportedError = null
             applyTrackGain(item.url)
-            engine.play()
+            if (loadedUrl != item.url) {
+                // The queue was filled without an explicit load (e.g. "Add to queue" on an empty
+                // player) or the engine was unloaded: start this item rather than calling play()
+                // on a missing/stale source.
+                completionHandledForUrl = null
+                _duration.tryEmit(item.duration)
+                _position.tryEmit(Duration.ZERO)
+                _bufferingPosition.tryEmit(Duration.ZERO)
+                engine.load(item.url, item.protocol.name, 0L, true)
+                loadedUrl = item.url
+            } else {
+                // The engine already has the track loaded (possibly paused after a
+                // load(autoPlay=false) and seeked). engine.play() resumes it, or respawns the
+                // source from the saved position after a completed track or failed attempt.
+                engine.play()
+            }
             _playerState.tryEmit(PlayerState.PLAYING)
         }
     }
@@ -151,6 +165,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         lock.withLock {
             if (disposed) return
             engine.stop()
+            loadedUrl = null
             _position.tryEmit(Duration.ZERO)
             _playerState.tryEmit(PlayerState.IDLE)
         }
@@ -236,6 +251,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 currentIndex = -1
                 _currentMediaItem.tryEmit(null)
                 engine.stop()
+                loadedUrl = null
                 _playerState.tryEmit(PlayerState.IDLE)
                 _duration.tryEmit(Duration.ZERO)
                 _position.tryEmit(Duration.ZERO)
@@ -255,6 +271,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             _bufferingPosition.tryEmit(Duration.ZERO)
             applyTrackGain(item.url)
             engine.load(item.url, item.protocol.name, 0L, autoPlay)
+            loadedUrl = item.url
             if (autoPlay) {
                 _playerState.tryEmit(PlayerState.BUFFERING)
             } else {
@@ -276,6 +293,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             _playlist.tryEmit(currentPlaylist.toList())
             if (currentIndex == -1) {
                 currentIndex = 0
+                loadedUrl = null
                 _currentMediaItem.tryEmit(currentPlaylist.firstOrNull())
             }
         }
@@ -296,6 +314,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             _playlist.tryEmit(currentPlaylist.toList())
             if (currentIndex == -1) {
                 currentIndex = 0
+                loadedUrl = null
                 _currentMediaItem.tryEmit(currentPlaylist.firstOrNull())
             }
         }
@@ -323,6 +342,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 currentIndex = -1
                 _currentMediaItem.tryEmit(null)
                 engine.stop()
+                loadedUrl = null
                 _playerState.tryEmit(PlayerState.IDLE)
             } else {
                 val previousIndex = currentIndex
@@ -334,6 +354,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     _duration.tryEmit(item.duration)
                     _position.tryEmit(Duration.ZERO)
                     engine.load(item.url, item.protocol.name, 0L, wasPlaying)
+                    loadedUrl = item.url
                     _playerState.tryEmit(if (wasPlaying) PlayerState.BUFFERING else PlayerState.PAUSED)
                 } else if (previousIndex != currentIndex) {
                     logger.d { "removeMediaItem: adjusted currentIndex $previousIndex -> $currentIndex" }
@@ -404,6 +425,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         lastReportedError = null
         applyTrackGain(item.url)
         engine.load(item.url, item.protocol.name, 0L, true)
+        loadedUrl = item.url
         _playerState.tryEmit(PlayerState.BUFFERING)
     }
 
@@ -527,6 +549,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             originalPlaylist.clear()
             currentPlaylist.clear()
             currentIndex = -1
+            loadedUrl = null
         }
 
         _playerState.tryEmit(PlayerState.IDLE)

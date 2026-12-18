@@ -269,10 +269,12 @@ impl Shared {
     }
 
     fn set_error(&self, is_tail: bool, generation: u64, message: String) {
+        let mut status = self.status.lock();
+        // Checked under the status lock: callers bump the generation before clearing the stored
+        // error, so this closes the race with a decoder that was winding down across a new load.
         if self.deck_generation(is_tail).load(Ordering::SeqCst) != generation {
             return;
         }
-        let mut status = self.status.lock();
         if is_tail {
             status.tail_error = Some(message);
         } else {
@@ -825,10 +827,6 @@ impl RustAudioEngine {
     pub fn load(&self, url: String, protocol: String, start_ms: i64, autoplay: bool) {
         let start_ms = start_ms.max(0) as u64;
         self.cancel_main();
-        {
-            let mut status = self.shared.status.lock();
-            status.main_error = None;
-        }
         let spec = SourceSpec { url, protocol };
         *self.main_source.lock() = Some(spec.clone());
         *self.main_pending_start_ms.lock() = start_ms;
@@ -843,8 +841,13 @@ impl RustAudioEngine {
             if !self.shared.tail_playing.load(Ordering::Acquire) {
                 mixer.eq.reset();
             }
-            // Invalidate any decoder from the previous track still winding down.
+            // Invalidate any decoder from the previous track still winding down before clearing
+            // the error, so a stale decoder can't publish its error over the new track.
             self.shared.main_generation.fetch_add(1, Ordering::SeqCst);
+        }
+        {
+            let mut status = self.shared.status.lock();
+            status.main_error = None;
         }
         if autoplay {
             self.spawn_main(&spec, start_ms);
@@ -898,16 +901,17 @@ impl RustAudioEngine {
     pub fn stop(&self) {
         self.cancel_main();
         *self.main_pending_start_ms.lock() = 0;
-        {
-            let mut status = self.shared.status.lock();
-            status.main_error = None;
-        }
+        *self.main_source.lock() = None;
         {
             let mut mixer = self.shared.mixer.lock();
             mixer.main.clear();
             mixer.main.position_ms = 0.0;
             mixer.main.duration_ms = 0;
             self.shared.main_generation.fetch_add(1, Ordering::SeqCst);
+        }
+        {
+            let mut status = self.shared.status.lock();
+            status.main_error = None;
         }
         self.shared.set_intent(Intent::Idle);
     }
@@ -918,6 +922,10 @@ impl RustAudioEngine {
         let spec = self.main_source.lock().clone();
         let Some(spec) = spec else { return };
         self.cancel_main();
+        {
+            let _mixer = self.shared.mixer.lock();
+            self.shared.main_generation.fetch_add(1, Ordering::SeqCst);
+        }
         let playing = {
             let mut status = self.shared.status.lock();
             status.main_error = None;
@@ -930,7 +938,6 @@ impl RustAudioEngine {
             let mut mixer = self.shared.mixer.lock();
             mixer.main.clear();
             mixer.main.position_ms = position_ms as f64;
-            self.shared.main_generation.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -990,11 +997,8 @@ impl RustAudioEngine {
         store_f32(&self.shared.tail_gain, 0.0);
         let spec = SourceSpec { url, protocol };
         *self.tail_source.lock() = Some(spec.clone());
+        self.reset_tail_error();
         self.spawn_tail(&spec, start_ms.max(0) as u64);
-        {
-            let mut status = self.shared.status.lock();
-            status.tail_error = None;
-        }
     }
 
     pub fn tail_pause(&self) {
@@ -1016,6 +1020,7 @@ impl RustAudioEngine {
         let spec = self.tail_source.lock().clone();
         if let Some(spec) = spec {
             self.cancel_tail();
+            self.reset_tail_error();
             self.spawn_tail(&spec, position_ms.max(0) as u64);
         }
     }
@@ -1029,6 +1034,7 @@ impl RustAudioEngine {
         {
             let mut mixer = self.shared.mixer.lock();
             mixer.tail.clear();
+            self.shared.tail_generation.fetch_add(1, Ordering::SeqCst);
         }
         self.shared.tail_playing.store(false, Ordering::Release);
         *self.tail_source.lock() = None;
@@ -1106,6 +1112,18 @@ impl RustAudioEngine {
         if let Some(cancel) = self.tail_cancel.lock().take() {
             cancel.store(true, Ordering::SeqCst);
         }
+    }
+
+    /// Invalidates any tail decoder still winding down, then clears its stale error. The
+    /// generation bump must happen before the clear so an old decoder can't publish its error
+    /// afterwards (and a failure of the new tail isn't erased).
+    fn reset_tail_error(&self) {
+        {
+            let _mixer = self.shared.mixer.lock();
+            self.shared.tail_generation.fetch_add(1, Ordering::SeqCst);
+        }
+        let mut status = self.shared.status.lock();
+        status.tail_error = None;
     }
 
     fn spawn_main(&self, spec: &SourceSpec, start_ms: u64) {

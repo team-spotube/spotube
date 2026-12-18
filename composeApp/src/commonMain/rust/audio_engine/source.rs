@@ -313,23 +313,28 @@ fn resolve_url(base: &str, relative: &str) -> String {
     }
 }
 
+fn hls_segment_at(segments: &[HlsSegment], start_ms: u64) -> (usize, u64) {
+    let mut elapsed = 0u64;
+    let mut selected = segments.len().saturating_sub(1);
+    let mut selected_start = 0u64;
+    for (index, segment) in segments.iter().enumerate() {
+        if start_ms < elapsed.saturating_add(segment.duration_ms) {
+            return (index, elapsed);
+        }
+        selected = index;
+        selected_start = elapsed;
+        elapsed = elapsed.saturating_add(segment.duration_ms);
+    }
+    (selected, selected_start)
+}
+
 fn open_hls(url: &str, start_ms: u64) -> Result<OpenedSource, String> {
     let playlist = load_hls_playlist(url, 0)?;
     if playlist.segments.is_empty() {
         return Err("HLS playlist has no segments".into());
     }
     let duration_ms = playlist.total_ms;
-    let mut elapsed = 0u64;
-    let mut selected = playlist.segments.len() - 1;
-    let mut selected_start = 0u64;
-    for (index, segment) in playlist.segments.iter().enumerate() {
-        if start_ms < elapsed + segment.duration_ms {
-            selected = index;
-            selected_start = elapsed;
-            break;
-        }
-        elapsed += segment.duration_ms;
-    }
+    let (selected, selected_start) = hls_segment_at(&playlist.segments, start_ms);
     let skip_ms = start_ms.saturating_sub(selected_start);
     let source = HlsSource::new(&playlist.segments[selected..]);
     Ok(OpenedSource {
@@ -493,6 +498,9 @@ impl HlsSource {
 
 impl Read for HlsSource {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
         let mut state = self
             .state
             .lock()
@@ -528,17 +536,15 @@ impl Read for HlsSource {
                         }
                         *reader = Some(Box::new(response.into_body().into_reader()));
                     }
-                    let mut temp = vec![0u8; 16 * 1024];
-                    let n = reader.as_mut().unwrap().read(&mut temp)?;
+                    let n = reader.as_mut().unwrap().read(buf)?;
                     if n == 0 {
+                        *reader = None;
                         state.index += 1;
                         state.current.clear();
                         state.pos_in_item = 0;
                         continue;
                     }
-                    temp.truncate(n);
-                    state.current = temp;
-                    state.pos_in_item = 0;
+                    return Ok(n);
                 }
             }
         }
@@ -601,6 +607,22 @@ fn decode_xml_entities(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn segment(duration_ms: u64) -> HlsSegment {
+        HlsSegment {
+            uri: "https://example.com/seg.ts".to_string(),
+            map_uri: None,
+            duration_ms,
+        }
+    }
+
+    #[test]
+    fn hls_segment_selection_handles_past_end() {
+        let segments = vec![segment(1000), segment(2000)];
+        assert_eq!(hls_segment_at(&segments, 1500), (1, 1000));
+        assert_eq!(hls_segment_at(&segments, 3000), (1, 1000));
+        assert_eq!(hls_segment_at(&segments, 4500), (1, 1000));
+    }
 
     #[test]
     fn parses_ext_x_map_uri() {

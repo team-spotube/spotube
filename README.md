@@ -63,6 +63,12 @@ Spotube is a Compose Multiplatform app.
   Maven Central yet. Clone it at the commit pinned as `COMPOSE_WEBVIEW_COMMIT` in [
   `spotube-release-binary.yml`](.github/workflows/spotube-release-binary.yml) and run
   `./gradlew publishToMavenLocal` in it.
+- **Linux only: build libraries.** The Rust audio engine links ALSA, so compiling on Linux needs
+  the ALSA development headers and `pkg-config`:
+  - Debian/Ubuntu: `sudo apt-get install libasound2-dev pkg-config`
+  - Fedora: `sudo dnf install alsa-lib-devel pkgconf-pkg-config`
+  - Arch / CachyOS / Manjaro: `sudo pacman -S alsa-lib pkgconf`
+  - openSUSE: `sudo zypper install alsa-devel pkg-config`
 - **Linux only: runtime libraries.** Needed to run the app, including `:composeApp:run` (audio
   decoding is handled in-process by the Rust engine, so VLC is not required):
 
