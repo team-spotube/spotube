@@ -63,15 +63,15 @@ Spotube is a Compose Multiplatform app.
   Maven Central yet. Clone it at the commit pinned as `COMPOSE_WEBVIEW_COMMIT` in [
   `spotube-release-binary.yml`](.github/workflows/spotube-release-binary.yml) and run
   `./gradlew publishToMavenLocal` in it.
-- **Linux only: runtime libraries, including VLC.** Needed to run the app, including
-  `:composeApp:run`:
+- **Linux only: runtime libraries.** Needed to run the app, including `:composeApp:run` (audio
+  decoding is handled in-process by the Rust engine, so VLC is not required):
 
-  | Distro                   | Command                                                                                                                                                          |
-  | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | Debian/Ubuntu            | `sudo apt-get install libvlc5 vlc-plugin-base libwebkit2gtk-4.1-0 libgtk-3-0 libasound2 libgl1 libxtst6 libxi6 libxrender1`                                      |
-  | Fedora                   | `sudo dnf install vlc-libs webkit2gtk4.1 gtk3 alsa-lib mesa-libGL libXtst libXi libXrender` (`vlc-libs` needs [RPM Fusion](https://rpmfusion.org/Configuration)) |
-  | Arch / CachyOS / Manjaro | `sudo pacman -S vlc webkit2gtk-4.1 gtk3 alsa-lib libglvnd libxtst libxi libxrender`                                                                              |
-  | openSUSE                 | `sudo zypper install libvlc5 libwebkit2gtk-4_1-0 libgtk-3-0 libasound2 Mesa-libGL1 libXtst6 libXi6 libXrender1`                                                  |
+  | Distro                   | Command                                                                                                         |
+  | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
+  | Debian/Ubuntu            | `sudo apt-get install libwebkit2gtk-4.1-0 libgtk-3-0 libasound2 libgl1 libxtst6 libxi6 libxrender1`              |
+  | Fedora                   | `sudo dnf install webkit2gtk4.1 gtk3 alsa-lib mesa-libGL libXtst libXi libXrender`                               |
+  | Arch / CachyOS / Manjaro | `sudo pacman -S webkit2gtk-4.1 gtk3 alsa-lib libglvnd libxtst libxi libxrender`                                  |
+  | openSUSE                 | `sudo zypper install libwebkit2gtk-4_1-0 libgtk-3-0 libasound2 Mesa-libGL1 libXtst6 libXi6 libXrender1`          |
 
   On Ubuntu 24.04+/Debian 13, `libgtk-3-0` and `libasound2` are `libgtk-3-0t64` and `libasound2t64`;
   apt resolves this itself.
@@ -137,24 +137,23 @@ folder.
 <summary>How the Linux AppImage bundle works</summary>
 
 - [`DownloadLinuxGtkBundleTask`](buildSrc/src/main/kotlin/org/spotube/gradle/DownloadLinuxGtkBundleTask.kt)
-  downloads the Ubuntu 24.04 packages (audio-only VLC via
-  [vlcj-bundler](https://github.com/team-spotube/vlcj-bundler-gradle-plugin), GTK 3, WebKitGTK 4.1,
-  glib-networking), keeps only what GTK/WebKit reach and relocates the libraries with `patchelf`.
-  Needs `ar`, `tar`, `zstd`, `readelf`, `patchelf`.
+  downloads the Ubuntu 24.04 packages (GTK 3, WebKitGTK 4.1, glib-networking), keeps only what
+  GTK/WebKit reach and relocates the libraries with `patchelf`. Needs `ar`, `tar`, `zstd`,
+  `readelf`, `patchelf`.
 - WebKitGTK has its helper-process path compiled in, so
   [`AppImageEnvironment`](composeApp/src/jvmMain/kotlin/org/spotube/spotube/core/appimage/AppImageEnvironment.kt)
   patches it to a relative path and moves to that directory at startup. It also sets
   `GIO_EXTRA_MODULES` and `WEBKIT_DISABLE_DMABUF_RENDERER=1` (the bundled WebKitGTK 2.44 never
   paints against a newer host Mesa).
-- `main()` must call `GraalVmInitializer.initialize()` first: the VLC loader and the environment
-  setup read `compose.application.resources.dir`.
+- `main()` must call `GraalVmInitializer.initialize()` first: the environment setup reads
+  `compose.application.resources.dir`.
 
 </details>
 
 ### 4. Native build breaks, JVM works
 
-A native image is a closed world: everything reached through reflection, JNI or JNA (vlcj, Zipline,
-NewPipe, ktor, datastore, ...) must be declared at build time. Nucleus generates most of it; the
+A native image is a closed world: everything reached through reflection, JNI or JNA (Zipline,
+NewPipe, ktor, datastore, the UniFFI bindings, ...) must be declared at build time. Nucleus generates most of it; the
 rest lives in [`composeApp/graalvm/reachability-metadata.json`](composeApp/graalvm/reachability-metadata.json).
 
 Symptoms: `ClassNotFoundException`, `NoSuchMethodException` or `MissingReflectionRegistrationError`
@@ -167,9 +166,6 @@ in the native binary, while `:composeApp:run` works.
 > [!Tip]
 > `./gradlew :composeApp:runGraalvmNative` is a faster debug loop: a quick `-Ob` build that names the
 > missing registration.
-
-> [!Warning]
-> Keep the hand-written `uk.co.caprica.vlcj.binding.lib.LibVlc` entry, or playback fails to initialize.
 
 ### 5. Production vs development builds
 
@@ -214,7 +210,7 @@ Run [`spotube-release-binary.yml`](.github/workflows/spotube-release-binary.yml)
 - [GraalVM Native Image](https://www.graalvm.org/latest/reference-manual/native-image/) and its
   [reachability metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/)
 - [Gobley](https://gobley.dev): Rust in Kotlin Multiplatform
-- [vlcj](https://github.com/caprica/vlcj): VLC bindings for audio playback
+- Desktop audio engine in Rust: [cpal](https://github.com/RustAudio/cpal), [Symphonia](https://github.com/pdeljanov/Symphonia), [aac-decoder](https://github.com/StayBlue/aac-decoder), [UniFFI](https://mozilla.github.io/uniffi-rs/)
 
 **Plugins**
 - [Zipline](https://github.com/cashapp/zipline): runs the JS plugins

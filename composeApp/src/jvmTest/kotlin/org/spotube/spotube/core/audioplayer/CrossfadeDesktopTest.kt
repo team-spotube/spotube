@@ -41,11 +41,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The desktop player and [CrossfadeService] against real libVLC, at volume 0. Opt-in (it takes ~25 s
- * and needs libVLC): run with CROSSFADE_VLC_TEST=1. Caught libVLC reporting "playing" before the tail's
- * start offset shows in its position.
+ * The desktop player and [CrossfadeService] against the Rust audio engine, at volume 0. Opt-in (it
+ * takes ~25 s): run with CROSSFADE_DESKTOP_TEST=1.
  */
-class CrossfadeVlcTest {
+class CrossfadeDesktopTest {
     private fun wav(file: File, seconds: Int, hz: Double) {
         val rate = 44100
         val n = rate * seconds
@@ -64,7 +63,7 @@ class CrossfadeVlcTest {
 
     @Test
     fun crossfadesIntoTheNextTrack() = runBlocking {
-        if (System.getenv("CROSSFADE_VLC_TEST") == null) return@runBlocking
+        if (System.getenv("CROSSFADE_DESKTOP_TEST") == null) return@runBlocking
         runCatching { stopKoin() }
         startKoin { modules(module { factory { (tag: String?) -> Logger.withTag(tag ?: "test") } }) }
         val dir = File(System.getProperty("java.io.tmpdir"), "spotube-crossfade-test").apply { mkdirs() }
@@ -96,3 +95,4 @@ class CrossfadeVlcTest {
         assertTrue(at in 15_500L..18_000L, "crossfaded at $at ms, expected about 16 s")
     }
 }
+

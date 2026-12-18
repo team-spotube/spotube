@@ -17,6 +17,16 @@ symphonia = { version = "0.6.1", features = ["all"] }
 symphonia-opus = "0.1.3"
 ebur128 = "0.1.11"
 
+# Desktop audio engine (see audio_engine/): cpal output, HTTP/segmented sources, lock-free
+# decoder->mixer queues, and a pure-Rust AAC decoder (AAC-LC / HE-AAC / HE-AAC v2; symphonia's
+# own lacks SBR). Mobile targets compile only a UniFFI stub, so these stay desktop-only.
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+cpal = "0.16.0"
+crossbeam-channel = "0.5.15"
+ureq = "3.6.0"
+aac-decoder-symphonia = "0.0.2"
+url = "2.5.7"
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
