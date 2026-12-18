@@ -130,8 +130,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             }
             val item = currentPlaylist.getOrNull(currentIndex) ?: return
             // The engine already has the track loaded (possibly paused after a load(autoPlay=false)
-            // and seeked). engine.play() resumes it, or respawns the source from 0 after a stop()
-            // or a completed last track.
+            // and seeked). engine.play() resumes it, or respawns the source from the saved position
+            // after a stop(), a completed track or a failed attempt.
+            lastReportedError = null
             applyTrackGain(item.url)
             engine.play()
             _playerState.tryEmit(PlayerState.PLAYING)
@@ -165,6 +166,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 position.inWholeMilliseconds.coerceAtLeast(0)
             }
             completionHandledForUrl = null
+            lastReportedError = null
             engine.seekMs(targetMs)
             _position.tryEmit(targetMs.milliseconds)
             _bufferingPosition.tryEmit(targetMs.milliseconds)

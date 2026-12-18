@@ -18,66 +18,62 @@ pub struct BuiltStream {
     pub device_id: Option<String>,
 }
 
-fn device_key(host_name: &str, device_name: &str) -> String {
-    format!("{host_name}:::{device_name}")
+/// One-time backend setup. Kept for the engine constructor; backends no longer need probing
+/// workarounds (cpal 0.18 enumerates ALSA hints without opening PCMs and ships a native PulseAudio
+/// client for PipeWire/PulseAudio desktops).
+pub fn init() {}
+
+fn device_stable_id(device: &cpal::Device) -> Option<String> {
+    device.id().ok().map(|id| id.id().to_string())
 }
 
-/// All output devices on every host cpal knows, with stable-ish ids for settings/EQ profiles.
+/// All output devices on the platform's default host (PulseAudio/PipeWire when available on
+/// Linux, otherwise ALSA; WASAPI on Windows, Core Audio on macOS), with stable ids for
+/// settings/EQ profiles.
 pub fn list_output_devices() -> Vec<OutputDeviceInfo> {
+    let host = cpal::default_host();
+    let Ok(devices) = host.output_devices() else {
+        return Vec::new();
+    };
     let mut result: Vec<OutputDeviceInfo> = Vec::new();
-    for host_id in cpal::available_hosts() {
-        let Ok(host) = cpal::host_from_id(host_id) else {
+    for device in devices {
+        let Some(id) = device_stable_id(&device) else {
             continue;
         };
-        let Ok(devices) = host.output_devices() else {
-            continue;
-        };
-        for device in devices {
-            let Ok(name) = device.name() else {
-                continue;
-            };
-            if name.trim().is_empty() {
-                continue;
-            }
-            let id = device_key(host_id.name(), &name);
-            if !result.iter().any(|d| d.id == id) {
-                result.push(OutputDeviceInfo {
-                    id,
-                    name,
-                });
-            }
+        let name = device
+            .description()
+            .map(|desc| desc.name().to_string())
+            .ok()
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| id.clone());
+        if !result.iter().any(|d| d.id == id) {
+            result.push(OutputDeviceInfo { id, name });
         }
     }
     result
 }
 
 fn find_device(device_id: Option<&str>) -> Result<(cpal::Device, Option<String>), String> {
+    let host = cpal::default_host();
     if let Some(wanted) = device_id {
-        for host_id in cpal::available_hosts() {
-            let Ok(host) = cpal::host_from_id(host_id) else {
+        let Ok(devices) = host.output_devices() else {
+            return Err(format!("Cannot enumerate audio output devices: {wanted}"));
+        };
+        for device in devices {
+            let Ok(id) = device.id() else {
                 continue;
             };
-            let Ok(devices) = host.output_devices() else {
-                continue;
-            };
-            for device in devices {
-                let Ok(name) = device.name() else {
-                    continue;
-                };
-                if device_key(host_id.name(), &name) == wanted {
-                    return Ok((device, Some(wanted.to_string())));
-                }
+            if id.id() == wanted || id.to_string() == wanted {
+                return Ok((device, Some(id.id().to_string())));
             }
         }
         return Err(format!("Audio output device not found: {wanted}"));
     }
-    let host = cpal::default_host();
-    let host_name = host.id().name();
     let device = host
         .default_output_device()
         .ok_or_else(|| "No default audio output device".to_string())?;
-    let name = device.name().unwrap_or_else(|_| "default".to_string());
-    Ok((device, Some(device_key(host_name, &name))))
+    let resolved_id = device_stable_id(&device);
+    Ok((device, resolved_id))
 }
 
 /// Builds and starts a stream on [device_id] (or the system default for `None`).
@@ -89,7 +85,7 @@ pub fn build_output_stream(device_id: Option<&str>, shared: &Arc<Shared>) -> Res
         .map_err(|e| format!("No default output config: {e}"))?;
     let sample_format = supported.sample_format();
     let config: StreamConfig = supported.config();
-    let sample_rate = config.sample_rate.0;
+    let sample_rate = config.sample_rate;
     let channels = config.channels as usize;
     if channels == 0 {
         return Err("Audio device reports zero channels".into());
@@ -101,6 +97,8 @@ pub fn build_output_stream(device_id: Option<&str>, shared: &Arc<Shared>) -> Res
         SampleFormat::U16 => build_typed::<u16>(&device, &config, Arc::clone(shared)),
         SampleFormat::I32 => build_typed::<i32>(&device, &config, Arc::clone(shared)),
         SampleFormat::F64 => build_typed::<f64>(&device, &config, Arc::clone(shared)),
+        SampleFormat::I8 => build_typed::<i8>(&device, &config, Arc::clone(shared)),
+        SampleFormat::U8 => build_typed::<u8>(&device, &config, Arc::clone(shared)),
         other => Err(format!("Unsupported output sample format: {other:?}")),
     }?;
 
@@ -123,7 +121,7 @@ where
     let err_fn = |err| eprintln!("[audio-engine] output stream error: {err}");
     let stream = device
         .build_output_stream(
-            config,
+            *config,
             move |data: &mut [T], _| {
                 let frames = data.len() / channels;
                 // Stack scratch: blocks are processed in 512-frame slices; no heap allocation.

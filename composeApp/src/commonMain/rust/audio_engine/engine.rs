@@ -790,12 +790,15 @@ pub struct RustAudioEngine {
     tail_cancel: Mutex<Option<Arc<AtomicBool>>>,
     main_source: Mutex<Option<SourceSpec>>,
     tail_source: Mutex<Option<SourceSpec>>,
+    /// Position to start the next main decoder at when the deck is opened lazily (paused load/seek).
+    main_pending_start_ms: Mutex<u64>,
 }
 
 #[uniffi::export]
 impl RustAudioEngine {
     #[uniffi::constructor]
     pub fn new() -> Self {
+        output::init();
         let shared = Arc::new(Shared::new());
         let (cmd_tx, cmd_rx) = unbounded();
         let (ready_tx, ready_rx) = bounded(1);
@@ -815,10 +818,12 @@ impl RustAudioEngine {
             tail_cancel: Mutex::new(None),
             main_source: Mutex::new(None),
             tail_source: Mutex::new(None),
+            main_pending_start_ms: Mutex::new(0),
         }
     }
 
     pub fn load(&self, url: String, protocol: String, start_ms: i64, autoplay: bool) {
+        let start_ms = start_ms.max(0) as u64;
         self.cancel_main();
         {
             let mut status = self.shared.status.lock();
@@ -826,18 +831,61 @@ impl RustAudioEngine {
         }
         let spec = SourceSpec { url, protocol };
         *self.main_source.lock() = Some(spec.clone());
-        self.spawn_main(&spec, start_ms.max(0) as u64);
+        *self.main_pending_start_ms.lock() = start_ms;
+        // A paused load must not spawn the decoder: for streaming sources that would fetch the
+        // track (and race the local stream proxy) while nothing is playing, and a paused deck is
+        // only useful once the user presses play. Remember the requested start instead.
+        {
+            let mut mixer = self.shared.mixer.lock();
+            mixer.main.clear();
+            mixer.main.position_ms = start_ms as f64;
+            mixer.main.duration_ms = 0;
+            if !self.shared.tail_playing.load(Ordering::Acquire) {
+                mixer.eq.reset();
+            }
+            // Invalidate any decoder from the previous track still winding down.
+            self.shared.main_generation.fetch_add(1, Ordering::SeqCst);
+        }
+        if autoplay {
+            self.spawn_main(&spec, start_ms);
+        }
         self.shared.set_intent(if autoplay { Intent::Playing } else { Intent::Paused });
     }
 
     pub fn play(&self) {
-        // A stopped/completed deck has no receiver left: reopen the stored source from the start.
-        let has_deck = self.shared.mixer.lock().main.rx.is_some();
-        if !has_deck {
-            let spec = self.main_source.lock().clone();
+        // Reopen the stored source when there is no live deck, or when the previous attempt
+        // failed (a network hiccup, the local proxy not up yet): a clicking play must retry
+        // instead of staying silent behind a stale error.
+        let spec = self.main_source.lock().clone();
+        let pending_start = *self.main_pending_start_ms.lock();
+        let (needs_restart, start_ms) = {
+            let status = self.shared.status.lock();
+            let mixer = self.shared.mixer.lock();
+            let error = status.main_error.is_some();
+            let completed = status.intent == Intent::Playing && mixer.main.exhausted;
+            let no_deck = mixer.main.rx.is_none() || mixer.main.exhausted;
+            if error || no_deck {
+                let start_ms = if completed {
+                    0
+                } else if error {
+                    mixer.main.position_ms.max(0.0) as u64
+                } else {
+                    pending_start
+                };
+                (true, start_ms)
+            } else {
+                (false, 0)
+            }
+        };
+        if needs_restart {
             if let Some(spec) = spec {
                 self.cancel_main();
-                self.spawn_main(&spec, 0);
+                {
+                    let mut status = self.shared.status.lock();
+                    status.main_error = None;
+                }
+                *self.main_pending_start_ms.lock() = start_ms;
+                self.spawn_main(&spec, start_ms);
             }
         }
         self.shared.set_intent(Intent::Playing);
@@ -849,23 +897,40 @@ impl RustAudioEngine {
 
     pub fn stop(&self) {
         self.cancel_main();
+        *self.main_pending_start_ms.lock() = 0;
+        {
+            let mut status = self.shared.status.lock();
+            status.main_error = None;
+        }
         {
             let mut mixer = self.shared.mixer.lock();
             mixer.main.clear();
             mixer.main.position_ms = 0.0;
+            mixer.main.duration_ms = 0;
+            self.shared.main_generation.fetch_add(1, Ordering::SeqCst);
         }
         self.shared.set_intent(Intent::Idle);
     }
 
     pub fn seek_ms(&self, position_ms: i64) {
+        let position_ms = position_ms.max(0) as u64;
+        *self.main_pending_start_ms.lock() = position_ms;
         let spec = self.main_source.lock().clone();
-        if let Some(spec) = spec {
-            self.cancel_main();
-            {
-                let mut status = self.shared.status.lock();
-                status.main_error = None;
-            }
-            self.spawn_main(&spec, position_ms.max(0) as u64);
+        let Some(spec) = spec else { return };
+        self.cancel_main();
+        let playing = {
+            let mut status = self.shared.status.lock();
+            status.main_error = None;
+            status.intent == Intent::Playing
+        };
+        if playing {
+            self.spawn_main(&spec, position_ms);
+        } else {
+            // While paused, just move the deck's clock; the decoder starts on play().
+            let mut mixer = self.shared.mixer.lock();
+            mixer.main.clear();
+            mixer.main.position_ms = position_ms as f64;
+            self.shared.main_generation.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -1178,6 +1243,62 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert!(heard_audio, "expected audible samples");
         assert!(position > 450.0 && position < 700.0, "position was {position}");
+    }
+
+    #[test]
+    fn paused_load_is_lazy_and_plays_on_first_play() {
+        let path = std::env::temp_dir().join(format!("spotube-engine-lazy-{}.wav", std::process::id()));
+        write_wav(&path, 48_000, 48_000 * 4);
+        let engine = RustAudioEngine::new();
+        engine.load(path.to_string_lossy().to_string(), "PROGRESSIVE".to_string(), 0, false);
+        thread::sleep(Duration::from_millis(200));
+        let before = engine.snapshot();
+        assert!(before.paused, "expected paused: {before:?}");
+        assert_eq!(before.position_ms, 0);
+
+        engine.play();
+        thread::sleep(Duration::from_millis(500));
+        let after = engine.snapshot();
+        let _ = std::fs::remove_file(&path);
+        assert!(after.playing, "expected playing on first play: {after:?}");
+        assert!(after.error.is_none(), "unexpected error: {after:?}");
+        assert!(after.position_ms > 100, "position did not advance: {after:?}");
+    }
+
+    #[test]
+    fn paused_load_does_not_touch_the_source() {
+        let missing = std::env::temp_dir().join(format!("spotube-engine-missing-{}.wav", std::process::id()));
+        let _ = std::fs::remove_file(&missing);
+        let engine = RustAudioEngine::new();
+        engine.load(missing.to_string_lossy().to_string(), "PROGRESSIVE".to_string(), 0, false);
+        thread::sleep(Duration::from_millis(300));
+        let snap = engine.snapshot();
+        assert!(snap.paused && snap.error.is_none(), "paused load opened source: {snap:?}");
+    }
+
+    #[test]
+    fn play_retries_after_a_decoder_error() {
+        let path = std::env::temp_dir().join(format!("spotube-engine-retry-{}.wav", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let engine = RustAudioEngine::new();
+        engine.load(path.to_string_lossy().to_string(), "PROGRESSIVE".to_string(), 0, false);
+        engine.play();
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut failed = engine.snapshot();
+        while failed.error.is_none() && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+            failed = engine.snapshot();
+        }
+        assert!(failed.error.is_some(), "expected the missing file to fail: {failed:?}");
+
+        write_wav(&path, 48_000, 48_000 * 2);
+        engine.play();
+        thread::sleep(Duration::from_millis(500));
+        let retried = engine.snapshot();
+        let _ = std::fs::remove_file(&path);
+        assert!(retried.error.is_none(), "retry kept stale error: {retried:?}");
+        assert!(retried.playing, "expected playback after retry: {retried:?}");
+        assert!(retried.position_ms > 100, "position did not advance after retry: {retried:?}");
     }
 }
 

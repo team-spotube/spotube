@@ -21,7 +21,7 @@ ebur128 = "0.1.11"
 # decoder->mixer queues, and a pure-Rust AAC decoder (AAC-LC / HE-AAC / HE-AAC v2; symphonia's
 # own lacks SBR). Mobile targets compile only a UniFFI stub, so these stay desktop-only.
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
-cpal = "0.16.0"
+cpal = { version = "0.18.2", features = ["pulseaudio"] }
 crossbeam-channel = "0.5.15"
 ureq = "3.6.0"
 aac-decoder-symphonia = "0.0.2"
