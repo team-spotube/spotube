@@ -1,0 +1,4 @@
+# Pinned to match CI: Gobley 0.3.7 reads Cargo's build-script `output` file,
+# which Cargo 1.100 (Rust 1.100) no longer writes (it lives in `run/stdout`).
+[toolchain]
+channel = "1.99.1"

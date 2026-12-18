@@ -25,6 +25,7 @@ import org.jetbrains.compose.reload.gradle.ComposeHotRun
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.gradle.api.tasks.Copy
 import org.spotube.gradle.DownloadLinuxGtkBundleTask
+import org.spotube.gradle.DownloadVlcEqualizerPluginTask
 import org.spotube.gradle.GitCliffContextTask
 import org.spotube.gradle.RenderPackagingTask
 import java.io.FileInputStream
@@ -169,6 +170,18 @@ vlcjBundler {
     packageName = "$bundleId.core.generated"   // choose a different package
     objectName = "VLCBundleLoaderGenerated"               // or rename the object
     bundleVlc = !isLinuxHost || bundleForAppImage
+}
+
+// vlcj-bundler 0.2.1 omits VLC's equalizer audio filter (`libequalizer_plugin`) from its allowlist.
+// Merge it into the bundled resources root on Windows/macOS so libVLC's equalizer actually runs.
+val downloadVlcEqualizerPlugin = tasks.register<DownloadVlcEqualizerPluginTask>("downloadVlcEqualizerPlugin") {
+    outputDir.set(layout.buildDirectory.dir("vlc-equalizer-plugin"))
+}
+val assembleVlcResources = tasks.register<Sync>("assembleVlcResources") {
+    from(vlcjBundler.vlcNativesDirectory)
+    from(downloadVlcEqualizerPlugin.flatMap { it.outputDir })
+    exclude("**/.complete")
+    into(layout.buildDirectory.dir("vlc-resources"))
 }
 
 // GTK 3 + WebKitGTK for the AppImage (see DownloadLinuxGtkBundleTask in buildSrc)
@@ -489,7 +502,11 @@ nucleus.application {
         licenseFile = project.file("../LICENSE")
 
         appResourcesRootDir.set(
-            if (bundleForAppImage) assembleAppImageResources.map { layout.buildDirectory.dir("appimage-resources").get() } else vlcjBundler.vlcNativesDirectory
+            when {
+                bundleForAppImage -> assembleAppImageResources.map { layout.buildDirectory.dir("appimage-resources").get() }
+                !isLinuxHost -> assembleVlcResources.map { layout.buildDirectory.dir("vlc-resources").get() }
+                else -> vlcjBundler.vlcNativesDirectory
+            }
         )
 
         targetFormats(

@@ -45,12 +45,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.WindowPlacement
 import org.spotube.spotube.core.systemtray.SystemTrayService
+import org.spotube.spotube.core.ui.theming.isLightAppearance
 import org.spotube.spotube.modules.settings.SettingsProvider
 import org.spotube.spotube.resources.iconsax.FluentDismiss
 import org.spotube.spotube.resources.iconsax.FluentMaximize
 import org.spotube.spotube.resources.iconsax.FluentMinus
 import org.spotube.spotube.resources.iconsax.FluentSquareMultiple
 import org.spotube.spotube.resources.iconsax.Iconsax
+import dev.nucleusframework.window.NucleusDecoratedWindowTheme
 import dev.nucleusframework.window.WindowControls
 import dev.nucleusframework.window.WindowControlsRenderer
 import dev.nucleusframework.window.WindowDoubleClickAction
@@ -95,10 +97,16 @@ actual fun ApplicationMainBar(
             separatorColor = if (transparent) Color.Transparent else null,
             modifier = Modifier.fillMaxWidth()
         )
-        LocalWindowScope.current.WindowControls(
-            modifier = Modifier.align(Alignment.TopEnd).heightIn(max = 48.dp).zIndex(1f),
-            renderer = WindowControlsRenderer.Platform, // default
-        )
+        // Nucleus defaults LocalIsDarkTheme to true and LocalTitleBarStyle to its dark style,
+        // which draws white caption glyphs. Follow the app's actual appearance so the Windows
+        // controls (which pick glyph color from LocalIsDarkTheme) stay visible on light chrome.
+        val isLight = isLightAppearance()
+        NucleusDecoratedWindowTheme(isDark = !isLight) {
+            LocalWindowScope.current.WindowControls(
+                modifier = Modifier.align(Alignment.TopEnd).heightIn(max = 48.dp).zIndex(1f),
+                renderer = WindowControlsRenderer.Platform, // default
+            )
+        }
     }
 }
 
