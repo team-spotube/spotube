@@ -145,6 +145,13 @@ sealed interface QueueCollectionEntry {
     data object SavedTracks : QueueCollectionEntry {
         override val id: String = "saved_tracks"
     }
+
+    /** The song list of the Jam room this device is in, played on this device only. */
+    @Serializable
+    @SerialName("jam")
+    data object Jam : QueueCollectionEntry {
+        override val id: String = "jam"
+    }
 }
 
 @Serializable

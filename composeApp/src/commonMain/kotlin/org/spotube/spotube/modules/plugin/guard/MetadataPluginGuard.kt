@@ -44,8 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composeunstyled.Text
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.modules.home.HomeAppBar
 import org.spotube.spotube.core.ui.component.LoginRequiredDisplay
 import org.spotube.spotube.modules.plugin.MetadataAuthViewModel
+import org.spotube.spotube.modules.plugin.PluginManager
+import org.spotube.spotube.modules.plugin.components.PluginPermissionDialog
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import org.spotube.spotube.resources.iconsax.Iconsax
@@ -65,6 +68,12 @@ import org.spotube.spotube.modules.tutorial.pluginTutorialTarget
 import org.spotube.millennium.theme.MillenniumTheme
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.no_metadata_plugin_action_install
+import spotube.composeapp.generated.resources.no_metadata_plugin_action_other
+import spotube.composeapp.generated.resources.no_metadata_plugin_description_quick
+import spotube.composeapp.generated.resources.no_metadata_plugin_login_busy
+import spotube.composeapp.generated.resources.no_metadata_plugin_login_spotify
+import spotube.composeapp.generated.resources.no_metadata_plugin_login_youtube_music
+import spotube.composeapp.generated.resources.no_metadata_plugin_quick_error
 import spotube.composeapp.generated.resources.no_metadata_plugin_action_local
 import spotube.composeapp.generated.resources.no_metadata_plugin_local_hint
 import spotube.composeapp.generated.resources.no_metadata_plugin_action_select
@@ -83,11 +92,13 @@ import spotube.composeapp.generated.resources.no_metadata_plugin_title
  * @param backButton whether the placeholder's top bar shows a back button (for pushed screens).
  * @param requireLogin also swap [content] for a friendly sign-in prompt while the plugin needs an
  * account and the user isn't signed in (for screens that only make sense when logged in).
+ * @param homeBar whether the placeholder shows Home's top bar (with the room banner) instead of a plain one.
  * @param showTopBar false when the host screen already draws its own app bar (e.g. Library tabs).
  */
 @Composable
 fun MetadataPluginGuard(
     backButton: Boolean = false,
+    homeBar: Boolean = false,
     showTopBar: Boolean = true,
     requireLogin: Boolean = false,
     viewModel: MetadataPluginGuardViewModel = koinViewModel(),
@@ -96,6 +107,7 @@ fun MetadataPluginGuard(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
+    val quick by viewModel.quickLogin.collectAsStateWithLifecycle()
 
     when (val s = state) {
         is MetadataPluginGuardState.Available ->
@@ -123,7 +135,12 @@ fun MetadataPluginGuard(
         is MetadataPluginGuardState.Missing -> NoMetadataPluginScreen(
             hasInstalledPlugins = s.hasInstalledPlugins,
             backButton = backButton,
+            homeBar = homeBar,
             showTopBar = showTopBar,
+            quick = quick,
+            onQuickLogin = viewModel::quickLogin,
+            onConfirmInstall = viewModel::confirmInstall,
+            onDismissInstall = viewModel::dismissInstall,
             onOpenPlugins = viewModel::openPlugins,
             onOpenLocalTracks = viewModel::openLocalTracks)
     }
@@ -133,15 +150,36 @@ fun MetadataPluginGuard(
 private fun NoMetadataPluginScreen(
     hasInstalledPlugins: Boolean,
     backButton: Boolean,
+    homeBar: Boolean,
     showTopBar: Boolean,
+    quick: QuickLoginState,
+    onQuickLogin: (QuickLoginOption) -> Unit,
+    onConfirmInstall: () -> Unit,
+    onDismissInstall: () -> Unit,
     onOpenPlugins: () -> Unit,
     onOpenLocalTracks: () -> Unit
 ) {
+    val quickStart = quick.options.isNotEmpty()
+    quick.pending?.let { pending ->
+        PluginPermissionDialog(
+            pluginInfo = pending.entry,
+            title = pending.title,
+            message = pending.message,
+            confirmLabel = pending.confirmLabel,
+            existingPlugin = pending.existingEntry,
+            permissions = pending.permissions,
+            logoPath = quick.pendingLogoPath,
+            onConfirm = if (pending.kind != PluginManager.InstallPromptKind.INFO && pending.confirmLabel != null) onConfirmInstall else null,
+            isConfirming = quick.isConfirming,
+            onDismiss = onDismissInstall)
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .appBackground()) {
-        if (showTopBar) ApplicationMainBar(backButton = backButton)
+        if (showTopBar) {
+            if (homeBar) HomeAppBar() else ApplicationMainBar(backButton = backButton)
+        }
 
         Box(
             modifier = Modifier
@@ -167,13 +205,34 @@ private fun NoMetadataPluginScreen(
 
                 Text(
                     text = stringResource(
-                        if (hasInstalledPlugins) Res.string.no_metadata_plugin_description_select
+                        if (quickStart) Res.string.no_metadata_plugin_description_quick
+                        else if (hasInstalledPlugins) Res.string.no_metadata_plugin_description_select
                         else Res.string.no_metadata_plugin_description_install),
                     style = AppTheme.typography.bodyMedium,
                     color = AppTheme.colors.onSurfaceVariant,
                     textAlign = TextAlign.Center)
 
-                if (!hasInstalledPlugins) {
+                quick.options.forEach { option ->
+                    MillenniumButton(
+                        onClick = { onQuickLogin(option) },
+                        enabled = !quick.isBusy && !quick.isConfirming,
+                        style = MillenniumButtonStyle.Primary,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(
+                            if (quick.isBusy) Res.string.no_metadata_plugin_login_busy
+                            else if (option.service == QuickLoginService.Spotify) Res.string.no_metadata_plugin_login_spotify
+                            else Res.string.no_metadata_plugin_login_youtube_music))
+                    }
+                }
+                if (quick.hasError) {
+                    Text(
+                        text = stringResource(Res.string.no_metadata_plugin_quick_error),
+                        style = AppTheme.typography.labelMedium,
+                        color = AppTheme.colors.error,
+                        textAlign = TextAlign.Center)
+                }
+
+                if (!hasInstalledPlugins && !quickStart) {
                     MillenniumCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Step(1, Res.string.no_metadata_plugin_step_discover)
@@ -185,7 +244,7 @@ private fun NoMetadataPluginScreen(
 
                 MillenniumButton(
                     onClick = onOpenPlugins,
-                    style = MillenniumButtonStyle.Primary,
+                    style = if (quickStart) MillenniumButtonStyle.Secondary else MillenniumButtonStyle.Primary,
                     modifier = Modifier.pluginTutorialTarget(PluginTutorialTarget.OPEN_PLUGINS_BUTTON)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -196,7 +255,8 @@ private fun NoMetadataPluginScreen(
                             modifier = Modifier.size(18.dp))
                         Text(
                             stringResource(
-                                if (hasInstalledPlugins) Res.string.no_metadata_plugin_action_select
+                                if (quickStart) Res.string.no_metadata_plugin_action_other
+                                else if (hasInstalledPlugins) Res.string.no_metadata_plugin_action_select
                                 else Res.string.no_metadata_plugin_action_install))
                     }
                 }

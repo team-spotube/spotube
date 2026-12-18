@@ -130,7 +130,6 @@ class AppShortcuts(
     }
 
     fun perform(action: ShortcutAction) {
-        val isJamGuest = jamRoomService.role.value == JamRole.Guest
         when (action) {
             ShortcutAction.PlayPause -> scope.launch {
                 if (audioPlayer.playerStateFlow.value == PlayerState.PLAYING) {
@@ -139,20 +138,20 @@ class AppShortcuts(
                     audioPlayer.play()
                 }
             }
-            ShortcutAction.Next -> if (!isJamGuest) scope.launch { audioPlayer.skipToNext() }
-            ShortcutAction.Previous -> if (!isJamGuest) scope.launch { audioPlayer.skipToPrevious() }
-            ShortcutAction.SeekForward -> if (!isJamGuest) seekBy(SEEK_FRACTION)
-            ShortcutAction.SeekBackward -> if (!isJamGuest) seekBy(-SEEK_FRACTION)
+            ShortcutAction.Next -> scope.launch { audioPlayer.skipToNext() }
+            ShortcutAction.Previous -> scope.launch { audioPlayer.skipToPrevious() }
+            ShortcutAction.SeekForward -> seekBy(SEEK_FRACTION)
+            ShortcutAction.SeekBackward -> seekBy(-SEEK_FRACTION)
             ShortcutAction.VolumeUp -> scope.launch {
                 audioPlayer.setVolume((audioPlayer.volumeFlow.value + VOLUME_STEP).coerceIn(0f, 1f))
             }
             ShortcutAction.VolumeDown -> scope.launch {
                 audioPlayer.setVolume((audioPlayer.volumeFlow.value - VOLUME_STEP).coerceIn(0f, 1f))
             }
-            ShortcutAction.ToggleShuffle -> if (!isJamGuest) scope.launch {
+            ShortcutAction.ToggleShuffle -> scope.launch {
                 audioPlayer.shuffle(!audioPlayer.shuffleModeFlow.value)
             }
-            ShortcutAction.ToggleLoop -> if (!isJamGuest) scope.launch {
+            ShortcutAction.ToggleLoop -> scope.launch {
                 audioPlayer.loop(audioPlayer.loopStateFlow.value.next())
             }
             ShortcutAction.OpenSettings -> navigationCommands.navigateTo(Routes.Settings)

@@ -153,62 +153,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
             .fillMaxSize()
             .appBackground()
     ) {
-        ApplicationMainBar(
-            backButton = false,
-            title = {
-                if (isSmallScreen) {
-                    Text(
-                        "Spotube",
-                        style = AppTheme.typography.headlineLarge.copy(
-                            fontFamily = FontFamily(
-                                listOf(Font(Res.font.cookie_regular, weight = FontWeight.Normal))
-                            )
-                        ),
-                        color = AppTheme.colors.onSurface
-                    )
-                } else {
-                    Text(stringResource(Res.string.home_title_browse))
-                }
-
-            },
-            actions = {
-                if (isSmallScreen) {
-                    MillenniumIconButton(
-                        onClick = { navigationCommands.navigateTo(Routes.Devices) },
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxMirrorScreenRegular,
-                            contentDescription = stringResource(Res.string.devices_title)
-                        )
-                    }
-                    MillenniumIconButton(
-                        onClick = { navigationCommands.navigateTo(Routes.Jam) },
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxSoundTwotone,
-                            contentDescription = stringResource(Res.string.jam_screen_title)
-                        )
-                    }
-                    val supportLabel = stringResource(Res.string.support_button_label)
-                    MillenniumIconButton(
-                        onClick = openSupport,
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxHeart2,
-                            contentDescription = supportLabel
-                        )
-                    }
-                }
-            })
-        if (isSmallScreen) {
-            ConnectStatusBanner(
-                onOpenRemote = { navigationCommands.navigateTo(Routes.RemoteControl) },
-                onOpenJam = { navigationCommands.navigateTo(Routes.Jam) }
-            )
-        }
+        HomeAppBar()
         Box(
             modifier = Modifier
                 .fillMaxSize()

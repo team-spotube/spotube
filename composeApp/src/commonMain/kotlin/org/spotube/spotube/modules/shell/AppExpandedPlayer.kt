@@ -199,9 +199,6 @@ fun AppExpandedPlayer(
 ) {
     val playerUiState = rememberPlayerUiState(audioPlayer, audioPlayerQueue)
     val jamRoomService: JamRoomService = koinInject()
-    val isJamGuest by jamRoomService.role
-        .map { it == JamRole.Guest }
-        .collectAsStateWithLifecycle(initialValue = false)
     val scope = rememberCoroutineScope()
     val downloadsViewModel: DownloadsViewModel = koinViewModel()
     val navigationCommands: NavigationCommands = koinInject()
@@ -265,22 +262,18 @@ fun AppExpandedPlayer(
     }
 
     fun onSkipPrevious() {
-        if (isJamGuest) return
         scope.launch { audioPlayer.skipToPrevious() }
     }
 
     fun onSkipNext() {
-        if (isJamGuest) return
         scope.launch { audioPlayer.skipToNext() }
     }
 
     fun onShuffleToggle() {
-        if (isJamGuest) return
         scope.launch { audioPlayer.shuffle(!playerUiState.isShuffling) }
     }
 
     fun onLoopToggle() {
-        if (isJamGuest) return
         scope.launch { audioPlayer.loop(playerUiState.loopState.next()) }
     }
 
@@ -306,6 +299,14 @@ fun AppExpandedPlayer(
     LaunchedEffect(playerOptionsUiState.isMoreOptionsSheetOpen) {
         if (playerOptionsUiState.isMoreOptionsSheetOpen) {
             moreOptionsSheetState.animateTo(SheetDetent.FullyExpanded)
+        }
+    }
+
+    // A finished download whose file was deleted since must not keep saying "Downloaded".
+    LaunchedEffect(playerOptionsUiState.isMoreOptionsSheetOpen, currentDownload?.id, currentDownload?.status) {
+        val download = currentDownload ?: return@LaunchedEffect
+        if (playerOptionsUiState.isMoreOptionsSheetOpen && download.status == DownloadStatus.Completed) {
+            downloadsViewModel.verifyCompleted(download.id)
         }
     }
 
@@ -371,7 +372,16 @@ fun AppExpandedPlayer(
                             onClick = {
                                 when (status) {
                                     DownloadStatus.Completed -> scope.launch {
-                                        snackbarHostState.showSnackbar(getString(Res.string.player_download_already_downloaded))
+                                        if (downloadsViewModel.verifyCompleted(download.id)) {
+                                            snackbarHostState.showSnackbar(getString(Res.string.player_download_already_downloaded))
+                                        } else {
+                                            // The file is gone: download it again.
+                                            currentTrack?.let { track ->
+                                                downloadsViewModel.downloadTrack(track)
+                                                snackbarHostState.showSnackbar(
+                                                    getString(Res.string.player_download_started, track.title))
+                                            }
+                                        }
                                     }
 
                                     is DownloadStatus.Failed, DownloadStatus.Cancelled -> {
@@ -591,7 +601,6 @@ fun AppExpandedPlayer(
                 ) {
                     MillenniumIconButton(
                         onClick = ::onShuffleToggle,
-                        enabled = !isJamGuest,
                         style = MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(
@@ -602,7 +611,6 @@ fun AppExpandedPlayer(
                     }
                     MillenniumIconButton(
                         onClick = ::onSkipPrevious,
-                        enabled = !isJamGuest,
                         style = MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(Iconsax.IconsaxPrevious, contentDescription = stringResource(Res.string.player_previous_content_description))
@@ -620,14 +628,12 @@ fun AppExpandedPlayer(
                     }
                     MillenniumIconButton(
                         onClick = ::onSkipNext,
-                        enabled = !isJamGuest,
                         style = MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(Iconsax.IconsaxNext, contentDescription = stringResource(Res.string.player_next_content_description))
                     }
                     MillenniumIconButton(
                         onClick = ::onLoopToggle,
-                        enabled = !isJamGuest,
                         style = MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(

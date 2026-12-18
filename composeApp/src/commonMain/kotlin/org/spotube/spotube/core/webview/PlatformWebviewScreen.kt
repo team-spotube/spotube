@@ -26,6 +26,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,7 +46,12 @@ import androidx.compose.ui.draw.clipToBounds
 import org.spotube.spotube.core.ui.theming.AppTheme
 
 import com.composeunstyled.Text
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -209,35 +219,25 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
                                 )
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .padding(horizontal = 4.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(AppTheme.colors.surfaceVariant.copy(alpha = 0.5f))
-                                .border(
-                                    BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f)),
-                                    RoundedCornerShape(18.dp)),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            BasicTextField(
-                                value = state.lastLoadedUrl ?: "",
-                                onValueChange = {}, // Read-only
-                                readOnly = true,
-                                singleLine = true,
-                                textStyle = AppTheme.typography.bodyMedium.copy(
-                                    color = AppTheme.colors.onSurface,
-                                    textAlign = TextAlign.Start
-                                ),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                                    .wrapContentHeight(Alignment.CenterVertically)
-                            )
-                        }
+                        Text(
+                            text = stringResource(
+                                if (webViewController.showsAddress) Res.string.webview_plugin_title
+                                else Res.string.settings_support_feedback_title),
+                            color = AppTheme.colors.onSurface,
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                        )
                     }
                 }
         )
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        // Keeps the page clear of the gesture bar, the keyboard and a notch in landscape; the top bar owns the status bar.
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .clipToBounds()
+        ) {
             WebView(
                 state = state,
                 modifier = Modifier.fillMaxSize(),
@@ -246,6 +246,32 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
                 onCreated = { webView ->
                     navigator.evaluateJavaScript(bridgeBootstrapScript)
                 })
+            // Shown while a form page that closes itself (feedback form) counts down after a submit.
+            val closeCountdown by webViewController.closeCountdown.collectAsState()
+            CloseCountdownBanner(closeCountdown, Modifier.align(Alignment.TopEnd))
+        }
+    }
+}
+
+/** Slides in while a self-closing page (the feedback form) counts down after a submit. */
+@Composable
+private fun CloseCountdownBanner(seconds: Int?, modifier: Modifier) {
+    AnimatedVisibility(
+        visible = seconds != null,
+        modifier = modifier.padding(top = 10.dp),
+        enter = slideInHorizontally { it },
+        exit = slideOutHorizontally { it }
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
+                .background(AppTheme.colors.primary)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = stringResource(Res.string.webview_form_closing_countdown, seconds ?: 0),
+                color = AppTheme.colors.onPrimary
+            )
         }
     }
 }

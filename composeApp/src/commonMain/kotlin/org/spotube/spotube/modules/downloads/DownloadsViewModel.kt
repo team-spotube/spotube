@@ -96,6 +96,9 @@ class DownloadsViewModel(
         }
     }
 
+    /** See [DownloadManager.verifyCompleted]. */
+    suspend fun verifyCompleted(id: String): Boolean = downloadManager.verifyCompleted(id)
+
     fun cancel(id: String) {
         downloadManager.cancel(id)
     }

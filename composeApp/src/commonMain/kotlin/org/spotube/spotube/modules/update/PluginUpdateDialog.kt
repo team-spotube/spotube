@@ -17,7 +17,8 @@
 
 package org.spotube.spotube.modules.update
 
-import org.spotube.millennium.composables.MillenniumAlertDialog
+import org.spotube.spotube.core.ui.component.UnfoldAlertDialog
+import org.spotube.spotube.core.ui.component.AppMarkdown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,7 +31,6 @@ import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.mikepenz.markdown.m3.Markdown
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
@@ -53,7 +53,7 @@ fun PluginUpdateDialog(
     onDismiss: () -> Unit,
     onIgnore: () -> Unit,
     onUpdate: () -> Unit) {
-    MillenniumAlertDialog(
+    UnfoldAlertDialog(
         visible = true,
         onDismissRequest = onDismiss,
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
@@ -70,7 +70,7 @@ fun PluginUpdateDialog(
         content = {
             if (update.info.releaseNotes.isNotBlank()) {
                 SelectionContainer {
-                    Markdown(content = update.info.releaseNotes)
+                    AppMarkdown(content = update.info.releaseNotes)
                 }
             } else {
                 Text(stringResource(Res.string.plugin_update_dialog_no_notes))

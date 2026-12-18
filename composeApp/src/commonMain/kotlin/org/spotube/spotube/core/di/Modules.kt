@@ -95,6 +95,7 @@ import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
 import org.spotube.spotube.modules.search.SearchRepository
 import org.spotube.spotube.modules.search.SearchScreenViewModel
+import org.spotube.spotube.modules.update.AppUpdateInstaller
 import org.spotube.spotube.modules.update.AppUpdateService
 import org.spotube.spotube.modules.update.PluginUpdateService
 import org.spotube.spotube.modules.settings.SettingsProvider
@@ -223,7 +224,7 @@ val sharedModules = module {
     }
 
     // Updates
-    single { AppUpdateService(get(), get()) } withOptions { createdAtStart() }
+    single { AppUpdateService(get(), get(), getOrNull<AppUpdateInstaller>()) } withOptions { createdAtStart() }
     single { PluginUpdateService(get(), get()) } withOptions { createdAtStart() }
     // The one GitHub API client (persistent cache + rate-limit tracking) and the repositories built on it.
     single {
@@ -300,6 +301,8 @@ val sharedModules = module {
     viewModel {
         JamViewModel(
             jamRoomService = get(),
+            audioPlayer = get(),
+            audioPlayerQueue = get(),
             shareService = get(),
             settingsProvider = get())
     }
@@ -356,11 +359,7 @@ val sharedModules = module {
     single { RemotePlaybackController(get(), get(), get(), get(), get()) }
     single { AppShortcuts(get(), get(), get()) }
     singleOf(::JamRoomClient)
-    single {
-        JamRoomService(
-            get(), get(), get(), get(), get(), get(), get(),
-            evictCachedAudio = get<CacheManager>()::invalidateCacheEntry)
-    }
+    single { JamRoomService(get(), get(), get(), get()) }
     singleOf(::AudioPlayerQueueRepository) { bind<QueueStateRepository>() }
     single<AudioPlayerQueue> {
         DeviceAudioPlayerQueue(get(), get(), get(), get(), get())
@@ -379,7 +378,7 @@ val sharedModules = module {
     single { TrackAnalysisService(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
     single { NormalizationService(get(), get(), get(), get()) } withOptions { createdAtStart() }
     single {
-        CrossfadeService(get(), get(), jamActive = get<JamRoomService>().role.map { it != null }, hints = get<TrackAnalysisService>())
+        CrossfadeService(get(), get(), hints = get<TrackAnalysisService>())
     } withOptions { createdAtStart() }
     single { NowPlayingDisplay(get(), get(), get()) }
 

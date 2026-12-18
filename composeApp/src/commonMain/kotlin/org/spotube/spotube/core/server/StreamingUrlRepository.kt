@@ -105,12 +105,26 @@ class StreamingUrlRepository(
         trackId: String,
         forceRefresh: Boolean = false
     ): StreamInfo? {
-        val queueEntry = audioPlayerQueue.queueFlow.value.firstOrNull {
+        // getQueue(), not queueFlow.value: after a cold start the player asks for the restored
+        // queue's track right after it is loaded, before the queueFlow combine has caught up, and
+        // a "not in the queue" 404 is fatal to ExoPlayer.
+        val queueEntry = audioPlayerQueue.getQueue().firstOrNull {
             it is QueueEntry.StreamingTrack && it.track.id == trackId
         } as QueueEntry.StreamingTrack?
 
         if (queueEntry == null) {
             logger.v { "Track $trackId is not present in current queue" }
+            val queue = audioPlayerQueue.getQueue()
+            PlayTrace.log(
+                "resolve: $trackId NOT IN QUEUE (size=${queue.size} " +
+                    "kinds=${queue.take(3).joinToString { entry ->
+                        when (entry) {
+                            is QueueEntry.StreamingTrack -> "stream:${entry.track.id}"
+                            is QueueEntry.LocalTrack -> "local:${entry.url}"
+                            else -> "other"
+                        }
+                    }})"
+            )
             return null
         }
         return resolveStreamInfo(queueEntry.track, forceRefresh)
@@ -139,8 +153,13 @@ class StreamingUrlRepository(
             }
         if (audioPlugin == null) {
             logger.w { "No audio plugin selected while resolving stream for track $trackId" }
+            PlayTrace.log("resolve: $trackId NO AUDIO PLUGIN after waiting")
             return null
         }
+        PlayTrace.log(
+            "resolve: $trackId plugin=${audioPlugin.pluginId} forceRefresh=$forceRefresh " +
+                "prefs=${preferredFormat.codec}/${preferredFormat.container} $preferredQuality"
+        )
         logger.i {
             "[Resolve $trackId] '${track.title}' plugin=${audioPlugin.pluginId} forceRefresh=$forceRefresh " +
                 "prefs: format=${preferredFormat.codec}/${preferredFormat.container} quality=$preferredQuality " +
@@ -255,6 +274,7 @@ class StreamingUrlRepository(
                 }
             }.getOrElse { throwable ->
                 logger.w(throwable) { "Failed to resolve audio stream for track $trackId using matched source" }
+                PlayTrace.log("resolve: $trackId cached source threw: $throwable")
                 null
             }
 
@@ -280,13 +300,16 @@ class StreamingUrlRepository(
             }
         }.getOrElse { throwable ->
             logger.w(throwable) { "Failed to resolve audio stream for track $trackId" }
+            PlayTrace.log("resolve: $trackId getStreamsByTrack THREW: $throwable")
             return null
         }
 
         if (sources.isEmpty()) {
             logger.w { "No stream candidates found for track $trackId" }
+            PlayTrace.log("resolve: $trackId no candidates (sources=0, plugin=${audioPlugin.pluginId})")
             return null
         }
+        PlayTrace.log("resolve: $trackId got ${sources.size} source(s) from plugin")
 
         cacheAlternatives(trackId, sources, audioPlugin.pluginId)
 
@@ -309,16 +332,24 @@ class StreamingUrlRepository(
             }
         }.getOrElse { throwable ->
             logger.w(throwable) { "Failed to resolve audio stream for track $trackId" }
+            PlayTrace.log("resolve: $trackId stream extraction THREW: $throwable")
             return null
         }
 
         if (stream == null) {
             logger.w { "No stream candidates found for track $trackId" }
+            PlayTrace.log("resolve: $trackId plugin returned no stream")
             return null
         }
 
         logger.d { "Resolved stream for track $trackId via track lookup" }
         val resolvedStream = select(stream, "track lookup -> ${stream.id}")
+        if (resolvedStream == null) {
+            PlayTrace.log(
+                "resolve: $trackId no candidate matched prefs " +
+                    "(offered ${stream.streams.size}: ${stream.streams.joinToString { it.describeForLog() }})"
+            )
+        }
         if (resolvedStream != null) {
             val info = resolvedStream.toStreamInfo()
             if (useUrlCache) {

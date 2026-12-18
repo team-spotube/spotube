@@ -26,6 +26,8 @@ import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.media.MediaBrowseHelper
 import org.spotube.spotube.modules.library.local_tracks.media.AndroidLocalMediaDiscoveryService
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaDiscoveryService
+import org.spotube.spotube.modules.update.AndroidAppUpdateInstaller
+import org.spotube.spotube.modules.update.AppUpdateInstaller
 import org.koin.dsl.module
 
 actual val platformModules = module {
@@ -33,6 +35,7 @@ actual val platformModules = module {
     single<AudioPlayerInterface> { AudioPlayer(get<Context>()) }
     single<LocalMediaDiscoveryService> { AndroidLocalMediaDiscoveryService(get()) }
     single<ShareService> { AndroidShareService(get()) }
+    single<AppUpdateInstaller> { AndroidAppUpdateInstaller(get<Context>(), get()) }
     single {
         MediaBrowseHelper(
             pluginManager = get(),

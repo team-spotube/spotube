@@ -49,8 +49,6 @@ fun AlbumScreen(
     val jamRoomService: JamRoomService = koinInject()
     val jamActive by jamRoomService.role.map { it != null }
         .collectAsStateWithLifecycle(initialValue = false)
-    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }
-        .collectAsStateWithLifecycle(initialValue = false)
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     val savedAlbumIds by viewModel.savedAlbumIds.collectAsStateWithLifecycle()
@@ -112,7 +110,6 @@ fun AlbumScreen(
         onBulkAddToPlaylist = viewModel::showAddToPlaylistPicker,
         onBulkAddToJam = viewModel::addTracksToJam,
         isInJam = jamActive,
-        isJamGuest = isJamGuest,
         onAddToJam = viewModel::addTracksToJam,
         trailingContent = {
             AddToPlaylistPicker(

@@ -49,7 +49,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -77,16 +76,14 @@ import kotlin.time.Clock
  * WebSocket client for one jam room on the room server (https://github.com/team-spotube/jam-server, a Cloudflare
  * Durable Object per room code).
  *
- * The server keeps the host's latest queue and anchor for late joiners, routes guest
- * commands to the host and is the clock every participant syncs playback against
- * ([clock]). A dropped connection is retried with the same client id, which the
- * server treats as the same participant (a host keeps the room for a grace period).
+ * The server keeps the host's latest list for late joiners and routes guest commands to
+ * the host. A dropped connection is retried with the same client id, which the server
+ * treats as the same participant (a host keeps the room for a grace period).
  *
  * The room is billed per incoming message, and on phones every transmission wakes the
  * cellular radio for seconds, so the steady state sends almost nothing: one keep-alive
- * a minute (answered by the server runtime for free) and a clock re-sync every
- * [CLOCK_RESYNC_INTERVAL_MS]. Reconnect attempts back off to [RECONNECT_BACKOFF_MS]'s
- * last step while the network stays away.
+ * a minute (answered by the server runtime for free). Reconnect attempts back off to
+ * [RECONNECT_BACKOFF_MS]'s last step while the network stays away.
  */
 class JamRoomClient(httpClientFactory: HttpClientFactory) {
     private val log = Logger.withTag("JamRoomClient")
@@ -107,12 +104,9 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
         install(HttpTimeout) { requestTimeoutMillis = CONNECT_TIMEOUT_MS }
     }
 
-    val clock = JamClock()
-
     private var session: DefaultWebSocketSession? = null
     private var connectionJob: Job? = null
     private var reader: Deferred<String?>? = null
-    private var pingId = 0
     /** When the current socket last received anything; a silent socket is a dead one. */
     private var lastFrameAtMs = 0L
     /** The room's host as last reported by the server. */
@@ -124,7 +118,6 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
      */
     var selfId: String? = null
         private set
-    private val pongs = MutableStateFlow(0)
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -148,7 +141,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
     }
 
     /**
-     * Opens room [code] on [serverUrl] and syncs the clock. Fails with [JamRoomException]
+     * Opens room [code] on [serverUrl]. Fails with [JamRoomException]
      * when the server refuses (code taken, room not found, banned, …). Once connected,
      * drops are retried in the background until [disconnect] or a refusal.
      *
@@ -164,7 +157,6 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
         create: Boolean,
         deviceDigest: String? = null): Result<JamRoomEvent.Welcome> {
         disconnect()
-        clock.reset()
         val opener = Opener(serverUrl, code, clientKey, displayName, deviceDigest)
         val welcome = runCatching { open(opener, create) }
             .onFailure { e ->
@@ -215,11 +207,10 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
 
     fun sendQueue(queue: JamQueue) = send(ClientFrame.Queue(queue))
 
-    fun sendAnchor(anchor: JamAnchor) = send(ClientFrame.Anchor(anchor))
-
     fun sendCommand(command: JamCommand) = send(ClientFrame.Cmd(command))
 
     fun kick(participantId: String, ban: Boolean) = send(ClientFrame.Kick(participantId, ban))
+    fun transferHost(participantId: String) = send(ClientFrame.Transfer(participantId))
 
     suspend fun disconnect() {
         connectionJob?.cancel()
@@ -238,7 +229,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
     // ---------- Internals ----------
 
     /**
-     * Connects, waits for the welcome (or refusal) and syncs the clock. Returns the welcome
+     * Connects and waits for the welcome (or refusal). Returns the welcome
      * and the socket's reader, which completes with the server's refusal (if any) on close.
      */
     /** Everything needed to (re)open one room connection. */
@@ -266,11 +257,9 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
             lastFrameAtMs = now()
             _isConnected.value = true
             _connectionError.value = null
-            // Read from here on: a pong's arrival time is part of the clock measurement.
             val socketReader = scope.async { pump(socket) }
             reader = socketReader
-            syncClock(socket)
-            log.i { "Joined jam room $code as ${welcome.you} (host=${welcome.host}, rtt=${clock.rttMs}ms)" }
+            log.i { "Joined jam room $code as ${welcome.you} (host=${welcome.host})" }
             return welcome.toEvent() to socketReader
         } catch (e: Throwable) {
             runCatching { socket.close() }
@@ -288,19 +277,6 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                 else -> Unit
             }
         }
-    }
-
-    /**
-     * A burst of clock pings (playback can't sync before the clock is known); waits for
-     * their pongs, so the first sync is done when this returns.
-     */
-    private suspend fun syncClock(socket: DefaultWebSocketSession, pings: Int = INITIAL_PINGS) {
-        val target = pongs.value + pings
-        repeat(pings) {
-            ping(socket)
-            delay(PING_SPACING_MS)
-        }
-        withTimeoutOrNull(CLOCK_SYNC_TIMEOUT_MS) { pongs.first { it >= target } }
     }
 
     /**
@@ -322,15 +298,13 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
     }
 
     /**
-     * Keeps the socket alive (and NAT mappings open) with free keep-alives, gives up on a
-     * socket that has gone silent (a half-open connection never errors by itself), and
-     * re-syncs the clock now and then.
+     * Keeps the socket alive (and NAT mappings open) with free keep-alives, and gives up on a
+     * socket that has gone silent (a half-open connection never errors by itself).
      */
     private suspend fun <T> withKeepAlive(
         socket: DefaultWebSocketSession,
         block: suspend () -> T): T {
         val keeper = scope.launch {
-            var lastClockSyncMs = now()
             while (isActive) {
                 delay(KEEPALIVE_INTERVAL_MS)
                 if (now() - lastFrameAtMs > DEAD_AFTER_MS) {
@@ -340,10 +314,6 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                     return@launch
                 }
                 runCatching { socket.send(Frame.Text(KEEPALIVE_PING)) }
-                if (now() - lastClockSyncMs >= CLOCK_RESYNC_INTERVAL_MS) {
-                    lastClockSyncMs = now()
-                    runCatching { syncClock(socket, RESYNC_PINGS) }
-                }
             }
         }
         return try {
@@ -357,10 +327,6 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
     private suspend fun handle(frame: Frame): String? {
         if (frame is Frame.Text && frame.readText() == KEEPALIVE_PONG) return null
         when (val decoded = decode(frame)) {
-            is ServerFrame.Pong -> {
-                clock.addSample(decoded.c, decoded.s, now())
-                pongs.value++
-            }
             is ServerFrame.Welcome -> {
                 hostId = decoded.host
                 _events.emit(decoded.toEvent())
@@ -370,7 +336,6 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                 _events.emit(JamRoomEvent.Presence(decoded.host, decoded.participants.toParticipants(decoded.host)))
             }
             is ServerFrame.Queue -> _events.emit(JamRoomEvent.Queue(decoded.body))
-            is ServerFrame.Anchor -> _events.emit(JamRoomEvent.Anchor(decoded.body))
             is ServerFrame.Cmd -> _events.emit(JamRoomEvent.Command(decoded.from, decoded.body))
             // Sent too much too fast (a burst of skips, say): not a refusal, just reconnect.
             is ServerFrame.Error -> return decoded.code.takeIf { it != "rate_limited" }
@@ -385,10 +350,6 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
         session = null
         _connectionError.value = message
         _events.emit(JamRoomEvent.Closed(code, message))
-    }
-
-    private suspend fun ping(socket: DefaultWebSocketSession) {
-        socket.send(Frame.Text(json.encodeToString(ClientFrame.serializer(), ClientFrame.Ping(++pingId, now()))))
     }
 
     private fun send(frame: ClientFrame) {
@@ -439,12 +400,6 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
     companion object {
         const val PROTOCOL_VERSION = 1
         private const val CONNECT_TIMEOUT_MS = 10_000L
-        private const val INITIAL_PINGS = 6
-        private const val RESYNC_PINGS = 3
-        private const val PING_SPACING_MS = 100L
-        private const val CLOCK_SYNC_TIMEOUT_MS = 3_000L
-        /** Clocks drift by a few ms per minute at most; this keeps sync error well under 50 ms. */
-        private const val CLOCK_RESYNC_INTERVAL_MS = 10 * 60_000L
         /**
          * As rare as possible (each one wakes a phone's radio) while staying under the
          * 100 s idle timeout of Cloudflare's proxy. A dropped idle socket would only cost
@@ -462,17 +417,15 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
 
 /** Something that happened in the room, for [JamRoomService]. */
 sealed interface JamRoomEvent {
-    /** (Re)joined the room; carries the retained queue and anchor. */
+    /** (Re)joined the room; carries the retained list. */
     data class Welcome(
         val you: String,
         val host: String?,
         val participants: List<JamParticipant>,
-        val queue: JamQueue?,
-        val anchor: JamAnchor?) : JamRoomEvent
+        val queue: JamQueue?) : JamRoomEvent
 
     data class Presence(val host: String?, val participants: List<JamParticipant>) : JamRoomEvent
     data class Queue(val queue: JamQueue) : JamRoomEvent
-    data class Anchor(val anchor: JamAnchor) : JamRoomEvent
     data class Command(val from: String, val command: JamCommand) : JamRoomEvent
 
     /** The server ended our membership ([code]: kicked, banned, …); no retry follows. */
@@ -498,16 +451,8 @@ private fun List<WireParticipant>.toParticipants(host: String?) =
 @JsonClassDiscriminator("t")
 private sealed class ClientFrame {
     @Serializable
-    @SerialName("ping")
-    data class Ping(val id: Int, val c: Long) : ClientFrame()
-
-    @Serializable
     @SerialName("queue")
     data class Queue(val body: JamQueue) : ClientFrame()
-
-    @Serializable
-    @SerialName("anchor")
-    data class Anchor(val body: JamAnchor) : ClientFrame()
 
     @Serializable
     @SerialName("cmd")
@@ -516,6 +461,11 @@ private sealed class ClientFrame {
     @Serializable
     @SerialName("kick")
     data class Kick(val target: String, val ban: Boolean) : ClientFrame()
+
+    /** Host only: make [target] the host. A server that doesn't know it ignores it. */
+    @Serializable
+    @SerialName("transfer")
+    data class Transfer(val target: String) : ClientFrame()
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -529,14 +479,9 @@ private sealed class ServerFrame {
         val you: String,
         val host: String? = null,
         val participants: List<WireParticipant> = emptyList(),
-        val queue: JamQueue? = null,
-        val anchor: JamAnchor? = null) : ServerFrame() {
-        fun toEvent() = JamRoomEvent.Welcome(you, host, participants.toParticipants(host), queue, anchor)
+        val queue: JamQueue? = null) : ServerFrame() {
+        fun toEvent() = JamRoomEvent.Welcome(you, host, participants.toParticipants(host), queue)
     }
-
-    @Serializable
-    @SerialName("pong")
-    data class Pong(val id: Int, val c: Long, val s: Long) : ServerFrame()
 
     @Serializable
     @SerialName("presence")
@@ -545,10 +490,6 @@ private sealed class ServerFrame {
     @Serializable
     @SerialName("queue")
     data class Queue(val body: JamQueue) : ServerFrame()
-
-    @Serializable
-    @SerialName("anchor")
-    data class Anchor(val body: JamAnchor) : ServerFrame()
 
     @Serializable
     @SerialName("cmd")

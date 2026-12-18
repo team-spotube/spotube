@@ -33,7 +33,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.selection.SelectionContainer
-import com.mikepenz.markdown.m3.Markdown
+import org.spotube.spotube.core.ui.component.AppMarkdown
 import spotube.composeapp.generated.resources.plugin_support_unavailable
 import spotube.composeapp.generated.resources.plugin_action_support
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -838,7 +838,7 @@ private fun PluginSupportSection(supportText: String?, isLoading: Boolean) {
                         style = AppTheme.typography.bodySmall,
                         color = AppTheme.colors.onSurfaceVariant)
                     else -> SelectionContainer {
-                        Markdown(content = supportText)
+                        AppMarkdown(content = supportText)
                     }
                 }
             }

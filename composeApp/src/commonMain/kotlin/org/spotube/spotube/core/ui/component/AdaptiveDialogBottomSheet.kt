@@ -18,8 +18,6 @@
 package org.spotube.spotube.core.ui.component
 
 
-import org.spotube.millennium.composables.MillenniumDialog
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogClose
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import org.spotube.millennium.composables.MillenniumDialogHeader
@@ -80,7 +78,7 @@ fun AdaptiveDialogBottomSheet(
     if (isLargeScreen) {
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { shown = true }
-        MillenniumDialog(
+        UnfoldDialog(
             visible = shown,
             onDismissRequest = onDismiss,
             modifier = Modifier.safeDrawingPadding().then(modifier),
@@ -94,7 +92,7 @@ fun AdaptiveDialogBottomSheet(
                 MillenniumDialogClose(
                     contentDescription = stringResource(Res.string.common_close_dialog))
             }
-            MillenniumDialogBody { content() }
+            UnfoldDialogBody { content() }
             actions?.let { MillenniumDialogFooter(content = { it() }) }
         }
     } else {

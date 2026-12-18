@@ -18,16 +18,20 @@
 package org.spotube.spotube.media
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
-import android.os.Process
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.car.app.connection.CarConnection
 import androidx.core.app.NotificationCompat
+import androidx.lifecycle.Observer
 import androidx.media3.common.MediaItem as Media3MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -50,19 +54,24 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.modules.lyrics.LyricLineFollower
+import org.spotube.spotube.widget.WidgetTrace
+import org.spotube.spotube.widget.NowPlayingWidget
+import org.spotube.spotube.widget.LyricsWidget
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.notification_playback_channel_description
 import spotube.composeapp.generated.resources.notification_playback_channel_name
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService(), KoinComponent {
-    private var taskRemoved = false
+    private var placeholder: Notification? = null
 
 
     private val audioPlayer = inject<AudioPlayerInterface>().value as AudioPlayer
@@ -72,9 +81,17 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val lyricFollower = LyricLineFollower()
+    private val carConnection by lazy { CarConnection(this) }
+    private var lyricJob: Job? = null
+    private var lyricItemId: String? = null
+    private var lyricOriginal: MediaMetadata? = null
+
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "onCreate")
+        running = this
+        WidgetTrace.log(this, "service created")
 
         createNotificationChannel()
 
@@ -99,7 +116,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 
         // Short-lived placeholder until Media3 posts the playback notification. No localized text:
         // loading it here would block the main thread (see createNotificationChannel).
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        placeholder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Spotube")
             .setSmallIcon(R.drawable.ic_stat_spotube)
             .setContentIntent(sessionActivity)
@@ -111,11 +128,24 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         // the startForegroundService call site. Don't crash: playback keeps
         // running in-process, just without the notification until the app is
         // foregrounded and the service can start properly.
-        try {
-            startForeground(NOTIFICATION_ID, notification)
-        } catch (e: Exception) {
-            Log.w(TAG, "startForeground not allowed; continuing without notification", e)
-        }
+        ensureForeground("onCreate")
+
+        // A media app that is playing but is not a foreground service is a background service,
+        // and Android kills those: the song stops on its own, usually right after the task goes
+        // away, with nothing left on screen but the launcher's last widget frame. Media3
+        // promotes the service when playback starts, but that promotion is refused when the
+        // service was started from the background, so re-assert it on every play.
+        audioPlayer.player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                WidgetTrace.log(
+                    this@PlaybackService,
+                    "isPlaying=$isPlaying foreground=${isServiceForeground()}",
+                )
+                // Media3 leaves the foreground when playback pauses, so every play has to be able
+                // to promote the service again.
+                if (isPlaying) ensureForeground("play")
+            }
+        })
 
         librarySession =
             MediaLibrarySession.Builder(this, audioPlayer.player, LibrarySessionCallback())
@@ -123,6 +153,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
                 .build()
 
         addSession(librarySession)
+        carConnection.type.observeForever(carConnectionObserver)
 
         Log.i(TAG, "Library session created")
     }
@@ -159,20 +190,170 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession =
         librarySession
 
+    /**
+     * The widget's Play button lands here.
+     *
+     * It used to be a media-button intent, and Media3 forwards those straight to the raw ExoPlayer
+     * this session is built on: [Player.play] only sets playWhenReady and never prepares, so after
+     * the app had been swiped out of recents (the queue is restored into an *idle* player) the
+     * press set a flag and nothing played. Run the app's own play path instead: it waits for the
+     * restored queue and prepares it.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_PLAY_FROM_WIDGET) {
+            Log.i(TAG, "Play from widget")
+            WidgetTrace.log(this, "onStartCommand: ${intent?.action}")
+            serviceScope.launch {
+                runCatching { audioPlayer.play() }
+                    .onFailure { WidgetTrace.log(this@PlaybackService, "play() threw: $it") }
+            }
+            return START_STICKY
+        }
+        WidgetTrace.log(this, "onStartCommand: ${intent?.action}")
+        return super.onStartCommand(intent, flags, startId)
+    }
+
     override fun onDestroy() {
         Log.i(TAG, "onDestroy")
+        WidgetTrace.log(this, "service destroyed")
+        if (running === this) running = null
+        carConnection.type.removeObserver(carConnectionObserver)
+        stopCarLyrics()
         removeSession(librarySession)
         librarySession.release()
         super.onDestroy()
-        // Swiping the app out of recents should fully close it: Android otherwise keeps this
-        // process cached with the proxy server, jam client and every singleton still alive.
-        if (taskRemoved) Process.killProcess(Process.myPid())
     }
 
+    /**
+     * Clearing the app out of recents pauses the music — and says so.
+     *
+     * The job here used to be "survive the swipe": pause, stop the service and even kill the
+     * process, then later never stop at all. Neither is honest. Swiping away *is* a pause for the
+     * user, and the widget must show a paused song rather than the frame the launcher was left with;
+     * what must keep working is Play from the widget afterwards, which starts a fresh process on its
+     * own ([ACTION_PLAY_FROM_WIDGET]).
+     *
+     * The pause is done on the main thread, synchronously: this callback is the last thing some ROMs
+     * deliver before killing the process, so anything posted to a coroutine may never run. Pausing
+     * also writes the position for the next process to resume from
+     * ([org.spotube.spotube.core.audioplayer.AudioPlayer.play]).
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        taskRemoved = true
-        pauseAllPlayersAndStopSelf()
+        val player = audioPlayer.player
+        WidgetTrace.log(
+            this,
+            "task removed: playWhenReady=${player.playWhenReady} state=${player.playbackState} " +
+                "isPlaying=${player.isPlaying} items=${player.mediaItemCount} " +
+                "pos=${player.currentPosition} foreground=${isServiceForeground()}",
+        )
+        if (player.playWhenReady || player.isPlaying) {
+            runCatching {
+                player.pause()
+                WidgetTrace.log(this, "task removed: paused at ${player.currentPosition}ms")
+            }.onFailure { WidgetTrace.log(this, "task removed: pause failed: $it") }
+        }
+        // Repaint now while the process is still here: the launcher keeps the last widget frame,
+        // and a spinning disc over silence is what "it plays but there is no sound" looked like.
+        runCatching { NowPlayingWidget.startIfPlaced(this) }
+        runCatching { LyricsWidget.startIfPlaced(this) }
+            .onFailure { WidgetTrace.log(this, "task removed: widget repaint failed: $it") }
     }
+
+    /**
+     * Promote the service to the foreground if it is not already there.
+     *
+     * `startForeground` is idempotent, but calling it while Media3 is already showing the playback
+     * notification would replace it with the placeholder, so check first and leave Media3's own
+     * promotion alone.
+     */
+    private fun ensureForeground(reason: String) {
+        // Media3 promotes the service itself when playback starts, and calling startForeground
+        // again would replace its play/pause notification with this placeholder: only step in
+        // when the service really is not in the foreground.
+        if (isServiceForeground()) return
+        val notification = placeholder ?: return
+        try {
+            startForeground(NOTIFICATION_ID, notification)
+            WidgetTrace.log(this, "startForeground ok ($reason)")
+        } catch (e: Exception) {
+            Log.w(TAG, "startForeground not allowed; continuing without notification", e)
+            WidgetTrace.log(this, "startForeground refused ($reason): $e")
+        }
+    }
+
+    /** Whether this service is currently running in the foreground (own-process query only). */
+    @Suppress("DEPRECATION")
+    /**
+     * Android Auto's Now Playing shows only the title and artist the session publishes, so while it is
+     * projecting the line being sung takes the artist's place. Media3 builds that metadata from the
+     * current item (the player's playlist metadata is ignored), so the current item's metadata is
+     * replaced in place: ExoPlayer applies a metadata-only change without restarting playback. The
+     * phone's notification shows the line too while the car is connected.
+     */
+    private val carConnectionObserver = Observer<Int> { type ->
+        if (type == CarConnection.CONNECTION_TYPE_PROJECTION) startCarLyrics() else stopCarLyrics()
+    }
+
+    private fun startCarLyrics() {
+        if (lyricJob != null) return
+        lyricFollower.start()
+        lyricJob = serviceScope.launch {
+            launch { lyricFollower.line.collect { line -> withContext(Dispatchers.Main) { showLyric(line) } } }
+            launch {
+                lyricFollower.window.collect { rows ->
+                    withContext(Dispatchers.Main) {
+                        librarySession.notifyChildrenChanged(
+                            MediaBrowseHelper.MEDIA_ID_LYRICS, rows.size.coerceAtLeast(1), null)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopCarLyrics() {
+        lyricJob?.cancel()
+        lyricJob = null
+        lyricFollower.stop()
+        restoreLyricItem()
+    }
+
+    /** Main thread. Shows [line] as the current item's artist, or puts the real metadata back when it is null. */
+    private fun showLyric(line: String?) {
+        val player = audioPlayer.player
+        val current = player.currentMediaItem
+        if (lyricItemId != null && (line == null || lyricItemId != current?.mediaId)) restoreLyricItem()
+        if (line == null || current == null) return
+        val original = lyricOriginal.takeIf { lyricItemId == current.mediaId } ?: current.mediaMetadata
+        lyricItemId = current.mediaId
+        lyricOriginal = original
+        player.replaceMediaItem(
+            player.currentMediaItemIndex,
+            current.buildUpon()
+                .setMediaMetadata(original.buildUpon().setArtist(line).build())
+                .build())
+    }
+
+    /** Main thread. Gives the item showing a lyric its own metadata back, wherever it is in the queue now. */
+    private fun restoreLyricItem() {
+        val id = lyricItemId ?: return
+        val original = lyricOriginal ?: return
+        lyricItemId = null
+        lyricOriginal = null
+        val player = audioPlayer.player
+        for (i in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(i)
+            if (item.mediaId != id) continue
+            player.replaceMediaItem(i, item.buildUpon().setMediaMetadata(original).build())
+            break
+        }
+    }
+
+    private fun isServiceForeground(): Boolean = runCatching {
+        getSystemService(ActivityManager::class.java)
+            ?.getRunningServices(Int.MAX_VALUE)
+            ?.any { it.foreground && it.service.className == PlaybackService::class.java.name }
+            ?: false
+    }.getOrDefault(false)
 
     private inner class LibrarySessionCallback : MediaLibrarySession.Callback {
 
@@ -199,6 +380,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
                 playerCommands
             )
         }
+
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
@@ -244,7 +426,11 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             serviceScope.launch {
                 try {
                     Log.d(TAG, "onGetChildren: parentId=$parentId, page=$page, pageSize=$pageSize")
-                    val children = mediaBrowseHelper.getChildren(parentId)
+                    val children = if (parentId == MediaBrowseHelper.MEDIA_ID_LYRICS) {
+                        mediaBrowseHelper.buildLyricItems(lyricFollower.window.value)
+                    } else {
+                        mediaBrowseHelper.getChildren(parentId)
+                    }
                     val paged = if (pageSize in 1 until children.size) {
                         val start = page * pageSize
                         val end = minOf(start + pageSize, children.size)
@@ -342,6 +528,20 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
             serviceScope.launch {
                 try {
+                    val lyricId = mediaItems.singleOrNull()?.mediaId
+                        ?.takeIf { it.startsWith("${MediaBrowseHelper.MEDIA_ID_LYRICS}:") }
+                    if (lyricId != null) {
+                        // A tap on a lyric row: keep the queue and the track, jump to that line.
+                        val seekMs = lyricId.substringAfter(':').toLongOrNull()
+                        val (current, index, position) = withContext(Dispatchers.Main) {
+                            Triple(
+                                buildCurrentMediaItemList(),
+                                audioPlayer.player.currentMediaItemIndex,
+                                seekMs ?: audioPlayer.player.currentPosition)
+                        }
+                        future.set(MediaSession.MediaItemsWithStartPosition(current, index, position))
+                        return@launch
+                    }
                     handlePlaybackRequest(mediaItems, startIndex, startPositionMs)
                     val currentItems = buildCurrentMediaItemList()
                     future.set(
@@ -397,6 +597,10 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         val firstItem = mediaItems.firstOrNull()
         if (firstItem != null) {
             val mediaId = firstItem.mediaId
+            val voiceQuery = firstItem.requestMetadata.searchQuery
+            if (mediaId.isEmpty() && voiceQuery != null) {
+                if (mediaBrowseHelper.playFromSearch(voiceQuery)) return
+            }
             when {
                 mediaId.startsWith("${MediaBrowseHelper.MEDIA_ID_PLAYLIST}:") -> {
                     val playlistId = mediaId.removePrefix("${MediaBrowseHelper.MEDIA_ID_PLAYLIST}:")
@@ -454,5 +658,36 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         private const val TAG = "PlaybackService"
         private const val CHANNEL_ID = "spotube_playback"
         private const val NOTIFICATION_ID = 1
+
+        /**
+         * Sent by the home-screen widget's Play button. A custom action, not a media button: see
+         * [onStartCommand].
+         */
+        const val ACTION_PLAY_FROM_WIDGET = "org.spotube.spotube.media.PLAY_FROM_WIDGET"
+
+        /** The live service, so playback can promote it without an Intent round trip. */
+        @Volatile
+        private var running: PlaybackService? = null
+
+        /**
+         * Puts the running service into the foreground right now and reports whether it is there.
+         *
+         * Called immediately before the player is told to play. From Android 15 (API 35) up, an app
+         * may only request audio focus while it is the top app *or running a foreground service*;
+         * Media3 drops the foreground state every time playback pauses, so a Play from the widget in
+         * a background process used to ask for focus while not a foreground service at all. The
+         * request came back failed, the player still reported `isPlaying=true`, and the phone stayed
+         * silent.
+         *
+         * Doing it here, on the calling thread, closes that window: a startService round trip would
+         * land on the main looper after the player had already asked for focus.
+         */
+        fun promoteIfRunning(reason: String): Boolean {
+            val service = running ?: return false
+            return runCatching {
+                service.ensureForeground(reason)
+                service.isServiceForeground()
+            }.getOrDefault(false)
+        }
     }
 }

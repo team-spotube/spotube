@@ -18,13 +18,13 @@
 package org.spotube.spotube.modules.devices
 
 
+import org.spotube.spotube.core.ui.component.UnfoldDialog
+import org.spotube.spotube.core.ui.component.UnfoldDialogBody
 import org.spotube.millennium.composables.MillenniumDialogHeader
 import org.spotube.millennium.composables.MillenniumDialogTitle
 import org.spotube.millennium.composables.MillenniumDialogClose
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import org.spotube.spotube.core.ui.theming.AppIcon
-import org.spotube.millennium.composables.MillenniumDialog
 import org.spotube.millennium.composables.MillenniumListTile
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
@@ -94,7 +94,7 @@ fun PlayDestinationPickerHost() {
 
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    MillenniumDialog(
+    UnfoldDialog(
         visible = shown,
         onDismissRequest = controller::dismissPicker,
         modifier = Modifier.safeDrawingPadding()
@@ -103,7 +103,7 @@ fun PlayDestinationPickerHost() {
             MillenniumDialogTitle(stringResource(Res.string.devices_destination_title))
             MillenniumDialogClose()
         }
-        MillenniumDialogBody {
+        UnfoldDialogBody {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {

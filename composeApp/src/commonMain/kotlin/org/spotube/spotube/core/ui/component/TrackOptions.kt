@@ -114,16 +114,14 @@ fun TrackOptions(
     onAction: (TrackOptionsAction) -> Unit,
     onAlbumClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isInJam: Boolean = false,
-    isJamGuest: Boolean = false) {
+    isInJam: Boolean = false) {
     AdaptiveDropdownBottomSheet(
         items = buildTrackMenuItems(
             track = track,
             state = state,
             onAction = onAction,
             onAlbumClick = onAlbumClick,
-            isInJam = isInJam,
-            isJamGuest = isJamGuest),
+            isInJam = isInJam),
         trigger = { onClick ->
             MillenniumIconButton(
                 onClick = onClick,
@@ -147,8 +145,7 @@ fun TrackOptionsBottomSheet(
     onDismiss: () -> Unit,
     onAction: (TrackOptionsAction) -> Unit,
     onAlbumClick: () -> Unit,
-    isInJam: Boolean = false,
-    isJamGuest: Boolean = false) {
+    isInJam: Boolean = false) {
     val sheetState = rememberModalBottomSheetState(
         initialDetent = SheetDetent.Hidden,
         detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded)
@@ -190,8 +187,7 @@ fun TrackOptionsBottomSheet(
                         onAlbumClick()
                         dismissAnimated()
                     },
-                    isInJam = isInJam,
-                    isJamGuest = isJamGuest).forEach { item ->
+                    isInJam = isInJam).forEach { item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -272,8 +268,7 @@ internal fun buildTrackMenuItems(
     state: TrackOptionsState,
     onAction: (TrackOptionsAction) -> Unit,
     onAlbumClick: () -> Unit,
-    isInJam: Boolean = false,
-    isJamGuest: Boolean = false): List<AdaptiveMenuItem> = buildList {
+    isInJam: Boolean = false): List<AdaptiveMenuItem> = buildList {
     if (isInJam) {
         add(
             AdaptiveMenuItem(
@@ -288,36 +283,32 @@ internal fun buildTrackMenuItems(
             label = stringResource(Res.string.track_options_start_radio),
             onClick = { onAction(TrackOptionsAction.StartRadio) }))
 
-    // A guest's queue is the shared jam queue — mutating it locally is not
-    // allowed, so queue actions are replaced by "Add to Jam".
-    if (!isJamGuest) {
-        if (!state.isInQueue && !state.isCurrentlyPlaying) {
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.IconsaxNext,
-                    label = stringResource(Res.string.track_options_play_next),
-                    onClick = { onAction(TrackOptionsAction.PlayNext) }))
-        } else if (state.isInQueue && !state.isCurrentlyPlaying) {
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.IconsaxNext,
-                    label = stringResource(Res.string.track_options_move_to_next),
-                    onClick = { onAction(TrackOptionsAction.PlayNext) }))
-        }
+    if (!state.isInQueue && !state.isCurrentlyPlaying) {
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxNext,
+                label = stringResource(Res.string.track_options_play_next),
+                onClick = { onAction(TrackOptionsAction.PlayNext) }))
+    } else if (state.isInQueue && !state.isCurrentlyPlaying) {
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxNext,
+                label = stringResource(Res.string.track_options_move_to_next),
+                onClick = { onAction(TrackOptionsAction.PlayNext) }))
+    }
 
-        if (!state.isInQueue) {
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.IconsaxAddSquare,
-                    label = stringResource(Res.string.player_add_to_queue_content_description),
-                    onClick = { onAction(TrackOptionsAction.AddToQueue) }))
-        } else {
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.IconsaxMusicSquareRemove,
-                    label = stringResource(Res.string.track_options_remove_from_queue),
-                    onClick = { onAction(TrackOptionsAction.RemoveFromQueue) }))
-        }
+    if (!state.isInQueue) {
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxAddSquare,
+                label = stringResource(Res.string.player_add_to_queue_content_description),
+                onClick = { onAction(TrackOptionsAction.AddToQueue) }))
+    } else {
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxMusicSquareRemove,
+                label = stringResource(Res.string.track_options_remove_from_queue),
+                onClick = { onAction(TrackOptionsAction.RemoveFromQueue) }))
     }
 
     add(

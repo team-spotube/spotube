@@ -48,12 +48,12 @@ plugins {
 }
 
 val bundleId = "org.spotube.spotube"
-val version = "6.2.0"
+val version = "6.3.1"
 // Set to N to release <version>-beta.N (same app id, icons and name as stable); null for a plain stable release.
 // Installer metadata (packageVersion) must stay numeric, so it keeps using plain `version`.
 val betaNumber: Int? = null
 // Betas share the stable app id, so bump this for every beta: Android only updates to a higher versionCode.
-val buildNumber = 49
+val buildNumber = 74
 // Desktop icon channel; Android picks its icons via the stable/nightly product flavor. Use -Pnightly=true.
 val isNightly = providers.gradleProperty("nightly").map { it.toBoolean() }.getOrElse(false)
 val desktopIconDir = if (isNightly) "icons/nightly" else "icons/stable"
@@ -424,7 +424,13 @@ android {
         }
     }
 
-    val secretProps = localProps
+    // keystore/signing.properties is the committed fallback so every PC signs with the same key
+    // (an app only updates in place when the key matches); local.properties overrides it.
+    val secretProps = Properties().apply {
+        listOf(rootProject.file("keystore/signing.properties"), project.file("local.properties"))
+            .filter { it.exists() }
+            .forEach { file -> FileInputStream(file).use { load(it) } }
+    }
 
     signingConfigs {
         create("release") {

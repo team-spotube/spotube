@@ -47,6 +47,9 @@ import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.spotube.spotube.modules.settings.sections.normalizedForDownload
+import org.spotube.spotube.modules.settings.sections.resolveQuality
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -84,6 +87,8 @@ data class DownloadItem(
     val totalBytes: Long = 0L,
     val downloadedBytes: Long = 0L,
     val errorMessage: String? = null,
+    /** Where the finished file was saved (path or content URI), so it can be checked later. */
+    val savedLocation: String? = null,
     val track: MetadataTrack? = null)
 
 sealed interface DownloadStatus {
@@ -179,6 +184,19 @@ class DownloadManager(
         scope.launch { processQueue() }
     }
 
+    /**
+     * Whether a finished download's file is still where it was saved. A Completed item whose file was deleted since
+     * is dropped from the list, so the track can be downloaded again. An unknown location counts as present.
+     */
+    suspend fun verifyCompleted(id: String): Boolean {
+        val item = downloadsMap.value[id] ?: return false
+        if (item.status != DownloadStatus.Completed) return true
+        val location = item.savedLocation ?: return true
+        val present = withContext(Dispatchers.Default) { downloadedFileExists(location) }
+        if (!present) downloadsMap.update { it - id }
+        return present
+    }
+
     fun cancel(id: String) {
         scope.launch {
             queueMutex.withLock {
@@ -257,11 +275,13 @@ class DownloadManager(
 
             logger.i { "[Download ${item.id}] resolving stream for '${track.title}'" }
             val settings = settingsRepository.userSettings.value
+            // A saved MP3/FLAC choice (never producible) means the nearest real format.
+            val downloadFormat = settings.downloadMusicFormat.normalizedForDownload()
             val streamInfo = streamingUrlRepository.resolveStreamInfo(
                 track,
                 request = StreamRequest(
-                    format = settings.downloadMusicFormat,
-                    quality = settings.downloadMusicQuality,
+                    format = downloadFormat,
+                    quality = downloadFormat.resolveQuality(settings.downloadMusicQuality),
                     // A manifest URL would be saved as-is instead of the audio it points to.
                     progressiveOnly = true))
             if (streamInfo == null) {
@@ -342,7 +362,8 @@ class DownloadManager(
 
             downloadsMap.update { map ->
                 map[item.id]?.let {
-                    map + (item.id to it.copy(status = DownloadStatus.Completed, progress = 1f))
+                    map + (item.id to it.copy(
+                        status = DownloadStatus.Completed, progress = 1f, savedLocation = savedLocation))
                 } ?: map
             }
         } catch (e: CancellationException) {

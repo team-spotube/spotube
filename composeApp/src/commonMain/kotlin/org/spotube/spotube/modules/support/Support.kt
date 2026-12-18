@@ -17,10 +17,11 @@
 
 package org.spotube.spotube.modules.support
 
+import org.spotube.spotube.core.ui.component.UnfoldDialog
+import org.spotube.spotube.core.ui.component.UnfoldDialogBody
 import org.spotube.millennium.composables.MillenniumDialogHeader
 import org.spotube.millennium.composables.MillenniumDialogTitle
 import org.spotube.millennium.composables.MillenniumDialogClose
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogDescription
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import androidx.compose.foundation.layout.Arrangement
@@ -42,11 +43,11 @@ import org.spotube.spotube.resources.iconsax.BrandBuyMeACoffee
 import org.spotube.spotube.resources.iconsax.BrandOpencollective
 import org.spotube.spotube.resources.iconsax.BrandPatreon
 import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxShare
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
 import org.spotube.spotube.core.ui.theming.AppIcon
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.support_dialog_dismiss
@@ -57,6 +58,8 @@ import spotube.composeapp.generated.resources.welcome_donate_bmac_subtitle
 import spotube.composeapp.generated.resources.welcome_donate_bmac_title
 import spotube.composeapp.generated.resources.welcome_donate_opencollective_subtitle
 import spotube.composeapp.generated.resources.welcome_donate_opencollective_title
+import spotube.composeapp.generated.resources.welcome_donate_threads_subtitle
+import spotube.composeapp.generated.resources.welcome_donate_threads_title
 import spotube.composeapp.generated.resources.welcome_donate_patreon_subtitle
 import spotube.composeapp.generated.resources.welcome_donate_patreon_title
 
@@ -66,7 +69,9 @@ data class DonationOption(
     val title: StringResource,
     val subtitle: StringResource,
     val url: String,
-    val icon: ImageVector)
+    val icon: ImageVector,
+    /** A single-colour icon: drawn in the theme's text colour, so it shows on light and dark backgrounds. */
+    val monochrome: Boolean = false)
 
 /** The donation destinations shown in onboarding, settings and the support prompt. */
 val donationOptions: List<DonationOption> = listOf(
@@ -75,19 +80,27 @@ val donationOptions: List<DonationOption> = listOf(
         title = Res.string.welcome_donate_patreon_title,
         subtitle = Res.string.welcome_donate_patreon_subtitle,
         url = "https://patreon.com/krtirtho",
-        icon = Iconsax.BrandPatreon),
+        icon = Iconsax.BrandPatreon,
+        monochrome = true),
     DonationOption(
         id = "buymeacoffee",
         title = Res.string.welcome_donate_bmac_title,
         subtitle = Res.string.welcome_donate_bmac_subtitle,
-        url = "https://www.buymeacoffee.com/krtirtho",
+        url = "https://buymeacoffee.com/ejjat",
         icon = Iconsax.BrandBuyMeACoffee),
     DonationOption(
         id = "opencollective",
         title = Res.string.welcome_donate_opencollective_title,
         subtitle = Res.string.welcome_donate_opencollective_subtitle,
         url = "https://opencollective.com/spotube",
-        icon = Iconsax.BrandOpencollective))
+        icon = Iconsax.BrandOpencollective),
+    DonationOption(
+        id = "threads",
+        title = Res.string.welcome_donate_threads_title,
+        subtitle = Res.string.welcome_donate_threads_subtitle,
+        url = "https://www.threads.com/@ezat.09",
+        icon = Iconsax.IconsaxShare,
+        monochrome = true))
 
 /** Minimum time between two automatic support reminders. */
 const val SupportReminderIntervalMillis: Long = 7L * 24 * 60 * 60 * 1000
@@ -109,7 +122,7 @@ fun SupportDialog(
     visible: Boolean,
     onDismissRequest: () -> Unit,
     isReminder: Boolean = false) {
-    MillenniumDialog(
+    UnfoldDialog(
         visible = visible,
         onDismissRequest = onDismissRequest,
         modifier = Modifier.safeDrawingPadding()
@@ -118,7 +131,7 @@ fun SupportDialog(
             MillenniumDialogTitle(stringResource(Res.string.support_dialog_title))
             MillenniumDialogClose()
         }
-        MillenniumDialogBody {
+        UnfoldDialogBody {
             MillenniumDialogDescription(stringResource(Res.string.support_dialog_message))
             if (isReminder) {
                 Text(
@@ -141,7 +154,7 @@ fun SupportDialog(
                             imageVector = option.icon,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = if (option.id == "patreon") {
+                            tint = if (option.monochrome) {
                                 AppTheme.colors.onSurface
                             } else {
                                 Color.Unspecified

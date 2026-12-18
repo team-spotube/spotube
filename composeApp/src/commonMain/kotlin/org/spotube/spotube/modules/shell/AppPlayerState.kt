@@ -142,7 +142,7 @@ private fun QueueEntry.displayArtists(): String {
 
 private fun QueueEntry.displayArtistList(): List<PlayerArtist> {
     return when (this) {
-        is QueueEntry.StreamingTrack -> track.artists.map { PlayerArtist(it.id, it.name) }
+        is QueueEntry.StreamingTrack -> track.artists.map { PlayerArtist(it.id.takeIf(String::isNotBlank), it.name) }
         // Local tracks have no artist ids, so they are shown but not navigable.
         is QueueEntry.LocalTrack -> artists.map { PlayerArtist(id = null, name = it) }
     }

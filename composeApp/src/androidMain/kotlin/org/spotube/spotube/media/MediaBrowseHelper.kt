@@ -18,10 +18,13 @@
 package org.spotube.spotube.media
 
 import android.net.Uri
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import java.io.ByteArrayOutputStream
+import org.spotube.spotube.widget.PlayOrb
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
@@ -49,6 +52,9 @@ import spotube.composeapp.generated.resources.library_tab_playlists
 import spotube.composeapp.generated.resources.library_toolbar_compact_title
 import spotube.composeapp.generated.resources.media_browser_browse
 import spotube.composeapp.generated.resources.media_browser_featured
+import spotube.composeapp.generated.resources.media_browser_lyrics
+import spotube.composeapp.generated.resources.media_browser_no_lyrics
+import org.spotube.spotube.modules.lyrics.LyricRow
 import spotube.composeapp.generated.resources.media_browser_now_playing
 import spotube.composeapp.generated.resources.media_browser_saved_tracks
 import spotube.composeapp.generated.resources.media_browser_top_tracks
@@ -83,10 +89,19 @@ class MediaBrowseHelper(
         const val MEDIA_ID_ARTIST_ALBUMS = "artist:albums"
         const val MEDIA_ID_TRACK = "track"
         const val MEDIA_ID_QUEUE = "queue"
+        const val MEDIA_ID_LYRICS = "lyrics"
 
         private const val CONTENT_STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
         private const val CONTENT_STYLE_GRID = 2
         private const val CONTENT_STYLE_GROUP_TITLE = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT"
+    }
+
+    /**
+     * The player's glass Play orb, as the icon of the entry that starts your music. Android Auto draws its
+     * own transport buttons and can't restyle them, but a list icon is just an image. Drawn once.
+     */
+    private val playOrbIcon: ByteArray by lazy {
+        ByteArrayOutputStream().also { PlayOrb.withPlayGlyph().compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
     fun buildRootItem(): MediaItem {
@@ -201,6 +216,23 @@ class MediaBrowseHelper(
         audioPlayerQueue.load(listOf(entry), autoPlay = true, startPosition = 0)
     }
 
+    /**
+     * Voice requests from Android Auto and Assistant ("play X on Spotube", "play music") arrive
+     * as a search query, not a media id. An empty query is "just play something", which here is
+     * the user's saved tracks; otherwise the best search hit is played.
+     */
+    suspend fun playFromSearch(query: String): Boolean {
+        if (query.isBlank()) {
+            collectionPlaybackHelper.playSavedTracks()
+            return true
+        }
+        val best = search(query).firstOrNull() ?: return false
+        // Search lists an artist as a folder; a voice request wants their music, not the folder.
+        val mediaId = best.mediaId.takeUnless { it.startsWith("$MEDIA_ID_ARTIST:") }
+            ?: "$MEDIA_ID_ARTIST_TRACKS:${best.mediaId.removePrefix("$MEDIA_ID_ARTIST:")}"
+        return resolveAndPlayFromMediaId(mediaId)
+    }
+
     suspend fun resolveAndPlayFromMediaId(mediaId: String): Boolean {
         return when {
             mediaId.startsWith("$MEDIA_ID_TRACK:") -> {
@@ -265,6 +297,35 @@ class MediaBrowseHelper(
                 )
                 .build())
     }
+
+    /**
+     * The scrolling lyrics: one text row per line, the one being sung marked with a note. Android Auto
+     * can't draw a custom view, so this list is the "lyrics screen"; the service re-publishes it on every
+     * line change and the current line always sits at the same row.
+     */
+    suspend fun buildLyricItems(rows: List<LyricRow>): List<MediaItem> {
+        if (rows.isEmpty()) {
+            return listOf(lyricItem("empty", getString(Res.string.media_browser_no_lyrics), current = false, seekable = false))
+        }
+        return rows.map { row ->
+            lyricItem(row.timeMs.toString(), row.text, row.current, seekable = true)
+        }
+    }
+
+    /**
+     * The line being sung wears the player's play orb (Android Auto can't bold or colour a row's text).
+     * A row is playable so a tap isn't an empty page: the service turns it into a seek to that line.
+     */
+    private fun lyricItem(id: String, title: String, current: Boolean, seekable: Boolean) = MediaItem.Builder()
+        .setMediaId("$MEDIA_ID_LYRICS:$id")
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setIsBrowsable(false)
+                .setIsPlayable(seekable)
+                .apply { if (current) setArtworkData(playOrbIcon, MediaMetadata.PICTURE_TYPE_OTHER) }
+                .build())
+        .build()
 
     private suspend fun buildBrowseItems(): List<MediaItem> {
         val gridExtras = Bundle().apply { putInt(CONTENT_STYLE_BROWSABLE, CONTENT_STYLE_GRID) }
@@ -395,6 +456,7 @@ class MediaBrowseHelper(
                 .setMediaMetadata(
                     MediaMetadata.Builder()
                         .setTitle(getString(Res.string.media_browser_saved_tracks))
+                        .setArtworkData(playOrbIcon, MediaMetadata.PICTURE_TYPE_OTHER)
                         .setIsPlayable(false)
                         .setIsBrowsable(true)
                         .build()
@@ -519,7 +581,17 @@ class MediaBrowseHelper(
 
     private suspend fun buildQueueItems(): List<MediaItem> {
         val queue = audioPlayerQueue.queueFlow.value
-        val items = mutableListOf<MediaItem>()
+        // Android Auto shows only three root tabs, so the lyrics list opens from the top of this one.
+        val items = mutableListOf(
+            MediaItem.Builder()
+                .setMediaId(MEDIA_ID_LYRICS)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(getString(Res.string.media_browser_lyrics))
+                        .setIsBrowsable(true)
+                        .setIsPlayable(false)
+                        .build())
+                .build())
         for (entry in queue) {
             val item = when (entry) {
                 is QueueEntry.StreamingTrack -> buildTrackMediaItem(entry.track)
