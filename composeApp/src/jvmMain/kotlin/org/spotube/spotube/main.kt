@@ -84,10 +84,13 @@ private val MIN_WINDOW_SIZE = DpSize(800.dp, 500.dp)
 private const val WINDOW_STATE_SAVE_DEBOUNCE_MS = 500L
 private const val SKIKO_GPU_CACHE_PROPERTY = "skiko.gpu.resourceCacheLimit"
 
-// Nucleus defaults Skia's GPU resource cache to 256 MB on every desktop. Covers, cards and
-// glyph atlases do not need a cache that large, and on Windows ANGLE keeps those textures in
-// system RAM (write-combined D3D11 allocations), so cap the cache unless the user overrides it.
-private const val DESKTOP_GPU_CACHE_LIMIT = "32M"
+// Nucleus defaults Skia's GPU resource cache to 256 MB on every desktop. On Windows ANGLE
+// keeps those textures in system RAM (write-combined D3D11 allocations), so cap it based on
+// the monitor's physical work area: 32 MB at 1080p, scaling up for larger/HiDPI displays, up to
+// Nucleus' 256 MB default so very large screens keep enough reusable artwork/render targets.
+private const val DESKTOP_GPU_CACHE_BASE_MB = 32L
+private const val DESKTOP_GPU_CACHE_MAX_MB = 256L
+private const val REFERENCE_WORK_AREA_PIXELS = 1920L * 1080
 
 /** Largest [WINDOW_ASPECT_RATIO] size that fits inside [maxWidth] x [maxHeight]. */
 private fun fitAspectRatio(maxWidth: Dp, maxHeight: Dp): DpSize {
@@ -112,10 +115,13 @@ private fun initialWindowSize(): DpSize {
         maxHeight = (workArea.height * WINDOW_SCREEN_FRACTION).coerceAtMost(MAX_WINDOW_HEIGHT))
 }
 
+private fun primaryMonitorWorkAreaPx(): LongArray? =
+    runCatching { TaoScreenGeometry.primaryMonitorWorkAreaPx() }.getOrNull()
+        ?.takeIf { it.size >= 4 && it[2] > 0 && it[3] > 0 }
+
 /** The primary monitor's work area in dp, or null when the platform bridge can't report it. */
 private fun availableScreenSize(): DpSize? {
-    val workArea = runCatching { TaoScreenGeometry.primaryMonitorWorkAreaPx() }.getOrNull()
-    if (workArea == null || workArea.size < 4 || workArea[2] <= 0 || workArea[3] <= 0) return null
+    val workArea = primaryMonitorWorkAreaPx() ?: return null
 
     val scale = runCatching { TaoScreenGeometry.primaryMonitorScaleFactor() }
         .getOrDefault(1f)
@@ -126,7 +132,12 @@ private fun availableScreenSize(): DpSize? {
 
 private fun applyDesktopGpuCacheDefault() {
     if (System.getProperty(SKIKO_GPU_CACHE_PROPERTY) != null) return
-    System.setProperty(SKIKO_GPU_CACHE_PROPERTY, DESKTOP_GPU_CACHE_LIMIT)
+    val areaPixels = primaryMonitorWorkAreaPx()?.let { it[2] * it[3] }
+        ?: REFERENCE_WORK_AREA_PIXELS
+    val limitMb = ((areaPixels * DESKTOP_GPU_CACHE_BASE_MB + REFERENCE_WORK_AREA_PIXELS - 1) /
+        REFERENCE_WORK_AREA_PIXELS)
+        .coerceIn(DESKTOP_GPU_CACHE_BASE_MB, DESKTOP_GPU_CACHE_MAX_MB)
+    System.setProperty(SKIKO_GPU_CACHE_PROPERTY, "${limitMb}M")
 }
 
 /** Saved size if there is one (clamped to this screen), otherwise the default for a first launch. */
@@ -153,13 +164,14 @@ private fun runOnWorkerThread(name: String, block: () -> Unit) {
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 fun main(args: Array<String>) {
-    // Must be set before Nucleus creates the first Skia context (and before anything can
-    // touch SkikoProperties, which reads the property once).
-    applyDesktopGpuCacheDefault()
-    // Sets compose.application.resources.dir in the native image. initKoin() creates the audio
-    // player, whose VLC loader reads it, so it can't wait for nucleusApplication() (which calls
-    // this again, harmlessly). Without it the bundled VLC is skipped for the system one.
+    // Sets compose.application.resources.dir and library paths in the native image. initKoin()
+    // creates the audio player, whose VLC loader reads it, so it can't wait for nucleusApplication()
+    // (which calls this again, harmlessly). Without it the bundled VLC is skipped for the system one.
     GraalVmInitializer.initialize()
+    // Must be set before Nucleus creates the first Skia context (and before anything can touch
+    // SkikoProperties, which reads the property once). Querying Tao screen geometry needs the
+    // native library paths initialized above.
+    applyDesktopGpuCacheDefault()
     AppImageEnvironment.apply()
     FileKit.init(appId = "org.spotube.spotube")
     val initApp = {
