@@ -83,7 +83,11 @@ private val MAX_WINDOW_HEIGHT = 960.dp
 private val MIN_WINDOW_SIZE = DpSize(800.dp, 500.dp)
 private const val WINDOW_STATE_SAVE_DEBOUNCE_MS = 500L
 private const val SKIKO_GPU_CACHE_PROPERTY = "skiko.gpu.resourceCacheLimit"
-private const val LINUX_GPU_CACHE_WORK_AREA_PIXELS = 1920L * 1080
+
+// Nucleus defaults Skia's GPU resource cache to 256 MB on every desktop. Covers, cards and
+// glyph atlases do not need a cache that large, and on Windows ANGLE keeps those textures in
+// system RAM (write-combined D3D11 allocations), so cap the cache unless the user overrides it.
+private const val DESKTOP_GPU_CACHE_LIMIT = "32M"
 
 /** Largest [WINDOW_ASPECT_RATIO] size that fits inside [maxWidth] x [maxHeight]. */
 private fun fitAspectRatio(maxWidth: Dp, maxHeight: Dp): DpSize {
@@ -120,15 +124,9 @@ private fun availableScreenSize(): DpSize? {
     return DpSize((workArea[2] / scale).dp, (workArea[3] / scale).dp)
 }
 
-private fun applyLinuxGpuCacheDefault() {
-    if (getPlatform().type != PlatformType.Linux || System.getProperty(SKIKO_GPU_CACHE_PROPERTY) != null) return
-    val area = runCatching { TaoScreenGeometry.primaryMonitorWorkAreaPx() }.getOrNull() ?: return
-    if (area.size < 4 || area[2] <= 0 || area[3] <= 0) return
-    // Nucleus reads this when it creates the first Skia context. Keep its larger default
-    // on HiDPI/large outputs, where render targets and reusable artwork take more pixels.
-    if (area[2].toLong() * area[3] <= LINUX_GPU_CACHE_WORK_AREA_PIXELS) {
-        System.setProperty(SKIKO_GPU_CACHE_PROPERTY, "32M")
-    }
+private fun applyDesktopGpuCacheDefault() {
+    if (System.getProperty(SKIKO_GPU_CACHE_PROPERTY) != null) return
+    System.setProperty(SKIKO_GPU_CACHE_PROPERTY, DESKTOP_GPU_CACHE_LIMIT)
 }
 
 /** Saved size if there is one (clamped to this screen), otherwise the default for a first launch. */
@@ -155,6 +153,9 @@ private fun runOnWorkerThread(name: String, block: () -> Unit) {
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 fun main(args: Array<String>) {
+    // Must be set before Nucleus creates the first Skia context (and before anything can
+    // touch SkikoProperties, which reads the property once).
+    applyDesktopGpuCacheDefault()
     // Sets compose.application.resources.dir in the native image. initKoin() creates the audio
     // player, whose VLC loader reads it, so it can't wait for nucleusApplication() (which calls
     // this again, harmlessly). Without it the bundled VLC is skipped for the system one.
@@ -177,7 +178,6 @@ fun main(args: Array<String>) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     nucleusApplication(args) {
-        remember { applyLinuxGpuCacheDefault() }
         val windowStateRepository = remember { KoinServicesProvider.windowStateRepository }
         // Needed before the window is created, so the one-time read at startup is blocking
         val restored = remember { restoreWindowState(runBlocking { windowStateRepository.load() }) }

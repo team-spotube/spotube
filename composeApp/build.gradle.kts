@@ -569,11 +569,8 @@ nucleus.application {
         // Serial GC's automatic free-chunk reserve kept ~30 MiB of already-collected
         // heap resident in the native app. Return spare chunks to the OS after GC;
         // 8 MiB gave no further saving, so leave 16 MiB to avoid allocation churn.
-        // Measured on Linux; leave untested desktop platforms at the GC default.
-        // This remains overridable at launch with -XX:MaxHeapFree=... .
-        if (System.getProperty("os.name").contains("Linux", ignoreCase = true)) {
-            buildArgs.add("-R:MaxHeapFree=16m")
-        }
+        // Applies to every desktop platform; overridable at launch with -XX:MaxHeapFree=...
+        buildArgs.add("-R:MaxHeapFree=16m")
         // Skiko is loaded from lib/ next to the binary (Nucleus copies it there); don't embed
         // a second ~30 MB copy as a resource
         buildArgs.add("-H:+UnlockExperimentalVMOptions")
