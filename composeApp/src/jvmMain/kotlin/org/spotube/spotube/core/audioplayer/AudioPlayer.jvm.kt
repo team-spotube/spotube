@@ -82,7 +82,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private var currentIndex = -1
     private var shuffleEnabled = false
     private var disposed = false
-    private var hasStartedPlayback = false
     private var positionPollingJob: Job? = null
     private var lastReportedError: String? = null
     private var completionHandledForUrl: String? = null
@@ -130,14 +129,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 currentIndex = 0
             }
             val item = currentPlaylist.getOrNull(currentIndex) ?: return
-            if (!hasStartedPlayback) {
-                applyTrackGain(item.url)
-                _duration.tryEmit(item.duration)
-                engine.load(item.url, item.protocol.name, 0L, true)
-                hasStartedPlayback = true
-            } else {
-                engine.play()
-            }
+            // The engine already has the track loaded (possibly paused after a load(autoPlay=false)
+            // and seeked). engine.play() resumes it, or respawns the source from 0 after a stop()
+            // or a completed last track.
+            applyTrackGain(item.url)
+            engine.play()
             _playerState.tryEmit(PlayerState.PLAYING)
         }
     }
@@ -154,7 +150,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         lock.withLock {
             if (disposed) return
             engine.stop()
-            hasStartedPlayback = false
             _position.tryEmit(Duration.ZERO)
             _playerState.tryEmit(PlayerState.IDLE)
         }
@@ -238,7 +233,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (currentPlaylist.isEmpty()) {
                 currentIndex = -1
                 _currentMediaItem.tryEmit(null)
-                hasStartedPlayback = false
                 engine.stop()
                 _playerState.tryEmit(PlayerState.IDLE)
                 _duration.tryEmit(Duration.ZERO)
@@ -252,7 +246,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             val item = currentPlaylist[normalizedStartPosition]
             _currentMediaItem.tryEmit(item)
 
-            hasStartedPlayback = false
             completionHandledForUrl = null
             lastReportedError = null
             _duration.tryEmit(item.duration)
@@ -261,7 +254,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             applyTrackGain(item.url)
             engine.load(item.url, item.protocol.name, 0L, autoPlay)
             if (autoPlay) {
-                hasStartedPlayback = true
                 _playerState.tryEmit(PlayerState.BUFFERING)
             } else {
                 _playerState.tryEmit(PlayerState.PAUSED)
@@ -319,6 +311,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (removalIndices.isEmpty()) return
 
             val wasCurrent = _currentMediaItem.value?.url == mediaItem.url
+            val wasPlaying = _playerState.value == PlayerState.PLAYING ||
+                _playerState.value == PlayerState.BUFFERING
             removalIndices.asReversed().forEach { index ->
                 currentPlaylist.removeAt(index)
             }
@@ -326,7 +320,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (currentPlaylist.isEmpty()) {
                 currentIndex = -1
                 _currentMediaItem.tryEmit(null)
-                hasStartedPlayback = false
                 engine.stop()
                 _playerState.tryEmit(PlayerState.IDLE)
             } else {
@@ -338,8 +331,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     applyTrackGain(item.url)
                     _duration.tryEmit(item.duration)
                     _position.tryEmit(Duration.ZERO)
-                    engine.load(item.url, item.protocol.name, 0L, hasStartedPlayback)
-                    if (!hasStartedPlayback) _playerState.tryEmit(PlayerState.PAUSED)
+                    engine.load(item.url, item.protocol.name, 0L, wasPlaying)
+                    _playerState.tryEmit(if (wasPlaying) PlayerState.BUFFERING else PlayerState.PAUSED)
                 } else if (previousIndex != currentIndex) {
                     logger.d { "removeMediaItem: adjusted currentIndex $previousIndex -> $currentIndex" }
                 }
@@ -409,7 +402,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         lastReportedError = null
         applyTrackGain(item.url)
         engine.load(item.url, item.protocol.name, 0L, true)
-        hasStartedPlayback = true
         _playerState.tryEmit(PlayerState.BUFFERING)
     }
 
@@ -533,7 +525,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             originalPlaylist.clear()
             currentPlaylist.clear()
             currentIndex = -1
-            hasStartedPlayback = false
         }
 
         _playerState.tryEmit(PlayerState.IDLE)
@@ -615,6 +606,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     private fun pollEngine() {
+        lock.withLock {
+            if (disposed) return
+            pollEngineLocked()
+        }
+    }
+
+    private fun pollEngineLocked() {
         val snap = engine.snapshot()
         snap.error?.let { message ->
             if (message != lastReportedError) {

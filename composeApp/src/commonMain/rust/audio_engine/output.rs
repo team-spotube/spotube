@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, HostTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 
 use super::engine::Shared;
@@ -14,6 +14,7 @@ pub struct OutputDeviceInfo {
 
 pub struct BuiltStream {
     pub stream: Stream,
+    pub sample_rate: u32,
     pub device_id: Option<String>,
 }
 
@@ -93,7 +94,6 @@ pub fn build_output_stream(device_id: Option<&str>, shared: &Arc<Shared>) -> Res
     if channels == 0 {
         return Err("Audio device reports zero channels".into());
     }
-    shared.set_output_sample_rate(sample_rate);
 
     let stream = match sample_format {
         SampleFormat::F32 => build_typed::<f32>(&device, &config, Arc::clone(shared)),
@@ -104,9 +104,9 @@ pub fn build_output_stream(device_id: Option<&str>, shared: &Arc<Shared>) -> Res
         other => Err(format!("Unsupported output sample format: {other:?}")),
     }?;
 
-    stream.play().map_err(|e| format!("Cannot start audio stream: {e}"))?;
     Ok(BuiltStream {
         stream,
+        sample_rate,
         device_id: resolved_id,
     })
 }

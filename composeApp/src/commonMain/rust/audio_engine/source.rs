@@ -4,9 +4,23 @@
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
 
 use symphonia::core::io::MediaSource;
+
+/// Shared client so connections (and TLS sessions) are reused across range reads, seeks and HLS
+/// segments. Timeouts are per network operation only: no total-body limit, since a track streams
+/// for minutes. Connect/header stalls and stalled reads still fail promptly when a track is skipped.
+static HTTP_AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    let config = ureq::Agent::config_builder()
+        .timeout_resolve(Some(Duration::from_secs(10)))
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(20)))
+        .timeout_per_read(Some(Duration::from_secs(20)))
+        .build();
+    ureq::Agent::new_with_config(config)
+});
 
 const USER_AGENT: &str = "Spotube";
 
@@ -194,7 +208,7 @@ impl MediaSource for HttpMediaSource {
 }
 
 fn http_get(url: &str, range: Option<String>) -> Result<ureq::http::Response<ureq::Body>, String> {
-    let mut request = ureq::get(url).header("User-Agent", USER_AGENT);
+    let mut request = HTTP_AGENT.get(url).header("User-Agent", USER_AGENT);
     if let Some(range) = range {
         request = request.header("Range", range);
     }
@@ -341,8 +355,8 @@ fn load_hls_playlist(url: &str, depth: u32) -> Result<HlsPlaylist, String> {
         if line.is_empty() {
             continue;
         }
-        if let Some(rest) = line.strip_prefix("#EXT-X-MAP:") {
-            if let Some(uri) = attribute(rest, "URI") {
+        if line.starts_with("#EXT-X-MAP:") {
+            if let Some(uri) = attribute(line, "URI") {
                 current_map = Some(resolve_url(url, &uri));
             }
             continue;
@@ -582,4 +596,28 @@ fn decode_xml_entities(text: &str) -> String {
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_ext_x_map_uri() {
+        assert_eq!(
+            attribute("#EXT-X-MAP:URI=\"init.mp4\"", "URI"),
+            Some("init.mp4".to_string())
+        );
+        assert_eq!(
+            attribute("#EXT-X-MAP:URI=\"https://cdn.example.com/init.mp4\"", "URI"),
+            Some("https://cdn.example.com/init.mp4".to_string())
+        );
+    }
+
+    #[test]
+    fn parses_stream_inf_attributes() {
+        let line = "#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\"";
+        assert_eq!(attribute(line, "BANDWIDTH"), Some("128000".to_string()));
+        assert_eq!(attribute(line, "CODECS"), Some("mp4a.40.2".to_string()));
+    }
 }

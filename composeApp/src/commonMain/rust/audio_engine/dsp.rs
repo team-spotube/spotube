@@ -133,7 +133,9 @@ impl Equalizer {
     #[inline]
     pub fn process(&mut self, left: f32, right: f32) -> (f32, f32) {
         if self.bypassed {
-            return (left, right);
+            // Even bypassed, sum of main + crossfade tail or a loudness boost can exceed full
+            // scale; bend those peaks instead of hard-clipping at the output device.
+            return (soft_limit(left as f64) as f32, soft_limit(right as f64) as f32);
         }
         let l = soft_limit(self.process_channel(left as f64, 0)) as f32;
         let r = soft_limit(self.process_channel(right as f64, 1)) as f32;
