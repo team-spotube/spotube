@@ -254,7 +254,7 @@ object PlayersSlots {
                 contentPadding = PaddingValues(12.dp),
                 contentSpacing = 8.dp,
                 shadowElevation = 2.dp,
-                previewHeight = 120.dp,
+                previewHeight = 168.dp,
                 titleStyle = b.typography.labelMedium.copy(color = b.colors.muted),
                 iconTint = b.colors.muted,
             )

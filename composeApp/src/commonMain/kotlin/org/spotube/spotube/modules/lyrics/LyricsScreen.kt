@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
+import org.spotube.spotube.modules.plugin.PluginManager
+import org.spotube.spotube.modules.plugin.components.PluginPermissionDialog
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.composables.MillenniumBarsLoader
@@ -67,6 +70,9 @@ import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.component.CanvasVideo
+import org.spotube.spotube.core.ui.component.CanvasVideoSupported
+import org.spotube.spotube.modules.settings.LyricsCanvasMode
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.appPanelBrush
@@ -91,12 +97,32 @@ fun LyricsScreen(
     if (showOptions) {
         LyricsOptionsSheet(
             settings = uiState.settings,
+            spicyPlugin = uiState.spicyPlugin,
+            pluginInstalling = uiState.pluginInstalling,
+            pluginInstallFailed = uiState.pluginInstallFailed,
+            onInstallPlugin = viewModel::installSpicyPlugin,
+            onUsePlugin = viewModel::activateSpicyPlugin,
             onDismiss = { showOptions = false },
             onSizeChange = viewModel::setSizePercent,
             onBlurChange = viewModel::setBlurInactiveLines,
             onRomanizationChange = viewModel::setShowRomanization,
             onOffsetChange = viewModel::setOffsetMs,
             onOptionsChange = viewModel::updateLyricsOptions
+        )
+    }
+
+    uiState.pendingPlugin?.let { pending ->
+        PluginPermissionDialog(
+            pluginInfo = pending.entry,
+            title = pending.title,
+            message = pending.message,
+            confirmLabel = pending.confirmLabel,
+            existingPlugin = pending.existingEntry,
+            permissions = pending.permissions,
+            onConfirm = viewModel::confirmPluginInstall.takeIf {
+                pending.kind != PluginManager.InstallPromptKind.INFO && pending.confirmLabel != null
+            },
+            onDismiss = viewModel::dismissPluginInstall
         )
     }
 
@@ -112,8 +138,16 @@ fun LyricsScreen(
             )
     ) {
         val isWide = maxWidth >= 840.dp
-        if (uiState.settings.dynamicBackground) {
-            CoverBackground(uiState.coverUrl, colors.background, Modifier.matchParentSize())
+        val canvasUrl = uiState.canvasUrl.takeIf { CanvasVideoSupported }
+        val canvasBackground = canvasUrl != null && uiState.settings.canvasMode == LyricsCanvasMode.BACKGROUND
+        if (uiState.settings.dynamicBackground || canvasBackground) {
+            // The cover stays underneath a canvas: it shows while the video loads and if it fails.
+            if (uiState.settings.dynamicBackground) {
+                CoverBackground(uiState.coverUrl, colors.background, Modifier.matchParentSize())
+            }
+            if (canvasBackground && canvasUrl != null) {
+                CanvasBackground(canvasUrl, colors.background, Modifier.matchParentSize())
+            }
         }
 
         Column(Modifier.fillMaxSize()) {
@@ -170,7 +204,11 @@ fun LyricsScreen(
                     horizontalArrangement = Arrangement.spacedBy(40.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TrackPane(uiState, Modifier.weight(0.38f))
+                    TrackPane(
+                        uiState,
+                        canvasUrl.takeIf { uiState.settings.canvasMode == LyricsCanvasMode.COVER },
+                        Modifier.weight(0.38f)
+                    )
                     Column(Modifier.weight(0.62f).fillMaxHeight()) {
                         LyricsBody(uiState, viewModel)
                     }
@@ -178,6 +216,7 @@ fun LyricsScreen(
             } else {
                 CompactTrackHeader(
                     uiState,
+                    canvasUrl.takeIf { uiState.settings.canvasMode == LyricsCanvasMode.COVER },
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
                 )
                 Column(
@@ -234,7 +273,14 @@ private fun ColumnScope.LyricsBody(uiState: LyricsUiState, viewModel: LyricsView
 }
 
 @Composable
-private fun CoverArt(url: String, size: Dp, radius: Dp, elevation: Dp, modifier: Modifier = Modifier) {
+private fun CoverArt(
+    url: String,
+    size: Dp,
+    radius: Dp,
+    elevation: Dp,
+    modifier: Modifier = Modifier,
+    canvasUrl: String? = null,
+) {
     val colors = MillenniumTheme.colors
     Box(
         modifier = modifier
@@ -253,11 +299,15 @@ private fun CoverArt(url: String, size: Dp, radius: Dp, elevation: Dp, modifier:
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
         )
+        if (canvasUrl != null) {
+            // Drawn over the still cover, which is what shows until the first video frame.
+            CanvasVideo(canvasUrl, Modifier.fillMaxSize().clip(RoundedCornerShape(radius)))
+        }
     }
 }
 
 @Composable
-private fun TrackPane(uiState: LyricsUiState, modifier: Modifier = Modifier) {
+private fun TrackPane(uiState: LyricsUiState, canvasUrl: String?, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -267,7 +317,8 @@ private fun TrackPane(uiState: LyricsUiState, modifier: Modifier = Modifier) {
             url = uiState.coverUrl,
             size = 280.dp,
             radius = 24.dp,
-            elevation = 14.dp
+            elevation = 14.dp,
+            canvasUrl = canvasUrl
         )
         Spacer(Modifier.height(24.dp))
         Text(
@@ -291,13 +342,19 @@ private fun TrackPane(uiState: LyricsUiState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CompactTrackHeader(uiState: LyricsUiState, modifier: Modifier = Modifier) {
+private fun CompactTrackHeader(uiState: LyricsUiState, canvasUrl: String?, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CoverArt(url = uiState.coverUrl, size = 48.dp, radius = 12.dp, elevation = 4.dp)
+        CoverArt(
+            url = uiState.coverUrl,
+            size = if (canvasUrl != null) 72.dp else 48.dp,
+            radius = 12.dp,
+            elevation = 4.dp,
+            canvasUrl = canvasUrl
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 text = uiState.trackTitle,
@@ -323,6 +380,23 @@ private fun ColumnScope.CenteredMessage(content: @Composable () -> Unit) {
         modifier = Modifier.weight(1f).fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) { content() }
+}
+
+/** The track's canvas video behind the lyrics, dimmed so the text stays readable. */
+@Composable
+private fun CanvasBackground(url: String, base: Color, modifier: Modifier = Modifier) {
+    Box(modifier.clipToBounds()) {
+        CanvasVideo(url, Modifier.fillMaxSize())
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to base.copy(alpha = 0.35f),
+                    0.5f to base.copy(alpha = 0.55f),
+                    1f to base.copy(alpha = 0.8f)
+                )
+            )
+        )
+    }
 }
 
 /**

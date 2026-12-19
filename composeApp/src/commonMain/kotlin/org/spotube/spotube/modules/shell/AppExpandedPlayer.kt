@@ -721,6 +721,7 @@ private fun LyricsPreviewCard(
             attribution = uiState.attribution,
             // Preview is a peek, not a remote: a tap on a line opens the full screen.
             onSeek = { onExpand() },
+            compact = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(lyrics.previewHeight)

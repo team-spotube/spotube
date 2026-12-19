@@ -128,4 +128,66 @@ class LyricsViewGalleryTest {
         )
         render("7-plain-lyrics", plain, timeMs = 0)
     }
+
+    /** The player's preview card is a short, narrow box: long wrapped lines must still be readable. */
+    @Test
+    fun rendersPreviewCard() {
+        val long = listOf(
+            LyricsLine(time = 1_000, text = "This is a rather long line that has to wrap across several rows on a phone", endTime = 5_000),
+            LyricsLine(time = 5_100, text = "And another long line right after it, so the next one is visible too", endTime = 9_000),
+            LyricsLine(time = 9_100, text = "Short one", endTime = 11_000),
+        )
+        val lines = buildLyricsLines(long, trackDurationMs = 12_000)
+        for (compact in listOf(false, true)) {
+            val out = File("build/lyrics-gallery/preview-${if (compact) "compact" else "full"}.png")
+                .apply { parentFile.mkdirs() }
+            ImageComposeScene(380, 200) {
+                val settings = UserSettings(theme = Theme.DARK)
+                SpotubeTheme(settings, PrecompiledTheme.create(null, settings.palette, emptyMap())) {
+                    LyricsView(
+                        lines = lines,
+                        focusIndex = lyricsFocusIndex(lines, 2_000),
+                        activeIndices = lyricsActiveIndices(lines, 2_000),
+                        clock = MutableStateFlow(LyricsClockAnchor(positionMs = 2_000, playing = false)),
+                        settings = LyricsSettings(),
+                        songwriters = emptyList(),
+                        attribution = null,
+                        onSeek = {},
+                        compact = compact,
+                        modifier = Modifier.fillMaxSize().appBackground()
+                    )
+                }
+            }.use { scene ->
+                repeat(60) { scene.render(it * 16_000_000L) }
+                out.writeBytes(scene.render(1_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            }
+            assertTrue(out.length() > 0)
+        }
+    }
+
+    @Test
+    fun rendersOptionsSheet() {
+        for ((name, w, h) in listOf(Triple("phone", 412, 915), Triple("desktop", 1000, 760), Triple("phone-locked", 412, 915))) {
+            val out = File("build/lyrics-gallery/options-$name.png").apply { parentFile.mkdirs() }
+            ImageComposeScene(w, h) {
+                val settings = UserSettings(theme = Theme.DARK)
+                SpotubeTheme(settings, PrecompiledTheme.create(null, settings.palette, emptyMap())) {
+                    LyricsOptionsSheet(
+                        settings = LyricsSettings(),
+                        spicyPlugin = if (name.endsWith("locked")) SpicyPluginState.MISSING else SpicyPluginState.ACTIVE,
+                        onDismiss = {},
+                        onSizeChange = {},
+                        onBlurChange = {},
+                        onRomanizationChange = {},
+                        onOffsetChange = {},
+                        onOptionsChange = {},
+                    )
+                }
+            }.use { scene ->
+                repeat(300) { scene.render(it * 16_000_000L) }
+                out.writeBytes(scene.render(6_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            }
+            assertTrue(out.length() > 0)
+        }
+    }
 }
