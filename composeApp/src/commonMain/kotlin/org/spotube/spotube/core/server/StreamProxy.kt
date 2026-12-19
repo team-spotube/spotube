@@ -251,7 +251,7 @@ internal class StreamProxy(
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Range)
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Accept)
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.UserAgent)
-            }.execute { response -> respondWithSegment(call, response, trackId) }
+            }.execute { response -> respondWithSegment(call, response, trackId, segmentUrl) }
         }.onFailure { throwable ->
             if (throwable is CancellationException) throw throwable
             if (throwable.isClientDisconnect()) {
@@ -263,11 +263,40 @@ internal class StreamProxy(
         }
     }
 
-    private suspend fun respondWithSegment(call: ApplicationCall, response: HttpResponse, trackId: String) {
+    private suspend fun respondWithSegment(
+        call: ApplicationCall,
+        response: HttpResponse,
+        trackId: String,
+        segmentUrl: String
+    ) {
 
         if (response.status.value >= 400) {
             logger.w { "Segment request failed for track $trackId with status ${response.status.value}" }
             call.respond(HttpStatusCode.BadGateway, "Failed to fetch segment")
+            return
+        }
+
+        val contentTypeHeader = response.headers[HttpHeaders.ContentType].orEmpty()
+        val requestPath = segmentUrl.substringBefore('?').substringBefore('#')
+        val looksLikePlaylist = contentTypeHeader.contains("mpegurl", ignoreCase = true) ||
+            requestPath.endsWith(".m3u8", ignoreCase = true) ||
+            requestPath.endsWith(".m3u", ignoreCase = true)
+        if (looksLikePlaylist && response.status.value in 200..299) {
+            // Nested HLS playlists (master variants / audio renditions) arrive through /segment
+            // too. Rewrite their relative URIs and tag URIs so the next requests stay proxied.
+            val text = response.bodyAsText()
+            val serverUrl = "http://$HOST:${activePort() ?: 8080}"
+            val rewritten = rewriteHlsManifest(text, segmentUrl, serverUrl, trackId)
+            val bytes = rewritten.encodeToByteArray()
+            call.respond(object : OutgoingContent.WriteChannelContent() {
+                override val status: HttpStatusCode = HttpStatusCode.OK
+                override val contentType: ContentType = ContentType("application", "vnd.apple.mpegurl")
+                override val contentLength: Long = bytes.size.toLong()
+
+                override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                    channel.writeFully(bytes)
+                }
+            })
             return
         }
 
@@ -560,28 +589,66 @@ internal class StreamProxy(
         serverUrl: String,
         trackId: String
     ): String {
-        val manifestBase = baseUrl.substringBeforeLast('/')
-        val lines = manifest.lines()
-        val rewritten = lines.map { line ->
+        val uriAttribute = Regex("""URI="([^"]*)"""")
+        val playlistTags = listOf(
+            "#EXT-X-MAP:",
+            "#EXT-X-MEDIA:",
+            "#EXT-X-KEY:",
+            "#EXT-X-SESSION-KEY:",
+        )
+        return manifest.lines().joinToString("\n") { line ->
+            val trimmed = line.trim()
             when {
-                line.isBlank() || line.startsWith("#") -> line
-                line.startsWith("http") -> {
-                    "${serverUrl}/segment/${trackId}?url=${encodeUrl(line)}"
+                trimmed.isBlank() -> line
+                trimmed.startsWith("#") -> {
+                    if (playlistTags.any { trimmed.startsWith(it) }) {
+                        uriAttribute.replace(trimmed) { match ->
+                            val uri = match.groupValues[1].trim()
+                            if (uri.isBlank()) {
+                                match.value
+                            } else {
+                                val absolute = resolveHlsUrl(baseUrl, uri)
+                                "URI=\"${serverUrl}/segment/${trackId}?url=${encodeUrl(absolute)}\""
+                            }
+                        }
+                    } else {
+                        line
+                    }
                 }
                 else -> {
-                    val absoluteUrl = if (line.startsWith("/")) {
-                        val urlBase =
-                            baseUrl.substringBefore("://") + "://" + baseUrl.substringAfter("://")
-                                .substringBefore('/')
-                        "$urlBase$line"
-                    } else {
-                        "$manifestBase/$line"
-                    }
-                    "${serverUrl}/segment/${trackId}?url=${encodeUrl(absoluteUrl)}"
+                    val absolute = resolveHlsUrl(baseUrl, trimmed)
+                    "${serverUrl}/segment/${trackId}?url=${encodeUrl(absolute)}"
                 }
             }
         }
-        return rewritten.joinToString("\n")
+    }
+
+    /** Resolves a manifest-relative HLS URI (segment, variant, map, key) against [baseUrl]. */
+    private fun resolveHlsUrl(baseUrl: String, reference: String): String {
+        val ref = reference.trim()
+        if (ref.startsWith("http://") || ref.startsWith("https://")) return ref
+        val schemeEnd = baseUrl.indexOf("://")
+        if (schemeEnd < 0) return ref
+        val scheme = baseUrl.substring(0, schemeEnd)
+        if (ref.startsWith("//")) return "$scheme:$ref"
+        val afterScheme = baseUrl.substring(schemeEnd + 3)
+        val pathStart = afterScheme.indexOf('/')
+        val authority = if (pathStart < 0) afterScheme else afterScheme.substring(0, pathStart)
+        val basePath = if (pathStart < 0) "/" else afterScheme.substring(pathStart).substringBefore('?').substringBefore('#')
+        if (ref.startsWith("?" ) || ref.startsWith("#")) return "$scheme://$authority$basePath$ref"
+        val combined = if (ref.startsWith("/")) ref else {
+            val directory = basePath.substringBeforeLast('/', "")
+            "$directory/$ref"
+        }
+        val parts = ArrayDeque<String>()
+        for (part in combined.split('/')) {
+            when (part) {
+                "", "." -> Unit
+                ".." -> parts.removeLastOrNull()
+                else -> parts.addLast(part)
+            }
+        }
+        return "$scheme://$authority/" + parts.joinToString("/")
     }
 
     private fun rewriteDashManifest(

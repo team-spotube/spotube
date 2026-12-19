@@ -20,6 +20,8 @@ package org.spotube.spotube.core.playback
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import kotlin.random.Random
 
@@ -335,20 +337,21 @@ class PreloadedLazyQueuePager(
 class ChainedLazyQueuePager(
     initialPagers: List<LazyQueuePager>
 ) : LazyQueuePager {
-    private val pagers = ArrayDeque<LazyQueuePager>().apply {
-        initialPagers.filter { it.hasMore }.forEach { addLast(it) }
-    }
+    // StateFlow.update is atomic on every target: enqueue and nextBatch can safely run from
+    // different coroutines without touching a shared ArrayDeque.
+    private val pagers = MutableStateFlow(initialPagers.filter { it.hasMore })
 
     /** Appends another pager to be drained after all previously queued pagers finish. */
     fun enqueue(pager: LazyQueuePager) {
-        if (pager.hasMore) pagers.addLast(pager)
+        if (pager.hasMore) pagers.update { it + pager }
     }
 
     override val totalCount: Int?
         get() {
-            if (pagers.isEmpty()) return 0
+            val list = pagers.value
+            if (list.isEmpty()) return 0
             var sum = 0
-            for (p in pagers) {
+            for (p in list) {
                 val t = p.totalCount ?: return null
                 sum += t
             }
@@ -356,20 +359,25 @@ class ChainedLazyQueuePager(
         }
 
     override val hasMore: Boolean
-        get() = pagers.any { it.hasMore }
+        get() = pagers.value.any { it.hasMore }
 
     override suspend fun nextBatch(minItems: Int): List<QueueEntry> {
         val target = minItems.coerceAtLeast(1)
         val collected = mutableListOf<QueueEntry>()
-        while (collected.size < target && pagers.isNotEmpty()) {
-            val head = pagers.first()
+        while (collected.size < target) {
+            val list = pagers.value
+            val head = list.firstOrNull() ?: break
             if (!head.hasMore) {
-                pagers.removeFirst()
+                pagers.update { current -> if (current.firstOrNull() === head) current.drop(1) else current }
                 continue
             }
-            collected.addAll(head.nextBatch(target - collected.size))
+            val batch = head.nextBatch(target - collected.size)
+            collected.addAll(batch)
             if (!head.hasMore) {
-                pagers.removeFirst()
+                pagers.update { current -> if (current.firstOrNull() === head) current.drop(1) else current }
+            } else if (batch.isEmpty()) {
+                // A pager that claims more but produced nothing would spin forever; drop it.
+                pagers.update { current -> if (current.firstOrNull() === head) current.drop(1) else current }
             }
         }
         return collected

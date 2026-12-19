@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -42,8 +43,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.SYSTEM
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.LoopState
+import org.spotube.spotube.core.audioplayer.MediaItem
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
@@ -53,6 +59,7 @@ import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.network.HttpClientFactory
 import org.spotube.spotube.core.server.CacheManager
 import org.spotube.spotube.modules.settings.UserSettingsSource
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -91,7 +98,14 @@ class TrackAnalysisService(
 
     /** Keys that failed (unsupported format...): not tried again this session. */
     private val failed = mutableSetOf<String>()
+    @Volatile
     private var prefetch: Pair<String, Job>? = null
+
+    private data class TargetSnapshot(
+        val current: MediaItem?,
+        val playlist: List<MediaItem>,
+        val loop: LoopState,
+        val entries: List<QueueEntry>)
 
     init {
         val enabled = settings.userSettings
@@ -100,14 +114,24 @@ class TrackAnalysisService(
         scope.launch {
             enabled.flatMapLatest { on ->
                 if (!on) return@flatMapLatest emptyFlow()
-                // Which tracks matter, and whether the next one is due to be fetched.
+                // Which tracks matter, and whether the next one is due to be fetched. Wait for a
+                // consistent playlist/entry pair: queue.queueFlow is an eager stateIn that lags
+                // playlistFlow by a dispatch, and treating the transient mismatch as "no targets"
+                // would clear analyses and cancel prefetch on every queue edit.
                 val targets = combine(
                     audioPlayer.currentMediaItemFlow, audioPlayer.playlistFlow, audioPlayer.loopStateFlow, queue.queueFlow
                 ) { current, playlist, loop, entries ->
-                    val byUrl = entriesByMediaUrl(playlist, entries)
-                    val next = naturalNextIndex(playlist, current, loop)?.let { playlist.getOrNull(it) }
-                    fun target(url: String?) = url?.let { u -> byUrl[u]?.let { Target(u, it) } }
-                    target(current?.url) to target(next?.url)
+                    TargetSnapshot(current, playlist, loop, entries)
+                }.filter { snap ->
+                    snap.playlist.isEmpty() ||
+                        (snap.entries.size == snap.playlist.size &&
+                            entriesByMediaUrl(snap.playlist, snap.entries).size == snap.playlist.size)
+                }.map { snap ->
+                    val byUrl = entriesByMediaUrl(snap.playlist, snap.entries)
+                    val next = naturalNextIndex(snap.playlist, snap.current, snap.loop)
+                        ?.let { snap.playlist.getOrNull(it) }
+                    fun target(item: MediaItem?) = item?.url?.let { u -> byUrl[u]?.let { Target(u, it) } }
+                    target(snap.current) to target(next)
                 }.distinctUntilChanged()
                 val shouldPrefetchNext = combine(
                     audioPlayer.playerStateFlow, audioPlayer.positionFlow, audioPlayer.durationFlow
@@ -138,9 +162,10 @@ class TrackAnalysisService(
         _analyses.value = _analyses.value.filterKeys { url -> wanted.any { it.url == url } }
         if (current != null) ensure(current, fetch = false)
         if (next != null) ensure(next, fetch = nearEnd)
-        // A prefetch for a track that is no longer next is stopped (the proxy drops the partial file).
+        // Stop a prefetch only when its track is no longer current or next. When the next track
+        // starts playing, keep its prefetch running instead of aborting the cache download.
         val running = prefetch
-        if (running != null && running.first != next?.url) {
+        if (running != null && running.first != next?.url && running.first != current?.url) {
             running.second.cancel()
             prefetch = null
         }
@@ -152,8 +177,8 @@ class TrackAnalysisService(
         if (url in _analyses.value) return
         val key = entry.analysisKey()
         if (key in failed) return
-        val location = when (entry) {
-            is QueueEntry.LocalTrack -> entry.url to null
+        val location: Pair<String, Long?>? = when (entry) {
+            is QueueEntry.LocalTrack -> entry.url to localFileSize(entry.url)
             is QueueEntry.StreamingTrack -> cacheManager.findCachedEntry(entry.track.id)
                 ?.let { (path, cacheEntry) -> path.toString() to cacheEntry.sizeBytes }
         }
@@ -190,6 +215,11 @@ class TrackAnalysisService(
         return albumA == entries[b]?.albumKey()
     }
 
+    /** Local files are validated by current size too, so re-encoded files don't reuse stale analyses. */
+    private fun localFileSize(path: String): Long? = runCatching {
+        FileSystem.SYSTEM.metadataOrNull(path.toPath())?.size
+    }.getOrNull()
+
     private fun publish(url: String, analysis: AudioAnalysis) {
         _analyses.value = _analyses.value + (url to analysis)
     }
@@ -197,10 +227,11 @@ class TrackAnalysisService(
     /** Downloads [entry] through the stream proxy, which stores it in the music cache. */
     private fun startPrefetch(url: String, entry: QueueEntry.StreamingTrack) {
         if (!settings.userSettings.value.enableMusicCaching || entry.protocol != StreamProtocol.PROGRESSIVE) return
-        if (prefetch?.first == url) return
-        prefetch?.second?.cancel()
+        val existing = prefetch
+        if (existing != null && existing.first == url && existing.second.isActive) return
+        existing?.second?.cancel()
         log.d { "Prefetching $url" }
-        prefetch = url to scope.launch {
+        val job = scope.launch {
             try {
                 httpClients.default.prepareGet(url).execute { it.bodyAsChannel().discard() }
             } catch (e: CancellationException) {
@@ -208,6 +239,11 @@ class TrackAnalysisService(
             } catch (e: Exception) {
                 log.d { "Prefetch of $url failed: ${e.message}" }
             }
+        }
+        prefetch = url to job
+        // Clear finished/failed prefetches so the same next track can be retried later.
+        job.invokeOnCompletion {
+            if (prefetch?.second === job) prefetch = null
         }
     }
 

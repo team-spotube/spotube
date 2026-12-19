@@ -10,10 +10,10 @@ use crate::audio_engine::source;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cpal::traits::StreamTrait;
-use crossbeam_channel::{bounded, unbounded, Receiver, RecvTimeoutError, Sender, TryRecvError};
+use crossbeam_channel::{bounded, select, unbounded, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use parking_lot::Mutex;
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::codecs::registry::CodecRegistry;
@@ -66,6 +66,41 @@ enum Intent {
     Paused,
 }
 
+/// Cancellation token for a decoder thread: an atomic flag plus a wake-up channel so a
+/// decoder blocked on a full chunk queue wakes immediately instead of polling.
+pub(crate) struct CancelToken {
+    cancelled: AtomicBool,
+    tx: Sender<()>,
+    rx: Receiver<()>,
+}
+
+impl CancelToken {
+    pub(crate) fn new() -> Arc<Self> {
+        let (tx, rx) = unbounded();
+        Arc::new(Self {
+            cancelled: AtomicBool::new(false),
+            tx,
+            rx,
+        })
+    }
+
+    pub(crate) fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        let _ = self.tx.try_send(());
+    }
+
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Relaxed)
+    }
+}
+
+/// Raw decoded stereo frames at the source sample rate. Speed/resampling is applied at render
+/// time so speed or output-rate changes take effect immediately and don't desync position.
+struct AudioChunk {
+    samples: Vec<f32>,
+    sample_rate: u32,
+}
+
 struct EngineStatus {
     intent: Intent,
     main_error: Option<String>,
@@ -79,13 +114,21 @@ struct SourceSpec {
 }
 
 struct Deck {
-    rx: Option<Receiver<Vec<f32>>>,
+    rx: Option<Receiver<AudioChunk>>,
+    /// Resampled output frames for the current render rate/speed.
     buf: Vec<f32>,
     pos: usize,
+    /// Output sample rate `buf` was resampled for.
+    buf_rate: u32,
+    /// Speed `buf` was resampled at (so buffered frames advance position accurately).
+    buf_speed: f32,
+    resampler: Resampler,
     position_ms: f64,
     duration_ms: u64,
     buffering: bool,
     exhausted: bool,
+    /// True only when the decoder reached the natural end of the stream (not after clear/stop).
+    completed: bool,
 }
 
 impl Deck {
@@ -94,52 +137,80 @@ impl Deck {
             rx: None,
             buf: Vec::new(),
             pos: 0,
+            buf_rate: 0,
+            buf_speed: 1.0,
+            resampler: Resampler::new(DEFAULT_OUTPUT_RATE, DEFAULT_OUTPUT_RATE),
             position_ms: 0.0,
             duration_ms: 0,
             buffering: false,
             exhausted: true,
+            completed: false,
         }
     }
 
-    fn reset(&mut self, rx: Receiver<Vec<f32>>, start_ms: f64) {
+    fn reset(&mut self, rx: Receiver<AudioChunk>, start_ms: f64) {
         self.rx = Some(rx);
         self.buf.clear();
         self.pos = 0;
+        self.buf_rate = 0;
+        self.buf_speed = 1.0;
+        self.resampler.reset();
         self.position_ms = start_ms.max(0.0);
         self.duration_ms = 0;
         self.buffering = true;
         self.exhausted = false;
+        self.completed = false;
     }
 
     fn clear(&mut self) {
         self.rx = None;
         self.buf.clear();
         self.pos = 0;
+        self.buf_rate = 0;
+        self.resampler.reset();
         self.buffering = false;
         self.exhausted = true;
+        self.completed = false;
     }
 
-    fn try_frame(&mut self) -> Option<(f32, f32)> {
+    /// Returns the next output frame and the playback speed that frame was resampled at.
+    fn try_frame(&mut self, speed: f32, output_rate: u32) -> Option<((f32, f32), f32)> {
         loop {
+            if self.buf_rate != 0 && self.buf_rate != output_rate {
+                // Output device/rate changed while output frames were buffered: drop that short
+                // stale-rate chunk and resample subsequent raw source chunks at the new rate.
+                self.buf.clear();
+                self.pos = 0;
+                self.buf_rate = 0;
+                self.resampler.reset();
+            }
             if self.pos + 1 < self.buf.len() {
                 let l = self.buf[self.pos];
                 let r = self.buf[self.pos + 1];
                 self.pos += 2;
-                return Some((l, r));
+                return Some(((l, r), self.buf_speed));
             }
             self.buf.clear();
             self.pos = 0;
-            let rx = self.rx.as_ref()?;
+            let Some(rx) = self.rx.as_ref() else {
+                return None;
+            };
             match rx.try_recv() {
                 Ok(chunk) => {
-                    if chunk.len() >= 2 {
-                        self.buf = chunk;
+                    if chunk.samples.len() < 2 {
+                        continue;
                     }
+                    self.buf_rate = output_rate;
+                    self.buf_speed = speed;
+                    self.resampler.set_rates(chunk.sample_rate, output_rate);
+                    self.resampler
+                        .process(&chunk.samples, speed, output_rate, &mut self.buf);
                 }
                 Err(TryRecvError::Empty) => return None,
                 Err(TryRecvError::Disconnected) => {
                     self.rx = None;
                     self.exhausted = true;
+                    self.completed = true;
                     return None;
                 }
             }
@@ -187,6 +258,8 @@ pub(crate) struct Shared {
     main_generation: AtomicU64,
     tail_generation: AtomicU64,
     current_output: Mutex<Option<String>>,
+    next_stream_id: AtomicU64,
+    failed_stream_id: AtomicU64,
 }
 
 fn store_f32(atomic: &AtomicU32, value: f32) {
@@ -219,6 +292,8 @@ impl Shared {
             main_generation: AtomicU64::new(0),
             tail_generation: AtomicU64::new(0),
             current_output: Mutex::new(None),
+            next_stream_id: AtomicU64::new(1),
+            failed_stream_id: AtomicU64::new(0),
         }
     }
 
@@ -232,6 +307,18 @@ impl Shared {
 
     fn output_sample_rate(&self) -> u32 {
         self.output_rate.load(Ordering::Relaxed).max(1)
+    }
+
+    pub(crate) fn alloc_stream_id(&self) -> u64 {
+        self.next_stream_id.fetch_add(1, Ordering::SeqCst)
+    }
+
+    pub(crate) fn report_stream_error(&self, stream_id: u64) {
+        self.failed_stream_id.store(stream_id, Ordering::Release);
+    }
+
+    pub(crate) fn has_stream_failed(&self, stream_id: u64) -> bool {
+        self.failed_stream_id.load(Ordering::Acquire) == stream_id
     }
 
     fn set_current_output(&self, id: Option<String>) {
@@ -269,36 +356,47 @@ impl Shared {
     }
 
     fn set_error(&self, is_tail: bool, generation: u64, message: String) {
-        let mut status = self.status.lock();
-        // Checked under the status lock: callers bump the generation before clearing the stored
-        // error, so this closes the race with a decoder that was winding down across a new load.
-        if self.deck_generation(is_tail).load(Ordering::SeqCst) != generation {
-            return;
+        {
+            let mut status = self.status.lock();
+            // Checked under the status lock: callers bump the generation before clearing the stored
+            // error, so this closes the race with a decoder that was winding down across a new load.
+            if self.deck_generation(is_tail).load(Ordering::SeqCst) != generation {
+                return;
+            }
+            if is_tail {
+                status.tail_error = Some(message);
+            } else {
+                status.main_error = Some(message);
+            }
         }
-        if is_tail {
-            status.tail_error = Some(message);
-        } else {
-            status.main_error = Some(message);
+        // A fatal decoder error must silence buffered audio immediately: clear the deck under the
+        // mixer lock (keeping position_ms so a retry resumes from the failed position).
+        let mut mixer = self.mixer.lock();
+        if self.deck_generation(is_tail).load(Ordering::SeqCst) == generation {
+            if is_tail {
+                mixer.tail.clear();
+                self.tail_playing.store(false, Ordering::Release);
+            } else {
+                mixer.main.clear();
+            }
         }
     }
 
     /// Called from the audio callback. Renders [frames] stereo frames to interleaved [out].
-    /// Never blocks: if the mixer lock is contended the block is silent.
+    /// Locking the mixer for a short render keeps audio continuous; previous `try_lock` dropped
+    /// whole blocks to silence whenever a UI path was briefly inside the mixer.
     pub(crate) fn render_stereo(&self, out: &mut [f32], frames: usize) {
         let out_len = frames * 2;
         if !self.playing.load(Ordering::Acquire) {
             out[..out_len].fill(0.0);
-            if let Some(mut mixer) = self.mixer.try_lock() {
-                mixer.smooth_main = 0.0;
-                mixer.smooth_tail = 0.0;
-            }
+            let mut mixer = self.mixer.lock();
+            mixer.smooth_main = 0.0;
+            mixer.smooth_tail = 0.0;
             return;
         }
-        let Some(mut mixer) = self.mixer.try_lock() else {
-            out[..out_len].fill(0.0);
-            return;
-        };
-        let rate = mixer.sample_rate.max(1) as f32;
+        let mut mixer = self.mixer.lock();
+        let rate_u32 = mixer.sample_rate.max(1);
+        let rate = rate_u32 as f32;
         let speed_main = load_f32(&self.main_speed);
         let speed_tail = load_f32(&self.tail_speed);
         let target_main = load_f32(&self.user_volume)
@@ -310,8 +408,8 @@ impl Shared {
         let tail_active = self.tail_playing.load(Ordering::Acquire);
         let alpha = 1.0 - (-1.0 / (GAIN_SMOOTHING_SECONDS * rate)).exp();
 
-        let mut consumed_main = 0u32;
-        let mut consumed_tail = 0u32;
+        let mut main_advance = 0.0f64;
+        let mut tail_advance = 0.0f64;
         let mut main_heard = false;
         let mut tail_heard = false;
         let mut index = 0usize;
@@ -323,22 +421,26 @@ impl Shared {
                 mixer.smooth_tail = 0.0;
             }
 
-            let main_frame = mixer.main.try_frame();
+            let main_frame = mixer.main.try_frame(speed_main, rate_u32);
             let tail_frame = if tail_active {
-                mixer.tail.try_frame()
+                mixer.tail.try_frame(speed_tail, rate_u32)
             } else {
                 None
             };
-            if main_frame.is_some() {
+            let (ml, mr) = if let Some(((l, r), speed)) = main_frame {
                 main_heard = true;
-                consumed_main += 1;
-            }
-            if tail_frame.is_some() {
+                main_advance += speed as f64;
+                (l, r)
+            } else {
+                (0.0, 0.0)
+            };
+            let (tl, tr) = if let Some(((l, r), speed)) = tail_frame {
                 tail_heard = true;
-                consumed_tail += 1;
-            }
-            let (ml, mr) = main_frame.unwrap_or((0.0, 0.0));
-            let (tl, tr) = tail_frame.unwrap_or((0.0, 0.0));
+                tail_advance += speed as f64;
+                (l, r)
+            } else {
+                (0.0, 0.0)
+            };
             let left = ml * mixer.smooth_main + tl * mixer.smooth_tail;
             let right = mr * mixer.smooth_main + tr * mixer.smooth_tail;
             let (left, right) = mixer.eq.process(left, right);
@@ -347,8 +449,8 @@ impl Shared {
             index += 2;
         }
 
-        mixer.main.position_ms += consumed_main as f64 * 1000.0 / rate as f64 * speed_main as f64;
-        mixer.tail.position_ms += consumed_tail as f64 * 1000.0 / rate as f64 * speed_tail as f64;
+        mixer.main.position_ms += main_advance * 1000.0 / rate as f64;
+        mixer.tail.position_ms += tail_advance * 1000.0 / rate as f64;
 
         if mixer.main.exhausted {
             mixer.main.buffering = false;
@@ -395,6 +497,7 @@ fn extension_hint(url: &str) -> Option<String> {
     }
 }
 
+/// Starts a decoder thread. Returns whether the thread was spawned.
 fn spawn_decoder(
     shared: Arc<Shared>,
     url: String,
@@ -402,9 +505,9 @@ fn spawn_decoder(
     start_ms: u64,
     is_tail: bool,
     generation: u64,
-    tx: Sender<Vec<f32>>,
-    cancel: Arc<AtomicBool>,
-) {
+    tx: Sender<AudioChunk>,
+    cancel: Arc<CancelToken>,
+) -> bool {
     let name = if is_tail { "audio-tail-decode" } else { "audio-main-decode" };
     let thread_shared = Arc::clone(&shared);
     let spawn_result = thread::Builder::new().name(name.to_string()).spawn(move || {
@@ -418,7 +521,7 @@ fn spawn_decoder(
             &tx,
             &cancel,
         ) {
-            if !cancel.load(Ordering::Relaxed) {
+            if !cancel.is_cancelled() {
                 eprintln!("[audio-engine] playback error ({}): {message}", if is_tail { "tail" } else { "main" });
                 thread_shared.set_error(is_tail, generation, message);
                 if is_tail {
@@ -427,13 +530,17 @@ fn spawn_decoder(
             }
         }
     });
-    if let Err(e) = spawn_result {
-        // Could not create the worker thread: surface it like a decode error (the dropped tx
-        // alone would look like a normal track completion).
-        eprintln!("[audio-engine] cannot spawn decoder thread: {e}");
-        shared.set_error(is_tail, generation, format!("Cannot start decoder thread: {e}"));
-        if is_tail {
-            shared.tail_playing.store(false, Ordering::Release);
+    match spawn_result {
+        Ok(_) => true,
+        Err(e) => {
+            // Could not create the worker thread: surface it like a decode error (the dropped tx
+            // alone would look like a normal track completion).
+            eprintln!("[audio-engine] cannot spawn decoder thread: {e}");
+            shared.set_error(is_tail, generation, format!("Cannot start decoder thread: {e}"));
+            if is_tail {
+                shared.tail_playing.store(false, Ordering::Release);
+            }
+            false
         }
     }
 }
@@ -445,11 +552,11 @@ fn run_decoder(
     start_ms: u64,
     is_tail: bool,
     generation: u64,
-    tx: &Sender<Vec<f32>>,
-    cancel: &Arc<AtomicBool>,
+    tx: &Sender<AudioChunk>,
+    cancel: &Arc<CancelToken>,
 ) -> Result<(), String> {
-    let opened = source::open_source(url, protocol, start_ms)?;
-    if cancel.load(Ordering::Relaxed) {
+    let opened = source::open_source(url, protocol, start_ms, cancel)?;
+    if cancel.is_cancelled() {
         return Ok(());
     }
     if let Some(duration) = opened.duration_ms {
@@ -477,7 +584,7 @@ fn run_decoder(
         SymphoniaError::Unsupported(msg) => format!("Unsupported stream: {msg}"),
         other => format!("Cannot open stream: {other}"),
     })?;
-    if cancel.load(Ordering::Relaxed) {
+    if cancel.is_cancelled() {
         return Ok(());
     }
 
@@ -504,7 +611,7 @@ fn run_decoder(
             track.num_frames,
         )
     };
-    if cancel.load(Ordering::Relaxed) {
+    if cancel.is_cancelled() {
         return Ok(());
     }
     if duration_ms.is_none() {
@@ -551,20 +658,15 @@ fn run_decoder(
     // Track the discard in nanoseconds rather than whole milliseconds: truncating each packet's
     // duration would drift on long seeks and can loop forever on sub-millisecond frames.
     let mut skip_ns_remaining: u128 = skip_ms as u128 * 1_000_000;
-    let output_rate = shared.output_sample_rate();
-    let initial_rate = params.sample_rate.unwrap_or(44_100);
-    let mut resampler = Resampler::new(initial_rate, output_rate);
+    // Raw stereo source frames batched for the render thread; the render thread applies
+    // speed/resampling so speed and output-rate edits take effect immediately.
     let mut pending: Vec<f32> = Vec::new();
+    let mut pending_rate: u32 = 0;
     let mut stereo: Vec<f32> = Vec::new();
     let mut interleaved: Vec<f32> = Vec::new();
-    let speed_atomic = if is_tail {
-        &shared.tail_speed
-    } else {
-        &shared.main_speed
-    };
 
     loop {
-        if cancel.load(Ordering::Relaxed) {
+        if cancel.is_cancelled() {
             return Ok(());
         }
         let packet = match format.next_packet() {
@@ -601,18 +703,24 @@ fn run_decoder(
         }
         stereo.clear();
         stereo.reserve(frames * 2);
+        let clean = |sample: f32| if sample.is_finite() { sample } else { 0.0 };
         match channels {
             1 => {
                 for &sample in &interleaved[..frames] {
+                    let sample = clean(sample);
                     stereo.push(sample);
                     stereo.push(sample);
                 }
             }
-            2 => stereo.extend_from_slice(&interleaved[..frames * 2]),
+            2 => {
+                for &sample in &interleaved[..frames * 2] {
+                    stereo.push(clean(sample));
+                }
+            }
             c => {
                 for i in 0..frames {
-                    stereo.push(interleaved[i * c]);
-                    stereo.push(interleaved[i * c + 1]);
+                    stereo.push(clean(interleaved[i * c]));
+                    stereo.push(clean(interleaved[i * c + 1]));
                 }
             }
         }
@@ -630,37 +738,37 @@ fn run_decoder(
             skip_ns_remaining = 0;
         }
 
-        let output_rate = shared.output_sample_rate();
-        resampler.set_rates(rate, output_rate);
-        let speed = load_f32(speed_atomic);
-        resampler.process(&stereo, speed, output_rate, &mut pending);
-
+        if pending_rate != 0 && pending_rate != rate && !pending.is_empty() {
+            let chunk = std::mem::take(&mut pending);
+            if !send_chunk_wait(tx, AudioChunk { samples: chunk, sample_rate: pending_rate }, cancel) {
+                return Ok(());
+            }
+        }
+        pending_rate = rate;
+        pending.extend_from_slice(&stereo);
         if pending.len() >= DECODE_CHUNK_SAMPLES {
             let chunk = std::mem::take(&mut pending);
-            if !send_chunk(tx, chunk, cancel) {
+            if !send_chunk_wait(tx, AudioChunk { samples: chunk, sample_rate: pending_rate }, cancel) {
                 return Ok(());
             }
         }
     }
 
     if !pending.is_empty() {
-        let _ = send_chunk(tx, pending, cancel);
+        let _ = send_chunk_wait(tx, AudioChunk { samples: pending, sample_rate: pending_rate }, cancel);
     }
     Ok(())
 }
 
-/// Sends a decoded chunk, waiting while the audio callback is paused, until cancelled.
-fn send_chunk(tx: &Sender<Vec<f32>>, chunk: Vec<f32>, cancel: &Arc<AtomicBool>) -> bool {
-    let mut pending = chunk;
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return false;
-        }
-        match tx.send_timeout(pending, Duration::from_millis(150)) {
-            Ok(()) => return true,
-            Err(crossbeam_channel::SendTimeoutError::Timeout(returned)) => pending = returned,
-            Err(crossbeam_channel::SendTimeoutError::Disconnected(_)) => return false,
-        }
+/// Sends a decoded chunk, sleeping without polling while the audio callback is paused or the
+/// queue is full, and waking immediately on cancellation.
+fn send_chunk_wait(tx: &Sender<AudioChunk>, chunk: AudioChunk, cancel: &Arc<CancelToken>) -> bool {
+    if cancel.is_cancelled() {
+        return false;
+    }
+    select! {
+        recv(cancel.rx) -> _ => false,
+        send(tx, chunk) -> result => result.is_ok(),
     }
 }
 
@@ -679,38 +787,100 @@ enum OutputCmd {
     Shutdown,
 }
 
-/// Opens and starts the stream for [device_id]. The previous stream is only dropped once the new
-/// one has been built successfully; if building fails it is left untouched so playback keeps
-/// going on the old device.
+/// Opens and starts the stream for [device_id]. Keeps the previous stream until the new one is
+/// built; if a build fails on an exclusive device (or same-device reselect), releases the old
+/// stream and retries. Once a new stream is ready the old one is dropped before play so both
+/// never render simultaneously. Falls back to the default device if the requested one fails to
+/// start, and reports success when fallback playback actually started.
 fn switch_output(
     host: &cpal::Host,
     shared: &Arc<Shared>,
     device_id: Option<String>,
     stream: &mut Option<cpal::Stream>,
     current_id: &mut Option<String>,
+    current_stream_id: &mut u64,
 ) -> Result<u32, String> {
-    let built = output::build_output_stream(host, device_id.as_deref(), shared)?;
-    let new_stream = built.stream;
-    let sample_rate = built.sample_rate;
-    // Building changed nothing yet; swap now (exclusive devices may require the old stream gone).
+    let requested = device_id.clone();
+    let mut built_result = output::build_output_stream(host, requested.as_deref(), shared);
+    if built_result.is_err() && stream.is_some() {
+        // Exclusive backends (e.g. ALSA hw:) or same-device reselect cannot open a second stream
+        // while the old one is alive; release it and retry once.
+        drop(stream.take());
+        *current_id = None;
+        shared.set_current_output(None);
+        built_result = output::build_output_stream(host, requested.as_deref(), shared);
+    }
+
+    let built = match built_result {
+        Ok(built) => built,
+        Err(requested_err) => {
+            // Requested device could not even be built: release anything left and try default.
+            drop(stream.take());
+            match output::build_output_stream(host, None, shared) {
+                Ok(fallback) => {
+                    let sample_rate = fallback.sample_rate;
+                    *current_stream_id = fallback.stream_id;
+                    shared.set_output_sample_rate(sample_rate);
+                    match fallback.stream.play() {
+                        Ok(()) => {
+                            *current_id = fallback.device_id.clone();
+                            shared.set_current_output(current_id.clone());
+                            *stream = Some(fallback.stream);
+                            eprintln!(
+                                "[audio-engine] requested output failed ({requested_err}); using default {} ({} Hz)",
+                                current_id.as_deref().unwrap_or("default"),
+                                sample_rate
+                            );
+                            return Ok(sample_rate);
+                        }
+                        Err(start_err) => {
+                            eprintln!("[audio-engine] Cannot start fallback audio stream: {start_err}");
+                        }
+                    }
+                }
+                Err(fallback_err) => {
+                    eprintln!("[audio-engine] no fallback output available: {fallback_err}");
+                }
+            }
+            *current_id = None;
+            shared.set_current_output(None);
+            *stream = None;
+            return Err(requested_err);
+        }
+    };
+
+    // The new stream is built; stop the old one before starting the new one so we never mix into
+    // two devices at once.
     drop(stream.take());
+    let sample_rate = built.sample_rate;
+    let new_stream_id = built.stream_id;
     shared.set_output_sample_rate(sample_rate);
-    if let Err(err) = new_stream.play() {
-        // Try to recover the default output; otherwise stay in the null clock with an error.
+    if let Err(err) = built.stream.play() {
+        // Starting the requested stream failed: release it before trying the fallback so
+        // exclusive devices are available.
+        drop(built.stream);
         if let Ok(fallback) = output::build_output_stream(host, None, shared) {
-            // Configure the rate before playback may start calling back.
-            shared.set_output_sample_rate(fallback.sample_rate);
+            let fallback_rate = fallback.sample_rate;
+            *current_stream_id = fallback.stream_id;
+            shared.set_output_sample_rate(fallback_rate);
             if fallback.stream.play().is_ok() {
                 *current_id = fallback.device_id.clone();
                 shared.set_current_output(current_id.clone());
                 *stream = Some(fallback.stream);
-                return Err(format!("Cannot start audio stream: {err}"));
+                eprintln!(
+                    "[audio-engine] cannot start requested output ({err}); using default {} ({} Hz)",
+                    current_id.as_deref().unwrap_or("default"),
+                    fallback_rate
+                );
+                return Ok(fallback_rate);
             }
         }
         *current_id = None;
         shared.set_current_output(None);
+        *stream = None;
         return Err(format!("Cannot start audio stream: {err}"));
     }
+    *current_stream_id = new_stream_id;
     *current_id = built.device_id.clone();
     eprintln!(
         "[audio-engine] output stream ready: {} ({} Hz)",
@@ -718,7 +888,7 @@ fn switch_output(
         sample_rate
     );
     shared.set_current_output(current_id.clone());
-    *stream = Some(new_stream);
+    *stream = Some(built.stream);
     Ok(sample_rate)
 }
 
@@ -726,12 +896,14 @@ fn output_thread_main(
     shared: Arc<Shared>,
     rx: Receiver<OutputCmd>,
     ready_tx: Sender<Option<String>>,
+    done_tx: Sender<()>,
 ) {
     // One host for the thread's lifetime: creating one per call spawns a fresh PulseAudio
     // client/reactor (and thread) on Linux.
     let host = cpal::default_host();
     let mut stream: Option<cpal::Stream> = None;
     let mut current_id: Option<String> = None;
+    let mut current_stream_id: u64 = 0;
 
     match output::build_output_stream(&host, None, &shared) {
         Ok(built) => {
@@ -740,6 +912,7 @@ fn output_thread_main(
             match built.stream.play() {
                 Ok(()) => {
                     current_id = built.device_id.clone();
+                    current_stream_id = built.stream_id;
                     eprintln!(
                         "[audio-engine] output stream ready: {} ({} Hz)",
                         current_id.as_deref().unwrap_or("default"),
@@ -762,25 +935,50 @@ fn output_thread_main(
     }
     let _ = ready_tx.send(current_id.clone());
 
+    // Silent-clock scratch: rendered in <=480-frame chunks so high sample rates still advance
+    // exactly rate/100 frames per 10 ms tick.
     let mut null_scratch = vec![0.0f32; 480 * 2];
+    let mut last_reconnect = Instant::now() - Duration::from_secs(10);
     loop {
         if stream.is_some() {
-            match rx.recv() {
+            match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(OutputCmd::Select { device_id, reply }) => {
-                    let result =
-                        switch_output(&host, &shared, device_id, &mut stream, &mut current_id);
+                    let result = switch_output(
+                        &host,
+                        &shared,
+                        device_id,
+                        &mut stream,
+                        &mut current_id,
+                        &mut current_stream_id,
+                    );
                     let _ = reply.send(result);
                 }
                 Ok(OutputCmd::List { reply }) => {
                     let _ = reply.send(output::list_output_devices(&host));
                 }
-                Ok(OutputCmd::Shutdown) | Err(_) => break,
+                Ok(OutputCmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    if shared.has_stream_failed(current_stream_id) {
+                        eprintln!("[audio-engine] output stream error; dropping stream");
+                        drop(stream.take());
+                        current_id = None;
+                        current_stream_id = 0;
+                        shared.set_current_output(None);
+                        last_reconnect = Instant::now() - Duration::from_secs(10);
+                    }
+                }
             }
         } else {
             match rx.recv_timeout(Duration::from_millis(10)) {
                 Ok(OutputCmd::Select { device_id, reply }) => {
-                    let result =
-                        switch_output(&host, &shared, device_id, &mut stream, &mut current_id);
+                    let result = switch_output(
+                        &host,
+                        &shared,
+                        device_id,
+                        &mut stream,
+                        &mut current_id,
+                        &mut current_stream_id,
+                    );
                     let _ = reply.send(result);
                 }
                 Ok(OutputCmd::List { reply }) => {
@@ -789,13 +987,38 @@ fn output_thread_main(
                 Ok(OutputCmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {
                     let rate = shared.output_sample_rate() as usize;
-                    let frames = (rate / 100).clamp(64, 480);
-                    let slice = &mut null_scratch[..frames * 2];
-                    shared.render_stereo(slice, frames);
+                    let mut remaining = (rate / 100).max(64);
+                    while remaining > 0 {
+                        let n = remaining.min(480);
+                        let slice = &mut null_scratch[..n * 2];
+                        shared.render_stereo(slice, n);
+                        remaining -= n;
+                    }
+                    // Periodically retry the default device after unplug/restart or a failed
+                    // initial open, so playback recovers without a manual action.
+                    if last_reconnect.elapsed() >= Duration::from_secs(2) {
+                        last_reconnect = Instant::now();
+                        if let Ok(built) = output::build_output_stream(&host, None, &shared) {
+                            let sample_rate = built.sample_rate;
+                            shared.set_output_sample_rate(sample_rate);
+                            if built.stream.play().is_ok() {
+                                current_id = built.device_id.clone();
+                                current_stream_id = built.stream_id;
+                                shared.set_current_output(current_id.clone());
+                                eprintln!(
+                                    "[audio-engine] output stream recovered: {} ({} Hz)",
+                                    current_id.as_deref().unwrap_or("default"),
+                                    sample_rate
+                                );
+                                stream = Some(built.stream);
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+    let _ = done_tx.send(());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -807,8 +1030,9 @@ pub struct RustAudioEngine {
     shared: Arc<Shared>,
     output_tx: Sender<OutputCmd>,
     output_thread: Mutex<Option<JoinHandle<()>>>,
-    main_cancel: Mutex<Option<Arc<AtomicBool>>>,
-    tail_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    output_done: Mutex<Option<Receiver<()>>>,
+    main_cancel: Mutex<Option<Arc<CancelToken>>>,
+    tail_cancel: Mutex<Option<Arc<CancelToken>>>,
     main_source: Mutex<Option<SourceSpec>>,
     tail_source: Mutex<Option<SourceSpec>>,
     /// Position to start the next main decoder at when the deck is opened lazily (paused load/seek).
@@ -822,10 +1046,11 @@ impl RustAudioEngine {
         let shared = Arc::new(Shared::new());
         let (cmd_tx, cmd_rx) = unbounded();
         let (ready_tx, ready_rx) = bounded(1);
+        let (done_tx, done_rx) = bounded(1);
         let thread_shared = Arc::clone(&shared);
         let handle = thread::Builder::new()
             .name("audio-output".to_string())
-            .spawn(move || output_thread_main(thread_shared, cmd_rx, ready_tx))
+            .spawn(move || output_thread_main(thread_shared, cmd_rx, ready_tx, done_tx))
             .ok();
         if handle.is_some() {
             let _ = ready_rx.recv_timeout(Duration::from_secs(3));
@@ -834,6 +1059,7 @@ impl RustAudioEngine {
             shared,
             output_tx: cmd_tx,
             output_thread: Mutex::new(handle),
+            output_done: Mutex::new(Some(done_rx)),
             main_cancel: Mutex::new(None),
             tail_cancel: Mutex::new(None),
             main_source: Mutex::new(None),
@@ -883,7 +1109,9 @@ impl RustAudioEngine {
             let status = self.shared.status.lock();
             let mixer = self.shared.mixer.lock();
             let error = status.main_error.is_some();
-            let completed = status.intent == Intent::Playing && mixer.main.exhausted;
+            // `completed` is tracked on the deck itself, independently of play intent, so
+            // pausing after natural completion followed by play restarts from 0.
+            let completed = mixer.main.completed;
             let no_deck = mixer.main.rx.is_none() || mixer.main.exhausted;
             if error || no_deck {
                 let start_ms = if error {
@@ -901,6 +1129,12 @@ impl RustAudioEngine {
         if needs_restart {
             if let Some(spec) = spec {
                 self.cancel_main();
+                // Bump the generation before clearing the stored error (like load/seek) so a
+                // stale decoder that was winding down can't re-publish its error over this retry.
+                {
+                    let _mixer = self.shared.mixer.lock();
+                    self.shared.main_generation.fetch_add(1, Ordering::SeqCst);
+                }
                 {
                     let mut status = self.shared.status.lock();
                     status.main_error = None;
@@ -918,18 +1152,26 @@ impl RustAudioEngine {
 
     pub fn stop(&self) {
         self.cancel_main();
+        self.cancel_tail();
         *self.main_pending_start_ms.lock() = 0;
         *self.main_source.lock() = None;
+        *self.tail_source.lock() = None;
         {
             let mut mixer = self.shared.mixer.lock();
             mixer.main.clear();
             mixer.main.position_ms = 0.0;
             mixer.main.duration_ms = 0;
             self.shared.main_generation.fetch_add(1, Ordering::SeqCst);
+            // Stop/release the crossfade tail too; otherwise a quick new load can overlap an old
+            // tail decoder and skip the EQ reset.
+            mixer.tail.clear();
+            self.shared.tail_generation.fetch_add(1, Ordering::SeqCst);
         }
+        self.shared.tail_playing.store(false, Ordering::Release);
         {
             let mut status = self.shared.status.lock();
             status.main_error = None;
+            status.tail_error = None;
         }
         self.shared.set_intent(Intent::Idle);
     }
@@ -984,10 +1226,11 @@ impl RustAudioEngine {
         let status = self.shared.status.lock();
         let mixer = self.shared.mixer.lock();
         let playing_intent = status.intent == Intent::Playing;
-        let paused = status.intent == Intent::Paused;
-        let completed = playing_intent && mixer.main.exhausted;
+        let completed = status.intent != Intent::Idle
+            && (mixer.main.completed || (mixer.main.exhausted && status.main_error.is_some()));
+        let paused = status.intent == Intent::Paused && !completed;
         let playing = playing_intent && !completed;
-        let buffering = playing_intent && !completed && mixer.main.buffering;
+        let buffering = playing && mixer.main.buffering;
         AudioEngineSnapshot {
             playing,
             paused,
@@ -1129,13 +1372,13 @@ impl RustAudioEngine {
 impl RustAudioEngine {
     fn cancel_main(&self) {
         if let Some(cancel) = self.main_cancel.lock().take() {
-            cancel.store(true, Ordering::SeqCst);
+            cancel.cancel();
         }
     }
 
     fn cancel_tail(&self) {
         if let Some(cancel) = self.tail_cancel.lock().take() {
-            cancel.store(true, Ordering::SeqCst);
+            cancel.cancel();
         }
     }
 
@@ -1152,7 +1395,7 @@ impl RustAudioEngine {
     }
 
     fn spawn_main(&self, spec: &SourceSpec, start_ms: u64) {
-        let (tx, rx) = bounded::<Vec<f32>>(8);
+        let (tx, rx) = bounded::<AudioChunk>(8);
         let generation = {
             let mut mixer = self.shared.mixer.lock();
             mixer.main.reset(rx, start_ms as f64);
@@ -1163,7 +1406,7 @@ impl RustAudioEngine {
             }
             self.shared.main_generation.fetch_add(1, Ordering::SeqCst) + 1
         };
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = CancelToken::new();
         *self.main_cancel.lock() = Some(Arc::clone(&cancel));
         spawn_decoder(
             Arc::clone(&self.shared),
@@ -1178,15 +1421,17 @@ impl RustAudioEngine {
     }
 
     fn spawn_tail(&self, spec: &SourceSpec, start_ms: u64) {
-        let (tx, rx) = bounded::<Vec<f32>>(8);
+        let (tx, rx) = bounded::<AudioChunk>(8);
         let generation = {
             let mut mixer = self.shared.mixer.lock();
             mixer.tail.reset(rx, start_ms as f64);
             self.shared.tail_generation.fetch_add(1, Ordering::SeqCst) + 1
         };
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = CancelToken::new();
         *self.tail_cancel.lock() = Some(Arc::clone(&cancel));
-        spawn_decoder(
+        // Set playing before spawning so an immediately-failing decoder's false store wins.
+        self.shared.tail_playing.store(true, Ordering::Release);
+        if !spawn_decoder(
             Arc::clone(&self.shared),
             spec.url.clone(),
             spec.protocol.clone(),
@@ -1195,8 +1440,9 @@ impl RustAudioEngine {
             generation,
             tx,
             cancel,
-        );
-        self.shared.tail_playing.store(true, Ordering::Release);
+        ) {
+            self.shared.tail_playing.store(false, Ordering::Release);
+        }
     }
 }
 
@@ -1206,7 +1452,17 @@ impl Drop for RustAudioEngine {
         self.cancel_tail();
         let _ = self.output_tx.send(OutputCmd::Shutdown);
         if let Some(handle) = self.output_thread.lock().take() {
-            let _ = handle.join();
+            let finished = self
+                .output_done
+                .lock()
+                .take()
+                .map(|rx| rx.recv_timeout(Duration::from_secs(2)).is_ok())
+                .unwrap_or(true);
+            if finished {
+                let _ = handle.join();
+            }
+            // Otherwise leave the handle detached rather than risk blocking disposal forever on
+            // a stuck cpal/PulseAudio call.
         }
     }
 }
@@ -1255,7 +1511,7 @@ mod tests {
             mixer.main.reset(rx, 0.0);
             shared.main_generation.store(1, Ordering::SeqCst);
         }
-        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel = CancelToken::new();
         spawn_decoder(
             Arc::clone(&shared),
             path.to_string_lossy().to_string(),
@@ -1327,6 +1583,25 @@ mod tests {
             "retry restarted at {} instead of failed position {failed_pos}: {retried:?}",
             retried.position_ms
         );
+    }
+
+    #[test]
+    fn paused_completed_deck_still_reports_completion() {
+        let engine = RustAudioEngine::new();
+        let (_tx, rx) = bounded::<AudioChunk>(8);
+        {
+            let mut mixer = engine.shared.mixer.lock();
+            mixer.main.reset(rx, 0.0);
+            mixer.main.completed = true;
+            mixer.main.exhausted = true;
+            mixer.main.position_ms = 1000.0;
+        }
+        engine.shared.set_intent(Intent::Playing);
+        engine.shared.set_intent(Intent::Paused);
+        let snap = engine.snapshot();
+        assert!(snap.completed, "completed deck lost after pause: {snap:?}");
+        assert!(!snap.paused, "paused reported after completion: {snap:?}");
+        assert!(!snap.playing);
     }
 
     #[test]
