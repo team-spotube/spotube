@@ -670,6 +670,9 @@ enum OutputCmd {
         device_id: Option<String>,
         reply: Sender<Result<u32, String>>,
     },
+    List {
+        reply: Sender<Vec<OutputDeviceInfo>>,
+    },
     Shutdown,
 }
 
@@ -677,12 +680,13 @@ enum OutputCmd {
 /// one has been built successfully; if building fails it is left untouched so playback keeps
 /// going on the old device.
 fn switch_output(
+    host: &cpal::Host,
     shared: &Arc<Shared>,
     device_id: Option<String>,
     stream: &mut Option<cpal::Stream>,
     current_id: &mut Option<String>,
 ) -> Result<u32, String> {
-    let built = output::build_output_stream(device_id.as_deref(), shared)?;
+    let built = output::build_output_stream(host, device_id.as_deref(), shared)?;
     let new_stream = built.stream;
     let sample_rate = built.sample_rate;
     // Building changed nothing yet; swap now (exclusive devices may require the old stream gone).
@@ -690,7 +694,7 @@ fn switch_output(
     shared.set_output_sample_rate(sample_rate);
     if let Err(err) = new_stream.play() {
         // Try to recover the default output; otherwise stay in the null clock with an error.
-        if let Ok(fallback) = output::build_output_stream(None, shared) {
+        if let Ok(fallback) = output::build_output_stream(host, None, shared) {
             if fallback.stream.play().is_ok() {
                 shared.set_output_sample_rate(fallback.sample_rate);
                 *current_id = fallback.device_id.clone();
@@ -719,10 +723,13 @@ fn output_thread_main(
     rx: Receiver<OutputCmd>,
     ready_tx: Sender<Option<String>>,
 ) {
+    // One host for the thread's lifetime: creating one per call spawns a fresh PulseAudio
+    // client/reactor (and thread) on Linux.
+    let host = cpal::default_host();
     let mut stream: Option<cpal::Stream> = None;
     let mut current_id: Option<String> = None;
 
-    match output::build_output_stream(None, &shared) {
+    match output::build_output_stream(&host, None, &shared) {
         Ok(built) => {
             let sample_rate = built.sample_rate;
             shared.set_output_sample_rate(sample_rate);
@@ -756,16 +763,24 @@ fn output_thread_main(
         if stream.is_some() {
             match rx.recv() {
                 Ok(OutputCmd::Select { device_id, reply }) => {
-                    let result = switch_output(&shared, device_id, &mut stream, &mut current_id);
+                    let result =
+                        switch_output(&host, &shared, device_id, &mut stream, &mut current_id);
                     let _ = reply.send(result);
+                }
+                Ok(OutputCmd::List { reply }) => {
+                    let _ = reply.send(output::list_output_devices(&host));
                 }
                 Ok(OutputCmd::Shutdown) | Err(_) => break,
             }
         } else {
             match rx.recv_timeout(Duration::from_millis(10)) {
                 Ok(OutputCmd::Select { device_id, reply }) => {
-                    let result = switch_output(&shared, device_id, &mut stream, &mut current_id);
+                    let result =
+                        switch_output(&host, &shared, device_id, &mut stream, &mut current_id);
                     let _ = reply.send(result);
+                }
+                Ok(OutputCmd::List { reply }) => {
+                    let _ = reply.send(output::list_output_devices(&host));
                 }
                 Ok(OutputCmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {
@@ -800,7 +815,6 @@ pub struct RustAudioEngine {
 impl RustAudioEngine {
     #[uniffi::constructor]
     pub fn new() -> Self {
-        output::init();
         let shared = Arc::new(Shared::new());
         let (cmd_tx, cmd_rx) = unbounded();
         let (ready_tx, ready_rx) = bounded(1);
@@ -1068,7 +1082,14 @@ impl RustAudioEngine {
     // --- Output routing ----------------------------------------------------------------------
 
     pub fn output_devices(&self) -> Vec<AudioOutputDevice> {
-        output::list_output_devices()
+        let (reply_tx, reply_rx) = bounded(1);
+        if self.output_tx.send(OutputCmd::List { reply: reply_tx }).is_err() {
+            return Vec::new();
+        }
+        let Ok(devices) = reply_rx.recv_timeout(Duration::from_secs(2)) else {
+            return Vec::new();
+        };
+        devices
             .into_iter()
             .map(|OutputDeviceInfo { id, name }| {
                 let kind = output::output_kind(&id, &name).to_string();

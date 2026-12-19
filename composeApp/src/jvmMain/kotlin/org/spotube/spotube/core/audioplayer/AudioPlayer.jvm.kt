@@ -29,6 +29,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,7 +160,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         lock.withLock {
             if (disposed) return
             engine.pause()
-            _playerState.tryEmit(PlayerState.PAUSED)
+            pollEngineLocked()
         }
     }
 
@@ -182,9 +185,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             }
             completionHandledForUrl = null
             lastReportedError = null
+            val wasCompleted = _playerState.value == PlayerState.COMPLETED
             engine.seekMs(targetMs)
             _position.tryEmit(targetMs.milliseconds)
             _bufferingPosition.tryEmit(targetMs.milliseconds)
+            // Seeking a completed track reopens it from Playing intent in the engine; wake the
+            // state-aware position polling so it observes the resumed playback.
+            if (wasCompleted) _playerState.tryEmit(PlayerState.PLAYING)
         }
     }
 
@@ -616,12 +623,19 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private fun startPositionPolling() {
         positionPollingJob = scope.launch {
             try {
-                while (isActive) {
-                    if (!disposed) {
-                        pollEngine()
+                // Crossing the UniFFI/JNA bridge allocates native memory, so only poll while the
+                // engine is actually producing audio. Paused/idle/completed decks don't move or
+                // complete on their own and their state changes are emitted by the commands above.
+                _playerState
+                    .map { it == PlayerState.PLAYING || it == PlayerState.BUFFERING || it == PlayerState.READY }
+                    .distinctUntilChanged()
+                    .collectLatest { active ->
+                        if (!active) return@collectLatest
+                        while (isActive) {
+                            pollEngine()
+                            delay(POSITION_POLL)
+                        }
                     }
-                    delay(250.milliseconds)
-                }
             } catch (e: Throwable) {
                 if (!disposed) {
                     logger.e(e) { "Error in position polling loop" }
@@ -693,6 +707,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 applyTrackGain(item.url)
                 completionHandledForUrl = null
                 engine.seekMs(0)
+                _position.tryEmit(Duration.ZERO)
+                _bufferingPosition.tryEmit(Duration.ZERO)
+                // engine.seekMs restarts from the engine's Playing intent; re-enter an active
+                // state so the state-aware polling resumes tracking the looped track.
+                _playerState.tryEmit(PlayerState.PLAYING)
                 return
             }
             val nextIndex = currentIndex + 1
@@ -720,6 +739,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     private companion object {
         private val OUTPUT_POLL = 3.seconds
+        private val POSITION_POLL = 250.milliseconds
     }
 }
 

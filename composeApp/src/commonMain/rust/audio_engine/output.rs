@@ -18,20 +18,13 @@ pub struct BuiltStream {
     pub device_id: Option<String>,
 }
 
-/// One-time backend setup. Kept for the engine constructor; backends no longer need probing
-/// workarounds (cpal 0.18 enumerates ALSA hints without opening PCMs and ships a native PulseAudio
-/// client for PipeWire/PulseAudio desktops).
-pub fn init() {}
-
 fn device_stable_id(device: &cpal::Device) -> Option<String> {
     device.id().ok().map(|id| id.id().to_string())
 }
 
-/// All output devices on the platform's default host (PulseAudio/PipeWire when available on
-/// Linux, otherwise ALSA; WASAPI on Windows, Core Audio on macOS), with stable ids for
-/// settings/EQ profiles.
-pub fn list_output_devices() -> Vec<OutputDeviceInfo> {
-    let host = cpal::default_host();
+/// All output devices on [host] (PulseAudio/PipeWire when available on Linux, otherwise ALSA;
+/// WASAPI on Windows, Core Audio on macOS), with stable ids for settings/EQ profiles.
+pub fn list_output_devices(host: &cpal::Host) -> Vec<OutputDeviceInfo> {
     let Ok(devices) = host.output_devices() else {
         return Vec::new();
     };
@@ -53,8 +46,10 @@ pub fn list_output_devices() -> Vec<OutputDeviceInfo> {
     result
 }
 
-fn find_device(device_id: Option<&str>) -> Result<(cpal::Device, Option<String>), String> {
-    let host = cpal::default_host();
+fn find_device(
+    host: &cpal::Host,
+    device_id: Option<&str>,
+) -> Result<(cpal::Device, Option<String>), String> {
     if let Some(wanted) = device_id {
         let Ok(devices) = host.output_devices() else {
             return Err(format!("Cannot enumerate audio output devices: {wanted}"));
@@ -78,8 +73,12 @@ fn find_device(device_id: Option<&str>) -> Result<(cpal::Device, Option<String>)
 
 /// Builds and starts a stream on [device_id] (or the system default for `None`).
 /// The stream callback renders through [Shared::render_stereo].
-pub fn build_output_stream(device_id: Option<&str>, shared: &Arc<Shared>) -> Result<BuiltStream, String> {
-    let (device, resolved_id) = find_device(device_id)?;
+pub fn build_output_stream(
+    host: &cpal::Host,
+    device_id: Option<&str>,
+    shared: &Arc<Shared>,
+) -> Result<BuiltStream, String> {
+    let (device, resolved_id) = find_device(host, device_id)?;
     let supported = device
         .default_output_config()
         .map_err(|e| format!("No default output config: {e}"))?;
