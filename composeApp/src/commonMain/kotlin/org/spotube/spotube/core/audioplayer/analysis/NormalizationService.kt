@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -51,7 +52,7 @@ class NormalizationService(
     private val audioPlayer: AudioPlayerInterface,
     analysis: TrackAnalysisService,
     private val repository: TrackAnalysisRepository,
-    settings: UserSettingsSource,
+    private val settings: UserSettingsSource,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
     // Read by the players, Android's on its playback thread: swapped whole, never mutated.
     @Volatile
@@ -70,9 +71,10 @@ class NormalizationService(
     /**
      * Last track that started without a measurement and took [fallback], so when its analysis
      * arrives we can smoothly ramp it from that starting gain to the exact measured gain.
+     * Atomic CAS avoids the player thread's record for the new track being erased by the
+     * analysis collector clearing the previous track's entry.
      */
-    @Volatile
-    private var unmeasuredStarted: Pair<String, Float>? = null
+    private val unmeasuredStarted = MutableStateFlow<Pair<String, Float>?>(null)
 
     private var rampJob: Job? = null
 
@@ -87,7 +89,7 @@ class NormalizationService(
             }
         }
         val fb = fallback
-        unmeasuredStarted = url to fb
+        unmeasuredStarted.value = url to fb
         fb
     }
 
@@ -136,7 +138,7 @@ class NormalizationService(
                 if (target == null) {
                     cancelRamp()
                     activeTargetLufs = null
-                    unmeasuredStarted = null
+                    unmeasuredStarted.value = null
                     if (appliedTarget != null) audioPlayer.setTrackGainSource(null)
                     appliedTarget = null
                     return@collect
@@ -146,7 +148,7 @@ class NormalizationService(
                 fallback = dbToGain(fallbackGainDb(repository.recentLoudness(), target))
                 if (appliedTarget != target) {
                     cancelRamp()
-                    unmeasuredStarted = null
+                    unmeasuredStarted.value = null
                     audioPlayer.setTrackGainSource(source)
                     appliedTarget = target
                     return@collect
@@ -154,11 +156,19 @@ class NormalizationService(
                 // If the currently playing track started unmeasured (at fallback) and its analysis
                 // just arrived, smoothly ramp it to the measured gain instead of leaving it off.
                 val currentUrl = audioPlayer.currentMediaItemFlow.value?.url ?: return@collect
-                val started = unmeasuredStarted
+                val started = unmeasuredStarted.value
+                if (started != null && started.first != currentUrl) {
+                    unmeasuredStarted.compareAndSet(started, null)
+                }
                 val measuredGain = gains[currentUrl]
                 if (started != null && started.first == currentUrl && measuredGain != null) {
-                    unmeasuredStarted = null
-                    rampCurrentTrack(currentUrl, started.second, measuredGain, target)
+                    if (unmeasuredStarted.compareAndSet(started, null)) {
+                        val applied = rampCurrentTrack(currentUrl, started.second, measuredGain, target)
+                        if (!applied && audioPlayer.currentMediaItemFlow.value?.url == currentUrl) {
+                            // Couldn't adjust right now (e.g. an imminent transition); remember it.
+                            unmeasuredStarted.compareAndSet(null, started)
+                        }
+                    }
                 }
             }
         }
@@ -170,21 +180,35 @@ class NormalizationService(
         rampedGains = emptyMap()
     }
 
-    private fun rampCurrentTrack(url: String, fromGain: Float, toGain: Float, target: Double) {
+    /** Returns false when the gain change was deferred for an imminent transition. */
+    private fun rampCurrentTrack(url: String, fromGain: Float, toGain: Float, target: Double): Boolean {
+        if (audioPlayer.currentMediaItemFlow.value?.url != url) return false
         val duration = audioPlayer.durationFlow.value
         val position = audioPlayer.positionFlow.value
-        // Don't adjust gain right as a crossfade is about to happen.
-        if (duration > Duration.ZERO && duration - position < RAMP_END_GUARD) return
+        val remaining = duration - position
+        val settingsValue = settings.userSettings.value
+        val transitionActive = settingsValue.crossfadeSeconds > 0 || settingsValue.smartTransitions
+        // Don't adjust gain right as an actual crossfade/smart transition is about to happen.
+        // Short tracks (shorter than twice the guard window, which includes all <10 s tracks)
+        // have no such transition window and should still get their measured gain.
+        if (transitionActive && duration > RAMP_END_GUARD * 2 &&
+            duration > Duration.ZERO && remaining < RAMP_END_GUARD
+        ) {
+            return false
+        }
 
         val fromDb = gainToDb(fromGain)
         val toDb = gainToDb(toGain)
+        val rampLength = RAMP_STEP_DELAY * RAMP_STEPS
+        val tooCloseToEnd = duration > Duration.ZERO && remaining < rampLength
         if (!fromDb.isFinite() || !toDb.isFinite() ||
             abs(toDb - fromDb) <= RAMP_IMMEDIATE_THRESHOLD_DB ||
-            audioPlayer.playerStateFlow.value != PlayerState.PLAYING
+            audioPlayer.playerStateFlow.value != PlayerState.PLAYING ||
+            tooCloseToEnd
         ) {
             cancelRamp()
             audioPlayer.setTrackGainSource(source)
-            return
+            return true
         }
 
         cancelRamp()
@@ -206,6 +230,7 @@ class NormalizationService(
                 rampedGains = emptyMap()
             }
         }
+        return true
     }
 
     private companion object {
