@@ -73,6 +73,7 @@ import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
 import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
 import org.spotube.spotube.resources.iconsax.IconsaxFilterSearch
 import org.spotube.spotube.resources.iconsax.IconsaxGlobe
+import org.spotube.spotube.resources.iconsax.IconsaxImportArrow2
 import org.spotube.spotube.resources.iconsax.IconsaxMusic
 import org.spotube.spotube.resources.iconsax.IconsaxMusicLibrary
 import org.spotube.spotube.resources.iconsax.IconsaxRefreshRight
@@ -159,6 +160,7 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
                             },
                             onCreatePlaylist = libraryState::showCreatePlaylist,
                             onImportPlaylist = libraryState::requestImportPlaylist,
+                            onImportSharedPlaylist = libraryState::showImportPlaylist,
                             onExportPlaylists = libraryState::requestBulkExportPlaylists,
                             onFilterSource = { libraryState.setSourceFilter(state.currentTab, it) },
                             onRefresh = libraryState::refreshLocalTracks,
@@ -182,6 +184,7 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
                     // screens show an inline sign-in hint when online content is unavailable.
                     LibraryTab.Playlists -> LibraryPlaylistsScreen(
                         showCreatePlaylist = state.showCreatePlaylist,
+                        showImportPlaylist = state.showImportPlaylist,
                         viewMode = viewMode
                     )
 
@@ -245,6 +248,7 @@ internal fun RowScope.LibraryToolbarActions(
     onCreatePlaylist: () -> Unit,
     onRefresh: () -> Unit,
     onImportPlaylist: () -> Unit = {},
+    onImportSharedPlaylist: () -> Unit = {},
     onExportPlaylists: () -> Unit = {},
     onFilterSource: (LibrarySourceFilter) -> Unit = {},
     onToggleView: () -> Unit = {},
@@ -287,6 +291,13 @@ internal fun RowScope.LibraryToolbarActions(
                 icon = FeatherIcons.Upload,
                 contentDescription = stringResource(Res.string.playlist_transfer_import_action),
                 onClick = onImportPlaylist,
+                modifier = actionModifier,
+                style = MillenniumIconButtonStyle.Quiet
+            )
+            MillenniumIconButton(
+                icon = Iconsax.IconsaxImportArrow2,
+                contentDescription = stringResource(Res.string.playlist_import_action),
+                onClick = onImportSharedPlaylist,
                 modifier = actionModifier,
                 style = MillenniumIconButtonStyle.Quiet
             )

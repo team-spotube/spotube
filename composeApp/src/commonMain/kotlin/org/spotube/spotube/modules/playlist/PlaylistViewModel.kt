@@ -30,6 +30,10 @@ import org.spotube.spotube.core.remote.CollectionPlaybackUiState
 import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
 import org.spotube.spotube.core.share.ShareService
+import org.spotube.spotube.core.share.playlist.PlaylistShareCodec
+import org.spotube.spotube.core.share.playlist.PlaylistShareUiState
+import org.spotube.spotube.core.share.playlist.SharedPlaylist
+import org.spotube.spotube.core.share.playlist.SharedPlaylistTrack
 import org.spotube.spotube.core.ui.component.TrackOptionsAction
 import org.spotube.spotube.core.ui.component.TrackOptionsContext
 import org.spotube.spotube.core.ui.component.TrackOptionsState
@@ -68,6 +72,8 @@ import spotube.composeapp.generated.resources.playlist_transfer_default_name
 import spotube.composeapp.generated.resources.playlist_transfer_export_failed
 import spotube.composeapp.generated.resources.playlist_transfer_export_success
 import spotube.composeapp.generated.resources.common_unknown_error
+import spotube.composeapp.generated.resources.playlist_share_error_empty
+import spotube.composeapp.generated.resources.playlist_share_title
 
 sealed interface PlaylistScreenState {
     data object Loading : PlaylistScreenState
@@ -155,6 +161,9 @@ class PlaylistViewModel(
     private val _tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
     private val _showAddToPlaylistPicker = MutableStateFlow(false)
     val showAddToPlaylistPicker: StateFlow<Boolean> = _showAddToPlaylistPicker.asStateFlow()
+
+    private val _shareState = MutableStateFlow<PlaylistShareUiState>(PlaylistShareUiState.Hidden)
+    val shareState: StateFlow<PlaylistShareUiState> = _shareState.asStateFlow()
 
     val trackOptionsContext: StateFlow<TrackOptionsContext> = combine(
         audioPlayerQueue.queueFlow,
@@ -467,6 +476,61 @@ class PlaylistViewModel(
             )
         }
     }
+
+    // ---------- Share ----------
+
+    /**
+     * Freezes the playlist into a self-contained link. The screen may only have its first page
+     * loaded, so the full track list is paged in from the repository before encoding.
+     */
+    fun showShare() {
+        if (_shareState.value is PlaylistShareUiState.Loading) return
+        _shareState.value = PlaylistShareUiState.Loading
+        viewModelScope.launch {
+            runCatching {
+                val info = repository.getPlaylistInfo(playlistId)?.first
+                val tracks = repository.getAllPlaylistTracks(playlistId)
+                if (tracks.isEmpty()) throw IllegalStateException(
+                    getString(Res.string.playlist_share_error_empty))
+                val shared = SharedPlaylist(
+                    name = info?.title ?: currentPlaylistTitle(),
+                    description = info?.description,
+                    author = info?.owner?.displayName ?: info?.owner?.username,
+                    tracks = tracks.map { track ->
+                        SharedPlaylistTrack(
+                            title = track.title,
+                            artists = track.artists.map { it.name },
+                            durationMs = track.durationMs,
+                            isrc = track.isrcCode)
+                    })
+                val encoded = PlaylistShareCodec.encode(shared)
+                val knownTotal = info?.trackCount ?: 0
+                PlaylistShareUiState.Ready(
+                    link = encoded.link,
+                    includedTracks = encoded.includedTracks,
+                    droppedTracks = maxOf(encoded.droppedTracks, knownTotal - encoded.includedTracks))
+            }.onSuccess { _shareState.value = it }
+                .onFailure { error ->
+                    logger.e(error) { "Failed to build the playlist share link" }
+                    _shareState.value = PlaylistShareUiState.Error(
+                        error.message ?: getString(Res.string.common_unknown_error))
+                }
+        }
+    }
+
+    fun dismissShare() {
+        _shareState.value = PlaylistShareUiState.Hidden
+    }
+
+    fun shareLink(link: String) {
+        viewModelScope.launch {
+            shareService.share(link, currentPlaylistTitle())
+        }
+    }
+
+    private suspend fun currentPlaylistTitle(): String =
+        (_state.value as? PlaylistScreenState.Data)?.playlist?.title
+            ?: getString(Res.string.playlist_share_title)
 
     fun downloadTracks(tracks: List<MetadataTrack>) {
         val data = _state.value as? PlaylistScreenState.Data
