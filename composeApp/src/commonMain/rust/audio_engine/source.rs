@@ -131,6 +131,9 @@ impl HttpMediaSource {
 
 impl Read for HttpMediaSource {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
         let mut inner = self
             .inner
             .lock()
@@ -142,8 +145,24 @@ impl Read for HttpMediaSource {
             return Ok(0);
         };
         let read = reader.read(buf)?;
-        inner.pos += read as u64;
-        Ok(read)
+        if read > 0 {
+            inner.pos += read as u64;
+            return Ok(read);
+        }
+        // A server may cap a 206 response to a subset of the requested open-ended range. If the
+        // body ends before the known total length, request the next range instead of reporting EOF.
+        if inner.seekable && inner.len.is_some_and(|len| inner.pos < len) {
+            let pos = inner.pos;
+            inner.reader = None;
+            self.reopen(&mut inner, pos)?;
+            let Some(reader) = inner.reader.as_mut() else {
+                return Ok(0);
+            };
+            let read = reader.read(buf)?;
+            inner.pos += read as u64;
+            return Ok(read);
+        }
+        Ok(0)
     }
 }
 
@@ -336,7 +355,7 @@ fn open_hls(url: &str, start_ms: u64) -> Result<OpenedSource, String> {
     let duration_ms = playlist.total_ms;
     let (selected, selected_start) = hls_segment_at(&playlist.segments, start_ms);
     let skip_ms = start_ms.saturating_sub(selected_start);
-    let source = HlsSource::new(&playlist.segments[selected..]);
+    let source = HlsSource::new(&playlist.segments[selected..])?;
     Ok(OpenedSource {
         source: Box::new(source),
         skip_ms,
@@ -468,16 +487,15 @@ pub struct HlsSource {
 }
 
 impl HlsSource {
-    fn new(segments: &[HlsSegment]) -> Self {
+    fn new(segments: &[HlsSegment]) -> Result<Self, String> {
         let mut items = Vec::new();
         let mut last_map: Option<String> = None;
         for segment in segments {
             if let Some(map) = segment.map_uri.as_deref() {
                 if last_map.as_deref() != Some(map) {
-                    if let Ok(bytes) = fetch_bytes(map) {
-                        items.push(HlsItem::Bytes(bytes));
-                        last_map = Some(map.to_string());
-                    }
+                    let bytes = fetch_bytes(map)?;
+                    items.push(HlsItem::Bytes(bytes));
+                    last_map = Some(map.to_string());
                 }
             }
             items.push(HlsItem::Http {
@@ -485,14 +503,14 @@ impl HlsSource {
                 reader: None,
             });
         }
-        Self {
+        Ok(Self {
             state: Mutex::new(HlsState {
                 items,
                 index: 0,
                 pos_in_item: 0,
                 current: Vec::new(),
             }),
-        }
+        })
     }
 }
 
@@ -622,6 +640,52 @@ mod tests {
         assert_eq!(hls_segment_at(&segments, 1500), (1, 1000));
         assert_eq!(hls_segment_at(&segments, 3000), (1, 1000));
         assert_eq!(hls_segment_at(&segments, 4500), (1, 1000));
+    }
+
+    #[test]
+    fn http_source_reopens_bounded_range_responses() {
+        use std::io::Write;
+        use std::net::TcpListener;
+
+        let data: Vec<u8> = (0..16_000u32).map(|i| (i % 251) as u8).collect();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let payload = data.clone();
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut req_buf = [0u8; 2048];
+                let n = stream.read(&mut req_buf).unwrap();
+                let req = String::from_utf8_lossy(&req_buf[..n]);
+                let start = req
+                    .lines()
+                    .find_map(|line| {
+                        let lower = line.to_ascii_lowercase();
+                        lower
+                            .strip_prefix("range: bytes=")
+                            .and_then(|v| v.strip_suffix('-'))
+                            .and_then(|v| v.trim().parse::<usize>().ok())
+                    })
+                    .unwrap_or(0);
+                let end = (start + 8192).min(payload.len());
+                let body = &payload[start..end];
+                let headers = format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nConnection: close\r\n\r\n",
+                    body.len(),
+                    start,
+                    end - 1,
+                    payload.len()
+                );
+                stream.write_all(headers.as_bytes()).unwrap();
+                stream.write_all(body).unwrap();
+            }
+        });
+
+        let mut source = HttpMediaSource::open(&format!("http://{addr}/audio"), 0).unwrap();
+        let mut out = Vec::new();
+        source.read_to_end(&mut out).unwrap();
+        server.join().unwrap();
+        assert_eq!(out, data);
     }
 
     #[test]

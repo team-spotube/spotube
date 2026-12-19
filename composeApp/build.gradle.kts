@@ -556,7 +556,7 @@ nucleus.application {
 
     // AOT-compiled native binary (no bundled JVM). Build with `packageGraalvmNative`, try it with
     // `runGraalvmNative`. Nucleus downloads GraalVM CE on first use (or uses $GRAALVM_HOME).
-    // Reflection/JNI metadata the automatic passes miss (vlcj, Zipline, NewPipe/Rhino, uniffi)
+    // Reflection/JNI metadata the automatic passes miss (Zipline, NewPipe/Rhino, uniffi)
     // lives in `graalvm/` and is (re)collected by exercising the app under `runWithNativeAgent`.
     graalvm {
         isEnabled = true

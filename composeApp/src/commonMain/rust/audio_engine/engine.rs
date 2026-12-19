@@ -18,7 +18,7 @@ use parking_lot::Mutex;
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::common::Tier;
-use symphonia::core::errors::Error as SymphoniaError;
+use symphonia::core::errors::{Error as SymphoniaError, SeekErrorKind};
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
@@ -538,6 +538,9 @@ fn run_decoder(
                     skip_ms += start_ms - actual_ms;
                 }
             }
+            // Seeking past the real end (metadata duration slightly longer than the file) is not
+            // a non-seekable stream: finish the deck immediately instead of decoding from byte 0.
+            Err(SymphoniaError::SeekError(SeekErrorKind::OutOfRange)) => return Ok(()),
             Err(_) => {
                 // Non-seekable stream: decode from the beginning and drop what precedes start_ms.
                 skip_ms += start_ms;
@@ -695,8 +698,9 @@ fn switch_output(
     if let Err(err) = new_stream.play() {
         // Try to recover the default output; otherwise stay in the null clock with an error.
         if let Ok(fallback) = output::build_output_stream(host, None, shared) {
+            // Configure the rate before playback may start calling back.
+            shared.set_output_sample_rate(fallback.sample_rate);
             if fallback.stream.play().is_ok() {
-                shared.set_output_sample_rate(fallback.sample_rate);
                 *current_id = fallback.device_id.clone();
                 shared.set_current_output(current_id.clone());
                 *stream = Some(fallback.stream);
@@ -882,10 +886,10 @@ impl RustAudioEngine {
             let completed = status.intent == Intent::Playing && mixer.main.exhausted;
             let no_deck = mixer.main.rx.is_none() || mixer.main.exhausted;
             if error || no_deck {
-                let start_ms = if completed {
-                    0
-                } else if error {
+                let start_ms = if error {
                     mixer.main.position_ms.max(0.0) as u64
+                } else if completed {
+                    0
                 } else {
                     pending_start
                 };
@@ -1282,6 +1286,47 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert!(heard_audio, "expected audible samples");
         assert!(position > 450.0 && position < 700.0, "position was {position}");
+    }
+
+    #[test]
+    fn play_retries_mid_track_error_from_failed_position() {
+        let path = std::env::temp_dir().join(format!("spotube-engine-midfail-{}.wav", std::process::id()));
+        write_wav(&path, 48_000, 48_000 * 4);
+        let engine = RustAudioEngine::new();
+        engine.load(path.to_string_lossy().to_string(), "PROGRESSIVE".to_string(), 0, true);
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut failed_pos = 0i64;
+        while failed_pos < 300 && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+            failed_pos = engine.snapshot().position_ms;
+        }
+        assert!(failed_pos >= 300, "playback didn't advance: {failed_pos}");
+
+        // Simulate the decoder dying mid-track: error set, receiver drained, deck exhausted while
+        // the paused/failed position stays where playback stopped.
+        {
+            let mut status = engine.shared.status.lock();
+            status.main_error = Some("simulated mid-track network drop".to_string());
+            let mut mixer = engine.shared.mixer.lock();
+            mixer.main.rx = None;
+            mixer.main.buf.clear();
+            mixer.main.pos = 0;
+            mixer.main.exhausted = true;
+            mixer.main.buffering = false;
+            mixer.main.position_ms = failed_pos as f64;
+        }
+        let failed = engine.snapshot();
+        assert!(failed.error.is_some() && failed.completed, "expected failed+completed: {failed:?}");
+
+        engine.play();
+        let retried = engine.snapshot();
+        let _ = std::fs::remove_file(&path);
+        assert!(retried.error.is_none(), "retry kept stale error: {retried:?}");
+        assert!(
+            retried.position_ms >= failed_pos,
+            "retry restarted at {} instead of failed position {failed_pos}: {retried:?}",
+            retried.position_ms
+        );
     }
 
     #[test]

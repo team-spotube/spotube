@@ -164,9 +164,9 @@ private fun runOnWorkerThread(name: String, block: () -> Unit) {
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 fun main(args: Array<String>) {
-    // Sets compose.application.resources.dir and library paths in the native image. initKoin()
-    // creates the audio player, whose VLC loader reads it, so it can't wait for nucleusApplication()
-    // (which calls this again, harmlessly). Without it the bundled VLC is skipped for the system one.
+    // Sets compose.application.resources.dir and library paths in the native image before Koin
+    // initializes the audio player, so it can't wait for nucleusApplication() (which calls this
+    // again, harmlessly).
     GraalVmInitializer.initialize()
     // Must be set before Nucleus creates the first Skia context (and before anything can touch
     // SkikoProperties, which reads the property once). Querying Tao screen geometry needs the
@@ -178,10 +178,11 @@ fun main(args: Array<String>) {
         initKoin()
         NewPipeDownloader.init(KoinPathsProvider.paths)
     }
-    // libvlc and the system media controls initialize COM as multithreaded on the calling thread. In the
-    // native image the main thread also creates the Tao window, whose OleInitialize needs a single-threaded
-    // apartment and panics with RPC_E_CHANGED_MODE, so on Windows Koin's eager singletons are created
-    // elsewhere. COM doesn't exist on macOS/Linux, where this stays on the main thread as before.
+    // Koin eager singletons and library initializers may touch COM on the calling thread. In the
+    // native image the main thread also creates the Tao window, whose OleInitialize needs a
+    // single-threaded apartment and panics with RPC_E_CHANGED_MODE, so on Windows Koin's eager
+    // singletons are created elsewhere. COM doesn't exist on macOS/Linux, where this stays on the
+    // main thread as before.
     if (getPlatform().type == PlatformType.Windows) {
         runOnWorkerThread("spotube-init", initApp)
     } else {
