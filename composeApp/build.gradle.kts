@@ -25,7 +25,6 @@ import org.jetbrains.compose.reload.gradle.ComposeHotRun
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.gradle.api.tasks.Copy
 import org.spotube.gradle.DownloadLinuxGtkBundleTask
-import org.spotube.gradle.DownloadVlcEqualizerPluginTask
 import org.spotube.gradle.GitCliffContextTask
 import org.spotube.gradle.RenderPackagingTask
 import java.io.FileInputStream
@@ -39,7 +38,6 @@ plugins {
     alias(libs.plugins.composeHotReload)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.zipline.gradle.plugin)
-    alias(libs.plugins.vlcjBundler)
     alias(libs.plugins.uniffi)
     alias(libs.plugins.cargo)
     alias(libs.plugins.mokkery)
@@ -161,28 +159,10 @@ tasks.configureEach {
     }
 }
 
-// Windows/macOS always bundle VLC. On Linux only the self-contained AppImage (-PappImage=true) bundles
-// VLC, GTK and WebKitGTK; deb/rpm use the distro's packages.
+// On Linux only the self-contained AppImage (-PappImage=true) bundles GTK and WebKitGTK; deb/rpm use
+// the distro's packages. Audio is decoded by the Rust engine, so VLC is no longer bundled on any OS.
 val isLinuxHost = System.getProperty("os.name").lowercase().contains("linux")
 val bundleForAppImage = isLinuxHost && providers.gradleProperty("appImage").map { it.toBoolean() }.getOrElse(false)
-
-vlcjBundler {
-    packageName = "$bundleId.core.generated"   // choose a different package
-    objectName = "VLCBundleLoaderGenerated"               // or rename the object
-    bundleVlc = !isLinuxHost || bundleForAppImage
-}
-
-// vlcj-bundler 0.2.1 omits VLC's equalizer audio filter (`libequalizer_plugin`) from its allowlist.
-// Merge it into the bundled resources root on Windows/macOS so libVLC's equalizer actually runs.
-val downloadVlcEqualizerPlugin = tasks.register<DownloadVlcEqualizerPluginTask>("downloadVlcEqualizerPlugin") {
-    outputDir.set(layout.buildDirectory.dir("vlc-equalizer-plugin"))
-}
-val assembleVlcResources = tasks.register<Sync>("assembleVlcResources") {
-    from(vlcjBundler.vlcNativesDirectory)
-    from(downloadVlcEqualizerPlugin.flatMap { it.outputDir })
-    exclude("**/.complete")
-    into(layout.buildDirectory.dir("vlc-resources"))
-}
 
 // GTK 3 + WebKitGTK for the AppImage (see DownloadLinuxGtkBundleTask in buildSrc)
 val downloadLinuxGtkBundle = tasks.register<DownloadLinuxGtkBundleTask>("downloadLinuxGtkBundle") {
@@ -191,9 +171,8 @@ val downloadLinuxGtkBundle = tasks.register<DownloadLinuxGtkBundleTask>("downloa
 }
 val linuxGtkBundleDir: Provider<Directory> = downloadLinuxGtkBundle.flatMap { it.outputDir }
 
-// One resources root holding VLC and GTK/WebKit, laid out for the AppImage
+// Resources root holding GTK/WebKit, laid out for the AppImage
 val assembleAppImageResources = tasks.register<Sync>("assembleAppImageResources") {
-    from(vlcjBundler.vlcNativesDirectory)
     from(linuxGtkBundleDir)
     exclude("**/.complete")
     into(layout.buildDirectory.dir("appimage-resources"))
@@ -375,10 +354,6 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutinesSwing)
 
-                // vlcj dependencies
-                implementation(libs.vlcj)
-                implementation(libs.vlcj.natives)
-
                 implementation(libs.appdirs)
                 implementation(libs.jna)
 
@@ -501,13 +476,9 @@ nucleus.application {
         packageVersion = version
         licenseFile = project.file("../LICENSE")
 
-        appResourcesRootDir.set(
-            when {
-                bundleForAppImage -> assembleAppImageResources.map { layout.buildDirectory.dir("appimage-resources").get() }
-                !isLinuxHost -> assembleVlcResources.map { layout.buildDirectory.dir("vlc-resources").get() }
-                else -> vlcjBundler.vlcNativesDirectory
-            }
-        )
+        if (bundleForAppImage) {
+            appResourcesRootDir.set(assembleAppImageResources.map { layout.buildDirectory.dir("appimage-resources").get() })
+        }
 
         targetFormats(
             TargetFormat.Dmg,
@@ -527,13 +498,10 @@ nucleus.application {
             modules("jdk.security.auth")
             debMaintainer = "Team Spotube <team.spotube@proton.me>"
             rpmLicenseType = "AGPL-3.0-or-later"
-            // deb/rpm use the distro's shared libraries (only the AppImage bundles VLC). VLC is not
-            // bundled on Linux otherwise, the webview needs WebKitGTK 4.1, and the window/tray/MPRIS
-            // natives link GTK 3, GLib/GIO and D-Bus. Setting these replaces electron-builder's
-            // Electron-specific defaults (libnss3, libnotify, ...).
+            // deb/rpm use the distro's shared libraries (the webview needs WebKitGTK 4.1, and the
+            // window/tray/MPRIS natives link GTK 3, GLib/GIO and D-Bus). Setting these replaces
+            // electron-builder's Electron-specific defaults (libnss3, libnotify, ...).
             debDepends = listOf(
-                "libvlc5",
-                "vlc-plugin-base",
                 "libwebkit2gtk-4.1-0",
                 "libgtk-3-0 | libgtk-3-0t64",
                 "libglib2.0-0 | libglib2.0-0t64",
@@ -548,9 +516,7 @@ nucleus.application {
                 "libxrender1",
                 "libxtst6",
             )
-            // vlc-libs comes from RPM Fusion (Fedora ships no VLC); the README tells users to enable it
             rpmRequires = listOf(
-                "vlc-libs",
                 "webkit2gtk4.1",
                 "gtk3",
                 "glib2",
@@ -590,7 +556,7 @@ nucleus.application {
 
     // AOT-compiled native binary (no bundled JVM). Build with `packageGraalvmNative`, try it with
     // `runGraalvmNative`. Nucleus downloads GraalVM CE on first use (or uses $GRAALVM_HOME).
-    // Reflection/JNI metadata the automatic passes miss (vlcj, Zipline, NewPipe/Rhino, uniffi)
+    // Reflection/JNI metadata the automatic passes miss (Zipline, NewPipe/Rhino, uniffi)
     // lives in `graalvm/` and is (re)collected by exercising the app under `runWithNativeAgent`.
     graalvm {
         isEnabled = true
@@ -603,11 +569,8 @@ nucleus.application {
         // Serial GC's automatic free-chunk reserve kept ~30 MiB of already-collected
         // heap resident in the native app. Return spare chunks to the OS after GC;
         // 8 MiB gave no further saving, so leave 16 MiB to avoid allocation churn.
-        // Measured on Linux; leave untested desktop platforms at the GC default.
-        // This remains overridable at launch with -XX:MaxHeapFree=... .
-        if (System.getProperty("os.name").contains("Linux", ignoreCase = true)) {
-            buildArgs.add("-R:MaxHeapFree=16m")
-        }
+        // Applies to every desktop platform; overridable at launch with -XX:MaxHeapFree=...
+        buildArgs.add("-R:MaxHeapFree=16m")
         // Skiko is loaded from lib/ next to the binary (Nucleus copies it there); don't embed
         // a second ~30 MB copy as a resource
         buildArgs.add("-H:+UnlockExperimentalVMOptions")
@@ -674,7 +637,7 @@ tasks.withType<Copy>().matching { it.name == "copyGraalvmAwtSoLibs" }.configureE
 // Issue with compose plugin
 // https://github.com/JetBrains/compose-hot-reload/blob/master/docs/Known_limitations.md#property-composeapplicationresourcesdir-is-null-when-running-hot-reload-tasks
 tasks.withType<ComposeHotRun>().configureEach {
-    // Populates the resources dir below with the VLC natives (appResourcesRootDir); hot run doesn't depend on it by default
+    // Populates the resources dir below (appResourcesRootDir); hot run doesn't depend on it by default
     dependsOn("prepareAppResources")
     jvmArgs(
         "--enable-native-access=ALL-UNNAMED"

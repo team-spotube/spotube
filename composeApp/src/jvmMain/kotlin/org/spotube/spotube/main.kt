@@ -83,7 +83,14 @@ private val MAX_WINDOW_HEIGHT = 960.dp
 private val MIN_WINDOW_SIZE = DpSize(800.dp, 500.dp)
 private const val WINDOW_STATE_SAVE_DEBOUNCE_MS = 500L
 private const val SKIKO_GPU_CACHE_PROPERTY = "skiko.gpu.resourceCacheLimit"
-private const val LINUX_GPU_CACHE_WORK_AREA_PIXELS = 1920L * 1080
+
+// Nucleus defaults Skia's GPU resource cache to 256 MB on every desktop. On Windows ANGLE
+// keeps those textures in system RAM (write-combined D3D11 allocations), so cap it based on
+// the monitor's physical work area: 32 MB at 1080p, scaling up for larger/HiDPI displays, up to
+// Nucleus' 256 MB default so very large screens keep enough reusable artwork/render targets.
+private const val DESKTOP_GPU_CACHE_BASE_MB = 32L
+private const val DESKTOP_GPU_CACHE_MAX_MB = 256L
+private const val REFERENCE_WORK_AREA_PIXELS = 1920L * 1080
 
 /** Largest [WINDOW_ASPECT_RATIO] size that fits inside [maxWidth] x [maxHeight]. */
 private fun fitAspectRatio(maxWidth: Dp, maxHeight: Dp): DpSize {
@@ -108,10 +115,13 @@ private fun initialWindowSize(): DpSize {
         maxHeight = (workArea.height * WINDOW_SCREEN_FRACTION).coerceAtMost(MAX_WINDOW_HEIGHT))
 }
 
+private fun primaryMonitorWorkAreaPx(): LongArray? =
+    runCatching { TaoScreenGeometry.primaryMonitorWorkAreaPx() }.getOrNull()
+        ?.takeIf { it.size >= 4 && it[2] > 0 && it[3] > 0 }
+
 /** The primary monitor's work area in dp, or null when the platform bridge can't report it. */
 private fun availableScreenSize(): DpSize? {
-    val workArea = runCatching { TaoScreenGeometry.primaryMonitorWorkAreaPx() }.getOrNull()
-    if (workArea == null || workArea.size < 4 || workArea[2] <= 0 || workArea[3] <= 0) return null
+    val workArea = primaryMonitorWorkAreaPx() ?: return null
 
     val scale = runCatching { TaoScreenGeometry.primaryMonitorScaleFactor() }
         .getOrDefault(1f)
@@ -120,15 +130,14 @@ private fun availableScreenSize(): DpSize? {
     return DpSize((workArea[2] / scale).dp, (workArea[3] / scale).dp)
 }
 
-private fun applyLinuxGpuCacheDefault() {
-    if (getPlatform().type != PlatformType.Linux || System.getProperty(SKIKO_GPU_CACHE_PROPERTY) != null) return
-    val area = runCatching { TaoScreenGeometry.primaryMonitorWorkAreaPx() }.getOrNull() ?: return
-    if (area.size < 4 || area[2] <= 0 || area[3] <= 0) return
-    // Nucleus reads this when it creates the first Skia context. Keep its larger default
-    // on HiDPI/large outputs, where render targets and reusable artwork take more pixels.
-    if (area[2].toLong() * area[3] <= LINUX_GPU_CACHE_WORK_AREA_PIXELS) {
-        System.setProperty(SKIKO_GPU_CACHE_PROPERTY, "32M")
-    }
+private fun applyDesktopGpuCacheDefault() {
+    if (System.getProperty(SKIKO_GPU_CACHE_PROPERTY) != null) return
+    val areaPixels = primaryMonitorWorkAreaPx()?.let { it[2] * it[3] }
+        ?: REFERENCE_WORK_AREA_PIXELS
+    val limitMb = ((areaPixels * DESKTOP_GPU_CACHE_BASE_MB + REFERENCE_WORK_AREA_PIXELS - 1) /
+        REFERENCE_WORK_AREA_PIXELS)
+        .coerceIn(DESKTOP_GPU_CACHE_BASE_MB, DESKTOP_GPU_CACHE_MAX_MB)
+    System.setProperty(SKIKO_GPU_CACHE_PROPERTY, "${limitMb}M")
 }
 
 /** Saved size if there is one (clamped to this screen), otherwise the default for a first launch. */
@@ -155,20 +164,25 @@ private fun runOnWorkerThread(name: String, block: () -> Unit) {
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 fun main(args: Array<String>) {
-    // Sets compose.application.resources.dir in the native image. initKoin() creates the audio
-    // player, whose VLC loader reads it, so it can't wait for nucleusApplication() (which calls
-    // this again, harmlessly). Without it the bundled VLC is skipped for the system one.
+    // Sets compose.application.resources.dir and library paths in the native image before Koin
+    // initializes the audio player, so it can't wait for nucleusApplication() (which calls this
+    // again, harmlessly).
     GraalVmInitializer.initialize()
+    // Must be set before Nucleus creates the first Skia context (and before anything can touch
+    // SkikoProperties, which reads the property once). Querying Tao screen geometry needs the
+    // native library paths initialized above.
+    applyDesktopGpuCacheDefault()
     AppImageEnvironment.apply()
     FileKit.init(appId = "org.spotube.spotube")
     val initApp = {
         initKoin()
         NewPipeDownloader.init(KoinPathsProvider.paths)
     }
-    // libvlc and the system media controls initialize COM as multithreaded on the calling thread. In the
-    // native image the main thread also creates the Tao window, whose OleInitialize needs a single-threaded
-    // apartment and panics with RPC_E_CHANGED_MODE, so on Windows Koin's eager singletons are created
-    // elsewhere. COM doesn't exist on macOS/Linux, where this stays on the main thread as before.
+    // Koin eager singletons and library initializers may touch COM on the calling thread. In the
+    // native image the main thread also creates the Tao window, whose OleInitialize needs a
+    // single-threaded apartment and panics with RPC_E_CHANGED_MODE, so on Windows Koin's eager
+    // singletons are created elsewhere. COM doesn't exist on macOS/Linux, where this stays on the
+    // main thread as before.
     if (getPlatform().type == PlatformType.Windows) {
         runOnWorkerThread("spotube-init", initApp)
     } else {
@@ -177,7 +191,6 @@ fun main(args: Array<String>) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     nucleusApplication(args) {
-        remember { applyLinuxGpuCacheDefault() }
         val windowStateRepository = remember { KoinServicesProvider.windowStateRepository }
         // Needed before the window is created, so the one-time read at startup is blocking
         val restored = remember { restoreWindowState(runBlocking { windowStateRepository.load() }) }

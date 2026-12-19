@@ -3,7 +3,7 @@
 # portable tarball the AUR (spotube-bin) and Flathub (org.spotube.spotube) packages install from.
 #
 # Run after `:composeApp:createGraalvmNativeDistributable` WITHOUT -PappImage=true (the tarball uses the
-# system's or the Flatpak runtime's VLC, GTK 3 and WebKitGTK, like the deb/rpm) and
+# system's or the Flatpak runtime's GTK 3 and WebKitGTK, like the deb/rpm) and
 # `:composeApp:renderPackagingLinux` (desktop entry + metainfo with the release notes).
 #
 # Usage: packaging/package-linux-tarball.sh <version> [stable|nightly] [out-dir]
@@ -39,9 +39,9 @@ if [[ ! -f "$linux_dir/org.spotube.spotube.metainfo.xml" ]]; then
   echo "No rendered metainfo in $linux_dir; run :composeApp:renderPackagingLinux first" >&2
   exit 1
 fi
-# An AppImage build (-PappImage=true) leaves VLC plugins and a GTK/WebKit tree in the same dir
-if [[ -d "$app_dir/plugins" || -d "$app_dir/usr" ]]; then
-  echo "$app_dir bundles VLC/GTK (an -PappImage=true build); rebuild without it" >&2
+# An AppImage build (-PappImage=true) leaves a GTK/WebKit tree in the same dir
+if [[ -d "$app_dir/usr" ]]; then
+  echo "$app_dir bundles GTK/WebKit (an -PappImage=true build); rebuild without it" >&2
   exit 1
 fi
 

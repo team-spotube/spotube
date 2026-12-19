@@ -28,59 +28,6 @@ cleanup:
   - '*.a'
 
 modules:
-  - name: vlc
-    build-options:
-      env:
-        BUILDCC: gcc -std=gnu11
-    config-opts:
-      - --disable-vlc
-      - --disable-qt
-      - --disable-skins2
-      - --disable-ncurses
-      - --disable-lua
-      - --disable-a52
-      - --disable-dbus
-      - --disable-xcb
-      - --disable-xvideo
-      - --disable-wayland
-      - --disable-vdpau
-      - --disable-libva
-      - --disable-gles2
-      - --disable-sdl-image
-      - --disable-chromecast
-      - --disable-udev
-      - --disable-v4l2
-      - --disable-dc1394
-      - --disable-dv1394
-      - --disable-linsys
-      - --disable-dvbpsi
-      - --disable-bluray
-      - --disable-dvdread
-      - --disable-dvdnav
-      - --disable-vcd
-      - --disable-libcddb
-      - --disable-screen
-      - --disable-addonmanagermodules
-      - --disable-update-check
-    cleanup:
-      - /share/applications
-      - /share/icons
-      - /share/kde4
-      - /share/metainfo
-      - /share/solid
-      - /share/vlc
-    sources:
-      - type: archive
-        url: https://download.videolan.org/pub/videolan/vlc/3.0.24/vlc-3.0.24.tar.xz
-        sha256: e7cab503d1d7d5849b89d2cf0e1ee60d0ef6d012407791b644b9cfc0cc225fdf
-        x-checker-data:
-          type: anitya
-          project-id: 6504
-          stable-only: true
-          versions:
-            <: '4.0'
-          url-template: https://download.videolan.org/pub/videolan/vlc/$version/vlc-$version.tar.xz
-
   - name: spotube
     buildsystem: simple
     build-commands:
@@ -110,3 +57,4 @@ modules:
           repo: team-spotube/spotube
           tag-pattern: '^v([0-9.]+)$'
           asset-name: 'spotube-linux-${version}-aarch64.tar.xz'
+

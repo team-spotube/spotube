@@ -136,6 +136,25 @@ class AudioPlayerTest {
     }
 
     @Test
+    fun `play starts a track added to an empty queue`() = runBlocking {
+        withTimeout(10000.milliseconds) {
+            player.load(emptyList(), autoPlay = false, startPosition = 0)
+            val items = realAudioItems(1)
+            player.addMediaItems(items)
+            assertEquals(items.first().url, player.currentMediaItemFlow.value?.url)
+
+            player.play()
+            awaitState(PlayerState.PLAYING)
+
+            assertEquals(items.first().url, player.currentMediaItemFlow.value?.url)
+            assertTrue(
+                player.playerStateFlow.value == PlayerState.PLAYING ||
+                    player.playerStateFlow.value == PlayerState.COMPLETED,
+                "Expected PLAYING but got ${player.playerStateFlow.value}")
+        }
+    }
+
+    @Test
     fun `stop resets position and state`() = runBlocking {
         withTimeout(10000.milliseconds) {
             player.load(realAudioItems(1), autoPlay = false, startPosition = 0)

@@ -59,11 +59,14 @@ internal fun CoverflowItem(
             Box(
                 modifier = Modifier
                     .requiredSize(with(LocalDensity.current) { geometry.coverSize.toDp() })
+                    // Clipping bounds the offscreen layer Skia creates for the 3D rotation;
+                    // without it each rotated card allocates a viewport-sized GPU surface.
                     .graphicsLayer(
-                        rotationY = geometry.rotation(distanceToCenter),
-                        translationX = geometry.translationX(distanceToCenter),
+                        scaleX = geometry.scale(distanceToCenter),
                         scaleY = geometry.scale(distanceToCenter),
-                        scaleX = geometry.scale(distanceToCenter)),
+                        translationX = geometry.translationX(distanceToCenter),
+                        rotationY = geometry.rotation(distanceToCenter),
+                        clip = true),
                 propagateMinConstraints = true) {
                 val interactionSource = remember { MutableInteractionSource() }
                 if (geometry.params.mirror) {
