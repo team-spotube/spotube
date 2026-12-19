@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use cpal::traits::{DeviceTrait, HostTrait};
-use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
+use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 
 use super::engine::Shared;
 
@@ -83,7 +83,15 @@ pub fn build_output_stream(
         .default_output_config()
         .map_err(|e| format!("No default output config: {e}"))?;
     let sample_format = supported.sample_format();
-    let config: StreamConfig = supported.config();
+    let mut config: StreamConfig = supported.config();
+    // cpal's default is BufferSize::Default, which leaves PulseAudio/PipeWire using its ~2 s
+    // default playback buffer: play/pause/seek changes queue behind roughly two seconds of
+    // already-submitted audio/silence. A fixed 1024-frame period (~21 ms at 48 kHz) makes control
+    // changes audible promptly while giving the mixer a reasonable callback size. Other hosts
+    // already use short defaults, so leave them untouched.
+    if host.id().name() == "PulseAudio" {
+        config.buffer_size = BufferSize::Fixed(1024);
+    }
     let sample_rate = config.sample_rate;
     let channels = config.channels as usize;
     if channels == 0 {
