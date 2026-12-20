@@ -26,6 +26,7 @@ crossbeam-channel = "0.5.15"
 ureq = "3.6.0"
 aac-decoder-symphonia = "0.0.2"
 url = "2.5.7"
+roxmltree = "0.21.2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

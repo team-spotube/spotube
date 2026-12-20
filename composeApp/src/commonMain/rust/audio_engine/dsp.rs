@@ -74,6 +74,10 @@ impl Equalizer {
         let sample_rate = sample_rate.max(1);
         if sample_rate != self.sample_rate {
             self.sample_rate = sample_rate;
+            // Coefficients are recalculated for the new rate; old filter state belongs to the
+            // old coefficients, so start clean instead of carrying incompatible history.
+            self.z1.fill(0.0);
+            self.z2.fill(0.0);
             if self.last_enabled {
                 let gains = self.last_gains;
                 let preamp = self.last_preamp;
@@ -81,8 +85,6 @@ impl Equalizer {
             } else {
                 self.bypassed = true;
                 self.active = [false; EQUALIZER_BAND_COUNT];
-                self.z1.fill(0.0);
-                self.z2.fill(0.0);
             }
         }
     }
@@ -132,13 +134,16 @@ impl Equalizer {
     /// Filters a stereo frame. Both channels use the same filter coefficients but independent state.
     #[inline]
     pub fn process(&mut self, left: f32, right: f32) -> (f32, f32) {
+        // Never let a corrupt/NaN decoder sample poison the IIR state and silence the track.
+        let left = if left.is_finite() { left as f64 } else { 0.0 };
+        let right = if right.is_finite() { right as f64 } else { 0.0 };
         if self.bypassed {
             // Even bypassed, sum of main + crossfade tail or a loudness boost can exceed full
             // scale; bend those peaks instead of hard-clipping at the output device.
-            return (soft_limit(left as f64) as f32, soft_limit(right as f64) as f32);
+            return (soft_limit(left) as f32, soft_limit(right) as f32);
         }
-        let l = soft_limit(self.process_channel(left as f64, 0)) as f32;
-        let r = soft_limit(self.process_channel(right as f64, 1)) as f32;
+        let l = soft_limit(self.process_channel(left, 0)) as f32;
+        let r = soft_limit(self.process_channel(right, 1)) as f32;
         (l, r)
     }
 
@@ -151,9 +156,17 @@ impl Equalizer {
             }
             let state = offset + band;
             let y = self.b0[band] * x + self.z1[state];
-            self.z1[state] = self.b1[band] * x - self.a1[band] * y + self.z2[state];
-            self.z2[state] = self.b2[band] * x - self.a2[band] * y;
-            x = y;
+            let next_z1 = self.b1[band] * x - self.a1[band] * y + self.z2[state];
+            let next_z2 = self.b2[band] * x - self.a2[band] * y;
+            if !y.is_finite() || !next_z1.is_finite() || !next_z2.is_finite() {
+                self.z1[state] = 0.0;
+                self.z2[state] = 0.0;
+                x = 0.0;
+            } else {
+                self.z1[state] = flush_denormal(next_z1);
+                self.z2[state] = flush_denormal(next_z2);
+                x = y;
+            }
         }
         x
     }
@@ -182,6 +195,12 @@ impl Equalizer {
 /// `EqualizerDsp.kt`).
 #[inline]
 fn soft_limit(x: f64) -> f64 {
+    if x.is_nan() {
+        return 0.0;
+    }
+    if !x.is_finite() {
+        return if x > 0.0 { 1.0 } else { -1.0 };
+    }
     let magnitude = x.abs();
     if magnitude <= LIMIT_KNEE {
         return x;
@@ -189,6 +208,11 @@ fn soft_limit(x: f64) -> f64 {
     let headroom = 1.0 - LIMIT_KNEE;
     let limited = LIMIT_KNEE + headroom * ((magnitude - LIMIT_KNEE) / headroom).tanh();
     if x < 0.0 { -limited } else { limited }
+}
+
+#[inline]
+fn flush_denormal(value: f64) -> f64 {
+    if value.abs() < 1e-30 { 0.0 } else { value }
 }
 
 /// Streaming 4-point cubic (Catmull-Rom) resampler that also applies playback speed.
@@ -234,6 +258,14 @@ impl Resampler {
         self.output_rate = output_rate.max(1);
     }
 
+    /// Forgets interpolation history (seek/sample-rate reset).
+    pub fn reset(&mut self) {
+        self.buf.clear();
+        self.pos = 0.0;
+        self.prev_l = 0.0;
+        self.prev_r = 0.0;
+    }
+
     /// Resamples one chunk (interleaved stereo). Appends output frames to `out`.
     pub fn process(&mut self, input: &[f32], speed: f32, output_rate: u32, out: &mut Vec<f32>) {
         let speed = speed.clamp(0.05, 8.0);
@@ -244,17 +276,35 @@ impl Resampler {
         }
         self.speed = speed;
         if self.input_rate == self.output_rate && (speed - 1.0).abs() < 1e-6 {
-            // Unity: emitter passthrough. Pending lookahead (at most two frames from a previous
-            // non-unity stretch) is negligible; reset the source cursor to this chunk's start.
-            out.extend_from_slice(&input[..frames * 2]);
-            self.buf.clear();
-            self.pos = 0.0;
-            self.prev_l = input[(frames - 1) * 2];
-            self.prev_r = input[(frames - 1) * 2 + 1];
+            // Unity passthrough. If we just came out of a non-unity stretch, emit the source
+            // frames still waiting in the interpolation lookahead before switching to direct
+            // passthrough so no decoded frames are dropped.
+            if !self.buf.is_empty() {
+                let available = self.buf.len() / 2;
+                let start_frame = (self.pos.floor().max(0.0) as usize).min(available);
+                if start_frame < available {
+                    out.extend_from_slice(&self.buf[start_frame * 2..]);
+                    let last = (available - 1) * 2;
+                    self.prev_l = self.buf[last];
+                    self.prev_r = self.buf[last + 1];
+                }
+                self.buf.clear();
+                self.pos = 0.0;
+            }
+            let last = (frames - 1) * 2;
+            out.extend(input[..frames * 2].iter().map(|&s| if s.is_finite() { s } else { 0.0 }));
+            self.prev_l = input[last];
+            self.prev_r = input[last + 1];
+            if !self.prev_l.is_finite() {
+                self.prev_l = 0.0;
+            }
+            if !self.prev_r.is_finite() {
+                self.prev_r = 0.0;
+            }
             return;
         }
         self.step = self.input_rate as f64 * speed as f64 / self.output_rate as f64;
-        self.buf.extend_from_slice(&input[..frames * 2]);
+        self.buf.extend(input[..frames * 2].iter().map(|&s| if s.is_finite() { s } else { 0.0 }));
         let available = self.buf.len() / 2;
         if available < 3 {
             return;
@@ -350,6 +400,23 @@ mod tests {
             }
         }
         assert!(peak > 0.7, "expected boost above 0.7, peak was {peak}");
+    }
+
+    #[test]
+    fn dsp_sanitizes_non_finite_samples() {
+        let mut eq = Equalizer::new(48_000);
+        let mut gains = [0.0f32; EQUALIZER_BAND_COUNT];
+        gains[5] = 6.0;
+        eq.set_curve(&gains, 0.0, true);
+        let (l, r) = eq.process(f32::NAN, f32::INFINITY);
+        assert!(l.is_finite() && r.is_finite());
+        // A later finite sample must not be poisoned by the bad one.
+        let (l2, r2) = eq.process(0.1, 0.1);
+        assert!(l2.is_finite() && r2.is_finite());
+        let mut resampler = Resampler::new(44_100, 48_000);
+        let mut out = Vec::new();
+        resampler.process(&[f32::NAN, f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 1.0, 48_000, &mut out);
+        assert!(out.iter().all(|v| v.is_finite()));
     }
 
     #[test]
