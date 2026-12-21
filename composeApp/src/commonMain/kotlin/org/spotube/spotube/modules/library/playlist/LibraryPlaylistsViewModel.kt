@@ -22,6 +22,8 @@ import androidx.lifecycle.viewModelScope
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.share.playlist.PlaylistShareCodec
+import org.spotube.spotube.core.share.playlist.SharedPlaylistTrack
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.LibrarySourceFilter
 import org.spotube.spotube.modules.library.LibraryState
@@ -38,9 +40,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlin.math.abs
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,6 +62,7 @@ import org.spotube.spotube.modules.library.playlist.transfer.PlaylistFileTooLarg
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistImportDialogState
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
+import org.spotube.spotube.modules.search.SearchRepository
 import spotube.composeapp.generated.resources.*
 
 /** One row of the merged Playlists tab: a plugin (online) playlist or a user-created local one. */
@@ -164,7 +169,8 @@ class LibraryPlaylistsViewModel(
     private val repository: LibraryRepository,
     private val libraryState: LibraryState,
     private val localPlaylistRepository: LocalPlaylistRepository,
-    private val playlistTransferService: PlaylistTransferService
+    private val playlistTransferService: PlaylistTransferService,
+    private val searchRepository: SearchRepository
 ) : ViewModel(), KoinComponent {
     private val logger by injectLogger<LibraryPlaylistsViewModel>()
 
@@ -184,6 +190,9 @@ class LibraryPlaylistsViewModel(
 
     private val _toastMessages = Channel<String>(Channel.BUFFERED)
     val toastMessages = _toastMessages.receiveAsFlow()
+
+    private val _importState = MutableStateFlow<PlaylistImportUiState>(PlaylistImportUiState.Input())
+    val importState: StateFlow<PlaylistImportUiState> = _importState.asStateFlow()
 
     val uiState: StateFlow<LibraryPlaylistsState> = combine(
         _state,
@@ -223,6 +232,13 @@ class LibraryPlaylistsViewModel(
                     ?.loggedInFlow?.value == true
                 loadInitialData()
             }
+        }
+        // Opening the import sheet always starts from a clean paste box, never a previous result.
+        viewModelScope.launch {
+            libraryState.uiState
+                .map { it.showImportPlaylist }
+                .distinctUntilChanged()
+                .collect { visible -> if (visible) _importState.value = PlaylistImportUiState.Input() }
         }
     }
 
@@ -427,6 +443,92 @@ class LibraryPlaylistsViewModel(
         }
     }
 
+    // ---------- Import shared playlist ----------
+
+    fun dismissImportPlaylist() {
+        if (_importState.value is PlaylistImportUiState.Importing) return
+        _importState.value = PlaylistImportUiState.Input()
+        libraryState.dismissImportPlaylist()
+    }
+
+    /** Decodes the pasted link; a failure keeps the text so the user can fix it. */
+    fun extractSharedPlaylist(code: String) {
+        viewModelScope.launch {
+            // Decoding gunzips and parses untrusted input, so keep it off the main thread.
+            val result = withContext(Dispatchers.Default) { PlaylistShareCodec.decode(code) }
+            _importState.value = when (result) {
+                is PlaylistShareCodec.DecodeResult.Success ->
+                    PlaylistImportUiState.Preview(result.playlist)
+
+                is PlaylistShareCodec.DecodeResult.Failure ->
+                    PlaylistImportUiState.Input(result.reason.message())
+            }
+        }
+    }
+
+    /**
+     * Resolves the shared tracks through the selected metadata plugin, then creates an online
+     * playlist with the matches. Tracks that no search finds are skipped and counted.
+     */
+    fun importSharedPlaylist() {
+        val preview = _importState.value as? PlaylistImportUiState.Preview ?: return
+        val shared = preview.playlist
+        val targets = shared.tracks.take(MAX_PLAYLIST_IMPORT_TRACKS)
+        viewModelScope.launch {
+            val plugin = repository.pluginManager.selectedMetadataPlugin.value
+            if (plugin == null || plugin.loggedInFlow.value != true) {
+                _importState.value = preview.copy(
+                    error = getString(Res.string.playlist_import_error_no_account))
+                return@launch
+            }
+
+            _importState.value = PlaylistImportUiState.Importing(0, targets.size)
+            val matched = runCatching {
+                val ids = mutableListOf<String>()
+                targets.forEachIndexed { index, track ->
+                    val found = searchTrack(track)
+                    if (found != null) ids += found
+                    _importState.value = PlaylistImportUiState.Importing(index + 1, targets.size)
+                }
+                ids
+            }.getOrElse { error ->
+                logger.e(error) { "Failed to resolve shared playlist tracks" }
+                _importState.value = preview.copy(
+                    error = getString(
+                        Res.string.playlist_import_error_failed,
+                        error.message ?: getString(Res.string.common_unknown_error)))
+                return@launch
+            }
+
+            if (matched.isEmpty()) {
+                _importState.value = preview.copy(
+                    error = getString(Res.string.playlist_import_error_no_matches))
+                return@launch
+            }
+
+            runCatching {
+                repository.createPlaylist(
+                    name = shared.name.ifBlank { getString(Res.string.playlist_import_title) },
+                    description = shared.description,
+                    isPublic = false,
+                    isCollaborating = false,
+                    imageBase64 = "",
+                    trackIds = matched
+                )
+                repository.invalidateCaches()
+                loadInitialData()
+            }.onSuccess {
+                _importState.value = PlaylistImportUiState.Done(matched.size, targets.size)
+            }.onFailure { error ->
+                logger.e(error) { "Failed to create the imported playlist" }
+                _importState.value = preview.copy(
+                    error = getString(
+                        Res.string.playlist_import_error_failed,
+                        error.message ?: getString(Res.string.common_unknown_error)))
+            }
+        }
+    }
+
     fun openBulkExport() {
         val entries = (uiState.value as? LibraryPlaylistsState.Data)?.items.orEmpty()
         if (entries.isEmpty()) return
@@ -580,4 +682,53 @@ class LibraryPlaylistsViewModel(
             }
         }
     }
+
+    /** Finds the plugin track best matching a shared entry: exact ISRC first, then title + artist. */
+    private suspend fun searchTrack(track: SharedPlaylistTrack): String? {
+        val query = buildString {
+            append(track.title)
+            track.artists.firstOrNull()?.let { append(' ').append(it) }
+        }
+        val result = runCatching {
+            searchRepository.searchTracks(query, PaginationStrategy.Offset(0, 10))
+        }.getOrNull() ?: return null
+
+        val candidates = result.items.map { it.data }
+        val byIsrc = track.isrc?.let { isrc ->
+            candidates.firstOrNull { it.isrcCode?.equals(isrc, ignoreCase = true) == true }
+        }
+        if (byIsrc != null) return byIsrc.id
+
+        val normalizedTitle = track.title.normalized()
+        val normalizedArtist = track.artists.firstOrNull()?.normalized()
+        val best = candidates.firstOrNull { candidate ->
+            candidate.title.normalized() == normalizedTitle &&
+                (normalizedArtist == null ||
+                    candidate.artists.any { it.name.normalized() == normalizedArtist })
+        } ?: return null
+
+        // A wildly different length is usually a live/remix/cover mismatch; prefer skipping.
+        if (track.durationMs > 0 && best.durationMs > 0 &&
+            abs(best.durationMs - track.durationMs) > MAX_IMPORT_DURATION_DELTA_MS
+        ) {
+            return null
+        }
+        return best.id
+    }
+}
+
+/** Lowercased, punctuation-stripped form used to compare titles and artist names. */
+private fun String.normalized(): String = lowercase()
+    .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+    .trim()
+
+/** 15 seconds: the same recording on different releases stays well within this. */
+private const val MAX_IMPORT_DURATION_DELTA_MS = 15_000L
+
+private suspend fun PlaylistShareCodec.Reason.message(): String = when (this) {
+    PlaylistShareCodec.Reason.Empty -> getString(Res.string.playlist_import_error_empty)
+    PlaylistShareCodec.Reason.TooLong -> getString(Res.string.playlist_import_error_too_long)
+    PlaylistShareCodec.Reason.NotShareLink -> getString(Res.string.playlist_import_error_not_link)
+    PlaylistShareCodec.Reason.Corrupted -> getString(Res.string.playlist_import_error_corrupted)
+    PlaylistShareCodec.Reason.NoTracks -> getString(Res.string.playlist_import_error_no_tracks)
 }

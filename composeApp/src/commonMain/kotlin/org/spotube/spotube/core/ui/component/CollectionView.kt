@@ -175,6 +175,7 @@ fun CollectionView(
                                 onFollowClick = onFollowClick,
                                 showFollowButton = showFollowButton,
                                 onEdit = onEdit,
+                                extraActions = extraActions,
                                 sharedElementKey = sharedElementKey,
                                 isJamGuest = isJamGuest,
                                 onAddToJam = { onAddToJam(tracks) })
