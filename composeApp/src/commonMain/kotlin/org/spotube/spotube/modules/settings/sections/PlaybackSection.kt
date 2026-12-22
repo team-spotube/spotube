@@ -57,6 +57,7 @@ import org.spotube.spotube.modules.settings.components.TextInputSettingCard
 import org.spotube.spotube.resources.iconsax.CustomServer
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxForbidden
+import org.spotube.spotube.resources.iconsax.IconsaxMirrorScreenRegular
 import org.spotube.spotube.resources.iconsax.IconsaxMusicPlay
 import org.spotube.spotube.resources.iconsax.IconsaxRepeatArrow
 import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
@@ -207,6 +208,20 @@ internal fun LazyListScope.playbackSection(
                     }
                 }
             )
+        }
+        add {
+            val devicesTitle = stringResource(Res.string.settings_devices_wireless_audio_title)
+            SettingCardItem(
+                title = devicesTitle,
+                subtitle = stringResource(Res.string.settings_devices_wireless_audio_subtitle),
+                icon = { SettingsItemIcon(Iconsax.IconsaxMirrorScreenRegular, devicesTitle) },
+                trailingContent = {
+                    AppIcon(
+                        imageVector = FeatherIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = AppTheme.colors.onSurfaceVariant)
+                },
+                onClick = { navigatorCommands.navigateTo(Routes.Devices) })
         }
         addAll(remoteControlSettingCards(settings, settingsViewModel, requestLocalNetworkPermission))
         add {

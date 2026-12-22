@@ -464,6 +464,8 @@
     <string name="settings_enable_endless_playback_title">Enable endless playback</string>
     <string name="settings_enable_endless_playback_subtitle">Keep playback going with recommended tracks when your queue ends.</string>
     <string name="settings_playback_port_title">Playback proxy server port</string>
+    <string name="settings_devices_wireless_audio_title">Devices &amp; Wireless Audio</string>
+    <string name="settings_devices_wireless_audio_subtitle">Connect devices over Wi-Fi for remote control or wireless audio</string>
     <string name="settings_allow_remote_control_title">Allow remote control</string>
     <string name="settings_allow_remote_control_subtitle">Let other devices on the same network control playback when they connect.</string>
     <string name="settings_remote_device_name_title">Remote control device name</string>
@@ -530,6 +532,7 @@
     <string name="no_metadata_plugin_action_install">Install a plugin</string>
     <string name="no_metadata_plugin_action_select">Choose a plugin</string>
     <string name="no_metadata_plugin_action_local">Play local music</string>
+    <string name="no_metadata_plugin_action_devices">Devices &amp; Wireless Audio</string>
     <string name="no_metadata_plugin_local_hint">Your local tracks and downloads work without a plugin.</string>
     <string name="plugin_tutorial_step_counter">Step %1$d of %2$d</string>
     <string name="plugin_tutorial_skip">Skip</string>

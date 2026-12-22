@@ -43,15 +43,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composeunstyled.Text
+import com.composeunstyled.currentWindowWidthBreakpoint
+import org.spotube.millennium.adaptive.WindowBreakpoints
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.LoginRequiredDisplay
 import org.spotube.spotube.modules.plugin.MetadataAuthViewModel
 import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.modules.shell.ConnectStatusBanner
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAdd
 import org.spotube.spotube.resources.iconsax.IconsaxBoxAdd
 import org.spotube.spotube.resources.iconsax.IconsaxCheckCircle
+import org.spotube.spotube.resources.iconsax.IconsaxMirrorScreenRegular
 import org.spotube.spotube.resources.iconsax.IconsaxMusicLibrary
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -64,6 +70,8 @@ import org.spotube.spotube.modules.tutorial.PluginTutorialTarget
 import org.spotube.spotube.modules.tutorial.pluginTutorialTarget
 import org.spotube.millennium.theme.MillenniumTheme
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.devices_title
+import spotube.composeapp.generated.resources.no_metadata_plugin_action_devices
 import spotube.composeapp.generated.resources.no_metadata_plugin_action_install
 import spotube.composeapp.generated.resources.no_metadata_plugin_action_local
 import spotube.composeapp.generated.resources.no_metadata_plugin_local_hint
@@ -125,7 +133,10 @@ fun MetadataPluginGuard(
             backButton = backButton,
             showTopBar = showTopBar,
             onOpenPlugins = viewModel::openPlugins,
-            onOpenLocalTracks = viewModel::openLocalTracks)
+            onOpenLocalTracks = viewModel::openLocalTracks,
+            onOpenDevices = viewModel::openDevices,
+            onOpenRemote = viewModel::openRemote,
+            onOpenJam = viewModel::openJam)
     }
 }
 
@@ -135,13 +146,40 @@ private fun NoMetadataPluginScreen(
     backButton: Boolean,
     showTopBar: Boolean,
     onOpenPlugins: () -> Unit,
-    onOpenLocalTracks: () -> Unit
+    onOpenLocalTracks: () -> Unit,
+    onOpenDevices: () -> Unit,
+    onOpenRemote: () -> Unit,
+    onOpenJam: () -> Unit
 ) {
+    val isSmallScreen = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded
     Column(
         modifier = Modifier
             .fillMaxSize()
             .appBackground()) {
-        if (showTopBar) ApplicationMainBar(backButton = backButton)
+        if (showTopBar) {
+            ApplicationMainBar(
+                backButton = backButton,
+                actions = {
+                    if (isSmallScreen) {
+                        MillenniumIconButton(
+                            onClick = onOpenDevices,
+                            style = MillenniumIconButtonStyle.Quiet
+                        ) {
+                            AppIcon(
+                                imageVector = Iconsax.IconsaxMirrorScreenRegular,
+                                contentDescription = stringResource(Res.string.devices_title)
+                            )
+                        }
+                    }
+                })
+            if (isSmallScreen) {
+                ConnectStatusBanner(
+                    onOpenRemote = onOpenRemote,
+                    onOpenJam = onOpenJam,
+                    onOpenDevices = onOpenDevices
+                )
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -212,6 +250,20 @@ private fun NoMetadataPluginScreen(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp))
                         Text(stringResource(Res.string.no_metadata_plugin_action_local))
+                    }
+                }
+
+                MillenniumButton(
+                    onClick = onOpenDevices,
+                    style = MillenniumButtonStyle.Secondary) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppIcon(
+                            Iconsax.IconsaxMirrorScreenRegular,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp))
+                        Text(stringResource(Res.string.no_metadata_plugin_action_devices))
                     }
                 }
 

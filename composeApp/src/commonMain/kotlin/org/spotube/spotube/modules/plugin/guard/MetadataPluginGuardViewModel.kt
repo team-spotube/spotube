@@ -72,4 +72,16 @@ class MetadataPluginGuardViewModel(
         libraryState.onTabSelected(LibraryTab.LocalTracks)
         navigationCommands.navigateTo(Routes.Library)
     }
+
+    fun openDevices() {
+        navigationCommands.navigateTo(Routes.Devices)
+    }
+
+    fun openRemote() {
+        navigationCommands.navigateTo(Routes.RemoteControl)
+    }
+
+    fun openJam() {
+        navigationCommands.navigateTo(Routes.Jam)
+    }
 }
