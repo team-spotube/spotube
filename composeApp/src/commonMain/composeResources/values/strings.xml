@@ -1451,6 +1451,14 @@
         <item quantity="other">In a Jam · %1$d listeners</item>
     </plurals>
 
+    <!-- Network status & playback recovery -->
+    <string name="network_status_offline">You\'re offline</string>
+    <string name="network_status_waiting_to_resume">Offline — playback will resume when back online</string>
+    <string name="network_status_reconnecting">Connection lost — reconnecting (%1$d/%2$d)…</string>
+    <string name="network_status_playback_interrupted">Playback interrupted by a network error</string>
+    <string name="network_status_retry">Retry</string>
+    <string name="network_status_dismiss">Dismiss</string>
+
     <!-- System tray (desktop) -->
     <string name="tray_hide_window">Hide Window</string>
     <string name="tray_show_window">Show Window</string>

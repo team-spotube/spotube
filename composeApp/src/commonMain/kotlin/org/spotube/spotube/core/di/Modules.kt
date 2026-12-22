@@ -23,6 +23,7 @@ import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeService
 import org.spotube.spotube.core.audioplayer.analysis.TrackAnalysisRepository
 import org.spotube.spotube.core.audioplayer.analysis.TrackAnalysisService
 import org.spotube.spotube.core.audioplayer.analysis.NormalizationService
+import org.spotube.spotube.core.audioplayer.recovery.PlaybackRecoveryService
 import org.koin.core.module.dsl.onClose
 import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
@@ -59,6 +60,7 @@ import org.spotube.spotube.modules.blacklist.BlacklistViewModel
 import org.spotube.spotube.modules.devices.DevicesViewModel
 import org.spotube.spotube.modules.devices.RemoteControlViewModel
 import org.spotube.spotube.modules.shell.ConnectStatusViewModel
+import org.spotube.spotube.modules.shell.NetworkStatusViewModel
 import org.spotube.spotube.modules.jam.JamViewModel
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
@@ -297,6 +299,7 @@ val sharedModules = module {
     viewModel { DevicesViewModel(get()) }
     viewModelOf(::RemoteControlViewModel)
     viewModelOf(::ConnectStatusViewModel)
+    viewModelOf(::NetworkStatusViewModel)
     viewModel {
         JamViewModel(
             jamRoomService = get(),
@@ -381,6 +384,16 @@ val sharedModules = module {
     single {
         CrossfadeService(get(), get(), jamActive = get<JamRoomService>().role.map { it != null }, hints = get<TrackAnalysisService>())
     } withOptions { createdAtStart() }
+    single {
+        PlaybackRecoveryService(
+            audioPlayer = get(),
+            networkMonitor = get(),
+            invalidateStreamUrl = { get<StreamingUrlRepository>().invalidateCachedStreamUrl(it) },
+        )
+    } withOptions {
+        createdAtStart()
+        onClose { it?.dispose() }
+    }
     single { NowPlayingDisplay(get(), get(), get()) }
 
     // JSON theme engine: live player facts for `ctx.player.*`
