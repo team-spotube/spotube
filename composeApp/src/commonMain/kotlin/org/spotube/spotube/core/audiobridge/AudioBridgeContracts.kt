@@ -290,4 +290,6 @@ interface AudioBridgeReceiverBridge {
     suspend fun stopReceiver()
     fun hasNotificationPermission(): Boolean
     suspend fun requestNotificationPermission(): Boolean
+    fun hasCameraPermission(): Boolean = true
+    suspend fun scanQrCode(): String? = null
 }

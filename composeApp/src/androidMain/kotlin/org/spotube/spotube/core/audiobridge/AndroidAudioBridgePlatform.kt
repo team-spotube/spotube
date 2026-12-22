@@ -194,9 +194,9 @@ class AndroidAudioBridgeReceiverBridge(
         )
     }
 
-    fun hasCameraPermission(): Boolean = AndroidQrScanner.hasCameraPermission(appContext)
+    override fun hasCameraPermission(): Boolean = AndroidQrScanner.hasCameraPermission(appContext)
 
-    suspend fun scanQrCode(): String? = AndroidQrScanner.scanQrUri(appContext)
+    override suspend fun scanQrCode(): String? = AndroidQrScanner.scanQrUri(appContext)
 }
 
 /**

@@ -452,6 +452,17 @@ class AudioBridgeViewModel(
         }
     }
 
+    fun launchQrScanner() {
+        viewModelScope.launch {
+            val scanned = receiverBridge.scanQrCode()
+            if (!scanned.isNullOrBlank()) {
+                handleQrScanResult(scanned)
+            } else if (!receiverBridge.hasCameraPermission()) {
+                openManualIpModal()
+            }
+        }
+    }
+
     fun handleQrScanResult(rawUri: String) {
         viewModelScope.launch {
             val parsed = AudioBridgeQrUri.parse(rawUri).getOrElse { err ->

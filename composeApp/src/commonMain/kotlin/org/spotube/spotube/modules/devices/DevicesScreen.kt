@@ -225,6 +225,7 @@ fun DevicesScreen(
                     state = audioBridgeState,
                     viewModel = audioBridgeViewModel,
                     requestLocalNetworkPermission = requestLocalNetworkPermission,
+                    onOpenQrScanner = audioBridgeViewModel::launchQrScanner,
                 )
             }
         }
