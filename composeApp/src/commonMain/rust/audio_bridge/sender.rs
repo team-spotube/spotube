@@ -152,7 +152,7 @@ pub fn bind_qos_udp_socket(
             }
         }
         IpAddr::V6(_) => {
-            #[cfg(unix)]
+            #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
             if let Err(e) = sock.set_tclass_v6(DSCP_WMM_EF) {
                 log::debug!("audio_bridge: IPv6 IPV6_TCLASS(0xB8) not applied: {e}");
             }

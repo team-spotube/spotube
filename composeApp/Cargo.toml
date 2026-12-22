@@ -27,7 +27,7 @@ hmac = "0.12.1"
 rand = "0.8.5"
 zeroize = { version = "1.8.2", features = ["derive"] }
 base64 = "0.22.1"
-socket2 = "0.6.1"
+socket2 = { version = "0.6.1", features = ["all"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
