@@ -47,6 +47,7 @@ pub struct AudioBridgeSenderStats {
     pub active_device_name: Option<String>,
     pub bound_udp_port: u16,
     pub last_error: Option<String>,
+    pub diagnostics: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

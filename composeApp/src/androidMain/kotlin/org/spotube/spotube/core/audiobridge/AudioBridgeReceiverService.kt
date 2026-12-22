@@ -121,6 +121,8 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
     private var noisyAutoDisconnectJob: Job? = null
     private var lastNotificationStatus: ReceiverPlaybackStatus? = null
     private var lastNotificationUpdateMs: Long = 0L
+    @Volatile
+    private var lastAudioFocusResult: Int = AudioManager.AUDIOFOCUS_REQUEST_FAILED
 
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
@@ -201,6 +203,7 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
                 Log.i(TAG, "Resuming Audio Bridge output from notification action")
                 cancelNoisyAutoDisconnect()
                 requestAudioFocus()
+                engine?.setAudioFocusGrantResult(lastAudioFocusResult)
                 engine?.setNoisyPaused(false)
                 updateNotification(force = true)
             }
@@ -272,6 +275,7 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
             },
         )
         engine = newEngine
+        newEngine.setAudioFocusGrantResult(lastAudioFocusResult)
 
         startForegroundSafe(buildNotification(_stats.value))
 
@@ -376,6 +380,8 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
             .build()
         audioFocusRequest = request
         val result = audioManager.requestAudioFocus(request)
+        lastAudioFocusResult = result
+        Log.i(TAG, "requestAudioFocus result=$result")
         if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             Log.w(TAG, "Audio focus not immediately granted (result=$result)")
         }

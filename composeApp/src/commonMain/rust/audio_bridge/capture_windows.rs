@@ -174,6 +174,7 @@ struct OpenedStream {
     event_handle: Handle,
     bytes_per_frame: usize,
     mode: CaptureFormatMode,
+    format_summary: String,
     device_id: String,
     device_name: String,
     _notification_reg: Option<DeviceEventRegistration>,
@@ -204,6 +205,7 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
                 if stop_flag.load(Ordering::Acquire) {
                     break;
                 }
+                eprintln!("[AudioBridge/Rust] Failed to open WASAPI loopback stream: {err}");
                 log::warn!("audio_bridge: failed to open WASAPI loopback stream: {err}");
                 shared.set_last_error(err.to_string());
                 thread::sleep(Duration::from_millis(DEVICE_RECOVERY_DELAY_MS));
@@ -212,10 +214,12 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
         };
 
         shared.set_active_device_name(Some(opened.device_name.clone()));
+        shared.set_capture_format_info(Some(opened.format_summary.clone()));
         let mut need_reanchor = is_reconnect;
         is_reconnect = true;
 
         if let Err(err) = opened.audio_client.start_stream() {
+            eprintln!("[AudioBridge/Rust] WASAPI start_stream failed: {err}");
             log::warn!("audio_bridge: start_stream failed: {err}");
             thread::sleep(Duration::from_millis(DEVICE_RECOVERY_DELAY_MS));
             continue;
@@ -235,6 +239,7 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
             match opened.event_handle.wait_for_event(EVENT_WAIT_TIMEOUT_MS) {
                 Ok(()) => {}
                 Err(WasapiError::EventTimeout) => {
+                    shared.capture_timeouts.fetch_add(1, Ordering::Relaxed);
                     // WASAPI loopback fires zero events when nothing is playing; drive silence state machine.
                     if let Err(e) = dispatcher.on_timeout_no_audio(EVENT_WAIT_TIMEOUT_MS) {
                         let _ = opened.audio_client.stop_stream();
@@ -295,6 +300,11 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
 
                 if frames_read == 0 {
                     break;
+                }
+
+                shared.capture_callbacks.fetch_add(1, Ordering::Relaxed);
+                if info.flags.silent {
+                    shared.capture_silent_flags.fetch_add(1, Ordering::Relaxed);
                 }
 
                 let discontinuity =
@@ -386,6 +396,20 @@ fn open_loopback_stream(
     let notification_reg = enumerator.register_notification_callback(callbacks).ok();
 
     let mut audio_client = device.get_iaudioclient().map_err(map_wasapi_err)?;
+    let mix_info = audio_client
+        .get_mixformat()
+        .ok()
+        .map(|f| {
+            format!(
+                "{}ch_{}Hz_{:?}_{}b_align{}",
+                f.get_nchannels(),
+                f.get_samplespersec(),
+                f.get_subformat().ok(),
+                f.get_bitspersample(),
+                f.get_blockalign()
+            )
+        })
+        .unwrap_or_else(|| "unknown".into());
     let (def_period, _) = audio_client
         .get_device_period()
         .unwrap_or((100_000, 100_000));
@@ -406,7 +430,7 @@ fn open_loopback_stream(
         buffer_duration_hns,
     };
 
-    let (audio_client, bytes_per_frame, mode) = match audio_client.initialize_client(
+    let (audio_client, bytes_per_frame, mode, format_summary) = match audio_client.initialize_client(
         &target_format,
         Direction::Capture,
         stream_mode,
@@ -416,11 +440,15 @@ fn open_loopback_stream(
             audio_client,
             target_format.get_blockalign() as usize,
             CaptureFormatMode::DirectS16Stereo48k,
+            "direct_48k_s16_2ch".to_string(),
         ),
         Err(first_err) => {
             // Fallback path: driver rejected autoconversion (common on 5.1/7.1 WAVEFORMATEXTENSIBLE).
             // Re-activate a fresh IAudioClient and capture in mix format (or 48 kHz float mix channels),
             // then downmix explicitly to stereo S16LE.
+            eprintln!(
+                "[AudioBridge/Rust] WASAPI autoconvert rejected ({first_err}); using fallback mix format"
+            );
             log::warn!(
                 "audio_bridge: WASAPI autoconvert to 48k stereo S16LE rejected ({first_err}); falling back to mix format + explicit downmix"
             );
@@ -439,6 +467,9 @@ fn open_loopback_stream(
             let sample_type = mix_fmt.get_subformat().unwrap_or(SampleType::Float);
             let bits_per_sample = mix_fmt.get_bitspersample();
             let block_align = mix_fmt.get_blockalign() as usize;
+            let summary = format!(
+                "fallback_{channels}ch_{sample_rate}Hz_{sample_type:?}_{bits_per_sample}b"
+            );
             (
                 fallback_client,
                 block_align,
@@ -448,6 +479,7 @@ fn open_loopback_stream(
                     sample_type,
                     bits_per_sample,
                 },
+                summary,
             )
         }
     };
@@ -457,12 +489,17 @@ fn open_loopback_stream(
         .get_audiocaptureclient()
         .map_err(map_wasapi_err)?;
 
+    eprintln!(
+        "[AudioBridge/Rust] WASAPI opened dev='{device_name}' id='{device_id}' mix={mix_info} mode={format_summary}"
+    );
+
     Ok(OpenedStream {
         audio_client,
         capture_client,
         event_handle,
         bytes_per_frame,
         mode,
+        format_summary,
         device_id,
         device_name,
         _notification_reg: notification_reg,

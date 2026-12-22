@@ -195,6 +195,7 @@ data class AudioBridgeHostStats(
     val activeDeviceName: String? = null,
     val boundUdpPort: Int = 0,
     val lastError: String? = null,
+    val diagnostics: String? = null,
 )
 
 interface AudioBridgeHostBridge {
@@ -279,6 +280,7 @@ data class AudioBridgeReceiverStats(
     val isBluetoothOutput: Boolean = false,
     val activeRouteName: String? = null,
     val lastError: String? = null,
+    val diagnostics: String? = null,
 )
 
 interface AudioBridgeReceiverBridge {

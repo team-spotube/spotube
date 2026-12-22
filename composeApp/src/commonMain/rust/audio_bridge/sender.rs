@@ -31,9 +31,18 @@ struct ActiveSender {
 pub(crate) struct SenderSharedState {
     pub is_running: AtomicBool,
     pub packets_sent: AtomicU64,
+    pub audio_packets_sent: AtomicU64,
+    pub silent_pcm_packets_sent: AtomicU64,
     pub keepalives_sent: AtomicU64,
+    pub capture_callbacks: AtomicU64,
+    pub capture_timeouts: AtomicU64,
+    pub capture_silent_flags: AtomicU64,
+    pub ready_probe_received: AtomicBool,
+    pub recent_peak_i16: AtomicU16,
+    pub max_peak_i16: AtomicU16,
     pub bound_udp_port: AtomicU16,
     pub active_device_name: Mutex<Option<String>>,
+    pub capture_format_info: Mutex<Option<String>>,
     pub last_error: Mutex<Option<String>>,
 }
 
@@ -42,18 +51,36 @@ impl SenderSharedState {
         Self {
             is_running: AtomicBool::new(false),
             packets_sent: AtomicU64::new(0),
+            audio_packets_sent: AtomicU64::new(0),
+            silent_pcm_packets_sent: AtomicU64::new(0),
             keepalives_sent: AtomicU64::new(0),
+            capture_callbacks: AtomicU64::new(0),
+            capture_timeouts: AtomicU64::new(0),
+            capture_silent_flags: AtomicU64::new(0),
+            ready_probe_received: AtomicBool::new(false),
+            recent_peak_i16: AtomicU16::new(0),
+            max_peak_i16: AtomicU16::new(0),
             bound_udp_port: AtomicU16::new(0),
             active_device_name: Mutex::new(None),
+            capture_format_info: Mutex::new(None),
             last_error: Mutex::new(None),
         }
     }
 
     fn reset_for_start(&self, bound_port: u16) {
         self.packets_sent.store(0, Ordering::Relaxed);
+        self.audio_packets_sent.store(0, Ordering::Relaxed);
+        self.silent_pcm_packets_sent.store(0, Ordering::Relaxed);
         self.keepalives_sent.store(0, Ordering::Relaxed);
+        self.capture_callbacks.store(0, Ordering::Relaxed);
+        self.capture_timeouts.store(0, Ordering::Relaxed);
+        self.capture_silent_flags.store(0, Ordering::Relaxed);
+        self.ready_probe_received.store(false, Ordering::Relaxed);
+        self.recent_peak_i16.store(0, Ordering::Relaxed);
+        self.max_peak_i16.store(0, Ordering::Relaxed);
         self.bound_udp_port.store(bound_port, Ordering::Relaxed);
         *self.active_device_name.lock() = None;
+        *self.capture_format_info.lock() = None;
         *self.last_error.lock() = None;
         self.is_running.store(true, Ordering::Release);
     }
@@ -62,18 +89,43 @@ impl SenderSharedState {
         *self.active_device_name.lock() = name;
     }
 
+    pub fn set_capture_format_info(&self, info: Option<String>) {
+        *self.capture_format_info.lock() = info;
+    }
+
     pub fn set_last_error(&self, err: String) {
         *self.last_error.lock() = Some(err);
     }
 
     fn snapshot(&self) -> AudioBridgeSenderStats {
+        let active_device_name = self.active_device_name.lock().clone();
+        let mode = self
+            .capture_format_info
+            .lock()
+            .clone()
+            .unwrap_or_else(|| "pending".into());
+        let dev = active_device_name.as_deref().unwrap_or("none");
+        let ready = self.ready_probe_received.load(Ordering::Acquire);
+        let pkts = self.packets_sent.load(Ordering::Relaxed);
+        let aud = self.audio_packets_sent.load(Ordering::Relaxed);
+        let sil_pcm = self.silent_pcm_packets_sent.load(Ordering::Relaxed);
+        let ka = self.keepalives_sent.load(Ordering::Relaxed);
+        let cb = self.capture_callbacks.load(Ordering::Relaxed);
+        let to = self.capture_timeouts.load(Ordering::Relaxed);
+        let flag_sil = self.capture_silent_flags.load(Ordering::Relaxed);
+        let peak = self.recent_peak_i16.load(Ordering::Relaxed);
+        let max_peak = self.max_peak_i16.load(Ordering::Relaxed);
+        let diagnostics = Some(format!(
+            "dev='{dev}' mode={mode} ready={ready} pkts={pkts}(aud={aud},silPcm={sil_pcm},ka={ka}) cap(cb={cb},to={to},flagSil={flag_sil}) peak={peak}/32767(max={max_peak})"
+        ));
         AudioBridgeSenderStats {
             is_running: self.is_running.load(Ordering::Acquire),
-            packets_sent: self.packets_sent.load(Ordering::Relaxed),
-            keepalives_sent: self.keepalives_sent.load(Ordering::Relaxed),
-            active_device_name: self.active_device_name.lock().clone(),
+            packets_sent: pkts,
+            keepalives_sent: ka,
+            active_device_name,
             bound_udp_port: self.bound_udp_port.load(Ordering::Relaxed),
             last_error: self.last_error.lock().clone(),
+            diagnostics,
         }
     }
 }
@@ -286,6 +338,8 @@ pub(crate) struct PcmFrameDispatcher<T: PacketTransport> {
     silence_elapsed_ms: u32,
     in_keepalive_mode: bool,
     keepalive_accum_ms: u32,
+    interval_peak_i16: u16,
+    interval_peak_reset: Instant,
     shared: Arc<SenderSharedState>,
 }
 
@@ -311,12 +365,52 @@ impl<T: PacketTransport> PcmFrameDispatcher<T> {
             silence_elapsed_ms: 0,
             in_keepalive_mode: false,
             keepalive_accum_ms: 0,
+            interval_peak_i16: 0,
+            interval_peak_reset: Instant::now(),
             shared,
         })
     }
 
     fn wall_timestamp_ms(&self) -> u32 {
         self.session_start.elapsed().as_millis() as u32
+    }
+
+    fn update_peak(&mut self, pcm_bytes: &[u8]) {
+        let mut frame_peak: u16 = 0;
+        for chunk in pcm_bytes.chunks_exact(2) {
+            let sample = i16::from_le_bytes([chunk[0], chunk[1]]);
+            let mag = sample.unsigned_abs().min(32_767);
+            if mag > frame_peak {
+                frame_peak = mag;
+            }
+        }
+        if frame_peak > self.interval_peak_i16 {
+            self.interval_peak_i16 = frame_peak;
+        }
+        if frame_peak > 0 {
+            self.shared.max_peak_i16.fetch_max(frame_peak, Ordering::Relaxed);
+        }
+        if self.interval_peak_reset.elapsed() >= Duration::from_secs(1) {
+            self.shared
+                .recent_peak_i16
+                .store(self.interval_peak_i16, Ordering::Relaxed);
+            self.interval_peak_i16 = 0;
+            self.interval_peak_reset = Instant::now();
+        } else if frame_peak > self.shared.recent_peak_i16.load(Ordering::Relaxed) {
+            self.shared
+                .recent_peak_i16
+                .store(frame_peak, Ordering::Relaxed);
+        }
+    }
+
+    fn roll_peak_if_elapsed(&mut self) {
+        if self.interval_peak_reset.elapsed() >= Duration::from_secs(1) {
+            self.shared
+                .recent_peak_i16
+                .store(self.interval_peak_i16, Ordering::Relaxed);
+            self.interval_peak_i16 = 0;
+            self.interval_peak_reset = Instant::now();
+        }
     }
 
     pub fn on_pcm_48k_s16le(
@@ -328,6 +422,12 @@ impl<T: PacketTransport> PcmFrameDispatcher<T> {
         if discontinuity {
             self.pcm_accum.clear();
             self.next_timestamp_ms = self.wall_timestamp_ms();
+        }
+
+        if !is_silent {
+            self.update_peak(pcm_bytes);
+        } else {
+            self.roll_peak_if_elapsed();
         }
 
         if is_silent || pcm_bytes.iter().all(|&b| b == 0) {
@@ -346,10 +446,11 @@ impl<T: PacketTransport> PcmFrameDispatcher<T> {
         self.silence_elapsed_ms = 0;
 
         self.pcm_accum.extend_from_slice(pcm_bytes);
-        self.flush_complete_frames()
+        self.flush_complete_frames(false)
     }
 
     pub fn on_timeout_no_audio(&mut self, elapsed_ms: u32) -> Result<(), AudioBridgeError> {
+        self.roll_peak_if_elapsed();
         self.handle_silence(elapsed_ms)
     }
 
@@ -361,7 +462,7 @@ impl<T: PacketTransport> PcmFrameDispatcher<T> {
             let zero_bytes = (elapsed_ms as usize) * 192;
             let start_len = self.pcm_accum.len();
             self.pcm_accum.resize(start_len + zero_bytes, 0);
-            self.flush_complete_frames()?;
+            self.flush_complete_frames(true)?;
 
             if self.silence_elapsed_ms >= SILENCE_TAIL_MS {
                 self.in_keepalive_mode = true;
@@ -380,7 +481,7 @@ impl<T: PacketTransport> PcmFrameDispatcher<T> {
         Ok(())
     }
 
-    fn flush_complete_frames(&mut self) -> Result<(), AudioBridgeError> {
+    fn flush_complete_frames(&mut self, is_silent_pcm: bool) -> Result<(), AudioBridgeError> {
         let mut offset = 0usize;
         while self.pcm_accum.len() - offset >= self.frame_bytes {
             let seq = self.seq_counter.next()?;
@@ -392,6 +493,15 @@ impl<T: PacketTransport> PcmFrameDispatcher<T> {
                 .encrypt_packet(&header, DIRECTION_S2R, 0, frame)?;
             self.transport.send_packet(&packet)?;
             self.shared.packets_sent.fetch_add(1, Ordering::Relaxed);
+            if is_silent_pcm {
+                self.shared
+                    .silent_pcm_packets_sent
+                    .fetch_add(1, Ordering::Relaxed);
+            } else {
+                self.shared
+                    .audio_packets_sent
+                    .fetch_add(1, Ordering::Relaxed);
+            }
             self.next_timestamp_ms = ts.wrapping_add(self.frame_duration_ms as u32);
             offset += self.frame_bytes;
         }
@@ -493,6 +603,9 @@ pub fn start_sender(config: AudioBridgeSenderConfig) -> Result<u16, AudioBridgeE
             };
 
             // Wait for 1 authenticated UDP Ready probe from target_ip before transmitting PCM.
+            eprintln!(
+                "[AudioBridge/Rust] Sender started target={target_addr} bound_port={bound_port} session_id={session_id} frame_ms={frame_duration_ms}"
+            );
             if let Err(err) = wait_for_ready_probe(
                 &socket,
                 &cipher,
@@ -502,6 +615,7 @@ pub fn start_sender(config: AudioBridgeSenderConfig) -> Result<u16, AudioBridgeE
                 READY_PROBE_TIMEOUT,
             ) {
                 if !worker_stop.load(Ordering::Acquire) {
+                    eprintln!("[AudioBridge/Rust] Ready probe failed: {err}");
                     log::warn!("audio_bridge: {err}");
                     shared.set_last_error(err.to_string());
                 }
@@ -509,6 +623,8 @@ pub fn start_sender(config: AudioBridgeSenderConfig) -> Result<u16, AudioBridgeE
                 shared.is_running.store(false, Ordering::Release);
                 return;
             }
+            shared.ready_probe_received.store(true, Ordering::Release);
+            eprintln!("[AudioBridge/Rust] Ready probe received from {target_ip}; starting capture loop");
 
             let transport = UdpPacketTransport::new(socket, target_addr);
             let mut dispatcher = match PcmFrameDispatcher::new(
@@ -534,8 +650,11 @@ pub fn start_sender(config: AudioBridgeSenderConfig) -> Result<u16, AudioBridgeE
                 &mut dispatcher,
             ) && !worker_stop.load(Ordering::Acquire)
             {
+                eprintln!("[AudioBridge/Rust] Capture loop exited with error: {err}");
                 log::warn!("audio_bridge: capture loop exited with error: {err}");
                 shared.set_last_error(err.to_string());
+            } else {
+                eprintln!("[AudioBridge/Rust] Capture loop exited cleanly");
             }
 
             shared.is_running.store(false, Ordering::Release);
@@ -566,6 +685,7 @@ pub fn start_sender(config: AudioBridgeSenderConfig) -> Result<u16, AudioBridgeE
 pub fn stop_sender() {
     let active = ACTIVE_SENDER.lock().take();
     if let Some(mut sender) = active {
+        eprintln!("[AudioBridge/Rust] stop_sender called");
         sender.stop_flag.store(true, Ordering::Release);
         if let Some(handle) = sender.worker.take() {
             let _ = handle.join();

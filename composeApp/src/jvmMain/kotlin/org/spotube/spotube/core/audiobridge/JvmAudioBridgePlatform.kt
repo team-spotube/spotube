@@ -148,6 +148,7 @@ class JvmAudioBridgeHostBridge(
             activeDeviceName = raw.activeDeviceName,
             boundUdpPort = raw.boundUdpPort.toInt(),
             lastError = raw.lastError,
+            diagnostics = raw.diagnostics,
         )
     }.getOrElse { err ->
         AudioBridgeHostStats(isRunning = false, lastError = err.message)

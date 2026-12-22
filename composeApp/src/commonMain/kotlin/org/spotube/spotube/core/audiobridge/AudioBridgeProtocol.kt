@@ -101,6 +101,7 @@ sealed class AudioBridgeMessage {
         val packetLossPct: Float,
         val jitterMs: Float,
         val bufferDepthMs: Int,
+        val diagnostics: String? = null,
     ) : AudioBridgeMessage()
 
     @Serializable

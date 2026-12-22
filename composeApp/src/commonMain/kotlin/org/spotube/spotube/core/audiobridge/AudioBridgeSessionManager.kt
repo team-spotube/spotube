@@ -693,6 +693,9 @@ class AudioBridgeSessionManager(
                 codec = AudioBridgeConstants.CODEC_PCM_S16LE,
             )
             sendPlainMessage(transport, accepted)
+            logger.i {
+                "AudioBridge session started: client='$clientDisplayName' ip=$normalizedPeerIp clientUdp=${parsedHello.udpPort} hostUdp=${active.serverUdpPort} sessionId=$sessionId frameMs=$frameDurationMs outputDevice=${settingsStore.userSettings.value.audioBridgeOutputDeviceId ?: "default"}"
+            }
             _hostState.value = AudioBridgeHostState.Streaming(
                 clientDeviceId = cleanDeviceId,
                 clientDeviceName = clientDisplayName,
@@ -810,6 +813,11 @@ class AudioBridgeSessionManager(
                     when (verified) {
                         is AudioBridgeMessage.HeartbeatStats -> {
                             active.lastHeartbeatMs = clockMs()
+                            val hostDiag = hostBridge.senderStats().diagnostics ?: "n/a"
+                            logger.i { "[HOST] $hostDiag" }
+                            logger.i {
+                                "[CLIENT] loss=${verified.packetLossPct}% jitter=${verified.jitterMs}ms buf=${verified.bufferDepthMs}ms ${verified.diagnostics.orEmpty()}"
+                            }
                             val currentState = _hostState.value
                             if (currentState is AudioBridgeHostState.Streaming && currentState.sessionId == active.sessionId) {
                                 _hostState.value = currentState.copy(latestStats = verified)
@@ -1197,6 +1205,7 @@ class AudioBridgeSessionManager(
                             packetLossPct = currentStats.packetLossPct,
                             jitterMs = currentStats.jitterMs,
                             bufferDepthMs = currentStats.bufferDepthMs,
+                            diagnostics = currentStats.diagnostics,
                         )
                         activeClientTxCounter += 1L
                         val envelope = signControlMessage(
