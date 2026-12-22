@@ -170,6 +170,7 @@ internal class FakeHostBridge(
     val startedConfigs = mutableListOf<AudioBridgeHostStartConfig>()
     var stopCount: Int = 0
     var running: Boolean = false
+    var lastError: String? = null
 
     override suspend fun listOutputDevices(): Result<List<AudioBridgeOutputDevice>> =
         Result.success(listOf(AudioBridgeOutputDevice("default", "Default Output", isDefault = true, isVirtualCable = false)))
@@ -178,6 +179,7 @@ internal class FakeHostBridge(
         startFailure?.let { return Result.failure(it) }
         startedConfigs += config
         running = true
+        lastError = null
         return Result.success(boundPort)
     }
 
@@ -189,6 +191,7 @@ internal class FakeHostBridge(
     override fun senderStats(): AudioBridgeHostStats = AudioBridgeHostStats(
         isRunning = running,
         boundUdpPort = if (running) boundPort else 0,
+        lastError = lastError,
     )
 
     override suspend fun cleanupOrphanVirtualSinks(): Boolean = true
@@ -217,6 +220,10 @@ internal class FakeReceiverBridge(
     override suspend fun stopReceiver() {
         stopCount++
         _stats.value = _stats.value.copy(status = ReceiverPlaybackStatus.IDLE)
+    }
+
+    fun emitStats(stats: AudioBridgeReceiverStats) {
+        _stats.value = stats
     }
 
     override fun hasNotificationPermission(): Boolean = true

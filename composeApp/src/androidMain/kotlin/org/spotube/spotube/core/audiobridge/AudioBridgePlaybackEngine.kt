@@ -249,13 +249,14 @@ internal class AudioBridgePlaybackEngine(
         }
 
         socketRef.set(socket)
+        Log.i(TAG, "UDP socket ready on local port ${socket.localPort} -> ${config.hostIp}:${config.serverUdpPort}")
         lastValidPacketElapsedMs.set(SystemClock.elapsedRealtime())
         hasReceivedFirstPacket.set(false)
         currentStatus = ReceiverPlaybackStatus.BUFFERING
         inspectCurrentSystemRoute()
         publishStats(force = true)
 
-        probeThread = Thread({ runProbeAndKeepAwakeLoop(socket) }, "audio-bridge-probe").apply {
+        probeThread = Thread({ runProbeAndKeepAwakeLoop(socket, serverAddress) }, "audio-bridge-probe").apply {
             isDaemon = true
             start()
         }
@@ -353,7 +354,7 @@ internal class AudioBridgePlaybackEngine(
         publishStats(force = true)
     }
 
-    private fun runProbeAndKeepAwakeLoop(socket: DatagramSocket) {
+    private fun runProbeAndKeepAwakeLoop(socket: DatagramSocket, serverAddress: InetAddress) {
         val encryptCipher = runCatching { Cipher.getInstance(CIPHER_TRANSFORMATION) }.getOrElse { err ->
             Log.e(TAG, "Failed to initialize ChaCha20-Poly1305 cipher for uplink probes", err)
             lastErrorMessage = err.message
@@ -362,7 +363,7 @@ internal class AudioBridgePlaybackEngine(
 
         val probeBuf = ByteArray(AudioBridgeConstants.PACKET_HEADER_SIZE + AudioBridgeConstants.AEAD_TAG_SIZE)
         val probeNonce = ByteArray(AEAD_NONCE_LEN)
-        val probeDatagram = DatagramPacket(probeBuf, probeBuf.size)
+        val probeDatagram = DatagramPacket(probeBuf, probeBuf.size, serverAddress, config.serverUdpPort)
         val startMs = SystemClock.elapsedRealtime()
         var r2sSeq = 0u
 
@@ -373,6 +374,9 @@ internal class AudioBridgePlaybackEngine(
         while (running.get() && !hasReceivedFirstPacket.get() && initialRetries < INITIAL_READY_PROBE_RETRIES) {
             if (!sendAuthenticatedR2sProbe(socket, encryptCipher, probeBuf, probeNonce, probeDatagram, r2sSeq, 0u)) {
                 break
+            }
+            if (initialRetries == 0) {
+                Log.i(TAG, "Sent initial authenticated UDP Ready probe to ${config.hostIp}:${config.serverUdpPort}")
             }
             r2sSeq += 1u
             initialRetries++
@@ -532,7 +536,9 @@ internal class AudioBridgePlaybackEngine(
 
             val nowMs = SystemClock.elapsedRealtime()
             lastValidPacketElapsedMs.set(nowMs)
-            hasReceivedFirstPacket.set(true)
+            if (hasReceivedFirstPacket.compareAndSet(false, true)) {
+                Log.i(TAG, "Received first authenticated S2R packet (seq=$seq, silence=$isSilence, bytes=$plainLen)")
+            }
 
             if (isSilence && plainLen == 0) {
                 synchronized(jitterLock) {
@@ -986,8 +992,8 @@ internal class AudioBridgePlaybackEngine(
         private const val STATS_PUBLISH_INTERVAL_MS = 250L
         private const val PAUSED_POLL_MS = 25L
         private const val AUTH_FAIL_LOG_INTERVAL_MS = 5_000L
-        private const val INITIAL_READY_PROBE_RETRIES = 12
-        private const val INITIAL_READY_PROBE_INTERVAL_MS = 120L
+        private const val INITIAL_READY_PROBE_RETRIES = 30
+        private const val INITIAL_READY_PROBE_INTERVAL_MS = 150L
         private const val UPLINK_KEEP_AWAKE_INTERVAL_MS = 35L
         private const val KEEP_AWAKE_IDLE_POLL_MS = 150L
         private const val DUCK_GAIN = 0.25f

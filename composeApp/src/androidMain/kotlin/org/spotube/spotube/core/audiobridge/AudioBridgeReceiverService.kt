@@ -60,6 +60,7 @@ import org.spotube.spotube.R
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.modules.settings.AudioBridgeBufferPreset
 import java.net.DatagramSocket
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -113,6 +114,7 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
     private var engine: AudioBridgePlaybackEngine? = null
     private var activeConfig: AudioBridgeReceiverConfig? = null
     private var labels: AudioBridgeNotificationLabels = AudioBridgeNotificationLabels()
+    private val sessionGeneration = AtomicLong(0L)
 
     private var noisyReceiverRegistered = false
     private var deviceCallbackRegistered = false
@@ -230,19 +232,24 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
         abandonAudioFocus()
         unregisterReceivers()
         releaseLocks()
+        sessionGeneration.incrementAndGet()
         _isActive.value = false
-        _stats.value = AudioBridgeReceiverStats(status = ReceiverPlaybackStatus.IDLE)
+        if (_stats.value.status != ReceiverPlaybackStatus.ERROR) {
+            _stats.value = AudioBridgeReceiverStats(status = ReceiverPlaybackStatus.IDLE)
+        }
         activeServiceRef.compareAndSet(this, null)
         serviceScope.cancel()
         super.onDestroy()
     }
 
     private fun startSession(config: AudioBridgeReceiverConfig, preBoundSocket: DatagramSocket?) {
+        val gen = sessionGeneration.incrementAndGet()
         cancelNoisyAutoDisconnect()
         stopEngineAndClearConfig()
 
         activeConfig = config
         _isActive.value = true
+        _stats.value = AudioBridgeReceiverStats(status = ReceiverPlaybackStatus.CONNECTING)
         acquireLocks()
 
         // Defensively pause local Spotube playback before acquiring Audio Focus.
@@ -252,30 +259,50 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
         }
         requestAudioFocus()
 
-        val newEngine = AudioBridgePlaybackEngine(
+        lateinit var newEngine: AudioBridgePlaybackEngine
+        newEngine = AudioBridgePlaybackEngine(
             context = this,
             config = config,
             preBoundSocket = preBoundSocket,
             onStatsChanged = { updated ->
-                _stats.value = updated
-                updateNotification(force = false)
+                if (sessionGeneration.get() == gen && engine === newEngine) {
+                    _stats.value = updated
+                    updateNotification(force = false)
+                }
             },
         )
         engine = newEngine
 
-        val result = newEngine.start()
-        if (result.isFailure) {
-            val errMsg = result.exceptionOrNull()?.message ?: "Failed to start audio engine"
-            Log.e(TAG, "AudioBridgePlaybackEngine start failed: $errMsg")
-            _stats.value = AudioBridgeReceiverStats(
-                status = ReceiverPlaybackStatus.ERROR,
-                lastError = errMsg,
-            )
-            stopSelfSafely()
-            return
-        }
-
         startForegroundSafe(buildNotification(_stats.value))
+
+        // Start network/UDP socket setup off the Android Main Thread (avoids NetworkOnMainThreadException).
+        serviceScope.launch(Dispatchers.IO) {
+            val result = newEngine.start()
+            if (sessionGeneration.get() != gen) {
+                newEngine.stop()
+                return@launch
+            }
+            if (result.isFailure) {
+                val err = result.exceptionOrNull()
+                val errMsg = err?.message?.takeIf { it.isNotBlank() }
+                    ?: err?.let { it::class.simpleName }
+                    ?: "Failed to start audio engine"
+                Log.e(TAG, "AudioBridgePlaybackEngine start failed: $errMsg", err)
+                if (engine === newEngine) {
+                    engine = null
+                }
+                newEngine.stop()
+                _stats.value = AudioBridgeReceiverStats(
+                    status = ReceiverPlaybackStatus.ERROR,
+                    lastError = errMsg,
+                )
+                mainHandler.post {
+                    if (sessionGeneration.get() == gen) {
+                        stopSelfSafely(preserveError = true)
+                    }
+                }
+            }
+        }
     }
 
     internal fun applyBufferPreset(preset: AudioBridgeBufferPreset) {
@@ -298,13 +325,16 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
         stopSelfSafely()
     }
 
-    private fun stopSelfSafely() {
+    private fun stopSelfSafely(preserveError: Boolean = false) {
+        sessionGeneration.incrementAndGet()
         cancelNoisyAutoDisconnect()
         stopEngineAndClearConfig()
         abandonAudioFocus()
         releaseLocks()
         _isActive.value = false
-        _stats.value = AudioBridgeReceiverStats(status = ReceiverPlaybackStatus.IDLE)
+        if (!preserveError) {
+            _stats.value = AudioBridgeReceiverStats(status = ReceiverPlaybackStatus.IDLE)
+        }
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }

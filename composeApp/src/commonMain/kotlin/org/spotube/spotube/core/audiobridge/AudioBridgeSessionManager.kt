@@ -455,6 +455,7 @@ class AudioBridgeSessionManager(
         }
 
         var sessionRecord: ActiveHostSession? = null
+        var senderFailureReason: String? = null
         try {
             val clientDisplayName = parsedHello.clientDeviceName.trim().take(64)
                 .takeUnless { it.isBlank() } ?: cleanDeviceName
@@ -701,7 +702,7 @@ class AudioBridgeSessionManager(
             )
 
             // 6. Post-handshake control loop with 10-second HeartbeatStats watchdog
-            runHostControlLoop(active)
+            senderFailureReason = runHostControlLoop(active)
         } finally {
             derivedKeys.zeroize()
             sessionRecord?.controlKey?.fill(0)
@@ -716,17 +717,34 @@ class AudioBridgeSessionManager(
                 }
                 if (shouldCleanup) {
                     runCatching { hostBridge.stopSender() }
-                    updateIdleHostState()
+                    if (senderFailureReason != null) {
+                        _hostState.value = AudioBridgeHostState.Error(senderFailureReason)
+                    } else {
+                        updateIdleHostState()
+                    }
                 }
             }
         }
     }
 
-    private suspend fun runHostControlLoop(active: ActiveHostSession) {
+    private suspend fun runHostControlLoop(active: ActiveHostSession): String? {
         var lastRxCounter = 0L
+        var senderFailureReason: String? = null
         coroutineScope {
             val watchdogJob = launch {
                 while (isActive && !active.replacedSignal.isCompleted) {
+                    val senderStats = hostBridge.senderStats()
+                    if (!senderStats.isRunning) {
+                        val reason = senderStats.lastError?.takeIf { it.isNotBlank() }
+                            ?: "Audio sender stopped unexpectedly"
+                        logger.w { "Host audio sender stopped while session active: $reason" }
+                        senderFailureReason = reason
+                        sendSignedSafe(active, AudioBridgeMessage.Error("sender_stopped", reason))
+                        runCatching {
+                            active.transport.close(CloseReason.Codes.INTERNAL_ERROR.code, reason.take(120))
+                        }
+                        break
+                    }
                     val elapsed = clockMs() - active.lastHeartbeatMs
                     val remaining = AudioBridgeConstants.HEARTBEAT_WATCHDOG_TIMEOUT_MS - elapsed
                     if (remaining <= 0L) {
@@ -812,6 +830,7 @@ class AudioBridgeSessionManager(
                 watchdogJob.cancel()
             }
         }
+        return senderFailureReason
     }
 
     /**
@@ -1195,6 +1214,18 @@ class AudioBridgeSessionManager(
                     }
                 }
 
+                val receiverErrorJob = launch {
+                    receiverBridge.stats.collect { stats ->
+                        if (stats.status == ReceiverPlaybackStatus.ERROR) {
+                            val reason = stats.lastError?.takeIf { it.isNotBlank() } ?: "Audio receiver failed"
+                            outcome = ClientSessionOutcome.FatalError("receiver_error", reason)
+                            runCatching {
+                                transport.close(CloseReason.Codes.INTERNAL_ERROR.code, "Receiver error")
+                            }
+                        }
+                    }
+                }
+
                 try {
                     while (isActive) {
                         val raw = transport.receiveFrame() ?: break
@@ -1225,6 +1256,7 @@ class AudioBridgeSessionManager(
                     }
                 } finally {
                     heartbeatJob.cancel()
+                    receiverErrorJob.cancel()
                 }
             }
             return outcome

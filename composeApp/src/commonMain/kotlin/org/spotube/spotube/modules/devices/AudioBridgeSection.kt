@@ -624,13 +624,15 @@ private fun LazyItemScope.ActiveReceiverSessionCard(
                 r.hostName,
             )
         is AudioBridgeReceiverState.Connected -> when (state.receiverStats.status) {
+            ReceiverPlaybackStatus.STREAMING ->
+                stringResource(Res.string.audio_bridge_receiver_status_connected, r.hostName)
             ReceiverPlaybackStatus.BUFFERING ->
                 stringResource(Res.string.audio_bridge_receiver_status_buffering)
             ReceiverPlaybackStatus.PAUSED_NOISY ->
                 stringResource(Res.string.audio_bridge_receiver_status_paused_noisy)
             ReceiverPlaybackStatus.PAUSED_AUDIO_FOCUS ->
                 stringResource(Res.string.audio_bridge_receiver_status_paused_focus)
-            else -> stringResource(Res.string.audio_bridge_receiver_status_connected, r.hostName)
+            else -> stringResource(Res.string.audio_bridge_receiver_status_connecting, r.hostName)
         }
         is AudioBridgeReceiverState.Reconnecting ->
             stringResource(Res.string.audio_bridge_receiver_status_reconnecting, r.hostName)

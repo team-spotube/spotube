@@ -474,4 +474,91 @@ class AudioBridgeSessionManagerTest {
         val state = assertIs<AudioBridgeReceiverState.Error>(manager.receiverState.value)
         assertTrue(state.message.contains("Invalid peer IP"), "Expected host rejection reason, got: ${state.message}")
     }
+
+    @Test
+    fun hostTerminatesSessionAndReportsErrorWhenSenderStopsUnexpectedly() = runTest {
+        val h = createHarness()
+        val clientCrypto = FakeAudioBridgeCrypto(80)
+        val clientId = AudioBridgeIdentityRepository(InMemoryIdentityStorage(), clientCrypto).getOrCreateIdentity()
+        val qr = h.manager.generateQrUri("192.168.1.50", 14769).getOrThrow()
+
+        val pair = InMemoryControlTransportPair()
+        val hostJob = launch {
+            h.manager.handleHostConnection(pair.serverEndpoint, "192.168.1.77", clientId.deviceId, "Phone")
+        }
+        performClientHandshake(pair.clientEndpoint, clientCrypto, clientId.deviceId, clientId, qrToken = qr.uri.token)
+        assertIs<AudioBridgeMessage.SessionAccepted>(
+            AudioBridgeJson.decodeFromString(
+                AudioBridgeMessage.serializer(),
+                assertIs<AudioBridgeRawFrame.Text>(pair.clientEndpoint.receiveFrame()).text,
+            )
+        )
+        assertTrue(h.hostBridge.running)
+
+        // Simulate Rust sender exiting after Ready probe timeout
+        h.hostBridge.running = false
+        h.hostBridge.lastError = "Timed out waiting for authenticated UDP Ready probe"
+        advanceTimeBy(600L)
+        runCurrent()
+        hostJob.join()
+
+        val hostState = assertIs<AudioBridgeHostState.Error>(h.manager.hostState.value)
+        assertTrue(hostState.message.contains("Ready probe"))
+        assertEquals(CloseReason.Codes.INTERNAL_ERROR.code, pair.serverCloseCode)
+    }
+
+    @Test
+    fun clientSurfacesReceiverEngineErrorInsteadOfStayingConnected() = runTest {
+        val hostCrypto = FakeAudioBridgeCrypto(90)
+        val hostIdRepo = AudioBridgeIdentityRepository(InMemoryIdentityStorage(), hostCrypto)
+        val hostSettings = FakeUserSettingsStore(UserSettings(audioBridgeHostingEnabled = true))
+        val hostBridge = FakeHostBridge(boundPort = 14770)
+        val hostManager = AudioBridgeSessionManager(
+            settingsStore = hostSettings,
+            identityRepository = hostIdRepo,
+            crypto = hostCrypto,
+            hostBridge = hostBridge,
+            receiverBridge = FakeReceiverBridge(),
+            clockMs = { 1_000_000L },
+            scope = CoroutineScope(coroutineContext + SupervisorJob()),
+        )
+        val qr = hostManager.generateQrUri("192.168.1.50", 14769).getOrThrow()
+
+        val pair = InMemoryControlTransportPair()
+        val clientCrypto = FakeAudioBridgeCrypto(91)
+        val clientIdRepo = AudioBridgeIdentityRepository(InMemoryIdentityStorage(), clientCrypto)
+        val clientIdentity = clientIdRepo.getOrCreateIdentity()
+        val clientReceiver = FakeReceiverBridge(localUdpPort = 15001)
+        val clientManager = AudioBridgeSessionManager(
+            settingsStore = FakeUserSettingsStore(UserSettings(audioBridgeHostingEnabled = false)),
+            identityRepository = clientIdRepo,
+            crypto = clientCrypto,
+            hostBridge = FakeHostBridge(boundPort = 14771),
+            receiverBridge = clientReceiver,
+            clockMs = { 1_000_000L },
+            scope = CoroutineScope(coroutineContext + SupervisorJob()),
+            clientTransportDialer = { _, _, _, _ -> pair.clientEndpoint },
+        )
+
+        val hostJob = launch {
+            hostManager.handleHostConnection(pair.serverEndpoint, "192.168.1.77", clientIdentity.deviceId, "Phone")
+        }
+        clientManager.connectFromQrUri(qr.uriString, rememberDevice = false, hostDisplayName = "Laptop")
+        runCurrent()
+        assertIs<AudioBridgeReceiverState.Connected>(clientManager.receiverState.value)
+
+        // Simulate Android receiver engine failing asynchronously
+        clientReceiver.emitStats(
+            AudioBridgeReceiverStats(
+                status = ReceiverPlaybackStatus.ERROR,
+                lastError = "NetworkOnMainThreadException",
+            )
+        )
+        runCurrent()
+        hostJob.join()
+
+        val clientState = assertIs<AudioBridgeReceiverState.Error>(clientManager.receiverState.value)
+        assertEquals("receiver_error", clientState.code)
+        assertTrue(clientState.message.contains("NetworkOnMainThreadException"))
+    }
 }
