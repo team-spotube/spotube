@@ -16,6 +16,7 @@ pub struct AudioEngineSnapshot {
     pub position_ms: i64,
     pub duration_ms: i64,
     pub error: Option<String>,
+    pub output_disconnect_count: u64,
 }
 
 #[derive(uniffi::Record, Clone, Debug)]
@@ -55,6 +56,7 @@ impl RustAudioEngine {
             position_ms: 0,
             duration_ms: 0,
             error: None,
+            output_disconnect_count: 0,
         }
     }
     pub fn tail_start(

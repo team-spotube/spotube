@@ -22,6 +22,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.util.Log
@@ -29,7 +31,9 @@ import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.MediaItem as Media3MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -39,8 +43,10 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionError
 import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.AsyncFunction
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import com.google.common.util.concurrent.SettableFuture
 import org.spotube.spotube.MainActivity
 import org.spotube.spotube.R
@@ -117,9 +123,16 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             Log.w(TAG, "startForeground not allowed; continuing without notification", e)
         }
 
+        val bitmapLoader = SafeBitmapLoader(
+            DataSourceBitmapLoader.Builder(this)
+                .setMaximumOutputDimension(resolveMaxBitmapDimension())
+                .build()
+        )
+
         librarySession =
             MediaLibrarySession.Builder(this, audioPlayer.player, LibrarySessionCallback())
                 .setSessionActivity(sessionActivity)
+                .setBitmapLoader(bitmapLoader)
                 .build()
 
         addSession(librarySession)
@@ -450,9 +463,57 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             items
         }
 
+    @SuppressLint("DiscouragedApi")
+    private fun resolveMaxBitmapDimension(): Int {
+        val resId = resources.getIdentifier("config_maxBitmapSizePx", "dimen", "android")
+        val dimenPx = if (resId != 0) {
+            runCatching { resources.getDimensionPixelSize(resId) }.getOrDefault(0)
+        } else {
+            0
+        }
+        return (if (dimenPx > 0) dimenPx else DEFAULT_MAX_BITMAP_DIM_PX)
+            .coerceAtLeast(MIN_MAX_BITMAP_DIM_PX)
+    }
+
+    /**
+     * Wraps a [BitmapLoader] without caching shared mutable instances, and guards against returning
+     * a recycled [Bitmap] (Android 15's MediaSession/notification pipeline can recycle bitmaps it
+     * receives, causing crashes if a shared or recycled instance is handed back).
+     */
+    @OptIn(UnstableApi::class)
+    private class SafeBitmapLoader(private val delegate: BitmapLoader) : BitmapLoader {
+        override fun supportsMimeType(mimeType: String): Boolean =
+            delegate.supportsMimeType(mimeType)
+
+        override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> =
+            guardBitmap(delegate.decodeBitmap(data)) { delegate.decodeBitmap(data) }
+
+        override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> =
+            guardBitmap(delegate.loadBitmap(uri)) { delegate.loadBitmap(uri) }
+
+        private fun guardBitmap(
+            future: ListenableFuture<Bitmap>,
+            reload: () -> ListenableFuture<Bitmap>
+        ): ListenableFuture<Bitmap> = Futures.transformAsync(
+            future,
+            AsyncFunction { bitmap ->
+                if (bitmap == null || bitmap.isRecycled) {
+                    reload()
+                } else {
+                    val config = bitmap.config ?: Bitmap.Config.ARGB_8888
+                    val copy = runCatching { bitmap.copy(config, false) }.getOrNull()
+                    Futures.immediateFuture(copy ?: bitmap)
+                }
+            },
+            MoreExecutors.directExecutor()
+        )
+    }
+
     companion object {
         private const val TAG = "PlaybackService"
         private const val CHANNEL_ID = "spotube_playback"
         private const val NOTIFICATION_ID = 1
+        private const val DEFAULT_MAX_BITMAP_DIM_PX = 512
+        private const val MIN_MAX_BITMAP_DIM_PX = 128
     }
 }

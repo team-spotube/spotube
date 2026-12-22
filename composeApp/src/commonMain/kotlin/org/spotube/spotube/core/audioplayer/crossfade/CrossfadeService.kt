@@ -150,7 +150,7 @@ class CrossfadeService(
             skippedPair = null
             val fadeStart = plan.handOverAt
             val position = support.mainPosition()
-            val untilPrepare = fadeStart - CROSSFADE_PREPARE_LEAD - position
+            val untilPrepare = fadeStart - prepareLead(support) - position
             when {
                 untilPrepare > Duration.ZERO -> delay(untilPrepare.coerceAtMost(IDLE_POLL))
                 position >= fadeStart -> {
@@ -161,6 +161,10 @@ class CrossfadeService(
             }
         }
     }
+
+    /** How early to prepare the tail so players with a non-zero [CrossfadeSupport.handOverLead] still get enough budget. */
+    private fun prepareLead(support: CrossfadeSupport): Duration =
+        maxOf(CROSSFADE_PREPARE_LEAD, support.handOverLead + 4.seconds)
 
     /** The transition out of [current]: a smart one when enabled and measured, else the plain fade. */
     private fun plan(current: MediaItem, next: MediaItem?, duration: Duration, fade: Duration): TransitionPlan? {
@@ -238,11 +242,12 @@ class CrossfadeService(
 
             // Wait for the main player to reach the tail (or, for players that need it, to get close).
             val lead = support.handOverLead
+            val prepareLead = prepareLead(support)
             while (true) {
                 if (audioPlayer.currentMediaItemFlow.value?.url != current.url) return true
                 val position = support.mainPosition()
                 if (position >= handOverAt - lead) break
-                if (position < fadeStart - CROSSFADE_PREPARE_LEAD - SEEK_TOLERANCE) {
+                if (position < fadeStart - prepareLead - SEEK_TOLERANCE) {
                     log.d { "Seeked back before the crossfade of ${current.title}, preparing again later" }
                     return true
                 }

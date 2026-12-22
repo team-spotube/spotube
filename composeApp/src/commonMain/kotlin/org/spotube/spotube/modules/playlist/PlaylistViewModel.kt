@@ -382,6 +382,33 @@ class PlaylistViewModel(
                     _tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
+                is TrackOptionsAction.RemoveFromPlaylist -> {
+                    removeTrackFromPlaylist(track.id)
+                }
+            }
+        }
+    }
+
+    fun removeTrackFromPlaylist(trackId: String) {
+        val data = _state.value as? PlaylistScreenState.Data ?: return
+        val ownerId = data.playlist?.owner?.id
+        val userId = _currentUserId.value
+        if (userId == null || ownerId != userId) return
+        viewModelScope.launch {
+            runCatching {
+                libraryRepository.removeTracksFromPlaylist(playlistId, listOf(trackId))
+            }.onSuccess {
+                _state.update { state ->
+                    when (state) {
+                        is PlaylistScreenState.Data.Loaded -> state.copy(
+                            tracks = state.tracks.filterNot { it.id == trackId })
+                        is PlaylistScreenState.Data.LoadingMore -> state.copy(
+                            tracks = state.tracks.filterNot { it.id == trackId })
+                        else -> state
+                    }
+                }
+            }.onFailure { e ->
+                logger.e(e) { "Failed to remove track from playlist" }
             }
         }
     }

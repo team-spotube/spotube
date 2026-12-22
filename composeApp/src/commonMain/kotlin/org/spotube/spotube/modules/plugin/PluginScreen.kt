@@ -220,7 +220,8 @@ internal fun PluginScreenContent(
     val launcher = rememberFilePickerLauncher(
         type = FileKitType.File(
             extensions = if (platform.type == PlatformType.Android) listOf() else listOf("smplug")
-        )
+        ),
+        onError = { error -> viewModel.onFilePickerError(error) }
     ) { file ->
         viewModel.onFileSelected(file)
     }
@@ -281,9 +282,13 @@ internal fun PluginScreenContent(
                 urlError = state.urlError,
                 isLoadingUrl = state.isLoadingUrl,
                 isPreparingFile = state.isPreparingFile,
+                fileError = state.installFileError,
                 onUrlChange = { viewModel.onUrlInputChange(it) },
                 onSubmitUrl = { viewModel.submitUrl() },
-                onPickFile = { launcher.launch() },
+                onPickFile = {
+                    viewModel.clearInstallFileError()
+                    launcher.launch()
+                },
                 onDismiss = { viewModel.dismissInstallSheet() }
             )
         }
@@ -595,6 +600,7 @@ private fun InstallSheet(
     urlError: UrlError?,
     isLoadingUrl: Boolean,
     isPreparingFile: Boolean,
+    fileError: String?,
     onUrlChange: (String) -> Unit,
     onSubmitUrl: () -> Unit,
     onPickFile: () -> Unit,
@@ -702,6 +708,14 @@ private fun InstallSheet(
                             tint = AppTheme.colors.onSurfaceVariant)
                     }
                 }
+            }
+
+            if (fileError != null) {
+                Text(
+                    fileError,
+                    style = AppTheme.typography.bodySmall,
+                    color = AppTheme.colors.error,
+                    modifier = Modifier.padding(horizontal = 4.dp))
             }
         }
     }

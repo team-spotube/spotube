@@ -274,6 +274,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                     tracksToAddToPlaylist = listOf(track)
                     showAddToPlaylistPicker = true
                 }
+                is TrackOptionsAction.RemoveFromPlaylist -> {}
             }
         }
     }

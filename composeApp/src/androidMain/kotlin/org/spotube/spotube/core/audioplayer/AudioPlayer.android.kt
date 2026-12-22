@@ -19,6 +19,7 @@ package org.spotube.spotube.core.audioplayer
 
 import android.content.Context
 import androidx.annotation.OptIn
+import co.touchlab.kermit.Logger
 import android.content.Intent
 import android.media.AudioAttributes as PlatformAudioAttributes
 import android.media.AudioFocusRequest
@@ -74,6 +75,8 @@ import kotlin.time.Duration.Companion.seconds
 actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface {
 
     actual val context: Any = context
+
+    private val logger = Logger.withTag("AudioPlayer")
 
     private val appContext: Context = (context as Context).applicationContext
 
@@ -540,10 +543,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             _playlist.tryEmit(currentPlaylist.toList())
 
             if (playlist.isEmpty()) {
+                exoPlayer.stop()
+                exoPlayer.clearMediaItems()
+                abandonAudioFocus()
                 _playerState.tryEmit(PlayerState.IDLE)
                 _currentMediaItem.tryEmit(null)
                 _position.tryEmit(Duration.ZERO)
                 _duration.tryEmit(Duration.ZERO)
+                _bufferingPosition.tryEmit(Duration.ZERO)
                 return@withContext
             }
 
@@ -735,9 +742,15 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
             // 1. Park the tail a little ahead of the main player and start it as the main player gets there.
             val parkMs = mainPositionMs() + TAIL_PARK_AHEAD_MS
-            if (!exoTail.parkAt(parkMs)) return false
+            if (!exoTail.parkAt(parkMs)) {
+                logger.w { "Crossfade hand-over aborted: tail failed to park at $parkMs ms" }
+                return false
+            }
             while (mainPositionMs() < parkMs - tailStartLatencyMs) {
-                if (!mainStillOn()) return false
+                if (!mainStillOn()) {
+                    logger.w { "Crossfade hand-over aborted: main player stopped or changed track while waiting to start tail" }
+                    return false
+                }
                 delay(FAST_SYNC_POLL)
             }
             tail.resume()
@@ -748,10 +761,16 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 }
                 true
             } == true
-            if (!started) return false
+            if (!started) {
+                logger.w { "Crossfade hand-over aborted: tail failed to start past $parkMs ms within $TAIL_START_TIMEOUT" }
+                return false
+            }
             // ExoPlayer's position settles once the audio output reports timestamps (~0.5 s after starting).
             delay(TAIL_SETTLE)
-            var offsetMs = measureOffset() ?: return false
+            var offsetMs = measureOffset() ?: run {
+                logger.w { "Crossfade hand-over aborted: failed to measure initial tail offset" }
+                return false
+            }
             // Started too early when ahead: next time, start it that much later.
             tailStartLatencyMs = (tailStartLatencyMs - offsetMs).coerceIn(0L, MAX_START_LATENCY_MS)
 
@@ -765,10 +784,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 exoTail.setSpeed(baseSpeed)
                 // Speed changes reach the output after the audio already queued.
                 delay(SPEED_SETTLE)
-                offsetMs = measureOffset() ?: return false
+                offsetMs = measureOffset() ?: run {
+                    logger.w { "Crossfade hand-over aborted: failed to measure tail offset after speed correction #$corrections" }
+                    return false
+                }
             }
             if (abs(offsetMs) > MAX_CROSSING_OFFSET_MS) {
-                Log.w("AudioPlayer", "Crossfade tail stayed $offsetMs ms off the main player, playing on without a crossfade")
+                logger.w { "Crossfade tail stayed $offsetMs ms off the main player (limit $MAX_CROSSING_OFFSET_MS ms), playing on without a crossfade" }
                 return false
             }
 
@@ -778,6 +800,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             // Too close to the end (a slow tail on a short fade): the track would end by itself
             // before the crossing, with the next track's fade-in already armed.
             if (mainCrossMs + CROSSFADE_HAND_OVER.inWholeMilliseconds + offsetMs.coerceAtLeast(0) >= end.inWholeMilliseconds) {
+                logger.w {
+                    "Crossfade hand-over aborted: crossing at $mainCrossMs ms (offset $offsetMs ms) too close to track end ${end.inWholeMilliseconds} ms"
+                }
                 return false
             }
             val mainCrossUs = mainCrossMs * 1000
@@ -810,7 +835,15 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 val position = mainPositionMs()
                 if (position >= doneMs) break
                 // Seeked back, or the tail died: the scheduled crossing will never come.
-                if (!mainStillOn() || position < scheduledAtMs - SEEK_BACK_TOLERANCE_MS || exoTail.isFinished()) return false
+                val stillOn = mainStillOn()
+                val tailFinished = exoTail.isFinished()
+                if (!stillOn || position < scheduledAtMs - SEEK_BACK_TOLERANCE_MS || tailFinished) {
+                    logger.w {
+                        "Crossfade hand-over aborted while waiting for crossing: mainStillOn=$stillOn, " +
+                            "position=$position ms, scheduledAt=$scheduledAtMs ms, tailFinished=$tailFinished"
+                    }
+                    return false
+                }
                 delay(OFFSET_SAMPLE_INTERVAL)
             }
             return true
@@ -963,7 +996,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         const val ALIGNED_MS = 4L
 
         /** Past this, the music would audibly jump at the crossing: no crossfade then. */
-        const val MAX_CROSSING_OFFSET_MS = 25L
+        const val MAX_CROSSING_OFFSET_MS = 40L
         const val MAX_SPEED_CORRECTIONS = 3
         const val SPEED_CORRECTION_MS = 1_000L
         const val MAX_SPEED_CHANGE = 0.15f

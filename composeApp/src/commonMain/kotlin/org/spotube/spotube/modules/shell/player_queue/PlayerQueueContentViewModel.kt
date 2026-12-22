@@ -367,7 +367,7 @@ class PlayerQueueContentViewModel(
                 }
                 PlaylistFormSource.Online -> {
                     val trackIds = entries.filterIsInstance<QueueEntry.StreamingTrack>().map { it.track.id }
-                    libraryRepository.createPlaylist(
+                    val created = libraryRepository.createPlaylist(
                         name = data.name,
                         description = data.description.ifBlank { null },
                         isPublic = data.isPublic,
@@ -375,6 +375,11 @@ class PlayerQueueContentViewModel(
                         imageBase64 = coverBase64,
                         trackIds = trackIds
                     )
+                    if (created != null && trackIds.isNotEmpty() && created.trackCount == 0) {
+                        trackIds.chunked(100).forEach { chunk ->
+                            libraryRepository.addTracksToPlaylist(created.id, chunk)
+                        }
+                    }
                 }
             }
         }

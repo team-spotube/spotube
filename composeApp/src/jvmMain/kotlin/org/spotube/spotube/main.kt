@@ -26,6 +26,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.isSpecified
@@ -51,6 +53,8 @@ import kotlinx.coroutines.runBlocking
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.spotube.spotube.core.appimage.AppImageEnvironment
+import org.spotube.spotube.core.clipboard.DesktopClipboard
+import org.spotube.spotube.core.clipboard.DesktopClipboardManager
 import org.spotube.spotube.core.di.initKoin
 import org.spotube.spotube.core.i18n.AppLocaleProvider
 import org.spotube.spotube.core.newpipe.NewPipeDownloader
@@ -259,10 +263,15 @@ fun main(args: Array<String>) {
             icon = painterResource(Res.drawable.spotube_logo),
             visible = isWindowVisible
         ) {
+            val desktopClipboard = remember { DesktopClipboard() }
+            val desktopClipboardManager = remember { DesktopClipboardManager() }
+            @Suppress("DEPRECATION")
             CompositionLocalProvider(
                 LocalApplicationScope provides this@nucleusApplication,
                 LocalWindowScope provides this@DecoratedWindow,
-                LocalWindowState provides windowState
+                LocalWindowState provides windowState,
+                LocalClipboard provides desktopClipboard,
+                LocalClipboardManager provides desktopClipboardManager
             ) {
                 App()
             }

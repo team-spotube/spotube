@@ -62,7 +62,7 @@ fun PlayerHeartButton(
 
     MillenniumIconButton(
         onClick = { currentTrackId?.let { repository.toggleSavedTrack(it, isLiked) } },
-        enabled = isSavedTrackState is SavedState.Success,
+        enabled = currentTrackId != null,
         loading = currentTrackId != null && currentTrackId in pendingSavedTrackIds,
         style = MillenniumIconButtonStyle.Secondary) {
         AppIcon(
