@@ -180,4 +180,67 @@ class AdaptiveJitterBufferTest {
         assertTrue(out.all { abs(it.toInt()) == 0 })
         assertEquals(0f, buf.packetLossPct())
     }
+
+    @Test
+    fun recoversFromEmptyBufferBurstAheadOfSenderWithoutPermanentLateDropLivelock() {
+        val buf = AdaptiveJitterBuffer(
+            frameDurationMs = 5,
+            initialPreset = AudioBridgeBufferPreset.LOW_LATENCY, // 20 ms = 4 frames
+        )
+        val out = ShortArray(buf.samplesPerPacket)
+
+        // Prime 4 frames (seq 0..3)
+        for (i in 0 until 4) {
+            buf.push(i.toUInt(), toneFrame(buf.samplesPerPacket, i), arrivalTimeMs = 100L + i * 5L)
+        }
+        // Simulate empty AudioTrack draining 16 frames immediately (pushes nextPlaySeq to 16, queuedCount = 0)
+        repeat(16) {
+            buf.pop(out)
+        }
+
+        // Subsequent real packets seq 4..15 arrive while empty -> buffer must re-anchor and resume audio
+        var reanchored = false
+        for (i in 4..15) {
+            val res = buf.push(i.toUInt(), toneFrame(buf.samplesPerPacket, i), arrivalTimeMs = 120L + (i - 4) * 5L)
+            if (res == AdaptiveJitterBuffer.PushResult.ACCEPTED) {
+                reanchored = true
+            }
+        }
+        assertTrue(reanchored, "Expected jitter buffer to re-anchor instead of permanently dropping late packets")
+        assertEquals(AdaptiveJitterBuffer.PopResult.AUDIO_FRAME, buf.pop(out))
+        assertTrue(rms(out) > 5_000.0)
+    }
+
+    @Test
+    fun reEntersPrimingAfterSustainedStarvationSoNextPacketResumes() {
+        val buf = AdaptiveJitterBuffer(
+            frameDurationMs = 5,
+            initialPreset = AudioBridgeBufferPreset.LOW_LATENCY,
+        )
+        val out = ShortArray(buf.samplesPerPacket)
+
+        // Prime and play 4 frames
+        for (i in 0 until 4) {
+            buf.push(i.toUInt(), toneFrame(buf.samplesPerPacket, i), arrivalTimeMs = 100L + i * 5L)
+        }
+        repeat(4) {
+            assertEquals(AdaptiveJitterBuffer.PopResult.AUDIO_FRAME, buf.pop(out))
+        }
+
+        // Sustained starvation (20 missing frames with empty queue) re-enters priming
+        repeat(20) {
+            buf.pop(out)
+        }
+        assertTrue(buf.isPriming())
+
+        // Fresh frames at any sequence resume cleanly
+        for (i in 10..13) {
+            assertEquals(
+                AdaptiveJitterBuffer.PushResult.ACCEPTED,
+                buf.push(i.toUInt(), toneFrame(buf.samplesPerPacket, i), arrivalTimeMs = 120L + (i - 10) * 5L),
+            )
+        }
+        assertEquals(AdaptiveJitterBuffer.PopResult.AUDIO_FRAME, buf.pop(out))
+        assertTrue(rms(out) > 5_000.0)
+    }
 }

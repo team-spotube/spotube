@@ -104,6 +104,7 @@ class AdaptiveJitterBuffer(
 
     // Loss & stats tracking
     private var consecutiveLossCount: Int = 0
+    private var consecutiveLateWhileEmpty: Int = 0
     private var pendingCrossfadeFromLastOutput: Boolean = false
     private var hasValidAudioHistory: Boolean = false
     private var totalFramesExpected: Long = 0L
@@ -136,6 +137,7 @@ class AdaptiveJitterBuffer(
         stableDurationMs = 0L
         lastShrinkTimeMs = Long.MIN_VALUE
         consecutiveLossCount = 0
+        consecutiveLateWhileEmpty = 0
         pendingCrossfadeFromLastOutput = false
         hasValidAudioHistory = false
         totalFramesExpected = 0L
@@ -173,6 +175,24 @@ class AdaptiveJitterBuffer(
 
         val deltaFromNext = seqDiff(seq, nextPlaySeq)
         if (deltaFromNext < 0) {
+            if (queuedCount == 0) {
+                consecutiveLateWhileEmpty++
+                if (consecutiveLateWhileEmpty >= RESYNC_LATE_EMPTY_THRESHOLD) {
+                    slotPresent.fill(false)
+                    slotSilence.fill(false)
+                    nextPlaySeq = seq
+                    highestSeqSeen = seq
+                    queuedCount = 0
+                    priming = true
+                    consecutiveLossCount = 0
+                    consecutiveLateWhileEmpty = 0
+                    pendingCrossfadeFromLastOutput = true
+                    storeInSlot(seq, pcm, pcmOffset, isSilenceKeepalive)
+                    return PushResult.ACCEPTED
+                }
+            } else {
+                consecutiveLateWhileEmpty = 0
+            }
             latePacketsDroppedCount++
             return PushResult.LATE_DROPPED
         }
@@ -202,6 +222,7 @@ class AdaptiveJitterBuffer(
             return PushResult.LATE_DROPPED
         }
 
+        consecutiveLateWhileEmpty = 0
         storeInSlot(seq, pcm, pcmOffset, isSilenceKeepalive)
         return if (trimmed) PushResult.OVERFLOW_TRIMMED else PushResult.ACCEPTED
     }
@@ -272,6 +293,17 @@ class AdaptiveJitterBuffer(
         nextPlaySeq += 1u
         consecutiveLossCount++
         totalFramesLost++
+
+        if (queuedCount == 0 && consecutiveLossCount >= REBUFFER_AFTER_CONSECUTIVE_LOSS) {
+            initialized = false
+            priming = true
+            consecutiveLossCount = 0
+            consecutiveLateWhileEmpty = 0
+            hasValidAudioHistory = false
+            lastOutputTail.fill(0)
+            fillSilence(outPcm, outOffset)
+            return PopResult.PLC_DECAY_SILENCE
+        }
 
         if (!hasValidAudioHistory) {
             fillSilence(outPcm, outOffset)
@@ -551,6 +583,8 @@ class AdaptiveJitterBuffer(
         // tau = 13.3 ms -> exp(-40 / 13.3) ~= 0.049 (-26 dB) at 40 ms
         private const val PLC_DECAY_TAU_MS = 13.3
         private const val PLC_FULL_SILENCE_MS = 60.0
+        private const val RESYNC_LATE_EMPTY_THRESHOLD = 4
+        private const val REBUFFER_AFTER_CONSECUTIVE_LOSS = 20
 
         /** Modular signed difference `(a - b)` over uint32 sequence space. */
         fun seqDiff(a: UInt, b: UInt): Int = (a - b).toInt()

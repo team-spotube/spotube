@@ -658,6 +658,7 @@ internal class AudioBridgePlaybackEngine(
                 if (!sleepInterruptibly(PAUSED_POLL_MS)) break
                 continue
             } else if (trackPaused) {
+                prefillAudioTrackSilence(track)
                 runCatching { track.play() }
                 resampler.reset()
                 trackPaused = false
@@ -826,6 +827,7 @@ internal class AudioBridgePlaybackEngine(
             )
 
             track.addOnRoutingChangedListener(routingListener, mainHandler)
+            prefillAudioTrackSilence(track)
             track.play()
             track.routedDevice?.let { updateRouteInfo(it) }
             track
@@ -833,6 +835,20 @@ internal class AudioBridgePlaybackEngine(
             Log.e(TAG, "Failed to build AudioTrack", e)
             lastErrorMessage = "AudioTrack init failed: ${e.message}"
             null
+        }
+    }
+
+    private fun prefillAudioTrackSilence(track: AudioTrack) {
+        val targetSamples = (track.bufferSizeInFrames * config.channels).coerceAtLeast(0)
+        if (targetSamples == 0) return
+        val chunkSamples = max(256, queryFramesPerBuffer() * config.channels)
+        val zeros = ShortArray(chunkSamples)
+        var writtenTotal = 0
+        while (writtenTotal < targetSamples && running.get()) {
+            val toWrite = minOf(chunkSamples, targetSamples - writtenTotal)
+            val written = track.write(zeros, 0, toWrite, AudioTrack.WRITE_NON_BLOCKING)
+            if (written <= 0) break
+            writtenTotal += written
         }
     }
 
