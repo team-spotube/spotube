@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -63,6 +64,9 @@ class PlaybackRecoveryService(
     private val settleDelay: Duration = 1500.milliseconds,
     private val retryDelays: List<Duration> = listOf(2.seconds, 4.seconds, 8.seconds, 15.seconds),
     private val healthyPlaybackDuration: Duration = 3.seconds,
+    private val stallTimeout: Duration = 18.seconds,
+    private val slowRetryInterval: Duration = 30.seconds,
+    private val maxSlowRetries: Int = 10,
 ) {
     private val logger = Logger.withTag("PlaybackRecoveryService")
 
@@ -77,6 +81,10 @@ class PlaybackRecoveryService(
     private var userPausedOrStopped: Boolean = false
     private var pendingRecovery: PendingRecovery? = null
     private var recoveryJob: Job? = null
+    private var failedWatcherJob: Job? = null
+    private var stallWatchdogJob: Job? = null
+    private var stallWatchdogTrackUrl: String? = null
+    private var healthyPlaybackJob: Job? = null
     private var isApplyingRecovery: Boolean = false
 
     private data class PendingRecovery(
@@ -92,13 +100,18 @@ class PlaybackRecoveryService(
         data class Error(val error: Throwable) : ResumeResult
     }
 
+    private enum class FailedWakeReason {
+        CameOnline,
+        NetworkChanged,
+        SlowProbe,
+    }
+
     init {
         observeCurrentMediaItem()
         observePlaylist()
         observePosition()
         observePlayerState()
         observeErrors()
-        observeNetworkRecoveryFromFailed()
     }
 
     fun retryNow() {
@@ -113,6 +126,10 @@ class PlaybackRecoveryService(
         userPausedOrStopped = false
         networkMonitor.refresh()
 
+        cancelStallWatchdog()
+        cancelHealthyPlaybackWatcher()
+        failedWatcherJob?.cancel()
+        failedWatcherJob = null
         recoveryJob?.cancel()
         recoveryJob = scope.launch {
             runImmediateAttempt(target)
@@ -136,6 +153,10 @@ class PlaybackRecoveryService(
                     cancelRecovery(clearPending = true)
                 }
 
+                if (item?.url != stallWatchdogTrackUrl) {
+                    cancelStallWatchdog()
+                }
+
                 if (item != null) {
                     if (item.url != lastActiveItem?.url && !isApplyingRecovery) {
                         lastGoodPosition = Duration.ZERO
@@ -144,6 +165,9 @@ class PlaybackRecoveryService(
                     val idx = audioPlayer.playlistFlow.value.indexOfFirst { it.url == item.url }
                     if (idx >= 0) {
                         lastActiveIndex = idx
+                    }
+                    if (audioPlayer.playerStateFlow.value == PlayerState.BUFFERING) {
+                        maybeStartStallWatchdog()
                     }
                 }
             }
@@ -174,7 +198,11 @@ class PlaybackRecoveryService(
     private fun observePosition() {
         scope.launch {
             audioPlayer.positionFlow.collect { position ->
-                if (position > Duration.ZERO && !isApplyingRecovery && recoveryJob?.isActive != true) {
+                if (position > Duration.ZERO &&
+                    !isApplyingRecovery &&
+                    recoveryJob?.isActive != true &&
+                    failedWatcherJob?.isActive != true
+                ) {
                     lastGoodPosition = position
                 }
             }
@@ -187,18 +215,52 @@ class PlaybackRecoveryService(
                 when (playerState) {
                     PlayerState.PAUSED -> {
                         userPausedOrStopped = true
-                        if (recoveryJob?.isActive == true || _state.value !is PlaybackRecoveryState.Idle) {
+                        cancelStallWatchdog()
+                        cancelHealthyPlaybackWatcher()
+                        if (recoveryJob?.isActive == true ||
+                            failedWatcherJob?.isActive == true ||
+                            _state.value !is PlaybackRecoveryState.Idle
+                        ) {
                             logger.d { "User paused playback during recovery, cancelling" }
                             cancelRecovery(clearPending = true)
                         }
                     }
-                    PlayerState.PLAYING, PlayerState.BUFFERING, PlayerState.READY -> {
+                    PlayerState.PLAYING -> {
                         userPausedOrStopped = false
+                        cancelStallWatchdog()
+                        if (!isApplyingRecovery &&
+                            (_state.value is PlaybackRecoveryState.WaitingForNetwork ||
+                                _state.value is PlaybackRecoveryState.Failed)
+                        ) {
+                            startHealthyPlaybackWatcher()
+                        }
+                    }
+                    PlayerState.BUFFERING -> {
+                        userPausedOrStopped = false
+                        cancelHealthyPlaybackWatcher()
+                        maybeStartStallWatchdog()
+                    }
+                    PlayerState.READY -> {
+                        userPausedOrStopped = false
+                        cancelStallWatchdog()
+                        cancelHealthyPlaybackWatcher()
                     }
                     PlayerState.COMPLETED -> {
                         lastGoodPosition = Duration.ZERO
+                        cancelStallWatchdog()
+                        cancelHealthyPlaybackWatcher()
+                        if (recoveryJob?.isActive == true ||
+                            failedWatcherJob?.isActive == true ||
+                            _state.value !is PlaybackRecoveryState.Idle
+                        ) {
+                            logger.d { "Track completed naturally, cancelling recovery" }
+                            cancelRecovery(clearPending = true)
+                        }
                     }
-                    PlayerState.IDLE -> Unit
+                    PlayerState.IDLE -> {
+                        cancelStallWatchdog()
+                        cancelHealthyPlaybackWatcher()
+                    }
                 }
             }
         }
@@ -209,7 +271,7 @@ class PlaybackRecoveryService(
             audioPlayer.errorFlow.collect { error ->
                 internalErrors.tryEmit(error)
 
-                if (recoveryJob?.isActive == true) {
+                if (recoveryJob?.isActive == true || isApplyingRecovery) {
                     return@collect
                 }
                 if (userPausedOrStopped) {
@@ -224,30 +286,111 @@ class PlaybackRecoveryService(
         }
     }
 
-    private fun observeNetworkRecoveryFromFailed() {
-        scope.launch {
-            var previousStatus = networkMonitor.status.value
-            networkMonitor.status.collect { currentStatus ->
-                val cameOnline = previousStatus == NetworkStatus.Offline && currentStatus == NetworkStatus.Online
-                previousStatus = currentStatus
+    private fun maybeStartStallWatchdog() {
+        if (audioPlayer.playerStateFlow.value != PlayerState.BUFFERING) return
+        if (userPausedOrStopped) return
+        if (recoveryJob?.isActive == true || isApplyingRecovery) return
 
-                if (cameOnline &&
-                    _state.value is PlaybackRecoveryState.Failed &&
-                    recoveryJob?.isActive != true &&
-                    !userPausedOrStopped
-                ) {
-                    val target = pendingRecovery ?: return@collect
-                    recoveryJob = scope.launch {
-                        delay(settleDelay)
-                        if (!networkMonitor.isOnline) {
-                            runRecoveryLoop(target, initialError = null)
-                            return@launch
+        val item = audioPlayer.currentMediaItemFlow.value ?: return
+        if (!isNetworkBackedUrl(item.url)) return
+        if (stallWatchdogJob?.isActive == true && stallWatchdogTrackUrl == item.url) return
+
+        startStallWatchdog(item.url)
+    }
+
+    private fun startStallWatchdog(trackUrl: String) {
+        stallWatchdogJob?.cancel()
+        stallWatchdogTrackUrl = trackUrl
+        stallWatchdogJob = scope.launch {
+            var maxPos = audioPlayer.positionFlow.value
+            var maxBuf = audioPlayer.bufferingPositionFlow.value
+
+            while (isActive) {
+                val progressed = withTimeoutOrNull(stallTimeout) {
+                    coroutineScope {
+                        val progress = CompletableDeferred<Unit>()
+                        val posJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                            audioPlayer.positionFlow.collect { pos ->
+                                if (pos > maxPos) {
+                                    maxPos = pos
+                                    progress.complete(Unit)
+                                }
+                            }
                         }
-                        runImmediateAttempt(target)
+                        val bufJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                            audioPlayer.bufferingPositionFlow.collect { buf ->
+                                if (buf > maxBuf) {
+                                    maxBuf = buf
+                                    progress.complete(Unit)
+                                }
+                            }
+                        }
+                        try {
+                            progress.await()
+                        } finally {
+                            posJob.cancel()
+                            bufJob.cancel()
+                        }
                     }
+                } != null
+
+                val stillBufferingSameTrack =
+                    audioPlayer.playerStateFlow.value == PlayerState.BUFFERING &&
+                        audioPlayer.currentMediaItemFlow.value?.url == trackUrl &&
+                        !userPausedOrStopped &&
+                        recoveryJob?.isActive != true &&
+                        !isApplyingRecovery
+
+                if (!stillBufferingSameTrack) {
+                    return@launch
                 }
+
+                if (progressed) {
+                    continue
+                }
+
+                logger.w { "Playback stalled in BUFFERING for $stallTimeout; triggering recovery" }
+                val pending = buildPendingFromCurrent() ?: return@launch
+                pendingRecovery = pending
+                networkMonitor.refresh()
+                // Detach our own job reference before startRecovery cancels any stall watchdog
+                stallWatchdogJob = null
+                stallWatchdogTrackUrl = null
+                startRecovery(
+                    pending = pending,
+                    initialError = IllegalStateException("Playback stalled while buffering"),
+                    invalidateBeforeFirstAttempt = true,
+                )
+                return@launch
             }
         }
+    }
+
+    private fun cancelStallWatchdog() {
+        stallWatchdogJob?.cancel()
+        stallWatchdogJob = null
+        stallWatchdogTrackUrl = null
+    }
+
+    private fun startHealthyPlaybackWatcher() {
+        if (healthyPlaybackJob?.isActive == true) return
+        healthyPlaybackJob = scope.launch {
+            delay(healthyPlaybackDuration)
+            if (audioPlayer.playerStateFlow.value == PlayerState.PLAYING &&
+                !isApplyingRecovery &&
+                (_state.value is PlaybackRecoveryState.WaitingForNetwork ||
+                    _state.value is PlaybackRecoveryState.Failed)
+            ) {
+                logger.i { "Playback recovered externally after $healthyPlaybackDuration of healthy playback" }
+                healthyPlaybackJob = null
+                cancelRecovery(clearPending = true)
+            }
+        }
+    }
+
+    private fun cancelHealthyPlaybackWatcher() {
+        healthyPlaybackJob?.cancel()
+        healthyPlaybackJob = null
     }
 
     private fun buildPendingFromCurrent(): PendingRecovery? {
@@ -271,10 +414,143 @@ class PlaybackRecoveryService(
         )
     }
 
-    private fun startRecovery(pending: PendingRecovery, initialError: Throwable?) {
+    private fun startRecovery(
+        pending: PendingRecovery,
+        initialError: Throwable?,
+        invalidateBeforeFirstAttempt: Boolean = false,
+    ) {
+        cancelStallWatchdog()
+        cancelHealthyPlaybackWatcher()
+        failedWatcherJob?.cancel()
+        failedWatcherJob = null
         recoveryJob?.cancel()
         recoveryJob = scope.launch {
-            runRecoveryLoop(pending, initialError)
+            runRecoveryLoop(pending, initialError, invalidateBeforeFirstAttempt)
+        }
+    }
+
+    private fun enterFailedState(pending: PendingRecovery, lastError: Throwable?) {
+        _state.value = PlaybackRecoveryState.Failed(
+            trackTitle = pending.mediaItem.title,
+            message = lastError?.message,
+        )
+        startFailedWatcher(pending, lastError)
+    }
+
+    private fun startFailedWatcher(pending: PendingRecovery, initialError: Throwable?) {
+        failedWatcherJob?.cancel()
+        failedWatcherJob = scope.launch {
+            var slowAttempts = 0
+            var lastError = initialError
+
+            while (isActive && _state.value is PlaybackRecoveryState.Failed && !userPausedOrStopped) {
+                val wakeReason = awaitFailedWakeTrigger(allowSlowProbe = slowAttempts < maxSlowRetries)
+
+                if (!isActive || _state.value !is PlaybackRecoveryState.Failed || userPausedOrStopped) {
+                    return@launch
+                }
+
+                if (wakeReason == FailedWakeReason.CameOnline || wakeReason == FailedWakeReason.NetworkChanged) {
+                    delay(settleDelay)
+                    if (!isActive || _state.value !is PlaybackRecoveryState.Failed || userPausedOrStopped) {
+                        return@launch
+                    }
+                }
+
+                networkMonitor.refresh()
+                if (!networkMonitor.isOnline) {
+                    logger.i { "Network offline while in Failed state; entering WaitingForNetwork" }
+                    failedWatcherJob = null
+                    startRecovery(pending, initialError = lastError)
+                    return@launch
+                }
+
+                if (wakeReason == FailedWakeReason.SlowProbe) {
+                    slowAttempts++
+                }
+
+                logger.i {
+                    "Attempting recovery from Failed state (reason=$wakeReason, slowAttempt=$slowAttempts/$maxSlowRetries) " +
+                        "for '${pending.mediaItem.title}'"
+                }
+
+                pending.trackId?.let { trackId ->
+                    runCatching { invalidateStreamUrl(trackId) }
+                        .onFailure { logger.w(it) { "Failed to invalidate stream URL for $trackId" } }
+                }
+
+                val maxAttempts = retryDelays.size.coerceAtLeast(1)
+                _state.value = PlaybackRecoveryState.Retrying(
+                    attempt = 1,
+                    maxAttempts = maxAttempts,
+                    trackTitle = pending.mediaItem.title,
+                )
+
+                when (val result = attemptResume(pending)) {
+                    ResumeResult.Success -> {
+                        pendingRecovery = null
+                        _state.value = PlaybackRecoveryState.Idle
+                        logger.i { "Playback recovered from Failed state (reason=$wakeReason) for '${pending.mediaItem.title}'" }
+                        return@launch
+                    }
+                    ResumeResult.Cancelled -> {
+                        pendingRecovery = null
+                        _state.value = PlaybackRecoveryState.Idle
+                        return@launch
+                    }
+                    is ResumeResult.Error -> {
+                        lastError = result.error
+                        networkMonitor.refresh()
+                        if (!networkMonitor.isOnline) {
+                            failedWatcherJob = null
+                            startRecovery(pending, initialError = lastError)
+                            return@launch
+                        }
+                        _state.value = PlaybackRecoveryState.Failed(
+                            trackTitle = pending.mediaItem.title,
+                            message = lastError?.message,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun awaitFailedWakeTrigger(allowSlowProbe: Boolean): FailedWakeReason = coroutineScope {
+        val result = CompletableDeferred<FailedWakeReason>()
+
+        val statusJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            var sawOffline = networkMonitor.status.value == NetworkStatus.Offline
+            networkMonitor.status.collect { status ->
+                if (status == NetworkStatus.Offline) {
+                    sawOffline = true
+                } else if (sawOffline && status == NetworkStatus.Online) {
+                    result.complete(FailedWakeReason.CameOnline)
+                }
+            }
+        }
+
+        val changeJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            networkMonitor.networkChanges.collect {
+                result.complete(FailedWakeReason.NetworkChanged)
+            }
+        }
+
+        val timerJob = if (allowSlowProbe) {
+            launch {
+                delay(slowRetryInterval)
+                result.complete(FailedWakeReason.SlowProbe)
+            }
+        } else {
+            null
+        }
+
+        try {
+            result.await()
+        } finally {
+            statusJob.cancel()
+            changeJob.cancel()
+            timerJob?.cancel()
         }
     }
 
@@ -303,16 +579,17 @@ class PlaybackRecoveryService(
                 if (!networkMonitor.isOnline) {
                     runRecoveryLoop(pending, initialError = result.error)
                 } else {
-                    _state.value = PlaybackRecoveryState.Failed(
-                        trackTitle = pending.mediaItem.title,
-                        message = result.error.message,
-                    )
+                    enterFailedState(pending, result.error)
                 }
             }
         }
     }
 
-    private suspend fun runRecoveryLoop(pending: PendingRecovery, initialError: Throwable?) {
+    private suspend fun runRecoveryLoop(
+        pending: PendingRecovery,
+        initialError: Throwable?,
+        invalidateBeforeFirstAttempt: Boolean = false,
+    ) {
         var lastError: Throwable? = initialError
         val maxAttempts = retryDelays.size.coerceAtLeast(1)
 
@@ -384,7 +661,7 @@ class PlaybackRecoveryService(
                     break
                 }
 
-                if (attempt >= 2 || waitedForNetwork) {
+                if (attempt >= 2 || waitedForNetwork || invalidateBeforeFirstAttempt) {
                     pending.trackId?.let { trackId ->
                         runCatching { invalidateStreamUrl(trackId) }
                             .onFailure { logger.w(it) { "Failed to invalidate stream URL for $trackId" } }
@@ -418,13 +695,10 @@ class PlaybackRecoveryService(
                 continue
             }
 
-            _state.value = PlaybackRecoveryState.Failed(
-                trackTitle = pending.mediaItem.title,
-                message = lastError?.message,
-            )
             logger.w(lastError) {
                 "Playback recovery failed after $maxAttempts attempts for '${pending.mediaItem.title}'"
             }
+            enterFailedState(pending, lastError)
             return
         }
     }
@@ -530,8 +804,12 @@ class PlaybackRecoveryService(
     }
 
     private fun cancelRecovery(clearPending: Boolean) {
+        cancelStallWatchdog()
+        cancelHealthyPlaybackWatcher()
         recoveryJob?.cancel()
         recoveryJob = null
+        failedWatcherJob?.cancel()
+        failedWatcherJob = null
         if (clearPending) {
             pendingRecovery = null
         }

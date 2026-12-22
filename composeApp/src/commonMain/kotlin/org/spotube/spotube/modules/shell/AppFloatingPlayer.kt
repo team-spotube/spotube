@@ -21,7 +21,6 @@ package org.spotube.spotube.modules.shell
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import org.spotube.millennium.composables.MillenniumProgress
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.millennium.theme.MillenniumTheme
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -160,8 +159,10 @@ internal fun FloatingPlayerContent(
                 // Only the surface extends beneath the navigation bar, not the controls.
                 .padding(bottom = FloatingPlayerBottomBleed)
         ) {
-            MillenniumProgress(
+            PlayerLinearProgressBar(
                 progress = playerUiState.progress,
+                bufferedProgress = playerUiState.bufferedProgress,
+                isBuffering = playerUiState.isBuffering,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(root.progressHeight)
@@ -220,6 +221,7 @@ internal fun FloatingPlayerContent(
                     MillenniumIconButton(
                         onClick = onPlayPause,
                         enabled = playerUiState.queue.isNotEmpty(),
+                        loading = playerUiState.isBuffering,
                         style = MillenniumIconButtonStyle.Secondary
                     ) {
                         AppIcon(

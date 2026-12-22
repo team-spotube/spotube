@@ -59,7 +59,6 @@ import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumModalBottomSheet
 import org.spotube.millennium.composables.MillenniumCard
-import org.spotube.millennium.composables.MillenniumSlider
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.millennium.theme.millenniumSurface
 import com.composeunstyled.SheetDetent
@@ -552,8 +551,10 @@ fun AppExpandedPlayer(
             }
 
             Column(modifier = Modifier.padding(transport.seekPadding)) {
-                MillenniumSlider(
+                PlayerSeekBar(
                     value = seekProgress,
+                    bufferedProgress = playerUiState.bufferedProgress,
+                    isBuffering = playerUiState.isBuffering,
                     onValueChange = {
                         seekProgress = it
                         isSeeking = true
@@ -609,6 +610,7 @@ fun AppExpandedPlayer(
                     }
                     MillenniumIconButton(
                         onClick = ::onPlayPause,
+                        loading = playerUiState.isBuffering,
                         style = MillenniumIconButtonStyle.Primary
                     ) {
                         AppIcon(

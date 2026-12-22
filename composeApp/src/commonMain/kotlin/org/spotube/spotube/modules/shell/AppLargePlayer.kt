@@ -67,6 +67,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.LoopState
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
@@ -288,6 +289,7 @@ fun AppLargePlayer(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     LargePlayerTimeline(
+                        audioPlayer = audioPlayer,
                         seekDuration = playerUiState.seekDuration,
                         displayDuration = playerUiState.displayDuration,
                         timeStyle = transport.timeStyle,
@@ -318,6 +320,7 @@ fun AppLargePlayer(
                         }
                         MillenniumIconButton(
                             onClick = ::onPlayPause,
+                            loading = playerUiState.isBuffering,
                             style = MillenniumIconButtonStyle.Primary
                         ) {
                             AppIcon(
@@ -490,6 +493,7 @@ fun AppLargePlayer(
 
 @Composable
 private fun LargePlayerTimeline(
+    audioPlayer: AudioPlayerInterface,
     seekDuration: Duration,
     displayDuration: Duration,
     timeStyle: TextStyle,
@@ -498,10 +502,14 @@ private fun LargePlayerTimeline(
 ) {
     // Position ticks should invalidate the timeline, not the artwork and transport controls.
     val position by nowPlaying.position.collectAsStateWithLifecycle()
+    val bufferingPosition by audioPlayer.bufferingPositionFlow.collectAsStateWithLifecycle()
+    val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     var draggedProgress by remember { mutableStateOf<Float?>(null) }
     val progress = draggedProgress ?: playbackProgress(position, seekDuration)
-    MillenniumSlider(
+    PlayerSeekBar(
         value = progress,
+        bufferedProgress = playbackProgress(bufferingPosition, seekDuration),
+        isBuffering = playerState == PlayerState.BUFFERING,
         onValueChange = { draggedProgress = it },
         onValueChangeFinished = {
             val target = draggedProgress ?: progress

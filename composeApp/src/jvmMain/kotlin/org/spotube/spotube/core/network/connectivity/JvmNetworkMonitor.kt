@@ -23,8 +23,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -36,12 +39,17 @@ import kotlin.time.Duration.Companion.seconds
 class JvmNetworkMonitor : NetworkMonitor {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val lock = Any()
+    private var lastActiveAddresses: Set<String> = activeInterfaceAddresses()
+
+    private val _networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val networkChanges: Flow<Unit> = _networkChanges.asSharedFlow()
+
     private val _status = MutableStateFlow(
         if (hasActiveNetworkInterface()) NetworkStatus.Online else NetworkStatus.Offline
     )
     override val status: StateFlow<NetworkStatus> = _status.asStateFlow()
 
-    private val lock = Any()
     private var offlineProbeJob: Job? = null
     private var refreshProbeJob: Job? = null
 
@@ -57,7 +65,7 @@ class JvmNetworkMonitor : NetworkMonitor {
             refreshProbeJob = scope.launch {
                 val reachable = hasActiveNetworkInterface() && probeConnectivity()
                 if (reachable) {
-                    _status.value = NetworkStatus.Online
+                    recordOnlineAndDetectChange()
                     synchronized(lock) {
                         offlineProbeJob?.cancel()
                         offlineProbeJob = null
@@ -88,13 +96,47 @@ class JvmNetworkMonitor : NetworkMonitor {
                     }
                     delay(interval)
                     if (hasActiveNetworkInterface() && probeConnectivity()) {
-                        _status.value = NetworkStatus.Online
+                        recordOnlineAndDetectChange()
                         break
                     }
                 }
             }
         }
     }
+
+    private fun recordOnlineAndDetectChange() {
+        val currentAddresses = activeInterfaceAddresses()
+        val shouldEmit = synchronized(lock) {
+            val wasOffline = _status.value == NetworkStatus.Offline
+            val addressesChanged = currentAddresses.isNotEmpty() && currentAddresses != lastActiveAddresses
+            if (currentAddresses.isNotEmpty()) {
+                lastActiveAddresses = currentAddresses
+            }
+            _status.value = NetworkStatus.Online
+            wasOffline || addressesChanged
+        }
+        if (shouldEmit) {
+            _networkChanges.tryEmit(Unit)
+        }
+    }
+
+    private fun activeInterfaceAddresses(): Set<String> = runCatching {
+        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching emptySet()
+        val addresses = mutableSetOf<String>()
+        while (interfaces.hasMoreElements()) {
+            val iface = interfaces.nextElement()
+            if (iface.isUp && !iface.isLoopback && !iface.isPointToPoint) {
+                val inetAddresses = iface.inetAddresses
+                while (inetAddresses.hasMoreElements()) {
+                    val addr = inetAddresses.nextElement()
+                    if (!addr.isLoopbackAddress) {
+                        addr.hostAddress?.let { addresses += it }
+                    }
+                }
+            }
+        }
+        addresses
+    }.getOrDefault(emptySet())
 
     private fun hasActiveNetworkInterface(): Boolean = runCatching {
         val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching false

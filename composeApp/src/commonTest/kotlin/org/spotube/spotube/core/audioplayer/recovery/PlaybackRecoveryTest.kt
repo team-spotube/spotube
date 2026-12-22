@@ -386,6 +386,255 @@ class PlaybackRecoveryTest {
         assertEquals(PlaybackRecoveryState.Idle, service.state.value)
     }
 
+    @Test
+    fun bufferingStallTriggersRecoveryInvalidatesUrlAndResumesAtSavedPosition() = runTest {
+        val player = FakeRecoveryAudioPlayer()
+        val network = FakeNetworkMonitor(NetworkStatus.Online)
+        val invalidated = mutableListOf<String>()
+        val track = mediaItem(title = "Stalled Song", url = "http://127.0.0.1:8080/stream/track-stall")
+
+        player.setPlaylist(listOf(track))
+        player.setCurrentItem(track)
+        player.setPlayerState(PlayerState.PLAYING)
+        player.setPosition(25.seconds)
+        player.setBufferingPosition(28.seconds)
+
+        val service = PlaybackRecoveryService(
+            audioPlayer = player,
+            networkMonitor = network,
+            invalidateStreamUrl = { invalidated += it },
+            scope = backgroundScope,
+            stallTimeout = 18.seconds,
+        )
+        runCurrent()
+
+        // Enter BUFFERING with frozen position & bufferingPosition
+        player.setPlayerState(PlayerState.BUFFERING)
+        runCurrent()
+
+        // Not yet past stallTimeout
+        advanceTimeBy(17.seconds)
+        runCurrent()
+        assertEquals(PlaybackRecoveryState.Idle, service.state.value)
+        assertTrue(player.jumpToCalls.isEmpty())
+
+        // Past stallTimeout -> triggers recovery
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        assertEquals(
+            PlaybackRecoveryState.Retrying(attempt = 1, maxAttempts = 4, trackTitle = "Stalled Song"),
+            service.state.value,
+        )
+
+        // First retry runs after 2s, invalidates stalled stream URL, and resumes at 25s
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        assertEquals(listOf("track-stall"), invalidated)
+        assertEquals(listOf(0 to true), player.jumpToCalls)
+        assertEquals(listOf(25.seconds), player.seekCalls)
+
+        // Past healthyPlaybackDuration (3s) -> Idle
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        assertEquals(PlaybackRecoveryState.Idle, service.state.value)
+    }
+
+    @Test
+    fun slowButProgressingBufferingDoesNotTriggerStallRecovery() = runTest {
+        val player = FakeRecoveryAudioPlayer()
+        val network = FakeNetworkMonitor(NetworkStatus.Online)
+        val invalidated = mutableListOf<String>()
+        val track = mediaItem(title = "Slow 3G Song", url = "http://127.0.0.1:8080/stream/track-slow")
+
+        player.setPlaylist(listOf(track))
+        player.setCurrentItem(track)
+        player.setPlayerState(PlayerState.BUFFERING)
+        player.setPosition(10.seconds)
+        player.setBufferingPosition(12.seconds)
+
+        val service = PlaybackRecoveryService(
+            audioPlayer = player,
+            networkMonitor = network,
+            invalidateStreamUrl = { invalidated += it },
+            scope = backgroundScope,
+            stallTimeout = 18.seconds,
+        )
+        runCurrent()
+
+        // Advance 40s total (> 18s stallTimeout) while bufferingPosition keeps progressing every 10s
+        for (step in 1..4) {
+            advanceTimeBy(10.seconds)
+            runCurrent()
+            player.setBufferingPosition((12 + step * 3).seconds)
+            runCurrent()
+        }
+
+        assertEquals(PlaybackRecoveryState.Idle, service.state.value)
+        assertTrue(player.jumpToCalls.isEmpty())
+        assertTrue(invalidated.isEmpty())
+    }
+
+    @Test
+    fun userPauseWhileBufferingCancelsStallWatchdog() = runTest {
+        val player = FakeRecoveryAudioPlayer()
+        val network = FakeNetworkMonitor(NetworkStatus.Online)
+        val invalidated = mutableListOf<String>()
+        val track = mediaItem(title = "Paused Buffering Song", url = "http://127.0.0.1:8080/stream/track-pause")
+
+        player.setPlaylist(listOf(track))
+        player.setCurrentItem(track)
+        player.setPlayerState(PlayerState.BUFFERING)
+        player.setPosition(14.seconds)
+
+        val service = PlaybackRecoveryService(
+            audioPlayer = player,
+            networkMonitor = network,
+            invalidateStreamUrl = { invalidated += it },
+            scope = backgroundScope,
+            stallTimeout = 18.seconds,
+        )
+        runCurrent()
+
+        advanceTimeBy(10.seconds)
+        runCurrent()
+
+        // User pauses while still buffering
+        player.setPlayerState(PlayerState.PAUSED)
+        runCurrent()
+
+        // Long after stallTimeout would have elapsed -> no recovery triggered
+        advanceTimeBy(30.seconds)
+        runCurrent()
+        assertEquals(PlaybackRecoveryState.Idle, service.state.value)
+        assertTrue(player.jumpToCalls.isEmpty())
+        assertTrue(invalidated.isEmpty())
+    }
+
+    @Test
+    fun networkInterfaceSwitchWhileFailedAndOnlineImmediatelyRetriesAndRecovers() = runTest {
+        val player = FakeRecoveryAudioPlayer()
+        val network = FakeNetworkMonitor(NetworkStatus.Online)
+        val invalidated = mutableListOf<String>()
+        val track = mediaItem(title = "Handoff Song", url = "http://127.0.0.1:8080/stream/track-handoff")
+
+        player.setPlaylist(listOf(track))
+        player.setCurrentItem(track)
+        player.setPlayerState(PlayerState.PLAYING)
+        player.setPosition(35.seconds)
+
+        var shouldFail = true
+        player.onJumpTo = { index, _ ->
+            if (shouldFail) {
+                player.emitError(RuntimeException("Stale route"))
+            } else {
+                player.setCurrentItem(player.playlistFlow.value[index])
+                player.setPlayerState(PlayerState.PLAYING)
+            }
+        }
+
+        val service = PlaybackRecoveryService(
+            audioPlayer = player,
+            networkMonitor = network,
+            invalidateStreamUrl = { invalidated += it },
+            scope = backgroundScope,
+            retryDelays = listOf(1.seconds, 2.seconds),
+            slowRetryInterval = 30.seconds,
+        )
+        runCurrent()
+
+        player.emitError(RuntimeException("Stale route"))
+        runCurrent()
+
+        // Exhaust fast retries -> Failed
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        assertIs<PlaybackRecoveryState.Failed>(service.state.value)
+
+        val jumpsBeforeSwitch = player.jumpToCalls.size
+
+        // Simulate Wi-Fi -> 5G handoff while OS status remains Online
+        shouldFail = false
+        network.emitNetworkChange()
+        runCurrent()
+
+        // Retries right after settleDelay (1500ms), long before slowRetryInterval (30s)
+        advanceTimeBy(1500.milliseconds)
+        runCurrent()
+        assertEquals(jumpsBeforeSwitch + 1, player.jumpToCalls.size)
+        assertTrue(invalidated.contains("track-handoff"))
+        assertEquals(listOf(35.seconds), player.seekCalls)
+
+        // Past healthyPlaybackDuration (3s) -> Idle
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        assertEquals(PlaybackRecoveryState.Idle, service.state.value)
+    }
+
+    @Test
+    fun slowBackgroundRetryOnZombieOnlineNetworkRecoversAutomatically() = runTest {
+        val player = FakeRecoveryAudioPlayer()
+        val network = FakeNetworkMonitor(NetworkStatus.Online)
+        val invalidated = mutableListOf<String>()
+        val track = mediaItem(title = "Zombie Song", url = "http://127.0.0.1:8080/stream/track-zombie")
+
+        player.setPlaylist(listOf(track))
+        player.setCurrentItem(track)
+        player.setPlayerState(PlayerState.PLAYING)
+        player.setPosition(48.seconds)
+
+        var shouldFail = true
+        player.onJumpTo = { index, _ ->
+            if (shouldFail) {
+                player.emitError(RuntimeException("Zombie timeout"))
+            } else {
+                player.setCurrentItem(player.playlistFlow.value[index])
+                player.setPlayerState(PlayerState.PLAYING)
+            }
+        }
+
+        val service = PlaybackRecoveryService(
+            audioPlayer = player,
+            networkMonitor = network,
+            invalidateStreamUrl = { invalidated += it },
+            scope = backgroundScope,
+            retryDelays = listOf(1.seconds, 2.seconds),
+            slowRetryInterval = 30.seconds,
+            maxSlowRetries = 5,
+        )
+        runCurrent()
+
+        player.emitError(RuntimeException("Zombie timeout"))
+        runCurrent()
+
+        // Exhaust fast retries -> Failed
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        assertIs<PlaybackRecoveryState.Failed>(service.state.value)
+
+        // First slow probe after 30s still fails -> remains Failed
+        advanceTimeBy(30.seconds)
+        runCurrent()
+        assertIs<PlaybackRecoveryState.Failed>(service.state.value)
+
+        // Zombie network silently recovers (no status change or networkChanges event)
+        shouldFail = false
+
+        // Second slow probe after another 30s succeeds and resumes at 48s
+        advanceTimeBy(30.seconds)
+        runCurrent()
+        assertTrue(invalidated.contains("track-zombie"))
+        assertEquals(listOf(48.seconds), player.seekCalls)
+
+        // Past healthyPlaybackDuration (3s) -> Idle
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        assertEquals(PlaybackRecoveryState.Idle, service.state.value)
+    }
+
     private fun mediaItem(title: String, url: String) = MediaItem(
         title = title,
         artist = "Artist",
@@ -399,6 +648,9 @@ class PlaybackRecoveryTest {
         private val _status = MutableStateFlow(initial)
         override val status: StateFlow<NetworkStatus> = _status.asStateFlow()
 
+        private val _networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        override val networkChanges: Flow<Unit> = _networkChanges.asSharedFlow()
+
         var refreshCount = 0
 
         override fun refresh() {
@@ -407,6 +659,10 @@ class PlaybackRecoveryTest {
 
         fun setStatus(newStatus: NetworkStatus) {
             _status.value = newStatus
+        }
+
+        fun emitNetworkChange() {
+            _networkChanges.tryEmit(Unit)
         }
     }
 
@@ -469,6 +725,10 @@ class PlaybackRecoveryTest {
 
         fun setPosition(position: Duration) {
             _positionFlow.value = position
+        }
+
+        fun setBufferingPosition(position: Duration) {
+            _bufferingPositionFlow.value = position
         }
 
         fun emitError(error: Throwable) {

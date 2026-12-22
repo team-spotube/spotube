@@ -17,13 +17,16 @@
 
 package org.spotube.spotube.core.network.connectivity
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 enum class NetworkStatus { Online, Offline }
 
 interface NetworkMonitor {
     val status: StateFlow<NetworkStatus>
     val isOnline: Boolean get() = status.value == NetworkStatus.Online
+    val networkChanges: Flow<Unit> get() = emptyFlow()
     fun refresh() {}
     fun dispose() {}
 }
