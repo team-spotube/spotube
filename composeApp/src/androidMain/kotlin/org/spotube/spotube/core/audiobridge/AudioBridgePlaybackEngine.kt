@@ -196,12 +196,17 @@ internal class AudioBridgePlaybackEngine(
     private val trackWriteCalls = AtomicLong(0L)
     private val trackSamplesWritten = AtomicLong(0L)
     private val trackWriteErrors = AtomicLong(0L)
+    private val trackRecreateCount = AtomicLong(0L)
     @Volatile
     private var lastWriteErrorCode: Int = 0
     @Volatile
     private var audioFocusResult: Int = -1
     @Volatile
     private var lastDiagLogMs: Long = 0L
+    @Volatile
+    private var activeTrackSampleRate: Int = 0
+    @Volatile
+    private var activeTrackRoutedDeviceId: Int = -1
 
     @Volatile
     private var pausedNoisy = false
@@ -244,9 +249,18 @@ internal class AudioBridgePlaybackEngine(
     val stats: StateFlow<AudioBridgeReceiverStats> = _stats.asStateFlow()
 
     private val routingListener = AudioRouting.OnRoutingChangedListener { router ->
-        val device = router.routedDevice
+        if (router !== trackRef.get()) return@OnRoutingChangedListener
+        val device = router.routedDevice ?: return@OnRoutingChangedListener
         updateRouteInfo(device)
-        recreateTrackRequested.set(true)
+        val prevId = activeTrackRoutedDeviceId
+        activeTrackRoutedDeviceId = device.id
+        val newRate = queryNativeSampleRate()
+        val rateChanged = activeTrackSampleRate > 0 && newRate != activeTrackSampleRate
+        val routeSwitched = prevId != -1 && device.id != prevId
+        if (rateChanged || routeSwitched) {
+            Log.i(TAG, "Audio route/rate changed: deviceId $prevId -> ${device.id} (${device.productName}), rate $activeTrackSampleRate -> $newRate")
+            recreateTrackRequested.set(true)
+        }
     }
 
     fun start(): Result<Unit> {
@@ -359,7 +373,10 @@ internal class AudioBridgePlaybackEngine(
     /** Called by [AudioBridgeReceiverService] when `AudioDeviceCallback` signals a topology change. */
     fun onAudioDevicesChanged() {
         inspectCurrentSystemRoute()
-        recreateTrackRequested.set(true)
+        val newRate = queryNativeSampleRate()
+        if (activeTrackSampleRate > 0 && newRate != activeTrackSampleRate) {
+            recreateTrackRequested.set(true)
+        }
         publishStats(force = true)
     }
 
@@ -688,6 +705,7 @@ internal class AudioBridgePlaybackEngine(
         while (running.get()) {
             // Recreate AudioTrack when audio route or native sample rate changes.
             if (recreateTrackRequested.compareAndSet(true, false)) {
+                trackRecreateCount.incrementAndGet()
                 val newSampleRate = queryNativeSampleRate()
                 releaseAudioTrack(track)
                 trackRef.set(null)
@@ -919,10 +937,16 @@ internal class AudioBridgePlaybackEngine(
                     "bufBytes=$alignedBufferBytes, bufFrames=${track.bufferSizeInFrames}, fastTrack=$isFastTrack",
             )
 
+            activeTrackSampleRate = nativeSampleRate
+            activeTrackRoutedDeviceId = -1
+            trackRef.set(track)
             track.addOnRoutingChangedListener(routingListener, mainHandler)
             prefillAudioTrackSilence(track)
             track.play()
-            track.routedDevice?.let { updateRouteInfo(it) }
+            track.routedDevice?.let {
+                activeTrackRoutedDeviceId = it.id
+                updateRouteInfo(it)
+            }
             track
         } catch (e: Exception) {
             Log.e(TAG, "Failed to build AudioTrack", e)
@@ -1086,7 +1110,7 @@ internal class AudioBridgePlaybackEngine(
             "outPk=${outPeakRecent.get()}/32767(max=${outPeakMax.get()}) " +
             "pop(aud=${popAudioFrames.get()},plc=${popPlcFrames.get()},sil=${popSilenceFrames.get()},pri=${popPrimingFrames.get()}) " +
             "jb(tgt=${tgtMs}ms,prim=${prim},silMode=${silMode}) " +
-            "trk(st=${playState},head=${head},rate=${sr},underrun=${underrun},wr=${trackWriteCalls.get()},err=${trackWriteErrors.get()}/${lastWriteErrorCode}) " +
+            "trk(st=${playState},head=${head},rate=${sr},underrun=${underrun},wr=${trackWriteCalls.get()},rec=${trackRecreateCount.get()},err=${trackWriteErrors.get()}/${lastWriteErrorCode}) " +
             "vol=${vol}/${maxVol}(mute=${muted}) focus=${audioFocusResult} duck=${ducked} pNoisy=${pausedNoisy} pFocus=${pausedAudioFocus} route='${activeRouteName ?: "none"}'"
 
         val nowMs = SystemClock.elapsedRealtime()
