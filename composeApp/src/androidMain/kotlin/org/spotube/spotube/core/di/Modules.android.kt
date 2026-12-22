@@ -18,6 +18,14 @@
 package org.spotube.spotube.core.di
 
 import android.content.Context
+import org.spotube.spotube.core.audiobridge.AndroidAudioBridgeCapabilities
+import org.spotube.spotube.core.audiobridge.AndroidAudioBridgeIdentityStorage
+import org.spotube.spotube.core.audiobridge.AndroidAudioBridgeReceiverBridge
+import org.spotube.spotube.core.audiobridge.AudioBridgeCapabilities
+import org.spotube.spotube.core.audiobridge.AudioBridgeHostBridge
+import org.spotube.spotube.core.audiobridge.AudioBridgeIdentityStorage
+import org.spotube.spotube.core.audiobridge.AudioBridgeReceiverBridge
+import org.spotube.spotube.core.audiobridge.NoopAudioBridgeHostBridge
 import org.spotube.spotube.core.audioplayer.AudioPlayer
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.paths.Paths
@@ -33,6 +41,10 @@ actual val platformModules = module {
     single<AudioPlayerInterface> { AudioPlayer(get<Context>()) }
     single<LocalMediaDiscoveryService> { AndroidLocalMediaDiscoveryService(get()) }
     single<ShareService> { AndroidShareService(get()) }
+    single<AudioBridgeIdentityStorage> { AndroidAudioBridgeIdentityStorage(get<Context>()) }
+    single<AudioBridgeCapabilities> { AndroidAudioBridgeCapabilities(get<Context>()) }
+    single<AudioBridgeHostBridge> { NoopAudioBridgeHostBridge() }
+    single<AudioBridgeReceiverBridge> { AndroidAudioBridgeReceiverBridge(get<Context>()) }
     single {
         MediaBrowseHelper(
             pluginManager = get(),

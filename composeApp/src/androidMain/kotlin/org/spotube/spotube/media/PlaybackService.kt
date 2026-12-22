@@ -44,6 +44,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import org.spotube.spotube.MainActivity
 import org.spotube.spotube.R
+import org.spotube.spotube.core.audiobridge.AudioBridgeReceiverService
 import org.spotube.spotube.core.audioplayer.AudioPlayer
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
@@ -166,7 +167,8 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         super.onDestroy()
         // Swiping the app out of recents should fully close it: Android otherwise keeps this
         // process cached with the proxy server, jam client and every singleton still alive.
-        if (taskRemoved) Process.killProcess(Process.myPid())
+        // Skip process termination while the LAN Audio Bridge receiver is actively streaming.
+        if (taskRemoved && !AudioBridgeReceiverService.isActive.value) Process.killProcess(Process.myPid())
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
