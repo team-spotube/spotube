@@ -17,8 +17,30 @@ symphonia = { version = "0.6.1", features = ["all"] }
 symphonia-opus = "0.1.3"
 ebur128 = "0.1.11"
 
+# LAN Audio Bridge: handshake cryptography, AEAD transport, and UDP QoS sockets.
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
+ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }
+chacha20poly1305 = "0.10.1"
+hkdf = "0.12.4"
+sha2 = "0.10.9"
+hmac = "0.12.1"
+rand = "0.8.5"
+zeroize = { version = "1.8.2", features = ["derive"] }
+base64 = "0.22.1"
+socket2 = "0.6.1"
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+wasapi = "0.28.0"
+windows = { version = "0.62.2", features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_Foundation"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libpulse-binding = "2.30.1"
+rubato = "0.16.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
 [lib]
 crate-type = ["cdylib", "staticlib"]
