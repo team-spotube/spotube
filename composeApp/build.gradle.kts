@@ -308,6 +308,9 @@ kotlin {
                 // Markdown renderer
                 implementation(libs.multiplatform.markdown.renderer)
                 implementation(libs.multiplatform.markdown.renderer.m3)
+
+                // QR code generation (pure Kotlin boolean matrix for Compose Canvas)
+                implementation(libs.qrcode.kotlin)
             }
         }
         commonTest.dependencies {
@@ -341,6 +344,11 @@ kotlin {
                 implementation(libs.media3.common)
                 implementation(libs.media3.exoplayer)
                 implementation(libs.media3.session)
+                implementation(libs.androidx.camera.core)
+                implementation(libs.androidx.camera.camera2)
+                implementation(libs.androidx.camera.lifecycle)
+                implementation(libs.androidx.camera.view)
+                implementation(libs.zxing.core)
             }
         }
         val iosMain by creating {
@@ -508,6 +516,7 @@ nucleus.application {
                 "libglib2.0-0 | libglib2.0-0t64",
                 "libdbus-1-3",
                 "libasound2 | libasound2t64",
+                "libpulse0",
                 "libgl1",
                 "libfontconfig1",
                 "libfreetype6",
@@ -525,6 +534,7 @@ nucleus.application {
                 "glib2",
                 "dbus-libs",
                 "alsa-lib",
+                "pulseaudio-libs",
                 "mesa-libGL",
                 "fontconfig",
                 "freetype",

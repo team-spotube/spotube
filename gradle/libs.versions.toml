@@ -65,6 +65,9 @@ vanniktechMavenPublish = "0.37.0"
 uniffi = "0.3.7"
 mokkery = "3.6.0"
 jmustache = "1.16"
+qrcodeKotlin = "4.5.0"
+androidx-camera = "1.7.0"
+zxingCore = "3.6.0"
 
 [libraries]
 # buildSrc: renders the package manager manifests in packaging/
@@ -152,6 +155,12 @@ reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reo
 media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
+qrcode-kotlin = { module = "io.github.g0dkar:qrcode-kotlin", version.ref = "qrcodeKotlin" }
+androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "androidx-camera" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "androidx-camera" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "androidx-camera" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "androidx-camera" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

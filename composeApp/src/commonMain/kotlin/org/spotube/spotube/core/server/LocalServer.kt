@@ -19,21 +19,31 @@ package org.spotube.spotube.core.server
 
 import org.spotube.spotube.core.network.HttpClientFactory
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audiobridge.AudioBridgeWebSocketHandler
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.remote.RemoteControlHandler
 import org.spotube.spotube.modules.settings.SettingsViewModel
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.engine.EmbeddedServer
-import io.ktor.server.engine.embeddedServer
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.head
+import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import io.ktor.server.websocket.WebSocketServerSession
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.CloseReason
+import io.ktor.websocket.close
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -60,7 +70,8 @@ class LocalServer(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val cacheManager: CacheManager,
     private val remoteControlHandler: RemoteControlHandler,
-    httpClientFactory: HttpClientFactory) : KoinComponent {
+    httpClientFactory: HttpClientFactory,
+    private val audioBridgeWebSocketHandler: AudioBridgeWebSocketHandler? = null) : KoinComponent {
 
     val logger by injectLogger<LocalServer>()
     private val httpClient = httpClientFactory.create {
@@ -110,11 +121,11 @@ class LocalServer(
         logger.d { "Starting playback proxy port watcher" }
         portWatcher = scope.launch {
             settingsViewModel.settingsState
-                .mapNotNull { it?.let { s -> s.playbackProxyServerPort to s.allowRemoteControl } }
+                .mapNotNull { it?.let { s -> s.playbackProxyServerPort to (s.allowRemoteControl || s.audioBridgeHostingEnabled) } }
                 .distinctUntilChanged()
-                .collectLatest { (port, allowRemoteControl) ->
-                    logger.d { "Observed server config change: port=$port, allowRemoteControl=$allowRemoteControl" }
-                    restartServer(port, allowRemoteControl)
+                .collectLatest { (port, bindLan) ->
+                    logger.d { "Observed server config change: port=$port, bindLan=$bindLan" }
+                    restartServer(port, bindLan)
                 }
         }
         scope.launch {
@@ -143,15 +154,15 @@ class LocalServer(
         logger.d { "Playback proxy server stopped" }
     }
 
-    private suspend fun restartServer(port: Int, allowRemoteControl: Boolean) {
-        val host = if (allowRemoteControl) HOST_LAN else HOST_LOCAL
+    private suspend fun restartServer(port: Int, bindLan: Boolean) {
+        val host = if (bindLan) HOST_LAN else HOST_LOCAL
         serverMutex.withLock {
             if (serverState.value != null && activePort.value == port && activeHost.value == host) {
                 logger.v { "Playback proxy server already running on $host:$port; skipping restart" }
                 return
             }
 
-            logger.d { "Restarting playback proxy server on $host:$port (remoteControl=$allowRemoteControl)" }
+            logger.d { "Restarting playback proxy server on $host:$port (bindLan=$bindLan)" }
             stopServerLocked()
 
             val bound = runCatching {
@@ -194,35 +205,73 @@ class LocalServer(
     }
 
     private fun Application.configureRoutes() {
-        install(WebSockets) {
-            pingPeriodMillis = 30_000L
-            timeoutMillis = 60_000L
-            maxFrameSize = 10L * 1024 * 1024
-            masking = false
+        configureLocalServerRoutes(
+            onStream = { call, method -> streamProxy.handleStreamRequest(call, method) },
+            onManifest = { call -> streamProxy.handleManifestRequest(call) },
+            onSegment = { call -> streamProxy.handleSegmentRequest(call) },
+            onRemoteControl = { session -> remoteControlHandler.handleConnection(session) },
+            onAudioBridge = { session ->
+                val handler = audioBridgeWebSocketHandler
+                if (handler == null) {
+                    session.close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Audio Bridge is unavailable"))
+                } else {
+                    handler.handleConnection(session)
+                }
+            },
+        )
+    }
+}
+
+internal fun Application.configureLocalServerRoutes(
+    onStream: suspend (ApplicationCall, HttpMethod) -> Unit,
+    onManifest: suspend (ApplicationCall) -> Unit,
+    onSegment: suspend (ApplicationCall) -> Unit,
+    onRemoteControl: suspend (WebSocketServerSession) -> Unit,
+    onAudioBridge: suspend (WebSocketServerSession) -> Unit,
+) {
+    install(WebSockets) {
+        pingPeriodMillis = 30_000L
+        timeoutMillis = 60_000L
+        maxFrameSize = 10L * 1024 * 1024
+        masking = false
+    }
+    routing {
+        get("/health") {
+            call.respondText("ok")
         }
-        routing {
-            get("/health") {
-                call.respondText("ok")
-            }
 
-            head("/stream/{trackId}") {
-                streamProxy.handleStreamRequest(call, HttpMethod.Head)
-            }
+        head("/stream/{trackId}") {
+            onStream(call, HttpMethod.Head)
+        }
 
-            get("/stream/{trackId}") {
-                streamProxy.handleStreamRequest(call, HttpMethod.Get)
-            }
+        get("/stream/{trackId}") {
+            onStream(call, HttpMethod.Get)
+        }
 
-            get("/manifest/{trackId}") {
-                streamProxy.handleManifestRequest(call)
-            }
+        get("/manifest/{trackId}") {
+            onManifest(call)
+        }
 
-            get("/segment/{trackId}") {
-                streamProxy.handleSegmentRequest(call)
-            }
+        get("/segment/{trackId}") {
+            onSegment(call)
+        }
 
-            webSocket("/control") {
-                remoteControlHandler.handleConnection(this)
+        webSocket("/control") {
+            onRemoteControl(this)
+        }
+
+        route("/audio-bridge") {
+            // Reject browser-originated WebSocket upgrades (CSWSH) with HTTP 403 BEFORE 101 Switching Protocols.
+            intercept(ApplicationCallPipeline.Plugins) {
+                val origin = call.request.headers[HttpHeaders.Origin]
+                if (!origin.isNullOrBlank()) {
+                    call.respond(HttpStatusCode.Forbidden, "Cross-origin WebSocket connections are forbidden")
+                    finish()
+                    return@intercept
+                }
+            }
+            webSocket {
+                onAudioBridge(this)
             }
         }
     }

@@ -39,6 +39,21 @@ enum class DownloadFolderLocation {
 }
 
 @Serializable
+enum class AudioBridgeBufferPreset(val targetMs: Int) {
+    LOW_LATENCY(20),
+    BALANCED(40),
+    STABLE(80),
+}
+
+@Serializable
+data class TrustedAudioBridgeDevice(
+    val deviceId: String,
+    val deviceName: String,
+    val pinnedPublicKey: String,
+    val pairedAtEpochMs: Long,
+)
+
+@Serializable
 data class UserSettings(
     // Language and Region
     // Stored under a new name: the old "language" field was persisted as EN for everyone while
@@ -85,6 +100,14 @@ data class UserSettings(
     val allowedRemoteDevices: List<String> = emptyList(),
     val remoteControlDeviceName: String = "",
     val remoteControlDeviceId: String = "",
+
+    // Wireless Audio Streaming (LAN Audio Bridge)
+    val audioBridgeHostingEnabled: Boolean = false,
+    val audioBridgeBufferPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.BALANCED,
+    val audioBridgeVirtualSinkEnabled: Boolean = false,
+    val audioBridgeOutputDeviceId: String? = null,
+    val allowedAudioBridgeDevices: List<TrustedAudioBridgeDevice> = emptyList(),
+    val audioBridgeUplinkKeepAwakeEnabled: Boolean = false,
 
     // Group Jam
     val jamParticipantName: String = "",

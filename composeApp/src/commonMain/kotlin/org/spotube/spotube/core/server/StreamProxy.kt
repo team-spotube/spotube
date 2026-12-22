@@ -90,6 +90,11 @@ internal class StreamProxy(
     }
 
     suspend fun handleStreamRequest(call: ApplicationCall, requestMethod: HttpMethod) {
+        if (!isLoopbackHost(call.request.local.remoteHost)) {
+            logger.w { "Rejecting non-loopback /stream request from ${call.request.local.remoteHost}" }
+            call.respond(HttpStatusCode.Forbidden, "Stream proxy is loopback-only")
+            return
+        }
         val trackId = call.parameters["trackId"]?.trim().orEmpty()
         if (trackId.isBlank()) {
             logger.w { "Rejecting /stream request with missing track id" }
@@ -193,6 +198,11 @@ internal class StreamProxy(
     }
 
     suspend fun handleManifestRequest(call: ApplicationCall) {
+        if (!isLoopbackHost(call.request.local.remoteHost)) {
+            logger.w { "Rejecting non-loopback /manifest request from ${call.request.local.remoteHost}" }
+            call.respond(HttpStatusCode.Forbidden, "Stream proxy is loopback-only")
+            return
+        }
         val trackId = call.parameters["trackId"]?.trim().orEmpty()
         if (trackId.isBlank()) {
             logger.w { "Rejecting /manifest request with missing track id" }
@@ -217,6 +227,11 @@ internal class StreamProxy(
     }
 
     suspend fun handleSegmentRequest(call: ApplicationCall) {
+        if (!isLoopbackHost(call.request.local.remoteHost)) {
+            logger.w { "Rejecting non-loopback /segment request from ${call.request.local.remoteHost}" }
+            call.respond(HttpStatusCode.Forbidden, "Stream proxy is loopback-only")
+            return
+        }
         val trackId = call.parameters["trackId"]?.trim().orEmpty()
         val segmentUrl = call.parameters["url"]?.let { decodeUrl(it) }
 
@@ -724,3 +739,95 @@ internal fun wholeFileRangeTotal(contentRange: String?): Long? {
 /** Whether a `Range` request header asks for the file from its first byte (`bytes=0-...`). */
 internal fun wholeFileRangeRequest(range: String): Boolean =
     range.trim().removePrefix("bytes=").trim().startsWith("0-")
+
+/**
+ * Returns true strictly for loopback peer addresses (`127.0.0.0/8`, `::1`, `0:0:0:0:0:0:0:1`,
+ * and IPv4-mapped IPv6 loopback `::ffff:127.0.0.0/8` / `0:0:0:0:0:ffff:127.0.0.0/8`).
+ * Used to keep `StreamProxy` routes local-only whenever `LocalServer` binds `0.0.0.0`.
+ */
+internal fun isLoopbackHost(host: String): Boolean {
+    val cleaned = host.trim()
+        .removePrefix("[")
+        .removeSuffix("]")
+        .substringBefore('%')
+        .lowercase()
+    if (cleaned.isEmpty()) return false
+    if (isIpv4Loopback(cleaned)) return true
+    if (cleaned == "::1" || cleaned == "0:0:0:0:0:0:0:1") return true
+    if (cleaned.startsWith("::ffff:")) {
+        val mapped = cleaned.removePrefix("::ffff:")
+        if (isIpv4Loopback(mapped)) return true
+        return isHexIpv4Loopback(mapped)
+    }
+    if (cleaned.startsWith("0:0:0:0:0:ffff:")) {
+        val mapped = cleaned.removePrefix("0:0:0:0:0:ffff:")
+        if (isIpv4Loopback(mapped)) return true
+        return isHexIpv4Loopback(mapped)
+    }
+    // Check full/expanded IPv6 loopback (e.g. 0000:0000:0000:0000:0000:0000:0000:0001)
+    if (':' in cleaned && '.' !in cleaned) {
+        val expanded = expandIpv6Hextets(cleaned) ?: return false
+        val isAllZeroExceptLastOne = (0..6).all { expanded[it] == 0 } && expanded[7] == 1
+        if (isAllZeroExceptLastOne) return true
+        val isMappedLoopback = (0..4).all { expanded[it] == 0 } &&
+            expanded[5] == 0xFFFF &&
+            (expanded[6] ushr 8) == 127
+        if (isMappedLoopback) return true
+    }
+    return false
+}
+
+private fun isIpv4Loopback(candidate: String): Boolean {
+    val parts = candidate.split('.')
+    if (parts.size != 4) return false
+    val octets = IntArray(4)
+    for (i in 0 until 4) {
+        val part = parts[i]
+        if (part.isEmpty() || part.length > 3 || !part.all(Char::isDigit)) return false
+        if (part.length > 1 && part[0] == '0') return false
+        val value = part.toIntOrNull() ?: return false
+        if (value !in 0..255) return false
+        octets[i] = value
+    }
+    return octets[0] == 127
+}
+
+private fun isHexIpv4Loopback(mapped: String): Boolean {
+    val parts = mapped.split(':')
+    if (parts.size != 2) return false
+    val hi = parts[0].takeIf { it.length in 1..4 }?.toIntOrNull(16) ?: return false
+    val lo = parts[1].takeIf { it.length in 1..4 }?.toIntOrNull(16) ?: return false
+    if (hi !in 0..0xFFFF || lo !in 0..0xFFFF) return false
+    return (hi ushr 8) == 127
+}
+
+private fun expandIpv6Hextets(address: String): IntArray? {
+    val doubleColonIdx = address.indexOf("::")
+    if (doubleColonIdx != -1 && address.indexOf("::", doubleColonIdx + 2) != -1) return null
+    val leftParts = if (doubleColonIdx == -1) {
+        address.split(':')
+    } else {
+        val left = address.substring(0, doubleColonIdx)
+        if (left.isEmpty()) emptyList() else left.split(':')
+    }
+    val rightParts = if (doubleColonIdx == -1) {
+        emptyList()
+    } else {
+        val right = address.substring(doubleColonIdx + 2)
+        if (right.isEmpty()) emptyList() else right.split(':')
+    }
+    val missing = if (doubleColonIdx == -1) 0 else 8 - (leftParts.size + rightParts.size)
+    if (missing < 0 || (doubleColonIdx == -1 && leftParts.size != 8)) return null
+    val result = IntArray(8)
+    var idx = 0
+    for (p in leftParts) {
+        val v = p.takeIf { it.length in 1..4 }?.toIntOrNull(16) ?: return null
+        result[idx++] = v
+    }
+    idx += missing
+    for (p in rightParts) {
+        val v = p.takeIf { it.length in 1..4 }?.toIntOrNull(16) ?: return null
+        result[idx++] = v
+    }
+    return result
+}

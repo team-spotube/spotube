@@ -19,8 +19,10 @@ package org.spotube.spotube.core.remote
 
 import co.touchlab.kermit.Logger
 import com.appstractive.dnssd.NetService
+import org.spotube.spotube.PlatformType
 import org.spotube.spotube.core.discovery.DeviceDiscoveryService
 import org.spotube.spotube.core.server.LocalServer
+import org.spotube.spotube.getPlatform
 import org.spotube.spotube.modules.settings.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,11 +42,28 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
+internal data class AdvertisedConfig(
+    val shouldAdvertise: Boolean,
+    val serviceName: String,
+    val port: Int?,
+    val audioBridgeHostingEnabled: Boolean,
+    val bridgeDeviceId: String?,
+)
+
+internal fun platformTypeTag(type: PlatformType): String = when (type) {
+    PlatformType.Windows -> "windows"
+    PlatformType.Linux -> "linux"
+    PlatformType.Android -> "android"
+    PlatformType.MacOS -> "macos"
+    PlatformType.IOS -> "ios"
+    PlatformType.Unknown -> "unknown"
+}
+
 /**
  * Advertises this device on the local network via DNS-SD so that other Spotube
- * instances can discover and control it. Advertises only while the
- * "Allow remote control" setting is enabled and the local playback server is
- * listening on the LAN (0.0.0.0).
+ * instances can discover and control it, or connect to its LAN Audio Bridge.
+ * Advertises while either "Allow remote control" or "LAN Audio Bridge hosting"
+ * is enabled and the local server is listening on the LAN (0.0.0.0).
  *
  * Registration is retried with backoff: NsdManager is flaky right after a cold
  * start, and a single registration attempt is bounded by a short timeout so a
@@ -53,7 +72,9 @@ import kotlin.random.Random
 class RemoteControlService(
     private val settingsRepository: SettingsRepository,
     private val discoveryService: DeviceDiscoveryService,
-    private val localServer: LocalServer) {
+    private val localServer: LocalServer,
+    private val bridgeDeviceIdProvider: suspend () -> String? = { null },
+    private val platformTagProvider: () -> String = { platformTypeTag(getPlatform().type) }) {
     private val log = Logger.withTag("RemoteControlService")
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -77,19 +98,26 @@ class RemoteControlService(
         scope.launch {
             combine(
                 settingsRepository.userSettings,
-                localServer.port) { settings, port -> settings to port }
+                localServer.port) { settings, port ->
+                val hosting = settings.audioBridgeHostingEnabled
+                val bridgeId = if (hosting) bridgeDeviceIdProvider()?.takeIf { it.isNotBlank() } else null
+                AdvertisedConfig(
+                    shouldAdvertise = (settings.allowRemoteControl || hosting) && port != null,
+                    serviceName = settings.remoteControlDeviceName,
+                    port = port,
+                    audioBridgeHostingEnabled = hosting,
+                    bridgeDeviceId = bridgeId,
+                )
+            }
                 .distinctUntilChanged()
-                .collect { (settings, port) ->
-                    if (settings.allowRemoteControl && port != null) {
-                        if (registerJob?.isActive != true) {
-                            registerJob = scope.launch {
-                                registerLoop(settings.remoteControlDeviceName, port)
-                            }
+                .collect { config ->
+                    // Stop any existing advertisement first so TXT record updates (e.g. toggling
+                    // audioBridgeHostingEnabled while allowRemoteControl stays on) always re-register cleanly.
+                    stopAdvertising()
+                    if (config.shouldAdvertise && config.port != null) {
+                        registerJob = scope.launch {
+                            registerLoop(config)
                         }
-                    } else {
-                        registerJob?.cancel()
-                        registerJob = null
-                        stopAdvertising()
                     }
                 }
         }
@@ -114,41 +142,70 @@ class RemoteControlService(
     fun retryAdvertising() {
         val settings = settingsRepository.userSettings.value
         val port = localServer.port.value
-        if (!settings.allowRemoteControl || port == null) return
+        val shouldAdvertise = settings.allowRemoteControl || settings.audioBridgeHostingEnabled
+        if (!shouldAdvertise || port == null) return
         registerJob?.cancel()
         // Clean up any in-flight registration the cancelled job may have leaked.
         scheduleCleanup(pendingService)
         pendingService = null
         registerJob = scope.launch {
-            registerLoop(settings.remoteControlDeviceName, port)
+            val bridgeId = if (settings.audioBridgeHostingEnabled) {
+                bridgeDeviceIdProvider()?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            registerLoop(
+                AdvertisedConfig(
+                    shouldAdvertise = true,
+                    serviceName = settings.remoteControlDeviceName,
+                    port = port,
+                    audioBridgeHostingEnabled = settings.audioBridgeHostingEnabled,
+                    bridgeDeviceId = bridgeId,
+                )
+            )
         }
     }
 
-    private suspend fun registerLoop(name: String, port: Int) {
+    private suspend fun registerLoop(config: AdvertisedConfig) {
+        val port = config.port ?: return
         val deviceId = resolveDeviceId()
         _localDeviceId.value = deviceId
-        val serviceName = name.ifBlank { "Spotube-${deviceId.take(6)}" }
+        val serviceName = config.serviceName.ifBlank { "Spotube-${deviceId.take(6)}" }
+        val extraTxt = buildMap {
+            put(DeviceDiscoveryService.TXT_PLATFORM, platformTagProvider())
+            if (config.audioBridgeHostingEnabled) {
+                put(DeviceDiscoveryService.TXT_AUDIO_BRIDGE, "1")
+                config.bridgeDeviceId?.takeIf { it.isNotBlank() }?.let {
+                    put(DeviceDiscoveryService.TXT_BRIDGE_ID, it)
+                }
+            }
+        }
 
         var attempt = 0
         while (advertisedService == null && coroutineContext.isActive) {
             attempt++
-            // The user may have toggled the setting off during backoff.
-            if (!settingsRepository.userSettings.value.allowRemoteControl) return
+            // The user may have toggled both settings off during backoff.
+            val currentSettings = settingsRepository.userSettings.value
+            if (!(currentSettings.allowRemoteControl || currentSettings.audioBridgeHostingEnabled)) return
             val service = discoveryService.createService(
                 name = serviceName,
                 port = port,
-                deviceId = deviceId)
+                deviceId = deviceId,
+                extraTxt = extraTxt)
             pendingService = service
             try {
                 service.register(timeoutInMs = REGISTER_TIMEOUT_MS)
                 pendingService = null
                 advertisedService = service
-                log.i { "Advertising remote control service '$serviceName' on port $port (attempt $attempt)" }
+                log.i {
+                    "Advertising service '$serviceName' on port $port " +
+                        "(audioBridge=${config.audioBridgeHostingEnabled}, attempt $attempt)"
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 pendingService = null
-                log.w(e) { "Failed to advertise remote control service (attempt $attempt); retrying in ${retryDelayMs(attempt)}ms" }
+                log.w(e) { "Failed to advertise service (attempt $attempt); retrying in ${retryDelayMs(attempt)}ms" }
                 // The library leaks the platform registration on timeout. Once the
                 // platform eventually completes it (success), isRegistered flips
                 // and unregister() will actually remove it — keep trying until then.

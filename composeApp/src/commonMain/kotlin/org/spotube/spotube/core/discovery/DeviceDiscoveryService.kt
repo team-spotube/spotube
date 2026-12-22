@@ -34,8 +34,30 @@ data class DiscoveredDevice(
     val type: String,
     val host: String,
     val port: Int,
-    val deviceId: String) {
+    val deviceId: String,
+    val audioBridge: Boolean = false,
+    val platform: String? = null,
+    val bridgeDeviceId: String? = null) {
     val key: String get() = "$name$type".replace(".", "")
+}
+
+internal data class ParsedDeviceTxt(
+    val deviceId: String,
+    val audioBridge: Boolean,
+    val platform: String?,
+    val bridgeDeviceId: String?)
+
+internal fun parseDeviceTxtRecords(txt: Map<String, ByteArray?>): ParsedDeviceTxt {
+    val deviceId = txt[DeviceDiscoveryService.TXT_DEVICE_ID]?.decodeToString().orEmpty()
+    val rawAudioBridge = txt[DeviceDiscoveryService.TXT_AUDIO_BRIDGE]?.decodeToString()?.trim()
+    val audioBridge = rawAudioBridge == "1" || rawAudioBridge.equals("true", ignoreCase = true)
+    val platform = txt[DeviceDiscoveryService.TXT_PLATFORM]?.decodeToString()?.trim()?.takeIf { it.isNotEmpty() }
+    val bridgeDeviceId = txt[DeviceDiscoveryService.TXT_BRIDGE_ID]?.decodeToString()?.trim()?.takeIf { it.isNotEmpty() }
+    return ParsedDeviceTxt(
+        deviceId = deviceId,
+        audioBridge = audioBridge,
+        platform = platform,
+        bridgeDeviceId = bridgeDeviceId)
 }
 
 sealed interface DiscoveryState {
@@ -65,6 +87,9 @@ class DeviceDiscoveryService {
     companion object {
         const val SERVICE_TYPE = "_spotube-ctrl._tcp"
         const val TXT_DEVICE_ID = "deviceId"
+        const val TXT_AUDIO_BRIDGE = "audioBridge"
+        const val TXT_PLATFORM = "platform"
+        const val TXT_BRIDGE_ID = "bridgeId"
     }
 
     /**
@@ -75,24 +100,32 @@ class DeviceDiscoveryService {
     fun discover(): Flow<DiscoveryState> = discoverServices(SERVICE_TYPE).map { event ->
         when (event) {
             is DiscoveryEvent.Discovered -> {
+                val parsed = parseDeviceTxtRecords(event.service.txt)
                 val device = DiscoveredDevice(
                     name = event.service.name,
                     type = event.service.type,
                     host = pickReachableHost(event.service.addresses, event.service.host),
                     port = event.service.port,
-                    deviceId = event.service.txt[TXT_DEVICE_ID]?.decodeToString().orEmpty())
+                    deviceId = parsed.deviceId,
+                    audioBridge = parsed.audioBridge,
+                    platform = parsed.platform,
+                    bridgeDeviceId = parsed.bridgeDeviceId)
                 DiscoveryState.Discovered(
                     device = device,
                     resolve = { withContext(Dispatchers.IO) { event.resolve() } })
             }
 
             is DiscoveryEvent.Resolved -> {
+                val parsed = parseDeviceTxtRecords(event.service.txt)
                 val device = DiscoveredDevice(
                     name = event.service.name,
                     type = event.service.type,
                     host = pickReachableHost(event.service.addresses, event.service.host),
                     port = event.service.port,
-                    deviceId = event.service.txt[TXT_DEVICE_ID]?.decodeToString().orEmpty())
+                    deviceId = parsed.deviceId,
+                    audioBridge = parsed.audioBridge,
+                    platform = parsed.platform,
+                    bridgeDeviceId = parsed.bridgeDeviceId)
                 DiscoveryState.Resolved(device = device)
             }
 
@@ -112,8 +145,9 @@ class DeviceDiscoveryService {
         name: String,
         port: Int,
         deviceId: String,
-        registerTimeoutMs: Long = 5_000): NetService {
-        val service = createService(name, port, deviceId)
+        registerTimeoutMs: Long = 5_000,
+        extraTxt: Map<String, String> = emptyMap()): NetService {
+        val service = createService(name, port, deviceId, extraTxt)
         service.register(timeoutInMs = registerTimeoutMs)
         return service
     }
@@ -121,10 +155,11 @@ class DeviceDiscoveryService {
     fun createService(
         name: String,
         port: Int,
-        deviceId: String): NetService = createNetService(
+        deviceId: String,
+        extraTxt: Map<String, String> = emptyMap()): NetService = createNetService(
         type = SERVICE_TYPE,
         name = name,
         port = port,
         addresses = preferredAdvertiseAddress()?.let { listOf(it) },
-        txt = mapOf(TXT_DEVICE_ID to deviceId))
+        txt = mapOf(TXT_DEVICE_ID to deviceId) + extraTxt)
 }
