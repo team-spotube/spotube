@@ -27,6 +27,7 @@ import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.close
+import io.ktor.websocket.readReason
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -55,6 +56,7 @@ sealed interface AudioBridgeRawFrame {
     data class Text(val text: String, val byteLength: Int) : AudioBridgeRawFrame
     data object BinaryRejected : AudioBridgeRawFrame
     data object OversizedRejected : AudioBridgeRawFrame
+    data class Closed(val code: Short, val reason: String) : AudioBridgeRawFrame
 }
 
 /**
@@ -327,6 +329,7 @@ class AudioBridgeSessionManager(
         headerDeviceId: String?,
         headerDeviceName: String?,
     ) {
+        val normalizedPeerIp = normalizePeerIp(peerIp)
         val initialSettings = settingsStore.userSettings.value
         if (!initialSettings.audioBridgeHostingEnabled) {
             logger.w { "Rejecting /audio-bridge connection: hosting is disabled" }
@@ -341,7 +344,7 @@ class AudioBridgeSessionManager(
             return
         }
 
-        if (!isAllowedUdpPeerIp(peerIp)) {
+        if (!isAllowedUdpPeerIp(normalizedPeerIp)) {
             logger.w { "Rejecting /audio-bridge connection from disallowed peer IP: $peerIp" }
             transport.close(CloseReason.Codes.VIOLATED_POLICY.code, "Invalid peer IP")
             return
@@ -386,6 +389,10 @@ class AudioBridgeSessionManager(
             }
             is AudioBridgeRawFrame.OversizedRejected -> {
                 sendPlainErrorAndClose(transport, "frame_too_large", "Control frame exceeds 4 KB limit", CloseReason.Codes.TOO_BIG.code)
+                return
+            }
+            is AudioBridgeRawFrame.Closed -> {
+                logger.d { "Client $cleanDeviceId closed during handshake: ${rawHello.code} ${rawHello.reason}" }
                 return
             }
             is AudioBridgeRawFrame.Text -> {
@@ -506,9 +513,9 @@ class AudioBridgeSessionManager(
             if (!authenticated) {
                 val now = clockMs()
                 val cooldownUntil = permissionMutex.withLock {
-                    deniedIpCooldownUntil[peerIp]?.takeIf { it > now }
+                    deniedIpCooldownUntil[normalizedPeerIp]?.takeIf { it > now }
                         ?: run {
-                            deniedIpCooldownUntil.remove(peerIp)
+                            deniedIpCooldownUntil.remove(normalizedPeerIp)
                             null
                         }
                 }
@@ -534,7 +541,7 @@ class AudioBridgeSessionManager(
                     requestId = serverRequestId,
                     clientDeviceId = cleanDeviceId,
                     clientDeviceName = clientDisplayName,
-                    clientIp = peerIp,
+                    clientIp = normalizedPeerIp,
                     sasCode = derivedKeys.sasCode,
                     identityPublicKey = verifiedClaimedPubKey,
                     createdAtMs = now,
@@ -579,7 +586,7 @@ class AudioBridgeSessionManager(
                     }
                     AudioBridgePermissionDecision.DENY -> {
                         permissionMutex.withLock {
-                            deniedIpCooldownUntil[peerIp] = clockMs() + AudioBridgeConstants.DENY_COOLDOWN_MS
+                            deniedIpCooldownUntil[normalizedPeerIp] = clockMs() + AudioBridgeConstants.DENY_COOLDOWN_MS
                         }
                         sendPlainErrorAndClose(transport, "permission_denied", "Connection denied by host", CloseReason.Codes.VIOLATED_POLICY.code)
                         return
@@ -613,7 +620,7 @@ class AudioBridgeSessionManager(
                 }
 
                 val senderConfig = AudioBridgeHostStartConfig(
-                    targetIp = peerIp,
+                    targetIp = normalizedPeerIp,
                     targetPort = parsedHello.udpPort,
                     sessionId = sessionId,
                     s2rKey = derivedKeys.s2rKey.copyOf(),
@@ -629,7 +636,7 @@ class AudioBridgeSessionManager(
                     sessionId = sessionId,
                     clientDeviceId = cleanDeviceId,
                     clientDeviceName = clientDisplayName,
-                    clientIp = peerIp,
+                    clientIp = normalizedPeerIp,
                     verifiedIdentityPublicKey = verifiedIdentityPubKey,
                     serverUdpPort = boundUdpPort,
                     controlKey = derivedKeys.controlKey.copyOf(),
@@ -688,7 +695,7 @@ class AudioBridgeSessionManager(
             _hostState.value = AudioBridgeHostState.Streaming(
                 clientDeviceId = cleanDeviceId,
                 clientDeviceName = clientDisplayName,
-                clientIp = peerIp,
+                clientIp = normalizedPeerIp,
                 sessionId = sessionId,
                 serverUdpPort = active.serverUdpPort,
             )
@@ -744,6 +751,10 @@ class AudioBridgeSessionManager(
                         is AudioBridgeRawFrame.OversizedRejected -> {
                             sendSignedSafe(active, AudioBridgeMessage.Error("frame_too_large", "Frame exceeds 4 KB limit"))
                             active.transport.close(CloseReason.Codes.TOO_BIG.code, "Frame too large")
+                            break
+                        }
+                        is AudioBridgeRawFrame.Closed -> {
+                            logger.d { "Client closed Audio Bridge session: ${frame.code} ${frame.reason}" }
                             break
                         }
                         is AudioBridgeRawFrame.Text -> {
@@ -998,6 +1009,10 @@ class AudioBridgeSessionManager(
                 transport.receiveFrame()
             } ?: return ClientSessionOutcome.Dropped(false, "Timed out waiting for ServerHello")
 
+            if (rawServerHello is AudioBridgeRawFrame.Closed) {
+                val detail = rawServerHello.reason.ifBlank { "code ${rawServerHello.code}" }
+                return ClientSessionOutcome.FatalError("host_rejected", "Host rejected connection: $detail")
+            }
             val serverHelloText = (rawServerHello as? AudioBridgeRawFrame.Text)?.text
                 ?: return ClientSessionOutcome.FatalError("protocol_error", "Unexpected non-text frame during handshake")
             val serverHello = runCatching {
@@ -1075,6 +1090,10 @@ class AudioBridgeSessionManager(
             while (accepted == null) {
                 val raw = withTimeoutOrNull(waitTimeoutMs) { transport.receiveFrame() }
                     ?: return ClientSessionOutcome.FatalError("handshake_timeout", "Timed out waiting for host response")
+                if (raw is AudioBridgeRawFrame.Closed) {
+                    val detail = raw.reason.ifBlank { "code ${raw.code}" }
+                    return ClientSessionOutcome.FatalError("host_rejected", "Host closed connection: $detail")
+                }
                 val text = (raw as? AudioBridgeRawFrame.Text)?.text
                     ?: return ClientSessionOutcome.FatalError("protocol_error", "Invalid frame during handshake")
                 val msg = runCatching {
@@ -1376,7 +1395,13 @@ internal class KtorWebSocketControlTransport(
                     }
                 }
                 is Frame.Binary -> AudioBridgeRawFrame.BinaryRejected
-                is Frame.Close -> null
+                is Frame.Close -> {
+                    val reason = frame.readReason()
+                    AudioBridgeRawFrame.Closed(
+                        code = reason?.code ?: CloseReason.Codes.NORMAL.code,
+                        reason = reason?.message.orEmpty(),
+                    )
+                }
                 else -> continue
             }
         }

@@ -498,12 +498,26 @@ private fun validatePrivateOrLinkLocalIpv6(inner: String): String? {
  * rejects unspecified (`0.0.0.0`, `::`), multicast (`224.0.0.0/4`, `ff00::/8`),
  * and limited broadcast (`255.255.255.255`), while allowing unicast IPv4/IPv6 peers.
  */
-fun isAllowedUdpPeerIp(host: String): Boolean {
+/**
+ * Normalizes a peer IP literal reported by Ktor/JVM sockets (strips leading `/`, brackets,
+ * `%zone` suffixes, lowercases, and unwraps IPv4-mapped IPv6 `::ffff:a.b.c.d` to `a.b.c.d`).
+ */
+fun normalizePeerIp(host: String): String {
     val cleaned = host.trim()
         .removePrefix("[")
         .removeSuffix("]")
+        .removePrefix("/")
         .substringBefore('%')
         .lowercase()
+    if (cleaned.startsWith("::ffff:") && '.' in cleaned) {
+        val mapped = cleaned.removePrefix("::ffff:")
+        if (parseIpv4Strict(mapped) != null) return mapped
+    }
+    return cleaned
+}
+
+fun isAllowedUdpPeerIp(host: String): Boolean {
+    val cleaned = normalizePeerIp(host)
     if (cleaned.isEmpty()) return false
 
     if (':' !in cleaned) {
@@ -514,10 +528,6 @@ fun isAllowedUdpPeerIp(host: String): Boolean {
         return true
     }
 
-    // Handle IPv4-mapped IPv6 e.g. ::ffff:192.168.1.5
-    if (cleaned.startsWith("::ffff:") && '.' in cleaned) {
-        return isAllowedUdpPeerIp(cleaned.removePrefix("::ffff:"))
-    }
     val hextets = parseIpv6Hextets(cleaned) ?: return false
     if (hextets.all { it == 0 }) return false // :: unspecified
     if ((hextets[0] and 0xFF00) == 0xFF00) return false // ff00::/8 multicast

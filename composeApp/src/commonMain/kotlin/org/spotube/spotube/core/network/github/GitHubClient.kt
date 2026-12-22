@@ -160,6 +160,23 @@ class GitHubClient(
     }
 
     /**
+     * Fetches text from a `https://github.com/...` web endpoint (e.g. `releases.atom` or
+     * `releases/expanded_assets/<tag>`) without consuming the `api.github.com` rate-limit bucket.
+     */
+    suspend fun fetchGitHubWebText(url: String, maxBytes: Long = 256L * 1024L): String {
+        require(isGitHubAssetUrl(url)) { "not a github.com URL" }
+        return httpClient.prepareGet(url) {
+            header(HttpHeaders.UserAgent, userAgent)
+        }.execute { response ->
+            if (!response.status.isSuccess()) throw GitHubHttpException(response.status.value)
+            response.bodyAsChannel()
+                .readBuffer(maxBytes)
+                .readByteArray()
+                .decodeToString()
+        }
+    }
+
+    /**
      * Fetches the custom social preview image URL (`repository-images.githubusercontent.com`) for
      * `https://github.com/[owner]/[repo]`, or `null` if the repo has no custom social preview or the
      * page cannot be read. Cached persistently and does not count against the REST API rate limit.

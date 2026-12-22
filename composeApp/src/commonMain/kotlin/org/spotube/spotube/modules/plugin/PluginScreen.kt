@@ -239,7 +239,8 @@ internal fun PluginScreenContent(
                 isConfirmingInstall = state.isConfirmingInstall,
                 onDismiss = { viewModel.dismissInstallDialog() },
                 onInstallRelease = { release -> viewModel.installPlugin(release, repo.id) },
-                onConfirmInstall = { viewModel.confirmInstall() }
+                onConfirmInstall = { viewModel.confirmInstall() },
+                onRetryReleases = { viewModel.retryLoadReleases() }
             )
         } else {
             state.pendingPlugin?.let { pending ->

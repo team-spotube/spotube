@@ -17,6 +17,12 @@
 
 package org.spotube.spotube.modules.plugin
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -90,17 +96,99 @@ class GitHubPluginRepository(private val github: GitHubClient) {
             ).successBody(),
         )
 
-    suspend fun getReleases(owner: String, repo: String, perPage: Int = 30, force: Boolean = false): List<GitHubRelease> =
-        json.decodeFromString(
-            github.get(
-                "https://api.github.com/repos/$owner/$repo/releases", GitHubTtl.RELEASES, force,
-                params = listOf("per_page" to perPage.toString()),
-            ).successBody(),
-        )
+    suspend fun getReleases(owner: String, repo: String, perPage: Int = 30, force: Boolean = false): List<GitHubRelease> {
+        var apiError: Throwable? = null
+        val apiReleases = try {
+            json.decodeFromString<List<GitHubRelease>>(
+                github.get(
+                    "https://api.github.com/repos/$owner/$repo/releases", GitHubTtl.RELEASES, force,
+                    params = listOf("per_page" to perPage.toString()),
+                ).successBody(),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            apiError = e
+            null
+        }
+        if (!apiReleases.isNullOrEmpty()) return apiReleases
+
+        // Fallback to github.com Atom feed + expanded_assets (does not consume the 60/hr API limit).
+        val fallback = try {
+            fetchReleasesFromWebFeed(owner, repo, limit = minOf(perPage, MAX_WEB_FALLBACK_RELEASES))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (apiError != null) throw apiError
+            throw e
+        }
+        if (fallback.isNotEmpty()) return fallback
+        if (apiError != null) throw apiError
+        return emptyList()
+    }
+
+    private suspend fun fetchReleasesFromWebFeed(owner: String, repo: String, limit: Int): List<GitHubRelease> {
+        val atomXml = github.fetchGitHubWebText("https://github.com/$owner/$repo/releases.atom")
+        val entries = parseReleasesAtomEntries(atomXml).take(limit)
+        if (entries.isEmpty()) return emptyList()
+        val semaphore = Semaphore(4)
+        return coroutineScope {
+            entries.map { entry ->
+                async {
+                    semaphore.withPermit {
+                        val assetsHtml = runCatching {
+                            github.fetchGitHubWebText(
+                                "https://github.com/$owner/$repo/releases/expanded_assets/${entry.tagName}"
+                            )
+                        }.getOrDefault("")
+                        val assets = parseExpandedAssetsSmplug(assetsHtml)
+                        GitHubRelease(
+                            tagName = entry.tagName,
+                            name = entry.title,
+                            body = null,
+                            assets = assets,
+                            htmlUrl = "https://github.com/$owner/$repo/releases/tag/${entry.tagName}",
+                            prerelease = false,
+                            draft = false,
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+    }
 
     suspend fun getSocialPreviewUrl(fullName: String, force: Boolean = false): String? {
         val parts = fullName.split("/")
         if (parts.size != 2) return null
         return github.repoSocialPreviewUrl(parts[0], parts[1], force = force)
+    }
+
+    companion object {
+        private const val MAX_WEB_FALLBACK_RELEASES = 10
+        private val ATOM_ENTRY_REGEX = Regex("""<entry>([\s\S]*?)</entry>""", RegexOption.IGNORE_CASE)
+        private val ATOM_ID_REGEX = Regex("""<id>([^<]+)</id>""", RegexOption.IGNORE_CASE)
+        private val ATOM_TITLE_REGEX = Regex("""<title>([^<]*)</title>""", RegexOption.IGNORE_CASE)
+        private val SMPLUG_HREF_REGEX = Regex("""href="(/[^"]+/releases/download/[^"]+\.smplug)"""", RegexOption.IGNORE_CASE)
+
+        internal data class AtomReleaseEntry(val tagName: String, val title: String?)
+
+        internal fun parseReleasesAtomEntries(atomXml: String): List<AtomReleaseEntry> {
+            return ATOM_ENTRY_REGEX.findAll(atomXml).mapNotNull { match ->
+                val block = match.groupValues[1]
+                val id = ATOM_ID_REGEX.find(block)?.groupValues?.get(1)?.trim() ?: return@mapNotNull null
+                val tag = id.substringAfterLast('/').trim()
+                if (tag.isEmpty()) return@mapNotNull null
+                val title = ATOM_TITLE_REGEX.find(block)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+                AtomReleaseEntry(tagName = tag, title = title)
+            }.toList()
+        }
+
+        internal fun parseExpandedAssetsSmplug(html: String): List<GitHubAsset> {
+            return SMPLUG_HREF_REGEX.findAll(html).map { match ->
+                val path = match.groupValues[1]
+                val name = path.substringAfterLast('/').substringBefore('?')
+                GitHubAsset(name = name, browserDownloadUrl = "https://github.com$path")
+            }.distinctBy { it.browserDownloadUrl }.toList()
+        }
     }
 }

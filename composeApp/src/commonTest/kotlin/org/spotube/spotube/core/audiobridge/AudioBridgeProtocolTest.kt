@@ -184,12 +184,19 @@ class AudioBridgeProtocolTest {
 
     @Test
     fun allowedUdpPeerIpRejectsUnspecifiedMulticastAndBroadcast() {
+        assertEquals("192.168.1.20", normalizePeerIp("/192.168.1.20"))
+        assertEquals("192.168.1.20", normalizePeerIp("::ffff:192.168.1.20"))
+        assertEquals("::1", normalizePeerIp("[::1]"))
+        assertEquals("fe80::1", normalizePeerIp("fe80::1%eth0"))
+
         assertTrue(isAllowedUdpPeerIp("192.168.1.20"))
+        assertTrue(isAllowedUdpPeerIp("/192.168.1.20"))
         assertTrue(isAllowedUdpPeerIp("127.0.0.1"))
         assertTrue(isAllowedUdpPeerIp("[fd00::10]"))
         assertTrue(isAllowedUdpPeerIp("::1"))
         assertTrue(isAllowedUdpPeerIp("::ffff:192.168.1.20"))
 
+        assertFalse(isAllowedUdpPeerIp("codename_alfa_laptop"))
         assertFalse(isAllowedUdpPeerIp("0.0.0.0"))
         assertFalse(isAllowedUdpPeerIp("::"))
         assertFalse(isAllowedUdpPeerIp("224.0.0.251"))

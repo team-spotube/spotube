@@ -90,8 +90,9 @@ internal class StreamProxy(
     }
 
     suspend fun handleStreamRequest(call: ApplicationCall, requestMethod: HttpMethod) {
-        if (!isLoopbackHost(call.request.local.remoteHost)) {
-            logger.w { "Rejecting non-loopback /stream request from ${call.request.local.remoteHost}" }
+        val peer = call.request.local.remoteAddress.ifBlank { call.request.local.remoteHost }
+        if (!isLoopbackHost(peer)) {
+            logger.w { "Rejecting non-loopback /stream request from $peer" }
             call.respond(HttpStatusCode.Forbidden, "Stream proxy is loopback-only")
             return
         }
@@ -198,8 +199,9 @@ internal class StreamProxy(
     }
 
     suspend fun handleManifestRequest(call: ApplicationCall) {
-        if (!isLoopbackHost(call.request.local.remoteHost)) {
-            logger.w { "Rejecting non-loopback /manifest request from ${call.request.local.remoteHost}" }
+        val peer = call.request.local.remoteAddress.ifBlank { call.request.local.remoteHost }
+        if (!isLoopbackHost(peer)) {
+            logger.w { "Rejecting non-loopback /manifest request from $peer" }
             call.respond(HttpStatusCode.Forbidden, "Stream proxy is loopback-only")
             return
         }
@@ -227,8 +229,9 @@ internal class StreamProxy(
     }
 
     suspend fun handleSegmentRequest(call: ApplicationCall) {
-        if (!isLoopbackHost(call.request.local.remoteHost)) {
-            logger.w { "Rejecting non-loopback /segment request from ${call.request.local.remoteHost}" }
+        val peer = call.request.local.remoteAddress.ifBlank { call.request.local.remoteHost }
+        if (!isLoopbackHost(peer)) {
+            logger.w { "Rejecting non-loopback /segment request from $peer" }
             call.respond(HttpStatusCode.Forbidden, "Stream proxy is loopback-only")
             return
         }
@@ -749,9 +752,11 @@ internal fun isLoopbackHost(host: String): Boolean {
     val cleaned = host.trim()
         .removePrefix("[")
         .removeSuffix("]")
+        .removePrefix("/")
         .substringBefore('%')
         .lowercase()
     if (cleaned.isEmpty()) return false
+    if (cleaned == "localhost") return true
     if (isIpv4Loopback(cleaned)) return true
     if (cleaned == "::1" || cleaned == "0:0:0:0:0:0:0:1") return true
     if (cleaned.startsWith("::ffff:")) {

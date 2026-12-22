@@ -31,7 +31,8 @@ class AudioBridgeWebSocketHandler(
     private val sessionManager: AudioBridgeSessionManager,
 ) {
     suspend fun handleConnection(session: WebSocketServerSession) {
-        val peerIp = session.call.request.local.remoteHost
+        val rawPeer = session.call.request.local.remoteAddress.ifBlank { session.call.request.local.remoteHost }
+        val peerIp = normalizePeerIp(rawPeer)
         val deviceId = session.call.request.headers["X-Device-Id"]
         val deviceName = session.call.request.headers["X-Device-Name"]
         val transport = KtorWebSocketControlTransport(session)

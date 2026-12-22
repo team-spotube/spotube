@@ -448,7 +448,7 @@ class PluginViewModel(
         }
     }
 
-    fun showInstallDialog(repo: GitHubRepo) {
+    fun showInstallDialog(repo: GitHubRepo, force: Boolean = false) {
         pluginManager.dismissInstall()
         _screenState.update {
             it.copy(
@@ -460,14 +460,23 @@ class PluginViewModel(
         viewModelScope.launch {
             runCatching {
                 val parts = repo.fullName.split("/")
-                gitHubRepo.getReleases(parts[0], parts[1])
+                gitHubRepo.getReleases(parts[0], parts[1], force = force)
             }.onSuccess { releases ->
                 _screenState.update { it.copy(releases = releases, isLoadingReleases = false) }
             }.onFailure { e ->
                 logger.e(e) { "Failed to load releases" }
-                _screenState.update { it.copy(isLoadingReleases = false) }
+                _screenState.update {
+                    it.copy(
+                        isLoadingReleases = false,
+                        installDialogError = e.message ?: "Failed to load releases")
+                }
             }
         }
+    }
+
+    fun retryLoadReleases() {
+        val repo = _screenState.value.installDialogRepo ?: return
+        showInstallDialog(repo, force = true)
     }
 
     fun dismissInstallDialog() {

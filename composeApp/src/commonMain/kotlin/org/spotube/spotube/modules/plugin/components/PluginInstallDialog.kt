@@ -70,6 +70,7 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.common_cancel
 import spotube.composeapp.generated.resources.common_close
 import spotube.composeapp.generated.resources.plugin_action_install
+import spotube.composeapp.generated.resources.common_retry
 import spotube.composeapp.generated.resources.plugin_install_no_releases
 import spotube.composeapp.generated.resources.plugin_install_prerelease
 import spotube.composeapp.generated.resources.plugin_install_release_notes
@@ -93,7 +94,8 @@ fun PluginInstallDialog(
     isConfirmingInstall: Boolean = false,
     onDismiss: () -> Unit,
     onInstallRelease: (GitHubRelease) -> Unit,
-    onConfirmInstall: () -> Unit) {
+    onConfirmInstall: () -> Unit,
+    onRetryReleases: (() -> Unit)? = null) {
     var selectedRelease by remember(repo.id) { mutableStateOf<GitHubRelease?>(null) }
     var expanded by remember(repo.id) { mutableStateOf(false) }
 
@@ -192,7 +194,16 @@ fun PluginInstallDialog(
                             MillenniumCircularProgress(size = 36.dp)
                         }
                     } else if (releases.isEmpty()) {
-                        PluginCallout(stringResource(Res.string.plugin_install_no_releases), isWarning = true)
+                        if (downloadError.isNullOrBlank()) {
+                            PluginCallout(stringResource(Res.string.plugin_install_no_releases), isWarning = true)
+                        } else if (onRetryReleases != null) {
+                            MillenniumButton(
+                                onClick = onRetryReleases,
+                                style = MillenniumButtonStyle.Secondary,
+                                modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(Res.string.common_retry))
+                            }
+                        }
                     } else {
                         PluginSectionLabel(stringResource(Res.string.plugin_install_select_release_label))
                         MillenniumDropdownMenu(

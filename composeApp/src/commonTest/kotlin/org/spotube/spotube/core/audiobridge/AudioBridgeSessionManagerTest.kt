@@ -437,4 +437,41 @@ class AudioBridgeSessionManagerTest {
         assertEquals("frame_too_large", bigErr.code)
         jBig.join()
     }
+
+    @Test
+    fun clientSurfacesHostCloseReasonInsteadOfTimeout() = runTest {
+        val crypto = FakeAudioBridgeCrypto(70)
+        val settings = FakeUserSettingsStore(UserSettings(audioBridgeHostingEnabled = false))
+        val identityRepo = AudioBridgeIdentityRepository(InMemoryIdentityStorage(), crypto)
+        val closedTransport = object : AudioBridgeControlTransport {
+            private var returned = false
+            override suspend fun sendText(text: String) = Unit
+            override suspend fun receiveFrame(): AudioBridgeRawFrame? {
+                if (returned) return null
+                returned = true
+                return AudioBridgeRawFrame.Closed(CloseReason.Codes.VIOLATED_POLICY.code, "Invalid peer IP")
+            }
+            override suspend fun close(code: Short, reason: String) = Unit
+        }
+        val manager = AudioBridgeSessionManager(
+            settingsStore = settings,
+            identityRepository = identityRepo,
+            crypto = crypto,
+            hostBridge = FakeHostBridge(boundPort = 14771),
+            receiverBridge = FakeReceiverBridge(),
+            clockMs = { 1_000_000L },
+            scope = CoroutineScope(coroutineContext + SupervisorJob()),
+            clientTransportDialer = { _, _, _, _ -> closedTransport },
+        )
+
+        manager.connectToHost(
+            host = "192.168.1.20",
+            port = 14769,
+            hostDisplayName = "Laptop",
+        )
+        runCurrent()
+
+        val state = assertIs<AudioBridgeReceiverState.Error>(manager.receiverState.value)
+        assertTrue(state.message.contains("Invalid peer IP"), "Expected host rejection reason, got: ${state.message}")
+    }
 }
