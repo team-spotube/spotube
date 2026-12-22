@@ -206,7 +206,8 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
         if (isSmallScreen) {
             ConnectStatusBanner(
                 onOpenRemote = { navigationCommands.navigateTo(Routes.RemoteControl) },
-                onOpenJam = { navigationCommands.navigateTo(Routes.Jam) }
+                onOpenJam = { navigationCommands.navigateTo(Routes.Jam) },
+                onOpenDevices = { navigationCommands.navigateTo(Routes.Devices) }
             )
         }
         Box(

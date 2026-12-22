@@ -51,6 +51,7 @@ import kotlinx.coroutines.runBlocking
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.spotube.spotube.core.appimage.AppImageEnvironment
+import org.spotube.spotube.core.audiobridge.JvmAudioBridgeHostBridge
 import org.spotube.spotube.core.di.initKoin
 import org.spotube.spotube.core.i18n.AppLocaleProvider
 import org.spotube.spotube.core.newpipe.NewPipeDownloader
@@ -74,6 +75,7 @@ private object KoinServicesProvider : KoinComponent {
     val systemTrayService: SystemTrayService get() = get()
     val settingsProvider: SettingsProvider get() = get()
     val windowStateRepository: WindowStateRepository get() = get()
+    val audioBridgeHostBridge: JvmAudioBridgeHostBridge get() = get()
 }
 
 private const val WINDOW_SCREEN_FRACTION = 0.85f
@@ -198,6 +200,7 @@ fun main(args: Array<String>) {
         val onToggleWindowVisibility = { isWindowVisible = !isWindowVisible }
         val onExit = {
             persistWindowStateBlocking()
+            KoinServicesProvider.audioBridgeHostBridge.shutdownSync()
             trayService.close()
             appScope.cancel()
             exitApplication()
@@ -223,6 +226,7 @@ fun main(args: Array<String>) {
                     isWindowVisible = false
                 } else {
                     persistWindowStateBlocking()
+                    KoinServicesProvider.audioBridgeHostBridge.shutdownSync()
                     trayService.close()
                     appScope.cancel()
                     exitApplication()

@@ -50,6 +50,9 @@ import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.ui.theming.AppTheme
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.audio_bridge_connect_banner_hosting
+import spotube.composeapp.generated.resources.audio_bridge_connect_banner_hosting_ready
+import spotube.composeapp.generated.resources.audio_bridge_connect_banner_receiving
 import spotube.composeapp.generated.resources.connect_jam_hosting
 import spotube.composeapp.generated.resources.connect_jam_joined
 import spotube.composeapp.generated.resources.devices_remote_playing_on
@@ -57,19 +60,21 @@ import spotube.composeapp.generated.resources.devices_status_connected
 
 /**
  * Slim "something is live" strip under the Home header: one row while remote-controlling a device,
- * one while in a Group Jam. Renders nothing when neither is active.
+ * one while in a Group Jam, and one while LAN Audio Bridge is active. Renders nothing when none are active.
  */
 @Composable
 fun ConnectStatusBanner(
     onOpenRemote: () -> Unit,
     onOpenJam: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDevices: () -> Unit = {},
     viewModel: ConnectStatusViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val remote = state.remote
     val jam = state.jam
-    if (remote == null && jam == null) return
+    val audioBridge = state.audioBridge
+    if (remote == null && jam == null && audioBridge == null) return
 
     val root = AppComponents.slot(ScreensSlots.ConnectBannerRoot)[AppState.Default]
     Column(
@@ -79,6 +84,7 @@ fun ConnectStatusBanner(
         verticalArrangement = Arrangement.spacedBy(root.spacing)
     ) {
         if (remote != null) StatusRow(remoteStatusLabel(remote), onOpenRemote)
+        if (audioBridge != null) StatusRow(audioBridgeStatusLabel(audioBridge), onOpenDevices)
         if (jam != null) StatusRow(jamStatusLabel(jam), onOpenJam)
     }
 }
@@ -123,6 +129,15 @@ internal fun jamStatusLabel(status: JamConnectStatus): String = pluralStringReso
     if (status.isHost) Res.plurals.connect_jam_hosting else Res.plurals.connect_jam_joined,
     status.listenerCount,
     status.listenerCount)
+
+@Composable
+internal fun audioBridgeStatusLabel(status: AudioBridgeConnectStatus): String = when (status) {
+    is AudioBridgeConnectStatus.Hosting -> status.clientName?.let {
+        stringResource(Res.string.audio_bridge_connect_banner_hosting, it)
+    } ?: stringResource(Res.string.audio_bridge_connect_banner_hosting_ready)
+    is AudioBridgeConnectStatus.Receiving ->
+        stringResource(Res.string.audio_bridge_connect_banner_receiving, status.hostName)
+}
 
 /** Small "something is live" marker, ringed so it reads on any background. */
 @Composable

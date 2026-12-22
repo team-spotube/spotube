@@ -20,9 +20,8 @@ package org.spotube.spotube.modules.devices
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
-import org.spotube.spotube.core.discovery.DeviceDiscoveryService
+import org.spotube.spotube.core.discovery.DeviceDiscoveryStore
 import org.spotube.spotube.core.discovery.DiscoveredDevice
-import org.spotube.spotube.core.discovery.DiscoveryState
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.remote.ConnectionState
@@ -79,9 +78,9 @@ data class DevicesUiState(
 }
 
 class DevicesViewModel(
-    private val navigationCommands: NavigationCommands) : ViewModel(), KoinComponent {
+    private val navigationCommands: NavigationCommands,
+    private val discoveryStore: DeviceDiscoveryStore) : ViewModel(), KoinComponent {
     private val logger = Logger.withTag("DevicesViewModel")
-    private val discoveryService: DeviceDiscoveryService by inject()
     private val remoteControlClient: RemoteControlClient by inject()
     private val remoteControlService: RemoteControlService by inject()
     private val settingsProvider: SettingsProvider by inject()
@@ -170,36 +169,15 @@ class DevicesViewModel(
         remoteControlService.retryAdvertising()
         discoveryJob = viewModelScope.launch {
             try {
-                discoveryService.discover().collect { event ->
-                    logger.d { "Discovery event: $event" }
-                    when (event) {
-                        is DiscoveryState.Discovered -> {
-                            // Don't hold up the rest of the events while this device resolves.
-                            launch { event.resolve() }
-                            if (!isSelf(event.device)) {
-                                _devices.update { it + (event.device.key to event.device.copy()) }
-                            }
-                        }
-                        is DiscoveryState.Resolved -> {
-                            if (isSelf(event.device)) {
-                                // Resolved now carries our deviceId in TXT; drop self.
-                                _devices.update { it - event.device.key }
-                            } else {
-                                _devices.update { it + (event.device.key to event.device) }
-                            }
-                        }
-                        is DiscoveryState.Removed -> {
-                            _devices.update { it - event.device.key }
-                        }
+                discoveryStore.state.collect { snapshot ->
+                    _isDiscovering.value = snapshot.isDiscovering
+                    snapshot.error?.let { err ->
+                        _error.value = DevicesError(Res.string.devices_error_discovery_failed, listOf(err))
                     }
+                    _devices.value = snapshot.devices.filterNot { (_, device) -> isSelf(device) }
                 }
             } catch (e: CancellationException) {
-                // stopDiscovery() (e.g. leaving the screen) is not a failure.
                 throw e
-            } catch (e: Exception) {
-                logger.e(e) { "Discovery failed" }
-                _error.value = DevicesError(Res.string.devices_error_discovery_failed, listOf(e.message.toString()))
-                _isDiscovering.value = false
             }
         }
     }

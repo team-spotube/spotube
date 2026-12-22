@@ -26,12 +26,19 @@ import org.spotube.spotube.core.audioplayer.analysis.NormalizationService
 import org.koin.core.module.dsl.onClose
 import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
+import org.spotube.spotube.core.audiobridge.AudioBridgeCapabilities
+import org.spotube.spotube.core.audiobridge.AudioBridgeCrypto
+import org.spotube.spotube.core.audiobridge.AudioBridgeIdentityRepository
+import org.spotube.spotube.core.audiobridge.AudioBridgeSessionManager
+import org.spotube.spotube.core.audiobridge.AudioBridgeWebSocketHandler
+import org.spotube.spotube.core.audiobridge.UniffiAudioBridgeCrypto
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueueRepository
 import org.spotube.spotube.core.audioplayer.DeviceAudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueStateRepository
 import org.spotube.spotube.core.db.Database
 import org.spotube.spotube.core.discovery.DeviceDiscoveryService
+import org.spotube.spotube.core.discovery.DeviceDiscoveryStore
 import org.spotube.spotube.core.discord.DiscordRpcService
 import org.spotube.spotube.core.jam.JamRoomClient
 import org.spotube.spotube.core.jam.JamRoomService
@@ -56,6 +63,7 @@ import org.spotube.spotube.modules.artist.ArtistRepository
 import org.spotube.spotube.modules.artist.ArtistViewModel
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import org.spotube.spotube.modules.blacklist.BlacklistViewModel
+import org.spotube.spotube.modules.devices.AudioBridgeViewModel
 import org.spotube.spotube.modules.devices.DevicesViewModel
 import org.spotube.spotube.modules.devices.RemoteControlViewModel
 import org.spotube.spotube.modules.shell.ConnectStatusViewModel
@@ -290,9 +298,22 @@ val sharedModules = module {
     // Blacklist
     singleOf(::BlacklistRepository)
     viewModelOf(::BlacklistViewModel)
-    viewModel { DevicesViewModel(get()) }
+    viewModel { DevicesViewModel(get(), get()) }
+    viewModel {
+        AudioBridgeViewModel(
+            settingsStore = get(),
+            localServer = get(),
+            discoveryStore = get(),
+            sessionManager = get(),
+            hostBridge = get(),
+            receiverBridge = get(),
+            capabilities = get(),
+            remoteControlService = get(),
+            identityRepository = get(),
+        )
+    }
     viewModelOf(::RemoteControlViewModel)
-    viewModelOf(::ConnectStatusViewModel)
+    viewModel { ConnectStatusViewModel(get(), get(), get()) }
     viewModel {
         JamViewModel(
             jamRoomService = get(),
@@ -339,13 +360,50 @@ val sharedModules = module {
     }
     singleOf(::CacheManager)
     singleOf(::AlternativeTracksRepository)
-    singleOf(::LocalServer) withOptions {
+    single<AudioBridgeCrypto> { UniffiAudioBridgeCrypto() }
+    single { AudioBridgeIdentityRepository(storage = get(), crypto = get()) }
+    single { DeviceDiscoveryService() }
+    single { DeviceDiscoveryStore(discoveryService = get()) }
+    single {
+        AudioBridgeSessionManager(
+            settingsStore = get(),
+            identityRepository = get(),
+            crypto = get(),
+            hostBridge = get(),
+            receiverBridge = get(),
+            httpClientFactory = get(),
+        )
+    }
+    single { AudioBridgeWebSocketHandler(sessionManager = get()) }
+    single {
+        LocalServer(
+            settingsViewModel = get(),
+            streamingUrlRepository = get(),
+            audioPlayerQueue = get(),
+            cacheManager = get(),
+            remoteControlHandler = get(),
+            httpClientFactory = get(),
+            audioBridgeWebSocketHandler = get(),
+        )
+    } withOptions {
         createdAtStart()
     }
     single { RemoteControlHandler(get(), get(), get(), get()) }
     single { RemoteControlClient(get()) }
-    singleOf(::DeviceDiscoveryService)
-    single { RemoteControlService(get(), get(), get()) } withOptions {
+    single {
+        RemoteControlService(
+            settingsRepository = get(),
+            discoveryService = get(),
+            localServer = get(),
+            bridgeDeviceIdProvider = {
+                if (get<AudioBridgeCapabilities>().canHostDesktopAudio) {
+                    runCatching { get<AudioBridgeIdentityRepository>().getOrCreateIdentity().deviceId }.getOrNull()
+                } else {
+                    null
+                }
+            },
+        )
+    } withOptions {
         createdAtStart()
     }
     single { RemotePlaybackController(get(), get(), get(), get(), get()) }

@@ -17,6 +17,14 @@
 
 package org.spotube.spotube.core.di
 
+import org.spotube.spotube.core.audiobridge.AudioBridgeCapabilities
+import org.spotube.spotube.core.audiobridge.AudioBridgeHostBridge
+import org.spotube.spotube.core.audiobridge.AudioBridgeIdentityStorage
+import org.spotube.spotube.core.audiobridge.AudioBridgeReceiverBridge
+import org.spotube.spotube.core.audiobridge.JvmAudioBridgeCapabilities
+import org.spotube.spotube.core.audiobridge.JvmAudioBridgeHostBridge
+import org.spotube.spotube.core.audiobridge.JvmAudioBridgeIdentityStorage
+import org.spotube.spotube.core.audiobridge.NoopAudioBridgeReceiverBridge
 import org.spotube.spotube.core.audioplayer.AudioPlayer
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.mediacontrol.SystemMediaControlService
@@ -26,6 +34,7 @@ import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.systemtray.SystemTrayService
 import org.spotube.spotube.modules.library.local_tracks.media.JvmLocalMediaDiscoveryService
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaDiscoveryService
+import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.createdAtStart
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.withOptions
@@ -39,6 +48,12 @@ actual val platformModules = module {
     single<AudioPlayerInterface> { AudioPlayer(Unit) }
     single<LocalMediaDiscoveryService> { JvmLocalMediaDiscoveryService() }
     single<ShareService> { JvmShareService() }
+    single<AudioBridgeCapabilities> { JvmAudioBridgeCapabilities() }
+    single<AudioBridgeIdentityStorage> { JvmAudioBridgeIdentityStorage(get()) }
+    single { JvmAudioBridgeHostBridge(get()) } withOptions {
+        bind<AudioBridgeHostBridge>()
+    }
+    single<AudioBridgeReceiverBridge> { NoopAudioBridgeReceiverBridge() }
     single { SystemTrayService(get(), get(), get()) }
     single { SystemMediaControlService(get()) } withOptions { createdAtStart() }
 }

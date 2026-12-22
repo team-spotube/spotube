@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import org.spotube.spotube.core.audiobridge.AudioBridgeHostState
+import org.spotube.spotube.core.audiobridge.AudioBridgeReceiverState
+import org.spotube.spotube.core.audiobridge.AudioBridgeSessionManager
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.remote.ConnectionState
@@ -34,24 +37,44 @@ data class RemoteConnectStatus(val deviceName: String?)
 /** Set while this app is in a Group Jam room. */
 data class JamConnectStatus(val isHost: Boolean, val listenerCount: Int)
 
+/** Set while LAN Audio Bridge is actively hosting or receiving audio. */
+sealed interface AudioBridgeConnectStatus {
+    data class Hosting(val clientName: String?) : AudioBridgeConnectStatus
+    data class Receiving(val hostName: String) : AudioBridgeConnectStatus
+}
+
 data class ConnectStatusUiState(
     val remote: RemoteConnectStatus? = null,
-    val jam: JamConnectStatus? = null)
+    val jam: JamConnectStatus? = null,
+    val audioBridge: AudioBridgeConnectStatus? = null)
 
-/** Live remote-control / Group Jam status shown by the Home header and the sidebar. */
+/** Live remote-control / Group Jam / Audio Bridge status shown by the Home header and the sidebar. */
 class ConnectStatusViewModel(
     remoteControlClient: RemoteControlClient,
-    jamRoomService: JamRoomService
+    jamRoomService: JamRoomService,
+    audioBridgeSessionManager: AudioBridgeSessionManager,
 ) : ViewModel() {
     val uiState: StateFlow<ConnectStatusUiState> = combine(
         remoteControlClient.connectionState,
         jamRoomService.role,
-        jamRoomService.participants
-    ) { connection, role, participants ->
+        jamRoomService.participants,
+        audioBridgeSessionManager.hostState,
+        audioBridgeSessionManager.receiverState,
+    ) { connection, role, participants, hostState, receiverState ->
+        val bridgeStatus = when {
+            hostState is AudioBridgeHostState.Streaming ->
+                AudioBridgeConnectStatus.Hosting(hostState.clientDeviceName.ifBlank { null })
+            hostState is AudioBridgeHostState.HostingReady ->
+                AudioBridgeConnectStatus.Hosting(null)
+            receiverState is AudioBridgeReceiverState.Connected ->
+                AudioBridgeConnectStatus.Receiving(receiverState.hostName)
+            else -> null
+        }
         ConnectStatusUiState(
             remote = (connection as? ConnectionState.Connected)?.let {
                 RemoteConnectStatus(it.deviceName.ifBlank { null })
             },
-            jam = role?.let { JamConnectStatus(isHost = it == JamRole.Host, listenerCount = participants.size) })
+            jam = role?.let { JamConnectStatus(isHost = it == JamRole.Host, listenerCount = participants.size) },
+            audioBridge = bridgeStatus)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConnectStatusUiState())
 }

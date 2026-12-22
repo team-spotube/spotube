@@ -17,6 +17,14 @@
 
 package org.spotube.spotube.core.di
 
+import org.spotube.spotube.core.audiobridge.AudioBridgeCapabilities
+import org.spotube.spotube.core.audiobridge.AudioBridgeHostBridge
+import org.spotube.spotube.core.audiobridge.AudioBridgeIdentityStorage
+import org.spotube.spotube.core.audiobridge.AudioBridgeReceiverBridge
+import org.spotube.spotube.core.audiobridge.IosAudioBridgeCapabilities
+import org.spotube.spotube.core.audiobridge.IosAudioBridgeHostBridge
+import org.spotube.spotube.core.audiobridge.IosAudioBridgeIdentityStorage
+import org.spotube.spotube.core.audiobridge.IosAudioBridgeReceiverBridge
 import org.spotube.spotube.core.audioplayer.AudioPlayer
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.paths.Paths
@@ -34,4 +42,8 @@ actual val platformModules = module {
     single<AudioPlayerInterface> { AudioPlayer(Unit) }
     single<LocalMediaDiscoveryService> { IosLocalMediaDiscoveryService() }
     single<ShareService> { IosShareService() }
+    single<AudioBridgeCapabilities> { IosAudioBridgeCapabilities() }
+    single<AudioBridgeIdentityStorage> { IosAudioBridgeIdentityStorage() }
+    single<AudioBridgeHostBridge> { IosAudioBridgeHostBridge() }
+    single<AudioBridgeReceiverBridge> { IosAudioBridgeReceiverBridge() }
 }

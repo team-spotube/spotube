@@ -84,6 +84,7 @@ import org.spotube.millennium.composables.MillenniumSidebarItem
 import org.spotube.millennium.composables.MillenniumSidebarMenu
 import org.spotube.millennium.composables.MillenniumSidebarTrigger
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.audio_bridge_sidebar_combined
 import spotube.composeapp.generated.resources.cookie_regular
 import spotube.composeapp.generated.resources.settings_screen_title
 import spotube.composeapp.generated.resources.support_button_label
@@ -99,6 +100,13 @@ fun AppSidebar(
 ) {
     val connectStatus by connectStatusViewModel.uiState.collectAsStateWithLifecycle()
     val remoteStatus = connectStatus.remote?.let { remoteStatusLabel(it) }
+    val audioBridgeStatus = connectStatus.audioBridge?.let { audioBridgeStatusLabel(it) }
+    val devicesStatus = when {
+        remoteStatus != null && audioBridgeStatus != null ->
+            stringResource(Res.string.audio_bridge_sidebar_combined, remoteStatus, audioBridgeStatus)
+        audioBridgeStatus != null -> audioBridgeStatus
+        else -> remoteStatus
+    }
     val jamStatus = connectStatus.jam?.let { jamStatusLabel(it) }
     var expanded by rememberSaveable { mutableStateOf(true) }
     val groupExpansion = remember { mutableStateMapOf<String, Boolean>() }
@@ -163,7 +171,7 @@ fun AppSidebar(
                                             item = item,
                                             selected = selected,
                                             status = when (item.route) {
-                                                Routes.Devices -> remoteStatus
+                                                Routes.Devices -> devicesStatus
                                                 Routes.Jam -> jamStatus
                                                 else -> null
                                             },

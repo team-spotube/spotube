@@ -97,9 +97,11 @@ private val ContentMaxWidth = 720.dp
 @Composable
 fun DevicesScreen(
     viewModel: DevicesViewModel = koinViewModel(),
+    audioBridgeViewModel: AudioBridgeViewModel = koinViewModel(),
     settingsViewModel: SettingsViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val audioBridgeState by audioBridgeViewModel.uiState.collectAsStateWithLifecycle()
     val settings by settingsViewModel.settingsState.collectAsStateWithLifecycle()
     val requestLocalNetworkPermission = rememberLocalNetworkPermissionRequester()
     val shellBottomInset = LocalAppShellBottomInset.current
@@ -218,9 +220,20 @@ fun DevicesScreen(
                         items = remoteControlSettingCards(current, settingsViewModel, requestLocalNetworkPermission)
                     )
                 }
+
+                audioBridgeSection(
+                    state = audioBridgeState,
+                    viewModel = audioBridgeViewModel,
+                    requestLocalNetworkPermission = requestLocalNetworkPermission,
+                )
             }
         }
     }
+
+    AudioBridgeModalsHost(
+        state = audioBridgeState,
+        viewModel = audioBridgeViewModel,
+    )
 }
 
 @Composable

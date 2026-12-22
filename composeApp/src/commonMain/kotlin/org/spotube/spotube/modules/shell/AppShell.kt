@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -86,12 +87,16 @@ import com.composeunstyled.UnstyledBottomSheet
 import com.composeunstyled.rememberBottomSheetState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import org.spotube.spotube.core.audiobridge.AudioBridgeConstants
+import org.spotube.spotube.core.audiobridge.AudioBridgeSessionManager
+import org.spotube.spotube.core.deeplink.ExternalUriHandler
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.NavigationState
 import org.spotube.spotube.core.navigation.Navigator
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.remote.ConnectionRequestDialogHost
 import org.spotube.spotube.core.remote.RemotePlaybackController
+import org.spotube.spotube.modules.devices.AudioBridgePermissionDialogHost
 import org.spotube.spotube.modules.devices.PlayDestinationPickerHost
 import org.spotube.spotube.modules.lyrics.LyricsScreen
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackContent
@@ -124,9 +129,24 @@ fun AppShell(
 ) {
     val navigatorCommands: NavigationCommands = koinInject()
     val remotePlaybackController: RemotePlaybackController = koinInject()
+    val audioBridgeSessionManager: AudioBridgeSessionManager = koinInject()
     val appShortcuts: AppShortcuts = koinInject()
+    val deepLinkScope = rememberCoroutineScope()
     val shortcutFocus = remember { FocusRequester() }
     val snackbarHostState = remember { MillenniumSnackbarHostState() }
+    DisposableEffect(audioBridgeSessionManager, navigatorCommands) {
+        ExternalUriHandler.listener = { uri ->
+            if (uri.startsWith("${AudioBridgeConstants.QR_SCHEME}://", ignoreCase = true)) {
+                navigatorCommands.navigateTo(Routes.Devices)
+                deepLinkScope.launch {
+                    audioBridgeSessionManager.connectFromQrUri(uri)
+                }
+            }
+        }
+        onDispose {
+            ExternalUriHandler.listener = null
+        }
+    }
     LaunchedEffect(remotePlaybackController) {
         remotePlaybackController.events.collect { message ->
             snackbarHostState.showSnackbar(message)
@@ -163,6 +183,7 @@ fun AppShell(
     }
 
     ConnectionRequestDialogHost()
+    AudioBridgePermissionDialogHost()
     PlayDestinationPickerHost()
 
     // Bubbling (not preview) key events, so a focused text field or button handles its own
