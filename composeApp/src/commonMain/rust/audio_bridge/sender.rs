@@ -308,26 +308,37 @@ pub(crate) trait PacketTransport {
 pub(crate) struct UdpPacketTransport {
     socket: UdpSocket,
     target_addr: SocketAddr,
+    nonblocking: bool,
 }
 
 impl UdpPacketTransport {
-    pub fn new(socket: UdpSocket, target_addr: SocketAddr) -> Self {
+    pub fn new(socket: UdpSocket, target_addr: SocketAddr, nonblocking: bool) -> Self {
         Self {
             socket,
             target_addr,
+            nonblocking,
         }
     }
 }
 
 impl PacketTransport for UdpPacketTransport {
     fn send_packet(&mut self, bytes: &[u8]) -> Result<(), AudioBridgeError> {
-        self.socket
-            .send_to(bytes, self.target_addr)
-            .map_err(|e| AudioBridgeError::NetworkError(format!("UDP send_to failed: {e}")))?;
-        Ok(())
+        match self.socket.send_to(bytes, self.target_addr) {
+            Ok(_) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                log::debug!("audio_bridge: UDP send_to WouldBlock; dropping single datagram");
+                Ok(())
+            }
+            Err(e) => Err(AudioBridgeError::NetworkError(format!(
+                "UDP send_to failed: {e}"
+            ))),
+        }
     }
 
     fn poll_ping_timestamp(&mut self, cipher: &AeadCipher, session_id: u32) -> Option<u32> {
+        if !self.nonblocking {
+            return None;
+        }
         const MAX_DRAIN_PER_POLL: usize = 8;
         let mut buf = [0u8; HEADER_LEN + TAG_LEN + 64];
         let mut latest_ts: Option<u32> = None;
@@ -694,12 +705,19 @@ pub fn start_sender(config: AudioBridgeSenderConfig) -> Result<u16, AudioBridgeE
             eprintln!("[AudioBridge/Rust] Ready probe received from {target_ip}; starting capture loop");
 
             // Switch UDP socket to non-blocking so capture callbacks can poll R2S RTT pings without stalling.
-            let _ = socket.set_read_timeout(None);
-            if let Err(e) = socket.set_nonblocking(true) {
-                log::debug!("audio_bridge: failed to set UDP socket nonblocking: {e}");
-            }
+            // Only clear the read timeout and enable ping polling if set_nonblocking(true) succeeded.
+            let nonblocking = match socket.set_nonblocking(true) {
+                Ok(()) => {
+                    let _ = socket.set_read_timeout(None);
+                    true
+                }
+                Err(e) => {
+                    log::debug!("audio_bridge: failed to set UDP socket nonblocking: {e}");
+                    false
+                }
+            };
 
-            let transport = UdpPacketTransport::new(socket, target_addr);
+            let transport = UdpPacketTransport::new(socket, target_addr, nonblocking);
             let mut dispatcher = match PcmFrameDispatcher::new(
                 transport,
                 cipher,
@@ -955,7 +973,7 @@ mod tests {
         let sender_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), sender_port);
 
         let shared = Arc::new(SenderSharedState::new());
-        let transport = UdpPacketTransport::new(sender_sock, receiver_addr);
+        let transport = UdpPacketTransport::new(sender_sock, receiver_addr, true);
         let mut dispatcher =
             PcmFrameDispatcher::new(transport, sender_cipher, session_id, 5, shared.clone())
                 .unwrap();

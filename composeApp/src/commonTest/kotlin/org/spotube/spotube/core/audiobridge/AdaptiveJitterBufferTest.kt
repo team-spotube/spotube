@@ -453,4 +453,40 @@ class AdaptiveJitterBufferTest {
         assertEquals(15, buf.effectiveTargetMs())
         assertEquals(0L, buf.psmExpansionCount())
     }
+
+    @Test
+    fun softRebufferClearsStaleControlSkipStateSoResumedDepthIsExact() {
+        val buf = AdaptiveJitterBuffer(
+            frameDurationMs = 5,
+            initialPreset = AudioBridgeBufferPreset.LOW_LATENCY, // 15 ms = 3 frames
+        )
+        val out = ShortArray(buf.samplesPerPacket)
+
+        // Prime and play 3 frames (seq 0..2), then mark a control seq ahead (seq 40) before a dropout
+        for (i in 0 until 3) {
+            buf.push(i.toUInt(), toneFrame(buf.samplesPerPacket, i), arrivalTimeMs = 1_000L + i * 5L)
+        }
+        repeat(3) {
+            assertEquals(AdaptiveJitterBuffer.PopResult.AUDIO_FRAME, buf.pop(out))
+        }
+        buf.markControlPacket(40u)
+
+        // Sustained starvation (20 missing frames with empty queue) triggers soft rebuffer
+        repeat(20) {
+            buf.pop(out)
+        }
+        assertTrue(buf.isPriming())
+
+        // Resume at seq 40 and seq 42 (gap at 41): if controlSkipCount leaked (== 1), span would be
+        // 3 - 1 = 2 frames (10 ms) instead of 3 frames (15 ms), and stale slotControlSkip[40] would
+        // skip seq 40 instead of playing it.
+        buf.push(40u, toneFrame(buf.samplesPerPacket, 0), arrivalTimeMs = 1_015L)
+        buf.push(42u, toneFrame(buf.samplesPerPacket, 2), arrivalTimeMs = 1_020L)
+        assertEquals(15, buf.currentBufferDepthMs())
+
+        buf.push(41u, toneFrame(buf.samplesPerPacket, 1), arrivalTimeMs = 1_025L)
+        assertEquals(AdaptiveJitterBuffer.PopResult.AUDIO_FRAME, buf.pop(out))
+        assertFalse(buf.isPriming())
+        assertTrue(rms(out) > 5_000.0)
+    }
 }

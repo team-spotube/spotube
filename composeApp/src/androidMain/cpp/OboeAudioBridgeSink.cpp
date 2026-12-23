@@ -37,6 +37,7 @@ constexpr int32_t kMaxBufferBursts = 4;
 constexpr int32_t kUnderflowRampFrames = 32; // ~0.67 ms @ 48 kHz linear ramp to zero
 constexpr int32_t kTuneCheckWriteInterval = 16;
 constexpr int32_t kJniChunkFrames = 512; // 1024 int16_t = 2 KB stack copy buffer
+constexpr int64_t kStateChangeTimeoutNanos = 100 * oboe::kNanosPerMillisecond; // 100 ms
 
 static_assert((kRingCapacityFrames & kRingMask) == 0, "Ring capacity must be a power of 2");
 
@@ -129,246 +130,50 @@ private:
     int16_t buffer_[kRingCapacityFrames * kChannels]{};
 };
 
-class OboeAudioBridgeSink final
+/**
+ * Shared callback-owned state passed to Oboe via `std::shared_ptr`.
+ *
+ * Holds NO reference to `oboe::AudioStream` or `OboeAudioBridgeSink` (zero reference cycles),
+ * so Oboe's detached error thread can safely execute `onErrorAfterClose()` even if
+ * `OboeAudioBridgeSink` is closed and deleted concurrently on another thread.
+ */
+class OboeCallbackState final
     : public oboe::AudioStreamDataCallback,
       public oboe::AudioStreamErrorCallback {
 public:
-    OboeAudioBridgeSink() = default;
+    OboeCallbackState() = default;
 
-    ~OboeAudioBridgeSink() override {
-        close();
+    int32_t writeFrames(const int16_t* src, int32_t frameCount) {
+        return ring_.writeFrames(src, frameCount);
     }
 
-    bool open() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-
-        oboe::AudioStreamBuilder builder;
-        builder.setDirection(oboe::Direction::Output)
-            ->setFormat(oboe::AudioFormat::I16)
-            ->setChannelCount(oboe::ChannelCount::Stereo)
-            ->setUsage(oboe::Usage::Media)
-            ->setContentType(oboe::ContentType::Music)
-            ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-            ->setSharingMode(oboe::SharingMode::Exclusive)
-            ->setSampleRate(oboe::kUnspecified)
-            ->setDataCallback(this)
-            ->setErrorCallback(this);
-
-        oboe::Result result = builder.openStream(stream_);
-        if (result != oboe::Result::OK) {
-            LOGW("Oboe Exclusive open failed (%s); retrying with SharingMode::Shared",
-                 oboe::convertToText(result));
-            builder.setSharingMode(oboe::SharingMode::Shared);
-            result = builder.openStream(stream_);
-            if (result != oboe::Result::OK) {
-                LOGE("Oboe Shared open failed (%s)", oboe::convertToText(result));
-                stream_.reset();
-                return false;
-            }
-        }
-
-        sampleRate_ = stream_->getSampleRate();
-        framesPerBurst_ = stream_->getFramesPerBurst();
-        if (framesPerBurst_ <= 0) {
-            framesPerBurst_ = 192;
-        }
-        bufferCapacityInFrames_ = stream_->getBufferCapacityInFrames();
-
-        const int32_t initialTarget = computeClampedBufferFrames(kInitialBufferBursts);
-        const auto tuneResult = stream_->setBufferSizeInFrames(initialTarget);
-        if (!tuneResult) {
-            LOGW("Initial setBufferSizeInFrames(%d) failed: %s",
-                 initialTarget,
-                 oboe::convertToText(tuneResult.error()));
-        }
-
-        const auto xrunInit = stream_->getXRunCount();
-        lastObservedXRunCount_ = xrunInit ? xrunInit.value() : 0;
-        currentBufferBursts_ = kInitialBufferBursts;
-        disconnected_.store(false, std::memory_order_release);
-
-        LOGI("Oboe stream opened: api=%s sharing=%s perf=%s rate=%dHz burst=%d buf=%d/%d",
-             stream_->getAudioApi() == oboe::AudioApi::AAudio ? "AAudio" : "OpenSLES",
-             stream_->getSharingMode() == oboe::SharingMode::Exclusive ? "Exclusive" : "Shared",
-             stream_->getPerformanceMode() == oboe::PerformanceMode::LowLatency ? "LowLatency" : "Other",
-             sampleRate_,
-             framesPerBurst_,
-             stream_->getBufferSizeInFrames(),
-             bufferCapacityInFrames_);
-        return true;
-    }
-
-    bool start() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        if (!stream_) return false;
-        const oboe::Result result = stream_->requestStart();
-        if (result != oboe::Result::OK) {
-            LOGE("Oboe requestStart failed: %s", oboe::convertToText(result));
-            return false;
-        }
-        return true;
-    }
-
-    void pause() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        if (!stream_) return;
-        const oboe::Result result = stream_->requestPause();
-        if (result != oboe::Result::OK && result != oboe::Result::ErrorInvalidState) {
-            LOGW("Oboe requestPause returned: %s", oboe::convertToText(result));
-        }
-    }
-
-    void resume() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        if (!stream_) return;
-        const oboe::Result result = stream_->requestStart();
-        if (result != oboe::Result::OK) {
-            LOGW("Oboe resume (requestStart) returned: %s", oboe::convertToText(result));
-        }
-    }
-
-    void flush() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        if (!stream_) {
-            ring_.drainToWriteCursor();
-            return;
-        }
-        const oboe::StreamState state = stream_->getState();
-        if (state == oboe::StreamState::Paused) {
-            const oboe::Result result = stream_->requestFlush();
-            if (result != oboe::Result::OK && result != oboe::Result::ErrorUnimplemented) {
-                LOGW("Oboe requestFlush returned: %s", oboe::convertToText(result));
-            }
-            ring_.drainToWriteCursor();
-            flushRequested_.store(false, std::memory_order_release);
-        } else if (state == oboe::StreamState::Open ||
-                   state == oboe::StreamState::Stopped ||
-                   state == oboe::StreamState::Flushed ||
-                   state == oboe::StreamState::Disconnected) {
-            ring_.drainToWriteCursor();
-            flushRequested_.store(false, std::memory_order_release);
-        } else {
-            // Stream is actively pulling callbacks; let onAudioReady drain safely.
-            flushRequested_.store(true, std::memory_order_release);
-        }
-    }
-
-    void close() {
-        std::shared_ptr<oboe::AudioStream> streamToClose;
-        {
-            std::lock_guard<std::mutex> lock(streamMutex_);
-            streamToClose = std::move(stream_);
-        }
-        if (streamToClose) {
-            // Oboe close() stops the audio thread and joins callbacks before returning.
-            streamToClose->close();
-        }
-    }
-
-    int32_t writeSamplesFromJni(JNIEnv* env, jshortArray samples, jint offset, jint count) {
-        if (!samples || offset < 0 || count <= 0) return 0;
-
-        const jsize arrayLen = env->GetArrayLength(samples);
-        if (offset >= arrayLen) return 0;
-        const int32_t clampedCount = std::min(static_cast<int32_t>(count),
-                                              static_cast<int32_t>(arrayLen - offset));
-        const int32_t totalFrames = clampedCount / kChannels;
-        if (totalFrames <= 0) return 0;
-
-        int16_t chunk[kJniChunkFrames * kChannels];
-        int32_t framesWrittenTotal = 0;
-
-        while (framesWrittenTotal < totalFrames) {
-            const int32_t batchFrames = std::min(kJniChunkFrames, totalFrames - framesWrittenTotal);
-            const jsize srcOffset = offset + (framesWrittenTotal * kChannels);
-            const jsize batchSamples = batchFrames * kChannels;
-
-            env->GetShortArrayRegion(samples, srcOffset, batchSamples, chunk);
-            if (env->ExceptionCheck()) {
-                env->ExceptionClear();
-                break;
-            }
-
-            const int32_t pushed = ring_.writeFrames(chunk, batchFrames);
-            framesWrittenTotal += pushed;
-            if (pushed < batchFrames) {
-                // Ring is full; return what was written without blocking in JNI.
-                break;
-            }
-        }
-
-        if ((++writeCounter_ % kTuneCheckWriteInterval) == 0) {
-            maybeTuneBufferOffCallback();
-        }
-
-        return framesWrittenTotal * kChannels;
-    }
-
-    int32_t getQueuedFrames() const {
+    int32_t queuedFrames() const {
         return ring_.queuedFrames();
     }
 
-    int32_t getSampleRate() const {
-        return sampleRate_;
+    void drainRing() {
+        ring_.drainToWriteCursor();
+        flushRequested_.store(false, std::memory_order_release);
     }
 
-    int32_t getFramesPerBurst() const {
-        return framesPerBurst_;
+    void requestCallbackFlush() {
+        flushRequested_.store(true, std::memory_order_release);
     }
 
-    int32_t getBufferSizeInFrames() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        return stream_ ? stream_->getBufferSizeInFrames() : 0;
+    void clearPendingFlush() {
+        flushRequested_.store(false, std::memory_order_release);
     }
 
-    int32_t getBufferCapacityInFrames() const {
-        return bufferCapacityInFrames_;
+    void resetDisconnected() {
+        disconnected_.store(false, std::memory_order_release);
     }
 
-    double getLatencyMillis() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        if (!stream_) return -1.0;
-        const auto result = stream_->calculateLatencyMillis();
-        if (!result || result.value() < 0.0) {
-            return -1.0;
-        }
-        return result.value();
+    bool isDisconnected() const {
+        return disconnected_.load(std::memory_order_acquire);
     }
 
-    int32_t getXRunCount() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        if (!stream_) return 0;
-        const auto result = stream_->getXRunCount();
-        return result ? result.value() : 0;
-    }
-
-    int64_t getRingUnderrunCount() const {
+    int64_t ringUnderrunCount() const {
         return ringUnderrunCount_.load(std::memory_order_relaxed);
-    }
-
-    bool isExclusive() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        return stream_ && stream_->getSharingMode() == oboe::SharingMode::Exclusive;
-    }
-
-    bool isAAudio() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        return stream_ && stream_->getAudioApi() == oboe::AudioApi::AAudio;
-    }
-
-    bool isLowLatency() {
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        return stream_ && stream_->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
-    }
-
-    bool isDisconnected() {
-        if (disconnected_.load(std::memory_order_acquire)) {
-            return true;
-        }
-        std::lock_guard<std::mutex> lock(streamMutex_);
-        if (!stream_) return true;
-        const oboe::StreamState state = stream_->getState();
-        return state == oboe::StreamState::Disconnected || state == oboe::StreamState::Closed;
     }
 
     // Real-time audio callback (Oboe thread). Lock-free and allocation-free.
@@ -439,6 +244,267 @@ public:
     }
 
 private:
+    StereoSpscRingBuffer ring_;
+    // Audio callback thread-only state.
+    int16_t lastLeft_{0};
+    int16_t lastRight_{0};
+
+    std::atomic<bool> disconnected_{false};
+    std::atomic<bool> flushRequested_{false};
+    std::atomic<int64_t> ringUnderrunCount_{0};
+};
+
+class OboeAudioBridgeSink final {
+public:
+    OboeAudioBridgeSink() : callbackState_(std::make_shared<OboeCallbackState>()) {}
+
+    ~OboeAudioBridgeSink() {
+        close();
+    }
+
+    bool open() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+
+        oboe::AudioStreamBuilder builder;
+        builder.setDirection(oboe::Direction::Output)
+            ->setFormat(oboe::AudioFormat::I16)
+            ->setFormatConversionAllowed(true)
+            ->setChannelCount(oboe::ChannelCount::Stereo)
+            ->setUsage(oboe::Usage::Media)
+            ->setContentType(oboe::ContentType::Music)
+            ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+            ->setSharingMode(oboe::SharingMode::Exclusive)
+            ->setSampleRate(oboe::kUnspecified)
+            ->setDataCallback(
+                std::static_pointer_cast<oboe::AudioStreamDataCallback>(callbackState_))
+            ->setErrorCallback(
+                std::static_pointer_cast<oboe::AudioStreamErrorCallback>(callbackState_));
+
+        oboe::Result result = builder.openStream(stream_);
+        if (result != oboe::Result::OK) {
+            LOGW("Oboe Exclusive open failed (%s); retrying with SharingMode::Shared",
+                 oboe::convertToText(result));
+            builder.setSharingMode(oboe::SharingMode::Shared);
+            result = builder.openStream(stream_);
+            if (result != oboe::Result::OK) {
+                LOGE("Oboe Shared open failed (%s)", oboe::convertToText(result));
+                stream_.reset();
+                return false;
+            }
+        }
+
+        sampleRate_ = stream_->getSampleRate();
+        framesPerBurst_ = stream_->getFramesPerBurst();
+        if (framesPerBurst_ <= 0) {
+            framesPerBurst_ = 192;
+        }
+        bufferCapacityInFrames_ = stream_->getBufferCapacityInFrames();
+
+        const int32_t initialTarget = computeClampedBufferFrames(kInitialBufferBursts);
+        const auto tuneResult = stream_->setBufferSizeInFrames(initialTarget);
+        if (!tuneResult) {
+            LOGW("Initial setBufferSizeInFrames(%d) failed: %s",
+                 initialTarget,
+                 oboe::convertToText(tuneResult.error()));
+        }
+
+        const auto xrunInit = stream_->getXRunCount();
+        lastObservedXRunCount_ = xrunInit ? xrunInit.value() : 0;
+        currentBufferBursts_ = kInitialBufferBursts;
+        callbackState_->resetDisconnected();
+
+        LOGI("Oboe stream opened: api=%s sharing=%s perf=%s rate=%dHz burst=%d buf=%d/%d",
+             stream_->getAudioApi() == oboe::AudioApi::AAudio ? "AAudio" : "OpenSLES",
+             stream_->getSharingMode() == oboe::SharingMode::Exclusive ? "Exclusive" : "Shared",
+             stream_->getPerformanceMode() == oboe::PerformanceMode::LowLatency ? "LowLatency" : "Other",
+             sampleRate_,
+             framesPerBurst_,
+             stream_->getBufferSizeInFrames(),
+             bufferCapacityInFrames_);
+        return true;
+    }
+
+    bool start() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return false;
+        callbackState_->clearPendingFlush();
+        const oboe::Result result = stream_->requestStart();
+        if (result != oboe::Result::OK) {
+            LOGE("Oboe requestStart failed: %s", oboe::convertToText(result));
+            return false;
+        }
+        return true;
+    }
+
+    void pause() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return;
+        const oboe::Result result = stream_->pause(kStateChangeTimeoutNanos);
+        if (result != oboe::Result::OK && result != oboe::Result::ErrorInvalidState) {
+            LOGW("Oboe pause returned: %s", oboe::convertToText(result));
+        }
+    }
+
+    void resume() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return;
+        // Clear any leftover flush flag so the freshly primed burst is never discarded on first callback.
+        callbackState_->clearPendingFlush();
+        const oboe::Result result = stream_->requestStart();
+        if (result != oboe::Result::OK) {
+            LOGW("Oboe resume (requestStart) returned: %s", oboe::convertToText(result));
+        }
+    }
+
+    void flush() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) {
+            callbackState_->drainRing();
+            return;
+        }
+        oboe::StreamState state = stream_->getState();
+        if (state == oboe::StreamState::Pausing) {
+            oboe::StreamState nextState = oboe::StreamState::Uninitialized;
+            stream_->waitForStateChange(state, &nextState, kStateChangeTimeoutNanos);
+            state = nextState;
+        }
+        if (state == oboe::StreamState::Paused) {
+            const oboe::Result result = stream_->flush(kStateChangeTimeoutNanos);
+            if (result != oboe::Result::OK && result != oboe::Result::ErrorUnimplemented) {
+                LOGW("Oboe flush returned: %s", oboe::convertToText(result));
+            }
+            callbackState_->drainRing();
+        } else if (state == oboe::StreamState::Open ||
+                   state == oboe::StreamState::Stopped ||
+                   state == oboe::StreamState::Flushed ||
+                   state == oboe::StreamState::Disconnected) {
+            callbackState_->drainRing();
+        } else {
+            // Stream is actively pulling callbacks; let onAudioReady drain safely.
+            callbackState_->requestCallbackFlush();
+        }
+    }
+
+    void close() {
+        std::shared_ptr<oboe::AudioStream> streamToClose;
+        {
+            std::lock_guard<std::mutex> lock(streamMutex_);
+            streamToClose = std::move(stream_);
+        }
+        if (streamToClose) {
+            // Oboe close() stops the audio thread; callbackState_ stays alive via shared_ptr
+            // if Oboe's detached error thread is still invoking onErrorAfterClose().
+            streamToClose->close();
+        }
+    }
+
+    int32_t writeSamplesFromJni(JNIEnv* env, jshortArray samples, jint offset, jint count) {
+        if (!samples || offset < 0 || count <= 0) return 0;
+
+        const jsize arrayLen = env->GetArrayLength(samples);
+        if (offset >= arrayLen) return 0;
+        const int32_t clampedCount = std::min(static_cast<int32_t>(count),
+                                              static_cast<int32_t>(arrayLen - offset));
+        const int32_t totalFrames = clampedCount / kChannels;
+        if (totalFrames <= 0) return 0;
+
+        int16_t chunk[kJniChunkFrames * kChannels];
+        int32_t framesWrittenTotal = 0;
+
+        while (framesWrittenTotal < totalFrames) {
+            const int32_t batchFrames = std::min(kJniChunkFrames, totalFrames - framesWrittenTotal);
+            const jsize srcOffset = offset + (framesWrittenTotal * kChannels);
+            const jsize batchSamples = batchFrames * kChannels;
+
+            env->GetShortArrayRegion(samples, srcOffset, batchSamples, chunk);
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                break;
+            }
+
+            const int32_t pushed = callbackState_->writeFrames(chunk, batchFrames);
+            framesWrittenTotal += pushed;
+            if (pushed < batchFrames) {
+                // Ring is full; return what was written without blocking in JNI.
+                break;
+            }
+        }
+
+        if ((++writeCounter_ % kTuneCheckWriteInterval) == 0) {
+            maybeTuneBufferOffCallback();
+        }
+
+        return framesWrittenTotal * kChannels;
+    }
+
+    int32_t getQueuedFrames() const {
+        return callbackState_->queuedFrames();
+    }
+
+    int32_t getSampleRate() const {
+        return sampleRate_;
+    }
+
+    int32_t getFramesPerBurst() const {
+        return framesPerBurst_;
+    }
+
+    int32_t getBufferSizeInFrames() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        return stream_ ? stream_->getBufferSizeInFrames() : 0;
+    }
+
+    int32_t getBufferCapacityInFrames() const {
+        return bufferCapacityInFrames_;
+    }
+
+    double getLatencyMillis() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return -1.0;
+        const auto result = stream_->calculateLatencyMillis();
+        if (!result || result.value() < 0.0) {
+            return -1.0;
+        }
+        return result.value();
+    }
+
+    int32_t getXRunCount() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return 0;
+        const auto result = stream_->getXRunCount();
+        return result ? result.value() : 0;
+    }
+
+    int64_t getRingUnderrunCount() const {
+        return callbackState_->ringUnderrunCount();
+    }
+
+    bool isExclusive() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        return stream_ && stream_->getSharingMode() == oboe::SharingMode::Exclusive;
+    }
+
+    bool isAAudio() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        return stream_ && stream_->getAudioApi() == oboe::AudioApi::AAudio;
+    }
+
+    bool isLowLatency() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        return stream_ && stream_->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+    }
+
+    bool isDisconnected() {
+        if (callbackState_->isDisconnected()) {
+            return true;
+        }
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return true;
+        const oboe::StreamState state = stream_->getState();
+        return state == oboe::StreamState::Disconnected || state == oboe::StreamState::Closed;
+    }
+
+private:
     int32_t computeClampedBufferFrames(int32_t bursts) const {
         const int32_t desired = bursts * framesPerBurst_;
         if (bufferCapacityInFrames_ > 0) {
@@ -474,7 +540,7 @@ private:
         }
     }
 
-    StereoSpscRingBuffer ring_;
+    std::shared_ptr<OboeCallbackState> callbackState_;
     std::mutex streamMutex_;
     std::shared_ptr<oboe::AudioStream> stream_;
 
@@ -484,14 +550,6 @@ private:
     int32_t currentBufferBursts_{kInitialBufferBursts};
     int32_t lastObservedXRunCount_{0};
     uint32_t writeCounter_{0};
-
-    // Audio callback thread-only state.
-    int16_t lastLeft_{0};
-    int16_t lastRight_{0};
-
-    std::atomic<bool> disconnected_{false};
-    std::atomic<bool> flushRequested_{false};
-    std::atomic<int64_t> ringUnderrunCount_{0};
 };
 
 inline OboeAudioBridgeSink* fromHandle(jlong handle) {

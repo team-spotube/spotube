@@ -360,6 +360,8 @@ class AdaptiveJitterBuffer(
         totalFramesLost++
 
         if (queuedCount == 0 && consecutiveLossCount >= REBUFFER_AFTER_CONSECUTIVE_LOSS) {
+            slotControlSkip.fill(false)
+            controlSkipCount = 0
             initialized = false
             priming = true
             consecutiveLossCount = 0

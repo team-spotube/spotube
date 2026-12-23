@@ -351,6 +351,8 @@ internal class OboeAudioSink private constructor(
 
     override fun resume() {
         withNativeHandle(Unit) { h ->
+            // Drain any stale pre-pause audio and clear pending flush before priming 1 fresh burst.
+            OboeNativeBridge.nativeFlush(h)
             primeOneBurst(h)
             OboeNativeBridge.nativeResume(h)
             started = true
@@ -827,7 +829,7 @@ internal class AudioTrackAudioSink private constructor(
             }
             val nowNs = System.nanoTime()
             val queuedFrames = writtenFrames - reusableTimestamp.framePosition
-            val presentationMs = ((queuedFrames * 1000L) / sampleRate.toLong()) +
+            val presentationMs = ((queuedFrames * 1000L) / sampleRate.toLong()) -
                 ((nowNs - reusableTimestamp.nanoTime) / 1_000_000L)
             if (presentationMs in 0L..MAX_SANE_LATENCY_MS) {
                 presentationMs.toInt()
