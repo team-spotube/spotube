@@ -443,6 +443,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 isDucked = false
                 pausedByTransientFocusLoss = false
                 applyVolume()
+                if (exoPlayer.playbackState == Player.STATE_IDLE && exoPlayer.mediaItemCount > 0) {
+                    exoPlayer.prepare()
+                }
                 exoPlayer.play()
             }
         }
@@ -664,6 +667,35 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         withContext(Dispatchers.Main) {
             if (index in currentPlaylist.indices) {
                 exoPlayer.seekToDefaultPosition(index)
+                if (exoPlayer.playbackState == Player.STATE_IDLE) {
+                    exoPlayer.prepare()
+                }
+            }
+        }
+    }
+
+    override suspend fun jumpTo(index: Int, autoPlay: Boolean) {
+        withContext(Dispatchers.Main) {
+            if (index !in currentPlaylist.indices) return@withContext
+            val needsRePrepare = exoPlayer.playbackState == Player.STATE_IDLE ||
+                (exoPlayer.playbackState == Player.STATE_BUFFERING && exoPlayer.currentMediaItemIndex == index)
+            if (needsRePrepare) {
+                if (exoPlayer.playbackState != Player.STATE_IDLE) {
+                    exoPlayer.stop()
+                }
+                exoPlayer.seekToDefaultPosition(index)
+                exoPlayer.prepare()
+            } else {
+                exoPlayer.seekToDefaultPosition(index)
+            }
+            if (autoPlay) {
+                ensureServiceStarted()
+                if (requestAudioFocus()) {
+                    isDucked = false
+                    pausedByTransientFocusLoss = false
+                    applyVolume()
+                    exoPlayer.play()
+                }
             }
         }
     }

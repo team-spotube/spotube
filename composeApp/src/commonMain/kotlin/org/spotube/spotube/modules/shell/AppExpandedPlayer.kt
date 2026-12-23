@@ -59,7 +59,6 @@ import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumModalBottomSheet
 import org.spotube.millennium.composables.MillenniumCard
-import org.spotube.millennium.composables.MillenniumSlider
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.millennium.theme.millenniumSurface
 import com.composeunstyled.SheetDetent
@@ -256,7 +255,7 @@ fun AppExpandedPlayer(
 
     fun onPlayPause() {
         scope.launch {
-            if (playerUiState.isPlaying) {
+            if (playerUiState.isPlaying || playerUiState.isBuffering) {
                 audioPlayer.pause()
             } else {
                 audioPlayer.play()
@@ -552,8 +551,10 @@ fun AppExpandedPlayer(
             }
 
             Column(modifier = Modifier.padding(transport.seekPadding)) {
-                MillenniumSlider(
+                PlayerSeekBar(
                     value = seekProgress,
+                    bufferedProgress = playerUiState.bufferedProgress,
+                    isBuffering = playerUiState.isBuffering,
                     onValueChange = {
                         seekProgress = it
                         isSeeking = true
@@ -611,9 +612,10 @@ fun AppExpandedPlayer(
                         onClick = ::onPlayPause,
                         style = MillenniumIconButtonStyle.Primary
                     ) {
+                        val showPause = playerUiState.isPlaying || playerUiState.isBuffering
                         AppIcon(
-                            if (playerUiState.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                            contentDescription = stringResource(if (playerUiState.isPlaying) Res.string.player_pause_content_description else Res.string.player_play_content_description),
+                            if (showPause) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                            contentDescription = stringResource(if (showPause) Res.string.player_pause_content_description else Res.string.player_play_content_description),
                             modifier = Modifier.size(transport.playIconSize),
                             tint = LocalTextStyle.current.color
                         )

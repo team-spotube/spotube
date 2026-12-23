@@ -23,6 +23,7 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.di.injectLogger
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.request
 import io.ktor.client.statement.HttpResponse
@@ -197,6 +198,10 @@ internal class StreamProxy(
         val response = runCatching {
             httpClient.request(manifestUrl) {
                 method = HttpMethod.Get
+                timeout {
+                    requestTimeoutMillis = 15_000
+                    socketTimeoutMillis = 15_000
+                }
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Accept)
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.UserAgent)
             }
@@ -374,6 +379,21 @@ internal class StreamProxy(
                     return
                 }
                 logger.w(failure) { "Failed to fetch upstream stream for track $trackId" }
+                if (isCachingEnabled() && !call.response.isCommitted) {
+                    val cachedEntry = cacheManager.findCachedEntry(trackId)
+                    if (cachedEntry != null) {
+                        val (filePath, entry) = cachedEntry
+                        logger.d { "Falling back to cache for track $trackId after upstream network failure" }
+                        runCatching {
+                            when (requestMethod) {
+                                HttpMethod.Head -> cacheManager.serveCacheHead(call, entry)
+                                HttpMethod.Get -> cacheManager.serveCacheGet(call, filePath, entry)
+                                else -> call.respond(HttpStatusCode.MethodNotAllowed)
+                            }
+                        }
+                        return
+                    }
+                }
                 // Throws if the response already started streaming; nothing more to send then
                 runCatching { call.respond(HttpStatusCode.BadGateway, "Failed to fetch upstream stream") }
                 return

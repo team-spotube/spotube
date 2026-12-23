@@ -21,7 +21,6 @@ package org.spotube.spotube.modules.shell
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import org.spotube.millennium.composables.MillenniumProgress
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.millennium.theme.MillenniumTheme
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -98,7 +97,7 @@ fun AppFloatingPlayer(
 
     fun onPlayPause() {
         scope.launch {
-            if (playerUiState.isPlaying) {
+            if (playerUiState.isPlaying || playerUiState.isBuffering) {
                 audioPlayer.pause()
             } else {
                 audioPlayer.play()
@@ -160,8 +159,10 @@ internal fun FloatingPlayerContent(
                 // Only the surface extends beneath the navigation bar, not the controls.
                 .padding(bottom = FloatingPlayerBottomBleed)
         ) {
-            MillenniumProgress(
+            PlayerLinearProgressBar(
                 progress = playerUiState.progress,
+                bufferedProgress = playerUiState.bufferedProgress,
+                isBuffering = playerUiState.isBuffering,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(root.progressHeight)
@@ -222,9 +223,10 @@ internal fun FloatingPlayerContent(
                         enabled = playerUiState.queue.isNotEmpty(),
                         style = MillenniumIconButtonStyle.Secondary
                     ) {
+                        val showPause = playerUiState.isPlaying || playerUiState.isBuffering
                         AppIcon(
-                            if (playerUiState.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                            contentDescription = stringResource(if (playerUiState.isPlaying) Res.string.player_pause_content_description else Res.string.player_play_content_description)
+                            if (showPause) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                            contentDescription = stringResource(if (showPause) Res.string.player_pause_content_description else Res.string.player_play_content_description)
                         )
                     }
                 }

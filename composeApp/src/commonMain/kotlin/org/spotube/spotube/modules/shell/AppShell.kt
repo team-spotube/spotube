@@ -361,6 +361,13 @@ fun AppShell(
             }
         }
 
+        // Slim connectivity/recovery strip, just above the bottom player (large or compact).
+        NetworkStatusBanner(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomOverlayInset)
+        )
+
         // Drawn last so it floats above the players/sheets, just above the
         // bottom overlay (large player or compact player + bottombar).
         MillenniumSnackbarHost(

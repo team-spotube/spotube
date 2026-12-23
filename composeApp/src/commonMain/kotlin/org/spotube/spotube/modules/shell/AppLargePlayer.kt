@@ -67,6 +67,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.LoopState
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
@@ -177,7 +178,7 @@ fun AppLargePlayer(
 
     fun onPlayPause() {
         scope.launch {
-            if (playerUiState.isPlaying) {
+            if (playerUiState.isPlaying || playerUiState.isBuffering) {
                 audioPlayer.pause()
             } else {
                 audioPlayer.play()
@@ -288,6 +289,7 @@ fun AppLargePlayer(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     LargePlayerTimeline(
+                        audioPlayer = audioPlayer,
                         seekDuration = playerUiState.seekDuration,
                         displayDuration = playerUiState.displayDuration,
                         timeStyle = transport.timeStyle,
@@ -320,9 +322,10 @@ fun AppLargePlayer(
                             onClick = ::onPlayPause,
                             style = MillenniumIconButtonStyle.Primary
                         ) {
+                            val showPause = playerUiState.isPlaying || playerUiState.isBuffering
                             AppIcon(
-                                if (playerUiState.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                                contentDescription = stringResource(if (playerUiState.isPlaying) Res.string.player_pause_content_description else Res.string.player_play_or_pause_content_description),
+                                if (showPause) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                                contentDescription = stringResource(if (showPause) Res.string.player_pause_content_description else Res.string.player_play_or_pause_content_description),
                                 tint = LocalTextStyle.current.color
                             )
                         }
@@ -490,6 +493,7 @@ fun AppLargePlayer(
 
 @Composable
 private fun LargePlayerTimeline(
+    audioPlayer: AudioPlayerInterface,
     seekDuration: Duration,
     displayDuration: Duration,
     timeStyle: TextStyle,
@@ -498,10 +502,14 @@ private fun LargePlayerTimeline(
 ) {
     // Position ticks should invalidate the timeline, not the artwork and transport controls.
     val position by nowPlaying.position.collectAsStateWithLifecycle()
+    val bufferingPosition by audioPlayer.bufferingPositionFlow.collectAsStateWithLifecycle()
+    val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     var draggedProgress by remember { mutableStateOf<Float?>(null) }
     val progress = draggedProgress ?: playbackProgress(position, seekDuration)
-    MillenniumSlider(
+    PlayerSeekBar(
         value = progress,
+        bufferedProgress = playbackProgress(bufferingPosition, seekDuration),
+        isBuffering = playerState == PlayerState.BUFFERING,
         onValueChange = { draggedProgress = it },
         onValueChangeFinished = {
             val target = draggedProgress ?: progress
