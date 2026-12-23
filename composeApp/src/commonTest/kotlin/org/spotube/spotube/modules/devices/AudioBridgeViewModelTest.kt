@@ -269,11 +269,8 @@ class AudioBridgeViewModelTest {
         assertEquals("WorkLaptop", hosts.first().name)
         assertEquals("192.168.1.12", hosts.first().host)
 
-        vm.setBufferPreset(AudioBridgeBufferPreset.LOW_LATENCY)
         vm.setUplinkKeepAwakeEnabled(true)
         advanceUntilIdle()
-        assertEquals(AudioBridgeBufferPreset.LOW_LATENCY, settingsStore.userSettings.value.audioBridgeBufferPreset)
-        assertEquals(AudioBridgeBufferPreset.LOW_LATENCY, receiverBridge.lastPreset)
         assertTrue(settingsStore.userSettings.value.audioBridgeUplinkKeepAwakeEnabled)
         assertEquals(true, receiverBridge.lastKeepAwake)
         job.cancel()

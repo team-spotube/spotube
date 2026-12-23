@@ -56,7 +56,7 @@ sealed class AudioBridgeMessage {
         val clientPublicKey: String,
         val clientNonce: String,
         val udpPort: Int,
-        val bufferPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.BALANCED,
+        val bufferPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.LOW_LATENCY,
         val rememberDevice: Boolean = false,
         val tokenProof: String? = null,
         val identityPublicKey: String? = null,

@@ -143,7 +143,7 @@ class AdaptiveJitterBufferTest {
     fun lowLatencyBurstExpansionStaysCappedAtScreenOnAndScreenOffLimitsAndShrinksFast() {
         val buf = AdaptiveJitterBuffer(
             frameDurationMs = 5,
-            initialPreset = AudioBridgeBufferPreset.LOW_LATENCY, // 15 ms, screen-on cap 40 ms, screen-off cap 60 ms
+            initialPreset = AudioBridgeBufferPreset.LOW_LATENCY, // 15 ms, screen-on cap 75 ms, screen-off cap 110 ms
         )
         val frame = toneFrame(buf.samplesPerPacket, 0)
         var t = 1_000L
@@ -155,26 +155,26 @@ class AdaptiveJitterBufferTest {
         assertEquals(15, buf.effectiveTargetMs())
         assertEquals(0L, buf.psmExpansionCount())
 
-        // Simulate severe 140 ms Wi-Fi blip while screen is ON -> must stay <= 40 ms (never 150-250 ms)
+        // Simulate severe 140 ms Wi-Fi blip while screen is ON -> must stay <= 75 ms
         t += 140L
         buf.push(seq++, frame, arrivalTimeMs = t, screenInteractive = true)
         val expandedScreenOn = buf.effectiveTargetMs()
         assertTrue(
             expandedScreenOn in 16..AudioBridgeBufferPreset.LOW_LATENCY.maxScreenOnTargetMs,
-            "Expected Low Latency screen-on target in 16..40ms, got $expandedScreenOn",
+            "Expected Low Latency screen-on target in 16..75ms, got $expandedScreenOn",
         )
         assertEquals(1L, buf.psmExpansionCount())
 
-        // Steady 5 ms arrivals for 4.5 s (1.5 s hold + 2.5 s shrink @ 10 ms/s) -> back to 15 ms
+        // Steady 5 ms arrivals for 8.0 s (1.5 s hold + up to 6.0 s shrink @ 10 ms/s) -> back to 15 ms
         val out = ShortArray(buf.samplesPerPacket)
-        repeat(900) {
+        repeat(1600) {
             t += 5L
             buf.push(seq++, frame, arrivalTimeMs = t, screenInteractive = true)
             buf.pop(out)
         }
         assertEquals(15, buf.effectiveTargetMs(), "Expected rapid shrink back to base 15ms")
 
-        // Screen-off 140 ms burst stays <= 60 ms
+        // Screen-off 140 ms burst stays <= 110 ms
         t += 140L
         buf.push(seq++, frame, arrivalTimeMs = t, screenInteractive = false)
         assertTrue(

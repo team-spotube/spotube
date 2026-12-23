@@ -1103,7 +1103,7 @@ class AudioBridgeSessionManager(
                 clientPublicKey = clientX25519.publicB64,
                 clientNonce = clientNonce,
                 udpPort = localUdpPort,
-                bufferPreset = settings.audioBridgeBufferPreset,
+                bufferPreset = AudioBridgeBufferPreset.LOW_LATENCY,
                 rememberDevice = rememberDevice,
                 tokenProof = tokenProof,
                 identityPublicKey = identity.ed25519PublicKey,
@@ -1174,7 +1174,7 @@ class AudioBridgeSessionManager(
                 sampleRate = accepted.sampleRate,
                 channels = accepted.channels,
                 bitDepth = accepted.bitDepth,
-                bufferPreset = settings.audioBridgeBufferPreset,
+                bufferPreset = AudioBridgeBufferPreset.LOW_LATENCY,
                 uplinkKeepAwakeEnabled = settings.audioBridgeUplinkKeepAwakeEnabled,
             )
             receiverBridge.startReceiver(receiverConfig).getOrElse { err ->

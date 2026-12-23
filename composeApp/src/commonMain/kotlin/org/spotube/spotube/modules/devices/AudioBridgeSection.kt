@@ -63,9 +63,6 @@ import org.spotube.millennium.composables.MillenniumCard
 import org.spotube.millennium.composables.MillenniumCheckbox
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import org.spotube.millennium.composables.MillenniumSegmentedButton
-import org.spotube.millennium.composables.MillenniumSegmentedButtonDefaults
-import org.spotube.millennium.composables.MillenniumSegmentedButtonRow
 import org.spotube.millennium.composables.MillenniumSpokeSpinner
 import org.spotube.millennium.composables.MillenniumTextField
 import org.spotube.millennium.theme.MillenniumTheme
@@ -79,7 +76,6 @@ import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.appBevelBrush
 import org.spotube.spotube.core.ui.theming.appPanelBrush
-import org.spotube.spotube.modules.settings.AudioBridgeBufferPreset
 import org.spotube.spotube.modules.settings.TrustedAudioBridgeDevice
 import org.spotube.spotube.modules.settings.components.SettingCardItem
 import org.spotube.spotube.modules.settings.components.SwitchSettingCard
@@ -115,10 +111,6 @@ import spotube.composeapp.generated.resources.audio_bridge_output_device_title
 import spotube.composeapp.generated.resources.audio_bridge_output_device_virtual_badge
 import spotube.composeapp.generated.resources.audio_bridge_receiver_battery_tip
 import spotube.composeapp.generated.resources.audio_bridge_receiver_bt_warning
-import spotube.composeapp.generated.resources.audio_bridge_receiver_buffer_balanced
-import spotube.composeapp.generated.resources.audio_bridge_receiver_buffer_low
-import spotube.composeapp.generated.resources.audio_bridge_receiver_buffer_stable
-import spotube.composeapp.generated.resources.audio_bridge_receiver_buffer_title
 import spotube.composeapp.generated.resources.audio_bridge_receiver_disconnect
 import spotube.composeapp.generated.resources.audio_bridge_receiver_fast_track
 import spotube.composeapp.generated.resources.audio_bridge_receiver_hosts_title
@@ -335,7 +327,7 @@ private fun LazyListScope.audioBridgeReceiverSection(
     onOpenQrScanner: (() -> Unit)?,
 ) {
     state.receiverError?.let { errorMsg ->
-        item {
+        item(key = "receiver-error") {
             AudioBridgeInfoBanner(
                 message = errorMsg,
                 isError = true,
@@ -345,7 +337,7 @@ private fun LazyListScope.audioBridgeReceiverSection(
     }
 
     if (state.isReceiverActive) {
-        item {
+        item(key = "receiver-active") {
             ActiveReceiverSessionCard(
                 state = state,
                 onDisconnect = viewModel::disconnectReceiver,
@@ -354,51 +346,11 @@ private fun LazyListScope.audioBridgeReceiverSection(
     }
 
     if (state.showBluetoothWarning) {
-        item {
+        item(key = "receiver-bt-warning") {
             AudioBridgeInfoBanner(
                 message = stringResource(Res.string.audio_bridge_receiver_bt_warning),
                 isError = false,
             )
-        }
-    }
-
-    // Buffer preset segmented control mirroring JamScreen.kt
-    item {
-        Column(
-            modifier = Modifier
-                .fillParentMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .clip(AppTheme.shapes.medium)
-                .background(appPanelBrush())
-                .border(1.dp, MillenniumTheme.colors.border, AppTheme.shapes.medium)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(Res.string.audio_bridge_receiver_buffer_title),
-                style = AppTheme.typography.titleSmall,
-                color = AppTheme.colors.onSurface,
-            )
-            val presets = AudioBridgeBufferPreset.entries
-            MillenniumSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                presets.forEachIndexed { index, preset ->
-                    val label = when (preset) {
-                        AudioBridgeBufferPreset.LOW_LATENCY ->
-                            stringResource(Res.string.audio_bridge_receiver_buffer_low)
-                        AudioBridgeBufferPreset.BALANCED ->
-                            stringResource(Res.string.audio_bridge_receiver_buffer_balanced)
-                        AudioBridgeBufferPreset.STABLE ->
-                            stringResource(Res.string.audio_bridge_receiver_buffer_stable)
-                    }
-                    MillenniumSegmentedButton(
-                        selected = state.bufferPreset == preset,
-                        onClick = { viewModel.setBufferPreset(preset) },
-                        shape = MillenniumSegmentedButtonDefaults.itemShape(index, presets.size),
-                    ) {
-                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
         }
     }
 
@@ -473,7 +425,7 @@ private fun LazyListScope.audioBridgeReceiverSection(
 
     settingsSectionHeader(Res.string.audio_bridge_receiver_hosts_title)
     if (state.discoveredHosts.isEmpty()) {
-        item {
+        item(key = "receiver-no-hosts") {
             Text(
                 text = stringResource(Res.string.audio_bridge_receiver_no_hosts),
                 style = AppTheme.typography.bodySmall,
@@ -509,7 +461,7 @@ private fun LazyListScope.audioBridgeReceiverSection(
         )
     }
 
-    item {
+    item(key = "receiver-battery-tip") {
         AudioBridgeInfoBanner(
             message = stringResource(Res.string.audio_bridge_receiver_battery_tip),
             isError = false,

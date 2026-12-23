@@ -1194,7 +1194,7 @@ internal class AudioBridgePlaybackEngine(
             "outPk=${outPeakRecent.get()}/32767(max=${outPeakMax.get()}) " +
             "pop(aud=${popAudioFrames.get()},plc=${popPlcFrames.get()},sil=${popSilenceFrames.get()},pri=${popPrimingFrames.get()}) " +
             "jb(tgt=${tgtMs}ms,prim=${prim},silMode=${silMode},psm=${psmExp}) " +
-            "sink=${sinkTel.backendName}(low=${sinkTel.isLowLatency},burst=${sinkTel.framesPerBurst},buf=${sinkTel.bufferSizeInFrames}/${sinkTel.bufferCapacityInFrames},q=${sinkTel.queuedFrames},lat=${sinkTel.measuredLatencyMs}ms,xrun=${sinkTel.xRunCount},head=${sinkTel.headPosition},rec=${sinkRecreateCount.get()},err=${sinkWriteErrors.get()}) " +
+            "sink=${sinkTel.backendName}(low=${sinkTel.isLowLatency},burst=${sinkTel.framesPerBurst},buf=${sinkTel.bufferSizeInFrames}/${sinkTel.bufferCapacityInFrames},q=${sinkTel.queuedFrames},lat=${sinkTel.measuredLatencyMs}ms,xrun=${sinkTel.xRunCount},rUr=${sinkTel.ringUnderrunCount},cb=${sinkTel.lastCallbackFrames},head=${sinkTel.headPosition},rec=${sinkRecreateCount.get()},err=${sinkWriteErrors.get()}) " +
             "vol=${vol}/${maxVol}(mute=${muted}) focus=${audioFocusResult} duck=${ducked} pNoisy=${pausedNoisy} pFocus=${pausedAudioFocus} route='${activeRouteName ?: "none"}'"
 
         val nowMs = SystemClock.elapsedRealtime()

@@ -50,7 +50,6 @@ import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.remote.RemoteControlService
 import org.spotube.spotube.core.server.LocalServer
 import org.spotube.spotube.getPlatform
-import org.spotube.spotube.modules.settings.AudioBridgeBufferPreset
 import org.spotube.spotube.modules.settings.TrustedAudioBridgeDevice
 import org.spotube.spotube.modules.settings.UserSettingsStore
 import spotube.composeapp.generated.resources.Res
@@ -98,7 +97,6 @@ data class AudioBridgeUiState(
     val discoveredHosts: List<AudioBridgeHostDeviceUi> = emptyList(),
     val receiverState: AudioBridgeReceiverState = AudioBridgeReceiverState.Disconnected,
     val receiverStats: AudioBridgeReceiverStats = AudioBridgeReceiverStats(),
-    val bufferPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.BALANCED,
     val uplinkKeepAwakeEnabled: Boolean = false,
     val rememberScannedDevice: Boolean = false,
     val showManualIpModal: Boolean = false,
@@ -247,7 +245,6 @@ class AudioBridgeViewModel(
             discoveredHosts = hosts,
             receiverState = receiverState,
             receiverStats = receiverStats,
-            bufferPreset = settings.audioBridgeBufferPreset,
             uplinkKeepAwakeEnabled = settings.audioBridgeUplinkKeepAwakeEnabled,
             rememberScannedDevice = modals.rememberScannedDevice,
             showManualIpModal = modals.showManualIpModal,
@@ -366,14 +363,6 @@ class AudioBridgeViewModel(
                 .onFailure { err ->
                     _modals.update { it.copy(qrPayload = null, qrError = err.message) }
                 }
-        }
-    }
-
-    fun setBufferPreset(preset: AudioBridgeBufferPreset) {
-        viewModelScope.launch {
-            val current = settingsStore.userSettings.value
-            settingsStore.updateSettings(current.copy(audioBridgeBufferPreset = preset))
-            receiverBridge.updateBufferPreset(preset)
         }
     }
 

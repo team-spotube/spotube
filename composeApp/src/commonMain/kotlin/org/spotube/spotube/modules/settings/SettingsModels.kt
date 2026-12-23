@@ -45,7 +45,7 @@ enum class AudioBridgeBufferPreset(
     val maxScreenOffTargetMs: Int,
     val maxHeadroomMs: Int,
 ) {
-    LOW_LATENCY(targetMs = 15, maxScreenOnTargetMs = 40, maxScreenOffTargetMs = 60, maxHeadroomMs = 20),
+    LOW_LATENCY(targetMs = 15, maxScreenOnTargetMs = 75, maxScreenOffTargetMs = 110, maxHeadroomMs = 20),
     BALANCED(targetMs = 35, maxScreenOnTargetMs = 75, maxScreenOffTargetMs = 110, maxHeadroomMs = 30),
     STABLE(targetMs = 65, maxScreenOnTargetMs = 100, maxScreenOffTargetMs = 150, maxHeadroomMs = 40),
 }
@@ -108,7 +108,7 @@ data class UserSettings(
 
     // Wireless Audio Streaming (LAN Audio Bridge)
     val audioBridgeHostingEnabled: Boolean = false,
-    val audioBridgeBufferPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.BALANCED,
+    val audioBridgeBufferPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.LOW_LATENCY,
     val audioBridgeVirtualSinkEnabled: Boolean = false,
     val audioBridgeOutputDeviceId: String? = null,
     val allowedAudioBridgeDevices: List<TrustedAudioBridgeDevice> = emptyList(),

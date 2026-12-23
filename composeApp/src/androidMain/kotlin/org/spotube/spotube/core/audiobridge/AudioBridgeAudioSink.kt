@@ -54,6 +54,8 @@ internal data class AudioSinkTelemetry(
     val headPosition: Long,
     val isBluetoothOutput: Boolean,
     val routeName: String?,
+    val ringUnderrunCount: Long = 0L,
+    val lastCallbackFrames: Int = 0,
 )
 
 /**
@@ -149,6 +151,12 @@ internal object OboeNativeBridge {
     external fun nativeGetRingUnderrunCount(handle: Long): Long
 
     @JvmStatic
+    external fun nativeGetLastCallbackFrames(handle: Long): Int
+
+    @JvmStatic
+    external fun nativeIsGameUsage(handle: Long): Boolean
+
+    @JvmStatic
     external fun nativeIsExclusive(handle: Long): Boolean
 
     @JvmStatic
@@ -218,11 +226,15 @@ internal class OboeAudioSink private constructor(
 
     private val isAAudio: Boolean = OboeNativeBridge.nativeIsAAudio(nativeHandle)
     private val isExclusive: Boolean = OboeNativeBridge.nativeIsExclusive(nativeHandle)
+    private val isGameUsage: Boolean = OboeNativeBridge.nativeIsGameUsage(nativeHandle)
 
     override val backendName: String = buildString {
         append("Oboe/")
         append(if (isAAudio) "AAudio" else "OpenSLES")
-        append(if (isExclusive) "(Exclusive)" else "(Shared)")
+        append("(")
+        append(if (isExclusive) "Exclusive" else "Shared")
+        if (isGameUsage) append(",Game")
+        append(")")
     }
 
     override val isDisconnected: Boolean
@@ -236,8 +248,14 @@ internal class OboeAudioSink private constructor(
     override val routeName: String?
         get() = activeRouteName
 
-    private val maxQueuedFramesForPacing = max(framesPerBurst * MAX_PACED_BURSTS, 128)
-    private val primeSilenceBuf = ShortArray(framesPerBurst * CHANNELS)
+    private val packetFrames: Int = ((sampleRate * 5) / 1000).coerceAtLeast(120)
+    private val primeFrames: Int = if (framesPerBurst <= 960) {
+        max(framesPerBurst, packetFrames)
+    } else {
+        min(framesPerBurst, packetFrames * 4)
+    }
+    private val lowLatencyPacingFrames: Int = max(framesPerBurst * MAX_PACED_BURSTS, packetFrames * 2)
+    private val primeSilenceBuf = ShortArray(primeFrames * CHANNELS)
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
@@ -293,13 +311,20 @@ internal class OboeAudioSink private constructor(
             return -1
         }
 
-        // Pace writer naturally so SPSC ring stays <= 2 bursts and does not add write backlog.
+        // Pace writer naturally so SPSC ring stays tightly bounded without starving the callback.
         val paceDeadlineNs = System.nanoTime() + MAX_PACE_WAIT_NS
         while (!closed.get() && !Thread.currentThread().isInterrupted) {
+            var pacingLimit = lowLatencyPacingFrames
             val queued = withNativeHandle(default = -1) { h ->
                 if (OboeNativeBridge.nativeIsDisconnected(h)) {
                     -1
                 } else {
+                    if (framesPerBurst > 480) {
+                        val lastCb = OboeNativeBridge.nativeGetLastCallbackFrames(h)
+                        val cb = if (lastCb > 0) lastCb else framesPerBurst
+                        pacingLimit = max(cb + packetFrames * 2, packetFrames * 3)
+                            .coerceAtMost(max(framesPerBurst + packetFrames * 2, packetFrames * 4))
+                    }
                     OboeNativeBridge.nativeGetQueuedFrames(h)
                 }
             }
@@ -307,7 +332,7 @@ internal class OboeAudioSink private constructor(
                 notifyRouteOrDisconnectOnce("Oboe stream disconnected while pacing")
                 return -1
             }
-            if (queued <= maxQueuedFramesForPacing) break
+            if (queued <= pacingLimit) break
             if (System.nanoTime() >= paceDeadlineNs) break
             LockSupport.parkNanos(PACE_PARK_NS)
         }
@@ -386,7 +411,7 @@ internal class OboeAudioSink private constructor(
 
             val oboeXRuns = OboeNativeBridge.nativeGetXRunCount(h).coerceAtLeast(0)
             val ringUnderruns = OboeNativeBridge.nativeGetRingUnderrunCount(h).coerceAtLeast(0L)
-            val totalXRuns = (oboeXRuns.toLong() + ringUnderruns).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val lastCbFrames = OboeNativeBridge.nativeGetLastCallbackFrames(h).coerceAtLeast(0)
 
             val playState = when {
                 !started -> AudioTrack.PLAYSTATE_STOPPED
@@ -404,11 +429,13 @@ internal class OboeAudioSink private constructor(
                 bufferCapacityInFrames = bufferCapacity,
                 queuedFrames = queuedFrames,
                 measuredLatencyMs = measuredLatencyMs,
-                xRunCount = totalXRuns,
+                xRunCount = oboeXRuns,
                 playState = playState,
                 headPosition = headPosition,
                 isBluetoothOutput = activeBluetoothOutput,
                 routeName = activeRouteName,
+                ringUnderrunCount = ringUnderruns,
+                lastCallbackFrames = lastCbFrames,
             )
         }
 
@@ -465,7 +492,7 @@ internal class OboeAudioSink private constructor(
     }
 
     private fun primeOneBurst(handle: Long) {
-        if (OboeNativeBridge.nativeGetQueuedFrames(handle) >= framesPerBurst) return
+        if (OboeNativeBridge.nativeGetQueuedFrames(handle) >= primeFrames) return
         val written = OboeNativeBridge.nativeWrite(handle, primeSilenceBuf, 0, primeSilenceBuf.size)
         if (written > 0) {
             totalFramesWritten.addAndGet((written / CHANNELS).toLong())

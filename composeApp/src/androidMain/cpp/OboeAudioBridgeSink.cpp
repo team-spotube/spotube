@@ -176,6 +176,10 @@ public:
         return ringUnderrunCount_.load(std::memory_order_relaxed);
     }
 
+    int32_t lastCallbackFrames() const {
+        return lastCallbackFrames_.load(std::memory_order_relaxed);
+    }
+
     // Real-time audio callback (Oboe thread). Lock-free and allocation-free.
     oboe::DataCallbackResult onAudioReady(
         oboe::AudioStream* /*oboeStream*/,
@@ -185,6 +189,7 @@ public:
         if (!out || numFrames <= 0) {
             return oboe::DataCallbackResult::Continue;
         }
+        lastCallbackFrames_.store(numFrames, std::memory_order_relaxed);
 
         if (flushRequested_.exchange(false, std::memory_order_acq_rel)) {
             ring_.drainToWriteCursor();
@@ -252,6 +257,7 @@ private:
     std::atomic<bool> disconnected_{false};
     std::atomic<bool> flushRequested_{false};
     std::atomic<int64_t> ringUnderrunCount_{0};
+    std::atomic<int32_t> lastCallbackFrames_{0};
 };
 
 class OboeAudioBridgeSink final {
@@ -265,42 +271,149 @@ public:
     bool open() {
         std::lock_guard<std::mutex> lock(streamMutex_);
 
-        oboe::AudioStreamBuilder builder;
-        builder.setDirection(oboe::Direction::Output)
-            ->setFormat(oboe::AudioFormat::I16)
-            ->setFormatConversionAllowed(true)
-            ->setChannelCount(oboe::ChannelCount::Stereo)
-            ->setUsage(oboe::Usage::Media)
-            ->setContentType(oboe::ContentType::Music)
-            ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-            ->setSharingMode(oboe::SharingMode::Exclusive)
-            ->setSampleRate(oboe::kUnspecified)
-            ->setDataCallback(
-                std::static_pointer_cast<oboe::AudioStreamDataCallback>(callbackState_))
-            ->setErrorCallback(
-                std::static_pointer_cast<oboe::AudioStreamErrorCallback>(callbackState_));
+        struct CandidateConfig {
+            const char* label;
+            oboe::AudioApi api;
+            oboe::Usage usage;
+            oboe::ContentType contentType;
+            oboe::SharingMode sharing;
+            int32_t sampleRate;
+            bool isLowLatency{false};
+            int32_t framesPerBurst{0};
+        };
 
-        oboe::Result result = builder.openStream(stream_);
-        if (result != oboe::Result::OK) {
-            LOGW("Oboe Exclusive open failed (%s); retrying with SharingMode::Shared",
-                 oboe::convertToText(result));
-            builder.setSharingMode(oboe::SharingMode::Shared);
-            result = builder.openStream(stream_);
-            if (result != oboe::Result::OK) {
-                LOGE("Oboe Shared open failed (%s)", oboe::convertToText(result));
-                stream_.reset();
-                return false;
+        auto isStrictlyBetter = [](const CandidateConfig& a, const CandidateConfig& b) -> bool {
+            if (a.isLowLatency != b.isLowLatency) return a.isLowLatency;
+            return a.framesPerBurst < b.framesPerBurst;
+        };
+
+        auto isGreatFastPath = [](const std::shared_ptr<oboe::AudioStream>& s) -> bool {
+            if (!s) return false;
+            const bool low = s->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+            const int32_t burst = s->getFramesPerBurst();
+            return low && burst > 0 && burst < 960;
+        };
+
+        auto logOpened = [](const char* label, const std::shared_ptr<oboe::AudioStream>& s) {
+            LOGI("Oboe probe [%s]: api=%s sharing=%s perf=%s rate=%dHz burst=%d buf=%d/%d",
+                 label,
+                 s->getAudioApi() == oboe::AudioApi::AAudio ? "AAudio" : "OpenSLES",
+                 s->getSharingMode() == oboe::SharingMode::Exclusive ? "Exclusive" : "Shared",
+                 s->getPerformanceMode() == oboe::PerformanceMode::LowLatency ? "LowLatency" : "Other",
+                 s->getSampleRate(),
+                 s->getFramesPerBurst(),
+                 s->getBufferSizeInFrames(),
+                 s->getBufferCapacityInFrames());
+        };
+
+        std::shared_ptr<oboe::AudioStream> chosenStream;
+        CandidateConfig chosenConfig{};
+        bool hasBest = false;
+        CandidateConfig bestConfig{};
+
+        // Candidate 1: default API, Usage::Media, ContentType::Music
+        CandidateConfig c1{"Media", oboe::AudioApi::Unspecified, oboe::Usage::Media,
+                           oboe::ContentType::Music, oboe::SharingMode::Exclusive, oboe::kUnspecified};
+        std::shared_ptr<oboe::AudioStream> s1;
+        if (openCandidate(c1.api, c1.usage, c1.contentType, c1.sharing, c1.sampleRate, s1)) {
+            logOpened(c1.label, s1);
+            c1.isLowLatency = s1->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+            c1.framesPerBurst = s1->getFramesPerBurst() > 0 ? s1->getFramesPerBurst() : 192;
+            if (isGreatFastPath(s1)) {
+                chosenStream = std::move(s1);
+                chosenConfig = c1;
+            } else {
+                bestConfig = c1;
+                bestConfig.sharing = s1->getSharingMode();
+                hasBest = true;
+                s1->close();
+                s1.reset();
             }
         }
 
+        // Candidate 2: AAudio, Usage::Game, ContentType::Music (bypasses Media USB downgrade on some HALs)
+        if (!chosenStream) {
+            CandidateConfig c2{"AAudio-Game", oboe::AudioApi::AAudio, oboe::Usage::Game,
+                               oboe::ContentType::Music, oboe::SharingMode::Exclusive, oboe::kUnspecified};
+            std::shared_ptr<oboe::AudioStream> s2;
+            if (openCandidate(c2.api, c2.usage, c2.contentType, c2.sharing, c2.sampleRate, s2)) {
+                logOpened(c2.label, s2);
+                c2.isLowLatency = s2->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+                c2.framesPerBurst = s2->getFramesPerBurst() > 0 ? s2->getFramesPerBurst() : 192;
+                c2.sharing = s2->getSharingMode();
+                if (isGreatFastPath(s2)) {
+                    chosenStream = std::move(s2);
+                    chosenConfig = c2;
+                } else {
+                    if (!hasBest || isStrictlyBetter(c2, bestConfig)) {
+                        bestConfig = c2;
+                        hasBest = true;
+                    }
+                    s2->close();
+                    s2.reset();
+                }
+            }
+        }
+
+        // Candidate 3: OpenSLES, Usage::Game, ContentType::Music, Shared, 48000 Hz
+        if (!chosenStream) {
+            CandidateConfig c3{"OpenSLES-Game", oboe::AudioApi::OpenSLES, oboe::Usage::Game,
+                               oboe::ContentType::Music, oboe::SharingMode::Shared, 48000};
+            std::shared_ptr<oboe::AudioStream> s3;
+            if (openCandidate(c3.api, c3.usage, c3.contentType, c3.sharing, c3.sampleRate, s3)) {
+                logOpened(c3.label, s3);
+                c3.isLowLatency = s3->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+                c3.framesPerBurst = s3->getFramesPerBurst() > 0 ? s3->getFramesPerBurst() : 192;
+                c3.sharing = s3->getSharingMode();
+                if (!hasBest || isStrictlyBetter(c3, bestConfig)) {
+                    chosenStream = std::move(s3);
+                    chosenConfig = c3;
+                } else {
+                    s3->close();
+                    s3.reset();
+                }
+            }
+        }
+
+        // Reopen best earlier candidate if Candidate 3 did not beat it.
+        if (!chosenStream && hasBest) {
+            std::shared_ptr<oboe::AudioStream> sBest;
+            if (openCandidate(bestConfig.api, bestConfig.usage, bestConfig.contentType,
+                              bestConfig.sharing, bestConfig.sampleRate, sBest)) {
+                logOpened("BestReopen", sBest);
+                chosenStream = std::move(sBest);
+                chosenConfig = bestConfig;
+            }
+        }
+
+        if (!chosenStream) {
+            LOGE("Oboe failed to open any audio stream candidate");
+            stream_.reset();
+            return false;
+        }
+
+        stream_ = std::move(chosenStream);
         sampleRate_ = stream_->getSampleRate();
         framesPerBurst_ = stream_->getFramesPerBurst();
         if (framesPerBurst_ <= 0) {
             framesPerBurst_ = 192;
         }
         bufferCapacityInFrames_ = stream_->getBufferCapacityInFrames();
+        isGameUsage_ = (chosenConfig.usage == oboe::Usage::Game);
 
-        const int32_t initialTarget = computeClampedBufferFrames(kInitialBufferBursts);
+        int32_t initialBursts = kInitialBufferBursts;
+        if (framesPerBurst_ >= 1920) {
+            initialBursts = 1;
+            maxBufferBursts_ = 2;
+        } else if (framesPerBurst_ > 480) {
+            initialBursts = 2;
+            maxBufferBursts_ = 3;
+        } else {
+            initialBursts = kInitialBufferBursts;
+            maxBufferBursts_ = kMaxBufferBursts;
+        }
+
+        const int32_t initialTarget = computeClampedBufferFrames(initialBursts);
         const auto tuneResult = stream_->setBufferSizeInFrames(initialTarget);
         if (!tuneResult) {
             LOGW("Initial setBufferSizeInFrames(%d) failed: %s",
@@ -310,17 +423,21 @@ public:
 
         const auto xrunInit = stream_->getXRunCount();
         lastObservedXRunCount_ = xrunInit ? xrunInit.value() : 0;
-        currentBufferBursts_ = kInitialBufferBursts;
+        currentBufferBursts_ = initialBursts;
+        callbackState_->drainRing();
         callbackState_->resetDisconnected();
 
-        LOGI("Oboe stream opened: api=%s sharing=%s perf=%s rate=%dHz burst=%d buf=%d/%d",
+        LOGI("Oboe stream opened (%s): api=%s sharing=%s perf=%s usage=%s rate=%dHz burst=%d buf=%d/%d maxBursts=%d",
+             chosenConfig.label,
              stream_->getAudioApi() == oboe::AudioApi::AAudio ? "AAudio" : "OpenSLES",
              stream_->getSharingMode() == oboe::SharingMode::Exclusive ? "Exclusive" : "Shared",
              stream_->getPerformanceMode() == oboe::PerformanceMode::LowLatency ? "LowLatency" : "Other",
+             isGameUsage_ ? "Game" : "Media",
              sampleRate_,
              framesPerBurst_,
              stream_->getBufferSizeInFrames(),
-             bufferCapacityInFrames_);
+             bufferCapacityInFrames_,
+             maxBufferBursts_);
         return true;
     }
 
@@ -479,6 +596,14 @@ public:
         return callbackState_->ringUnderrunCount();
     }
 
+    int32_t getLastCallbackFrames() const {
+        return callbackState_->lastCallbackFrames();
+    }
+
+    bool isGameUsage() const {
+        return isGameUsage_;
+    }
+
     bool isExclusive() {
         std::lock_guard<std::mutex> lock(streamMutex_);
         return stream_ && stream_->getSharingMode() == oboe::SharingMode::Exclusive;
@@ -505,6 +630,44 @@ public:
     }
 
 private:
+    bool openCandidate(
+        oboe::AudioApi api,
+        oboe::Usage usage,
+        oboe::ContentType contentType,
+        oboe::SharingMode sharing,
+        int32_t sampleRate,
+        std::shared_ptr<oboe::AudioStream>& out) {
+        oboe::AudioStreamBuilder builder;
+        builder.setDirection(oboe::Direction::Output)
+            ->setAudioApi(api)
+            ->setFormat(oboe::AudioFormat::I16)
+            ->setFormatConversionAllowed(true)
+            ->setChannelCount(oboe::ChannelCount::Stereo)
+            ->setUsage(usage)
+            ->setContentType(contentType)
+            ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+            ->setSharingMode(sharing)
+            ->setSampleRate(sampleRate)
+            ->setDataCallback(
+                std::static_pointer_cast<oboe::AudioStreamDataCallback>(callbackState_))
+            ->setErrorCallback(
+                std::static_pointer_cast<oboe::AudioStreamErrorCallback>(callbackState_));
+
+        oboe::Result result = builder.openStream(out);
+        if (result != oboe::Result::OK && sharing == oboe::SharingMode::Exclusive) {
+            LOGW("Oboe Exclusive open failed (%s); retrying with SharingMode::Shared",
+                 oboe::convertToText(result));
+            builder.setSharingMode(oboe::SharingMode::Shared);
+            result = builder.openStream(out);
+        }
+        if (result != oboe::Result::OK) {
+            LOGW("Oboe candidate open failed (%s)", oboe::convertToText(result));
+            out.reset();
+            return false;
+        }
+        return true;
+    }
+
     int32_t computeClampedBufferFrames(int32_t bursts) const {
         const int32_t desired = bursts * framesPerBurst_;
         if (bufferCapacityInFrames_ > 0) {
@@ -513,9 +676,9 @@ private:
         return desired;
     }
 
-    // Off-callback bounded latency tuner: +1 burst per xrun increase, capped at 4 bursts.
+    // Off-callback bounded latency tuner: +1 burst per xrun increase, capped at maxBufferBursts_.
     void maybeTuneBufferOffCallback() {
-        if (currentBufferBursts_ >= kMaxBufferBursts) return;
+        if (currentBufferBursts_ >= maxBufferBursts_) return;
 
         std::lock_guard<std::mutex> lock(streamMutex_);
         if (!stream_) return;
@@ -526,7 +689,7 @@ private:
         const int32_t xruns = xrunResult.value();
         if (xruns > lastObservedXRunCount_) {
             lastObservedXRunCount_ = xruns;
-            if (currentBufferBursts_ < kMaxBufferBursts) {
+            if (currentBufferBursts_ < maxBufferBursts_) {
                 ++currentBufferBursts_;
                 const int32_t newTarget = computeClampedBufferFrames(currentBufferBursts_);
                 const auto res = stream_->setBufferSizeInFrames(newTarget);
@@ -548,8 +711,10 @@ private:
     int32_t framesPerBurst_{192};
     int32_t bufferCapacityInFrames_{0};
     int32_t currentBufferBursts_{kInitialBufferBursts};
+    int32_t maxBufferBursts_{kMaxBufferBursts};
     int32_t lastObservedXRunCount_{0};
     uint32_t writeCounter_{0};
+    bool isGameUsage_{false};
 };
 
 inline OboeAudioBridgeSink* fromHandle(jlong handle) {
@@ -664,6 +829,24 @@ Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetRingUnderrun
     jlong handle) {
     auto* sink = fromHandle(handle);
     return sink ? sink->getRingUnderrunCount() : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetLastCallbackFrames(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return sink ? sink->getLastCallbackFrames() : 0;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeIsGameUsage(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return (sink && sink->isGameUsage()) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL

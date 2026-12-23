@@ -118,7 +118,7 @@ class DiscoveryAndSettingsTest {
 
         assertTrue(decoded.allowRemoteControl)
         assertFalse(decoded.audioBridgeHostingEnabled)
-        assertEquals(AudioBridgeBufferPreset.BALANCED, decoded.audioBridgeBufferPreset)
+        assertEquals(AudioBridgeBufferPreset.LOW_LATENCY, decoded.audioBridgeBufferPreset)
         assertFalse(decoded.audioBridgeVirtualSinkEnabled)
         assertNull(decoded.audioBridgeOutputDeviceId)
         assertTrue(decoded.allowedAudioBridgeDevices.isEmpty())
@@ -153,8 +153,8 @@ class DiscoveryAndSettingsTest {
         )
 
         assertEquals(15, AudioBridgeBufferPreset.LOW_LATENCY.targetMs)
-        assertEquals(40, AudioBridgeBufferPreset.LOW_LATENCY.maxScreenOnTargetMs)
-        assertEquals(60, AudioBridgeBufferPreset.LOW_LATENCY.maxScreenOffTargetMs)
+        assertEquals(75, AudioBridgeBufferPreset.LOW_LATENCY.maxScreenOnTargetMs)
+        assertEquals(110, AudioBridgeBufferPreset.LOW_LATENCY.maxScreenOffTargetMs)
         assertEquals(20, AudioBridgeBufferPreset.LOW_LATENCY.maxHeadroomMs)
 
         assertEquals(35, AudioBridgeBufferPreset.BALANCED.targetMs)

@@ -229,7 +229,7 @@ data class AudioBridgeReceiverConfig(
     val sampleRate: Int = AudioBridgeConstants.SAMPLE_RATE_HZ,
     val channels: Int = AudioBridgeConstants.CHANNELS,
     val bitDepth: Int = AudioBridgeConstants.BIT_DEPTH,
-    val bufferPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.BALANCED,
+    val bufferPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.LOW_LATENCY,
     val uplinkKeepAwakeEnabled: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean {

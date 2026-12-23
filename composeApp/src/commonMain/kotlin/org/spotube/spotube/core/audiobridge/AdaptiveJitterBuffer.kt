@@ -41,7 +41,7 @@ class AdaptiveJitterBuffer(
     val sampleRateHz: Int = AudioBridgeConstants.SAMPLE_RATE_HZ,
     val channels: Int = AudioBridgeConstants.CHANNELS,
     val frameDurationMs: Int = AudioBridgeConstants.DEFAULT_FRAME_DURATION_MS,
-    initialPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.BALANCED,
+    initialPreset: AudioBridgeBufferPreset = AudioBridgeBufferPreset.LOW_LATENCY,
     capacityFrames: Int = 128,
 ) {
     enum class PushResult {
