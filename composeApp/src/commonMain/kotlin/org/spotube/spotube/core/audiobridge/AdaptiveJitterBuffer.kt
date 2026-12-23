@@ -78,6 +78,8 @@ class AdaptiveJitterBuffer(
     private val slotPresent = BooleanArray(capacity)
     private val slotSeq = IntArray(capacity)
     private val slotSilence = BooleanArray(capacity)
+    private val slotControlSkip = BooleanArray(capacity)
+    private var controlSkipCount: Int = 0
 
     // Pre-allocated PLC and crossfade history buffers
     private val prevGoodFrame = ShortArray(samplesPerPacket)
@@ -137,6 +139,8 @@ class AdaptiveJitterBuffer(
     fun reset() {
         slotPresent.fill(false)
         slotSilence.fill(false)
+        slotControlSkip.fill(false)
+        controlSkipCount = 0
         prevGoodFrame.fill(0)
         lastGoodFrame.fill(0)
         lastOutputTail.fill(0)
@@ -162,6 +166,28 @@ class AdaptiveJitterBuffer(
         totalFramesLost = 0L
         latePacketsDroppedCount = 0L
         overflowFramesDroppedCount = 0L
+    }
+
+    /**
+     * Marks a non-audio control sequence number (such as an authenticated S2R `FLAG_PING` echo
+     * sharing the sender's monotonic S2R sequence counter) so playout skips over it cleanly
+     * without counting packet loss, running PLC, or polluting jitter/depth tracking.
+     * Performs zero heap allocations.
+     */
+    fun markControlPacket(seq: UInt) {
+        if (!initialized) return
+        val deltaFromNext = seqDiff(seq, nextPlaySeq)
+        if (deltaFromNext < 0 || deltaFromNext >= capacity - 1) return
+
+        val idx = seq.toInt() and capacityMask
+        if (slotPresent[idx] && slotSeq[idx] == seq.toInt()) return
+        if (slotControlSkip[idx] && slotSeq[idx] == seq.toInt()) return
+
+        if (!slotControlSkip[idx]) {
+            controlSkipCount++
+        }
+        slotControlSkip[idx] = true
+        slotSeq[idx] = seq.toInt()
     }
 
     /**
@@ -207,6 +233,8 @@ class AdaptiveJitterBuffer(
                 if (consecutiveLateWhileEmpty >= RESYNC_LATE_EMPTY_THRESHOLD) {
                     slotPresent.fill(false)
                     slotSilence.fill(false)
+                    slotControlSkip.fill(false)
+                    controlSkipCount = 0
                     nextPlaySeq = seq
                     highestSeqSeen = seq
                     queuedCount = 0
@@ -235,7 +263,7 @@ class AdaptiveJitterBuffer(
 
         // Enforce preset-bounded maximum buffer cap = effectiveTarget + maxHeadroomMs
         val headroomFrames = max(1, currentPreset.maxHeadroomMs / frameDurationMs)
-        val maxSpanFrames = min(capacity - 2, effectiveTargetFrames() + headroomFrames)
+        val maxSpanFrames = min(capacity - 2, effectiveTargetFrames() + headroomFrames + controlSkipCount)
         var trimmed = false
         val span = seqDiff(highestSeqSeen, nextPlaySeq)
         if (span >= maxSpanFrames) {
@@ -269,6 +297,8 @@ class AdaptiveJitterBuffer(
             return PopResult.PRIMING_SILENCE
         }
 
+        skipLeadingControlPackets()
+
         if (priming) {
             val depthFrames = currentSpanOrQueuedFrames()
             val targetFrames = effectiveTargetFrames()
@@ -280,6 +310,7 @@ class AdaptiveJitterBuffer(
                 val keepFrames = targetFrames + 1
                 val advanceTo = highestSeqSeen - (keepFrames - 1).toUInt()
                 trimOldestUpTo(advanceTo)
+                skipLeadingControlPackets()
             }
             priming = false
         }
@@ -382,12 +413,31 @@ class AdaptiveJitterBuffer(
 
     private fun currentSpanOrQueuedFrames(): Int {
         if (!initialized || queuedCount <= 0) return 0
-        val span = seqDiff(highestSeqSeen, nextPlaySeq) + 1
+        val span = seqDiff(highestSeqSeen, nextPlaySeq) + 1 - controlSkipCount
         return max(queuedCount, max(0, span))
+    }
+
+    private fun skipLeadingControlPackets() {
+        var skipped = 0
+        while (skipped < capacity) {
+            val idx = nextPlaySeq.toInt() and capacityMask
+            if (slotControlSkip[idx] && slotSeq[idx] == nextPlaySeq.toInt()) {
+                slotControlSkip[idx] = false
+                controlSkipCount = max(0, controlSkipCount - 1)
+                nextPlaySeq += 1u
+                skipped++
+            } else {
+                break
+            }
+        }
     }
 
     private fun storeInSlot(seq: UInt, pcm: ShortArray, pcmOffset: Int, isSilence: Boolean) {
         val idx = seq.toInt() and capacityMask
+        if (slotControlSkip[idx]) {
+            slotControlSkip[idx] = false
+            controlSkipCount = max(0, controlSkipCount - 1)
+        }
         val wasPresent = slotPresent[idx]
         if (!isSilence) {
             pcm.copyInto(slots[idx], 0, pcmOffset, pcmOffset + samplesPerPacket)
@@ -413,6 +463,9 @@ class AdaptiveJitterBuffer(
                 slotPresent[idx] = false
                 queuedCount = max(0, queuedCount - 1)
                 overflowFramesDroppedCount++
+            } else if (slotControlSkip[idx] && slotSeq[idx] == nextPlaySeq.toInt()) {
+                slotControlSkip[idx] = false
+                controlSkipCount = max(0, controlSkipCount - 1)
             }
             nextPlaySeq += 1u
         }

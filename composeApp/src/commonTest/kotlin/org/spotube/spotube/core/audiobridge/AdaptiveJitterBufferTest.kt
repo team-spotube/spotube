@@ -424,4 +424,33 @@ class AdaptiveJitterBufferTest {
         assertEquals(AdaptiveJitterBuffer.PopResult.AUDIO_FRAME, buf.pop(out))
         assertTrue(rms(out) > 5_000.0)
     }
+
+    @Test
+    fun controlPacketSeqSkippedWithoutPlcOrFakeLoss() {
+        val buf = AdaptiveJitterBuffer(
+            frameDurationMs = 5,
+            initialPreset = AudioBridgeBufferPreset.LOW_LATENCY, // 15 ms = 3 frames
+        )
+        val out = ShortArray(buf.samplesPerPacket)
+
+        // Audio seqs 0, 1, 2, then a ping echo consumes seq 3, then audio seqs 4, 5
+        buf.push(0u, toneFrame(buf.samplesPerPacket, 0), arrivalTimeMs = 1_000L, packetTimestampMs = 0u, hasPacketTimestamp = true)
+        buf.push(1u, toneFrame(buf.samplesPerPacket, 1), arrivalTimeMs = 1_005L, packetTimestampMs = 5u, hasPacketTimestamp = true)
+        buf.push(2u, toneFrame(buf.samplesPerPacket, 2), arrivalTimeMs = 1_010L, packetTimestampMs = 10u, hasPacketTimestamp = true)
+        buf.markControlPacket(3u)
+        buf.push(4u, toneFrame(buf.samplesPerPacket, 3), arrivalTimeMs = 1_015L, packetTimestampMs = 15u, hasPacketTimestamp = true)
+        buf.push(5u, toneFrame(buf.samplesPerPacket, 4), arrivalTimeMs = 1_020L, packetTimestampMs = 20u, hasPacketTimestamp = true)
+
+        // Buffer depth must count only the 5 audio frames (25 ms), not the control seq 3
+        assertEquals(25, buf.currentBufferDepthMs())
+
+        // Pop all 5 audio frames seamlessly across seq 3 with 0% loss and no PLC
+        repeat(5) {
+            assertEquals(AdaptiveJitterBuffer.PopResult.AUDIO_FRAME, buf.pop(out))
+            assertTrue(rms(out) > 5_000.0)
+        }
+        assertEquals(0f, buf.packetLossPct())
+        assertEquals(15, buf.effectiveTargetMs())
+        assertEquals(0L, buf.psmExpansionCount())
+    }
 }

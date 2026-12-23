@@ -20,9 +20,7 @@ package org.spotube.spotube.core.audiobridge
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
-import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioRouting
 import android.media.AudioTrack
 import android.os.Build
 import android.os.Handler
@@ -138,10 +136,11 @@ internal class ReplayWindow256 {
  *   (API 28+ safe; never `ChaCha20ParameterSpec`), `updateAAD`, and 5-arg `doFinal`.
  * - Pre-decryption validation (`magic`, `version`, `session_id`, length) + 256-pkt
  *   verify-before-advance [ReplayWindow256].
- * - `AdaptiveJitterBuffer` -> `AdaptivePcmResampler` -> `AudioTrack` (`PERFORMANCE_MODE_LOW_LATENCY`,
- *   native sample rate, `minBufferSize` floor rounded to `framesPerBuffer * 4`).
+ * - `AdaptiveJitterBuffer` -> `AdaptivePcmResampler` -> `AudioBridgeAudioSink`
+ *   (Google Oboe native `LowLatency` callback primary with tuned `AudioTrackAudioSink` fallback).
  * - Never calls `AudioTrack.setPlaybackRate()` or `setPlaybackParams()`.
  * - Both UDP RX and audio output threads run at `Process.THREAD_PRIORITY_URGENT_AUDIO`.
+ * - 1 Hz authenticated UDP RTT ping/echo for true measured glass-to-ear latency telemetry.
  */
 internal class AudioBridgePlaybackEngine(
     context: Context,
@@ -174,6 +173,8 @@ internal class AudioBridgePlaybackEngine(
     private val recreateTrackRequested = AtomicBoolean(false)
     private val hasReceivedFirstPacket = AtomicBoolean(false)
     private val lastValidPacketElapsedMs = AtomicLong(0L)
+    @Volatile
+    private var sessionStartElapsedMs: Long = 0L
 
     // Zero-allocation diagnostic counters
     private val rxTotalPackets = AtomicLong(0L)
@@ -193,10 +194,16 @@ internal class AudioBridgePlaybackEngine(
     private val popPrimingFrames = AtomicLong(0L)
     private val outPeakRecent = AtomicInteger(0)
     private val outPeakMax = AtomicInteger(0)
-    private val trackWriteCalls = AtomicLong(0L)
-    private val trackSamplesWritten = AtomicLong(0L)
-    private val trackWriteErrors = AtomicLong(0L)
-    private val trackRecreateCount = AtomicLong(0L)
+    private val sinkWriteCalls = AtomicLong(0L)
+    private val sinkSamplesWritten = AtomicLong(0L)
+    private val sinkWriteErrors = AtomicLong(0L)
+    private val sinkRecreateCount = AtomicLong(0L)
+    private val pingEchoesReceived = AtomicLong(0L)
+    @Volatile
+    private var measuredRttMs: Int = 0
+    @Volatile
+    private var hasMeasuredRtt: Boolean = false
+    private var measuredRttMsFloat: Float = 0f
     @Volatile
     private var lastWriteErrorCode: Int = 0
     @Volatile
@@ -204,9 +211,7 @@ internal class AudioBridgePlaybackEngine(
     @Volatile
     private var lastDiagLogMs: Long = 0L
     @Volatile
-    private var activeTrackSampleRate: Int = 0
-    @Volatile
-    private var activeTrackRoutedDeviceId: Int = -1
+    private var lastSinkSystemSampleRate: Int = 0
 
     @Volatile
     private var pausedNoisy = false
@@ -230,16 +235,13 @@ internal class AudioBridgePlaybackEngine(
     private var activeRouteName: String? = null
 
     @Volatile
-    private var activeTrackBufferMs = 0
-
-    @Volatile
     private var currentStatus = ReceiverPlaybackStatus.CONNECTING
 
     @Volatile
     private var lastErrorMessage: String? = null
 
     private val socketRef = AtomicReference<DatagramSocket?>(preBoundSocket)
-    private val trackRef = AtomicReference<AudioTrack?>(null)
+    private val sinkRef = AtomicReference<AudioBridgeAudioSink?>(null)
 
     private var rxThread: Thread? = null
     private var audioThread: Thread? = null
@@ -247,21 +249,6 @@ internal class AudioBridgePlaybackEngine(
 
     private val _stats = MutableStateFlow(AudioBridgeReceiverStats(status = ReceiverPlaybackStatus.CONNECTING))
     val stats: StateFlow<AudioBridgeReceiverStats> = _stats.asStateFlow()
-
-    private val routingListener = AudioRouting.OnRoutingChangedListener { router ->
-        if (router !== trackRef.get()) return@OnRoutingChangedListener
-        val device = router.routedDevice ?: return@OnRoutingChangedListener
-        updateRouteInfo(device)
-        val prevId = activeTrackRoutedDeviceId
-        activeTrackRoutedDeviceId = device.id
-        val newRate = queryNativeSampleRate()
-        val rateChanged = activeTrackSampleRate > 0 && newRate != activeTrackSampleRate
-        val routeSwitched = prevId != -1 && device.id != prevId
-        if (rateChanged || routeSwitched) {
-            Log.i(TAG, "Audio route/rate changed: deviceId $prevId -> ${device.id} (${device.productName}), rate $activeTrackSampleRate -> $newRate")
-            recreateTrackRequested.set(true)
-        }
-    }
 
     fun start(): Result<Unit> {
         if (!running.compareAndSet(false, true)) {
@@ -294,8 +281,15 @@ internal class AudioBridgePlaybackEngine(
 
         socketRef.set(socket)
         Log.i(TAG, "UDP socket ready on local port ${socket.localPort} -> ${config.hostIp}:${config.serverUdpPort}")
-        lastValidPacketElapsedMs.set(SystemClock.elapsedRealtime())
+        val startNowMs = SystemClock.elapsedRealtime()
+        sessionStartElapsedMs = startNowMs
+        lastValidPacketElapsedMs.set(startNowMs)
         hasReceivedFirstPacket.set(false)
+        hasMeasuredRtt = false
+        measuredRttMs = 0
+        measuredRttMsFloat = 0f
+        pingEchoesReceived.set(0L)
+        recreateTrackRequested.set(false)
         currentStatus = ReceiverPlaybackStatus.BUFFERING
         inspectCurrentSystemRoute()
         publishStats(force = true)
@@ -372,10 +366,21 @@ internal class AudioBridgePlaybackEngine(
 
     /** Called by [AudioBridgeReceiverService] when `AudioDeviceCallback` signals a topology change. */
     fun onAudioDevicesChanged() {
-        inspectCurrentSystemRoute()
-        val newRate = queryNativeSampleRate()
-        if (activeTrackSampleRate > 0 && newRate != activeTrackSampleRate) {
-            recreateTrackRequested.set(true)
+        val sink = sinkRef.get()
+        if (sink != null) {
+            val newRate = queryNativeSampleRate()
+            val systemRateChanged = lastSinkSystemSampleRate > 0 && newRate != lastSinkSystemSampleRate
+            if (sink.isDisconnected || (systemRateChanged && newRate != sink.sampleRate)) {
+                Log.i(
+                    TAG,
+                    "Audio device/rate change requires sink reopen " +
+                        "(disconnected=${sink.isDisconnected}, rate=${sink.sampleRate}->$newRate)",
+                )
+                recreateTrackRequested.set(true)
+            }
+            syncRouteFromSink(sink)
+        } else {
+            inspectCurrentSystemRoute()
         }
         publishStats(force = true)
     }
@@ -399,7 +404,7 @@ internal class AudioBridgePlaybackEngine(
         rxThread = null
         audioThread = null
 
-        releaseAudioTrack(trackRef.getAndSet(null))
+        closeSink(sinkRef.getAndSet(null))
         keyCopy.fill(0)
         currentStatus = ReceiverPlaybackStatus.IDLE
         publishStats(force = true)
@@ -415,7 +420,6 @@ internal class AudioBridgePlaybackEngine(
         val probeBuf = ByteArray(AudioBridgeConstants.PACKET_HEADER_SIZE + AudioBridgeConstants.AEAD_TAG_SIZE)
         val probeNonce = ByteArray(AEAD_NONCE_LEN)
         val probeDatagram = DatagramPacket(probeBuf, probeBuf.size, serverAddress, config.serverUdpPort)
-        val startMs = SystemClock.elapsedRealtime()
         var r2sSeq = 0u
 
         // Send initial authenticated UDP Ready probe immediately so the Rust sender's
@@ -423,31 +427,88 @@ internal class AudioBridgePlaybackEngine(
         // the first S2R audio/keepalive packet arrives (never reusing a nonce).
         var initialRetries = 0
         while (running.get() && !hasReceivedFirstPacket.get() && initialRetries < INITIAL_READY_PROBE_RETRIES) {
-            if (!sendAuthenticatedR2sProbe(socket, encryptCipher, probeBuf, probeNonce, probeDatagram, r2sSeq, 0u)) {
+            if (r2sSeq >= MAX_SAFE_SEQ) return
+            val tsMs = (SystemClock.elapsedRealtime() - sessionStartElapsedMs).coerceAtLeast(0L).toUInt()
+            val sent = sendAuthenticatedR2sProbe(
+                socket = socket,
+                cipher = encryptCipher,
+                probeBuf = probeBuf,
+                nonceBuf = probeNonce,
+                packet = probeDatagram,
+                seq = r2sSeq,
+                timestampMs = tsMs,
+                isPing = false,
+            )
+            r2sSeq += 1u
+            if (!sent) {
                 break
             }
             if (initialRetries == 0) {
                 Log.i(TAG, "Sent initial authenticated UDP Ready probe to ${config.hostIp}:${config.serverUdpPort}")
             }
-            r2sSeq += 1u
             initialRetries++
             if (!sleepInterruptibly(INITIAL_READY_PROBE_INTERVAL_MS)) return
         }
 
-        // Optional lightweight 16B+tag authenticated uplink keep-awake probe every 35 ms
-        // while the phone screen is off to counteract 802.11 PSM radio sleep bursts.
+        // Steady-state uplink loop sharing strictly monotonic `r2sSeq`:
+        // - 1 Hz authenticated RTT ping (FLAG_SILENCE | FLAG_PING) once S2R packets are flowing.
+        // - Optional 35 ms screen-off keep-awake probe (FLAG_SILENCE) to counteract 802.11 PSM bursts.
+        var lastPingSentMs = 0L
         while (running.get()) {
             if (r2sSeq >= MAX_SAFE_SEQ) {
-                Log.w(TAG, "R2S sequence ceiling reached; stopping uplink keep-awake probes")
+                Log.w(TAG, "R2S sequence ceiling reached; stopping uplink probes and pings")
                 return
             }
-            if (uplinkKeepAwakeEnabled && !pausedNoisy && !pausedAudioFocus && !isScreenInteractive()) {
-                val tsMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L).toUInt()
-                sendAuthenticatedR2sProbe(socket, encryptCipher, probeBuf, probeNonce, probeDatagram, r2sSeq, tsMs)
+
+            val nowMs = SystemClock.elapsedRealtime()
+            var sentPingThisTick = false
+            if (hasReceivedFirstPacket.get() &&
+                (lastPingSentMs == 0L || nowMs - lastPingSentMs >= RTT_PING_INTERVAL_MS)
+            ) {
+                val tsMs = (nowMs - sessionStartElapsedMs).coerceAtLeast(0L).toUInt()
+                sendAuthenticatedR2sProbe(
+                    socket = socket,
+                    cipher = encryptCipher,
+                    probeBuf = probeBuf,
+                    nonceBuf = probeNonce,
+                    packet = probeDatagram,
+                    seq = r2sSeq,
+                    timestampMs = tsMs,
+                    isPing = true,
+                )
                 r2sSeq += 1u
+                lastPingSentMs = nowMs
+                sentPingThisTick = true
+            }
+
+            if (uplinkKeepAwakeEnabled && !pausedNoisy && !pausedAudioFocus && !isScreenInteractive()) {
+                if (!sentPingThisTick) {
+                    if (r2sSeq >= MAX_SAFE_SEQ) {
+                        Log.w(TAG, "R2S sequence ceiling reached; stopping uplink keep-awake probes")
+                        return
+                    }
+                    val tsMs = (SystemClock.elapsedRealtime() - sessionStartElapsedMs).coerceAtLeast(0L).toUInt()
+                    sendAuthenticatedR2sProbe(
+                        socket = socket,
+                        cipher = encryptCipher,
+                        probeBuf = probeBuf,
+                        nonceBuf = probeNonce,
+                        packet = probeDatagram,
+                        seq = r2sSeq,
+                        timestampMs = tsMs,
+                        isPing = false,
+                    )
+                    r2sSeq += 1u
+                }
                 if (!sleepInterruptibly(UPLINK_KEEP_AWAKE_INTERVAL_MS)) return
             } else {
-                if (!sleepInterruptibly(KEEP_AWAKE_IDLE_POLL_MS)) return
+                val sleepMs = if (hasReceivedFirstPacket.get() && lastPingSentMs > 0L) {
+                    val remainingToPing = RTT_PING_INTERVAL_MS - (SystemClock.elapsedRealtime() - lastPingSentMs)
+                    remainingToPing.coerceIn(10L, KEEP_AWAKE_IDLE_POLL_MS)
+                } else {
+                    KEEP_AWAKE_IDLE_POLL_MS
+                }
+                if (!sleepInterruptibly(sleepMs)) return
             }
         }
     }
@@ -460,13 +521,21 @@ internal class AudioBridgePlaybackEngine(
         packet: DatagramPacket,
         seq: UInt,
         timestampMs: UInt,
+        isPing: Boolean,
     ): Boolean {
         return try {
-            // 16-byte big-endian header with FLAG_SILENCE
+            // 16-byte big-endian header with FLAG_SILENCE (and FLAG_PING for RTT probes)
+            val codecFlags = if (isPing) {
+                AudioBridgeConstants.CODEC_PCM_S16LE or
+                    AudioBridgeConstants.FLAG_SILENCE or
+                    AudioBridgeConstants.FLAG_PING
+            } else {
+                AudioBridgeConstants.CODEC_PCM_S16LE or AudioBridgeConstants.FLAG_SILENCE
+            }
             probeBuf[0] = AudioBridgeConstants.PACKET_MAGIC_0
             probeBuf[1] = AudioBridgeConstants.PACKET_MAGIC_1
             probeBuf[2] = AudioBridgeConstants.PROTOCOL_VERSION.toByte()
-            probeBuf[3] = (AudioBridgeConstants.CODEC_PCM_S16LE or AudioBridgeConstants.FLAG_SILENCE).toByte()
+            probeBuf[3] = codecFlags.toByte()
             writeU32BE(probeBuf, 4, config.sessionId)
             writeU32BE(probeBuf, 8, seq)
             writeU32BE(probeBuf, 12, timestampMs)
@@ -481,7 +550,7 @@ internal class AudioBridgePlaybackEngine(
             true
         } catch (e: Exception) {
             if (running.get()) {
-                Log.w(TAG, "Failed sending R2S UDP probe: ${e.message}")
+                Log.w(TAG, "Failed sending R2S UDP probe (ping=$isPing): ${e.message}")
             }
             false
         }
@@ -509,6 +578,8 @@ internal class AudioBridgePlaybackEngine(
         var suppressedAuthFailures = 0L
         var rxIntervalPeak = 0
         var rxPeakResetMs = SystemClock.elapsedRealtime()
+        var cachedScreenInteractive = isScreenInteractive()
+        var lastScreenCheckMs = rxPeakResetMs
 
         while (running.get()) {
             datagram.length = packetBuf.size
@@ -549,13 +620,19 @@ internal class AudioBridgePlaybackEngine(
                 continue
             }
             val isSilence = (codecFlags and AudioBridgeConstants.FLAG_SILENCE) != 0
+            val isPing = (codecFlags and AudioBridgeConstants.FLAG_PING) != 0
             val sessionId = readU32BE(packetBuf, 4)
             if (sessionId != config.sessionId) {
                 rxDroppedHeader.incrementAndGet()
                 continue
             }
             val payloadLen = receivedLen - AudioBridgeConstants.PACKET_HEADER_SIZE - AudioBridgeConstants.AEAD_TAG_SIZE
-            if (isSilence) {
+            if (isPing) {
+                if (payloadLen != 0) {
+                    rxDroppedHeader.incrementAndGet()
+                    continue
+                }
+            } else if (isSilence) {
                 if (payloadLen != 0 && payloadLen != expectedPayloadBytes) {
                     rxDroppedHeader.incrementAndGet()
                     continue
@@ -568,6 +645,7 @@ internal class AudioBridgePlaybackEngine(
             }
 
             val seq = readU32BE(packetBuf, 8)
+            val packetTimestampMs = readU32BE(packetBuf, 12)
             // 2. Read-only anti-replay check BEFORE AEAD decryption (verify-before-advance).
             if (!replayWindow.checkOnly(seq)) {
                 rxDroppedReplay.incrementAndGet()
@@ -605,7 +683,34 @@ internal class AudioBridgePlaybackEngine(
             val nowMs = SystemClock.elapsedRealtime()
             lastValidPacketElapsedMs.set(nowMs)
             if (hasReceivedFirstPacket.compareAndSet(false, true)) {
-                Log.i(TAG, "Received first authenticated S2R packet (seq=$seq, silence=$isSilence, bytes=$plainLen)")
+                Log.i(TAG, "Received first authenticated S2R packet (seq=$seq, silence=$isSilence, ping=$isPing, bytes=$plainLen)")
+            }
+
+            if (isPing) {
+                val rttMs = ((nowMs - sessionStartElapsedMs).toUInt() - packetTimestampMs).toInt()
+                if (rttMs in 0..MAX_SANE_RTT_MS) {
+                    val updated = if (!hasMeasuredRtt) {
+                        rttMs.toFloat()
+                    } else {
+                        measuredRttMsFloat + RTT_EWMA_ALPHA * (rttMs.toFloat() - measuredRttMsFloat)
+                    }
+                    measuredRttMsFloat = updated
+                    measuredRttMs = updated.roundToInt().coerceAtLeast(0)
+                    hasMeasuredRtt = true
+                    pingEchoesReceived.incrementAndGet()
+                }
+                // Mark the shared S2R seq as a control packet so playout skips it without PLC/loss.
+                synchronized(jitterLock) {
+                    if (!inSenderSilenceMode) {
+                        jitterBuffer.markControlPacket(seq)
+                    }
+                }
+                continue
+            }
+
+            if (nowMs - lastScreenCheckMs >= SCREEN_STATE_POLL_INTERVAL_MS) {
+                cachedScreenInteractive = isScreenInteractive()
+                lastScreenCheckMs = nowMs
             }
 
             if (isSilence && plainLen == 0) {
@@ -618,6 +723,9 @@ internal class AudioBridgePlaybackEngine(
                             pcmOffset = 0,
                             isSilenceKeepalive = true,
                             arrivalTimeMs = nowMs,
+                            packetTimestampMs = packetTimestampMs,
+                            hasPacketTimestamp = true,
+                            screenInteractive = cachedScreenInteractive,
                         )
                         recordPushResult(pushRes)
                     }
@@ -668,6 +776,9 @@ internal class AudioBridgePlaybackEngine(
                     pcmOffset = 0,
                     isSilenceKeepalive = false,
                     arrivalTimeMs = nowMs,
+                    packetTimestampMs = packetTimestampMs,
+                    hasPacketTimestamp = true,
+                    screenInteractive = cachedScreenInteractive,
                 )
                 recordPushResult(pushRes)
             }
@@ -677,14 +788,15 @@ internal class AudioBridgePlaybackEngine(
     private fun runAudioOutputLoop() {
         runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
 
-        var nativeSampleRate = queryNativeSampleRate()
-        var track: AudioTrack = createAndStartAudioTrack(nativeSampleRate) ?: run {
+        var sink: AudioBridgeAudioSink = openBestSink() ?: run {
             currentStatus = ReceiverPlaybackStatus.ERROR
             publishStats(force = true)
             return
         }
-        trackRef.set(track)
+        sinkRef.set(sink)
+        syncRouteFromSink(sink)
 
+        var nativeSampleRate = sink.sampleRate
         var resampler = AdaptivePcmResampler(
             inputSampleRateHz = config.sampleRate,
             outputSampleRateHz = nativeSampleRate,
@@ -693,31 +805,39 @@ internal class AudioBridgePlaybackEngine(
         val popBuf = ShortArray(expectedSamplesPerPacket)
         val extraPopBuf = ShortArray(expectedSamplesPerPacket)
         val crossfadeBuf = ShortArray(expectedSamplesPerPacket)
-        val silenceOutBuf = ShortArray(max(256, (nativeSampleRate * config.frameDurationMs / 1000) * 2))
+        var silenceOutBuf = allocateSilenceOutBuf(nativeSampleRate)
         var resampleOutBuf = allocateResampleOutBuf(nativeSampleRate)
 
-        var trackPaused = false
+        var sinkPaused = false
+        var lastRecreateMs = 0L
         var lastStatsPublishMs = SystemClock.elapsedRealtime()
         var outIntervalPeak = 0
         var outPeakResetMs = lastStatsPublishMs
         val elapsedSecPerFrame = config.frameDurationMs.toDouble() / 1000.0
 
         while (running.get()) {
-            // Recreate AudioTrack when audio route or native sample rate changes.
-            if (recreateTrackRequested.compareAndSet(true, false)) {
-                trackRecreateCount.incrementAndGet()
-                val newSampleRate = queryNativeSampleRate()
-                releaseAudioTrack(track)
-                trackRef.set(null)
-                val replacement = createAndStartAudioTrack(newSampleRate)
+            // Reopen audio sink cleanly when route/sample rate changes or stream disconnects.
+            if (recreateTrackRequested.compareAndSet(true, false) || sink.isDisconnected) {
+                recreateTrackRequested.set(false)
+                val nowRecreateMs = SystemClock.elapsedRealtime()
+                if (lastRecreateMs > 0L && nowRecreateMs - lastRecreateMs < RAPID_RECREATE_GUARD_MS) {
+                    if (!sleepInterruptibly(RAPID_RECREATE_BACKOFF_MS)) break
+                }
+                lastRecreateMs = SystemClock.elapsedRealtime()
+                sinkRecreateCount.incrementAndGet()
+                closeSink(sink)
+                sinkRef.set(null)
+                val replacement = openBestSink()
                 if (replacement == null) {
                     currentStatus = ReceiverPlaybackStatus.ERROR
                     publishStats(force = true)
                     return
                 }
-                track = replacement
-                trackRef.set(track)
-                trackPaused = false
+                sink = replacement
+                sinkRef.set(sink)
+                syncRouteFromSink(sink)
+                sinkPaused = false
+                val newSampleRate = sink.sampleRate
                 if (newSampleRate != nativeSampleRate) {
                     nativeSampleRate = newSampleRate
                     resampler = AdaptivePcmResampler(
@@ -725,6 +845,7 @@ internal class AudioBridgePlaybackEngine(
                         outputSampleRateHz = nativeSampleRate,
                     )
                     resampleOutBuf = allocateResampleOutBuf(nativeSampleRate)
+                    silenceOutBuf = allocateSilenceOutBuf(nativeSampleRate)
                 } else {
                     resampler.reset()
                 }
@@ -732,12 +853,12 @@ internal class AudioBridgePlaybackEngine(
 
             // Handle local pause (headphones unplugged or transient Audio Focus loss).
             if (pausedNoisy || pausedAudioFocus) {
-                if (!trackPaused) {
+                if (!sinkPaused) {
                     runCatching {
-                        track.pause()
-                        track.flush()
+                        sink.pause()
+                        sink.flush()
                     }
-                    trackPaused = true
+                    sinkPaused = true
                 }
                 currentStatus = if (pausedNoisy) {
                     ReceiverPlaybackStatus.PAUSED_NOISY
@@ -747,11 +868,10 @@ internal class AudioBridgePlaybackEngine(
                 publishStats(force = false)
                 if (!sleepInterruptibly(PAUSED_POLL_MS)) break
                 continue
-            } else if (trackPaused) {
-                prefillAudioTrackSilence(track)
-                runCatching { track.play() }
+            } else if (sinkPaused) {
+                runCatching { sink.resume() }
                 resampler.reset()
-                trackPaused = false
+                sinkPaused = false
             }
 
             // Check 3-second no-packet Rebuffering watchdog.
@@ -765,7 +885,7 @@ internal class AudioBridgePlaybackEngine(
                         inSenderSilenceMode = false
                     }
                 }
-                writePcmBlocking(track, silenceOutBuf, silenceOutBuf.size)
+                writePcmToSink(sink, silenceOutBuf, silenceOutBuf.size)
                 if (nowMs - lastStatsPublishMs >= STATS_PUBLISH_INTERVAL_MS) {
                     publishStats(force = true)
                     lastStatsPublishMs = nowMs
@@ -798,7 +918,7 @@ internal class AudioBridgePlaybackEngine(
 
             if (idleSilence) {
                 currentStatus = ReceiverPlaybackStatus.STREAMING
-                writePcmBlocking(track, silenceOutBuf, silenceOutBuf.size)
+                writePcmToSink(sink, silenceOutBuf, silenceOutBuf.size)
                 if (nowMs - lastStatsPublishMs >= STATS_PUBLISH_INTERVAL_MS) {
                     publishStats(force = true)
                     lastStatsPublishMs = nowMs
@@ -869,7 +989,7 @@ internal class AudioBridgePlaybackEngine(
                 } else if (frameOutPeak > outPeakRecent.get()) {
                     outPeakRecent.set(frameOutPeak)
                 }
-                writePcmBlocking(track, resampleOutBuf, outSamples)
+                writePcmToSink(sink, resampleOutBuf, outSamples)
             }
 
             if (insertExtraFrame) {
@@ -883,7 +1003,7 @@ internal class AudioBridgePlaybackEngine(
                     if (ducked) {
                         applySoftwareGainInPlace(resampleOutBuf, repeatSamples, DUCK_GAIN)
                     }
-                    writePcmBlocking(track, resampleOutBuf, repeatSamples)
+                    writePcmToSink(sink, resampleOutBuf, repeatSamples)
                 }
             }
 
@@ -893,113 +1013,49 @@ internal class AudioBridgePlaybackEngine(
             }
         }
 
-        releaseAudioTrack(trackRef.getAndSet(null))
+        closeSink(sinkRef.getAndSet(null))
     }
 
-    private fun createAndStartAudioTrack(nativeSampleRate: Int): AudioTrack? {
+    private fun openBestSink(): AudioBridgeAudioSink? {
         return try {
-            val framesPerBuffer = queryFramesPerBuffer()
-            val bytesPerFrame = config.channels * (config.bitDepth / 8) // 4 bytes
-            val burstBytes = framesPerBuffer * bytesPerFrame
-            val minBufBytes = AudioTrack.getMinBufferSize(
-                nativeSampleRate,
-                AudioFormat.CHANNEL_OUT_STEREO,
-                AudioFormat.ENCODING_PCM_16BIT,
-            )
-            val minRequired = max(minBufBytes.coerceAtLeast(burstBytes), burstBytes * BUFFER_BURST_MULTIPLIER)
-            val alignedBufferBytes = ((minRequired + burstBytes - 1) / burstBytes) * burstBytes
-
-            val attributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-
-            val format = AudioFormat.Builder()
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(nativeSampleRate)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                .build()
-
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(attributes)
-                .setAudioFormat(format)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(alignedBufferBytes)
-                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-                .build()
-
-            val isFastTrack = track.performanceMode == AudioTrack.PERFORMANCE_MODE_LOW_LATENCY
-            activeFastTrack = isFastTrack
-            activeTrackBufferMs = ((track.bufferSizeInFrames.toLong() * 1000L) / nativeSampleRate).toInt()
-            Log.i(
-                TAG,
-                "AudioTrack started: rate=${nativeSampleRate}Hz, framesPerBuf=$framesPerBuffer, " +
-                    "bufBytes=$alignedBufferBytes, bufFrames=${track.bufferSizeInFrames}, fastTrack=$isFastTrack",
-            )
-
-            activeTrackSampleRate = nativeSampleRate
-            activeTrackRoutedDeviceId = -1
-            trackRef.set(track)
-            track.addOnRoutingChangedListener(routingListener, mainHandler)
-            prefillAudioTrackSilence(track)
-            track.play()
-            track.routedDevice?.let {
-                activeTrackRoutedDeviceId = it.id
-                updateRouteInfo(it)
+            lastSinkSystemSampleRate = queryNativeSampleRate()
+            createBestAudioBridgeSink(appContext, audioManager, mainHandler) {
+                recreateTrackRequested.set(true)
             }
-            track
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to build AudioTrack", e)
-            lastErrorMessage = "AudioTrack init failed: ${e.message}"
+            Log.e(TAG, "Failed to initialize AudioBridgeAudioSink", e)
+            lastErrorMessage = "Audio sink init failed: ${e.message}"
             null
         }
     }
 
-    private fun prefillAudioTrackSilence(track: AudioTrack) {
-        val targetSamples = (track.bufferSizeInFrames * config.channels).coerceAtLeast(0)
-        if (targetSamples == 0) return
-        val chunkSamples = max(256, queryFramesPerBuffer() * config.channels)
-        val zeros = ShortArray(chunkSamples)
-        var writtenTotal = 0
-        while (writtenTotal < targetSamples && running.get()) {
-            val toWrite = minOf(chunkSamples, targetSamples - writtenTotal)
-            val written = track.write(zeros, 0, toWrite, AudioTrack.WRITE_NON_BLOCKING)
-            if (written <= 0) break
-            writtenTotal += written
+    private fun closeSink(sink: AudioBridgeAudioSink?) {
+        if (sink == null) return
+        runCatching { sink.close() }
+    }
+
+    private fun writePcmToSink(sink: AudioBridgeAudioSink, samples: ShortArray, count: Int) {
+        if (count <= 0 || !running.get()) return
+        sinkWriteCalls.incrementAndGet()
+        val written = sink.writePcm(samples, count, 0)
+        if (written < 0) {
+            sinkWriteErrors.incrementAndGet()
+            lastWriteErrorCode = written
+            Log.w(TAG, "${sink.backendName} writePcm returned error $written; scheduling sink reopen")
+            recreateTrackRequested.set(true)
+        } else if (written > 0) {
+            sinkSamplesWritten.addAndGet(written.toLong())
         }
     }
 
-    private fun releaseAudioTrack(track: AudioTrack?) {
-        if (track == null) return
-        runCatching { track.removeOnRoutingChangedListener(routingListener) }
-        runCatching {
-            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                track.pause()
-                track.flush()
-            }
-            track.stop()
-        }
-        runCatching { track.release() }
-    }
-
-    private fun writePcmBlocking(track: AudioTrack, samples: ShortArray, count: Int) {
-        var writtenTotal = 0
-        while (writtenTotal < count && running.get()) {
-            trackWriteCalls.incrementAndGet()
-            val written = track.write(samples, writtenTotal, count - writtenTotal, AudioTrack.WRITE_BLOCKING)
-            if (written < 0) {
-                trackWriteErrors.incrementAndGet()
-                lastWriteErrorCode = written
-                Log.w(TAG, "AudioTrack.write returned error $written; scheduling track recreate")
-                recreateTrackRequested.set(true)
-                return
-            }
-            if (written == 0) {
-                if (!sleepInterruptibly(2L)) return
-            } else {
-                trackSamplesWritten.addAndGet(written.toLong())
-                writtenTotal += written
-            }
+    private fun syncRouteFromSink(sink: AudioBridgeAudioSink) {
+        activeFastTrack = sink.isLowLatency
+        activeBluetoothOutput = sink.isBluetoothOutput
+        val sinkRoute = sink.routeName
+        if (!sinkRoute.isNullOrBlank()) {
+            activeRouteName = sinkRoute
+        } else {
+            inspectCurrentSystemRoute()
         }
     }
 
@@ -1018,14 +1074,13 @@ internal class AudioBridgePlaybackEngine(
         return ShortArray(maxFrames * 2)
     }
 
+    private fun allocateSilenceOutBuf(nativeSampleRate: Int): ShortArray {
+        return ShortArray(max(256, (nativeSampleRate * config.frameDurationMs / 1000) * 2))
+    }
+
     private fun queryNativeSampleRate(): Int {
         val raw = audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()
         return raw?.takeIf { it in 8_000..192_000 } ?: AudioBridgeConstants.SAMPLE_RATE_HZ
-    }
-
-    private fun queryFramesPerBuffer(): Int {
-        val raw = audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()
-        return raw?.takeIf { it in 32..4096 } ?: DEFAULT_FRAMES_PER_BUFFER
     }
 
     private fun checkRebufferingWatchdog() {
@@ -1040,10 +1095,15 @@ internal class AudioBridgePlaybackEngine(
     }
 
     private fun inspectCurrentSystemRoute() {
-        val routedFromTrack = trackRef.get()?.routedDevice
-        if (routedFromTrack != null) {
-            updateRouteInfo(routedFromTrack)
-            return
+        val sink = sinkRef.get()
+        if (sink != null) {
+            activeFastTrack = sink.isLowLatency
+            activeBluetoothOutput = sink.isBluetoothOutput
+            val sinkRoute = sink.routeName
+            if (!sinkRoute.isNullOrBlank()) {
+                activeRouteName = sinkRoute
+                return
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val attrs = AudioAttributes.Builder()
@@ -1084,6 +1144,7 @@ internal class AudioBridgePlaybackEngine(
         val tgtMs: Int
         val prim: Boolean
         val silMode: Boolean
+        val psmExp: Long
         synchronized(jitterLock) {
             depthMs = jitterBuffer.currentBufferDepthMs()
             jitterMs = jitterBuffer.jitterMs()
@@ -1091,26 +1152,49 @@ internal class AudioBridgePlaybackEngine(
             tgtMs = jitterBuffer.effectiveTargetMs()
             prim = jitterBuffer.isPriming()
             silMode = inSenderSilenceMode
+            psmExp = jitterBuffer.psmExpansionCount()
         }
-        val halBaseMs = if (activeFastTrack) 25 else 60
-        val btExtraMs = if (activeBluetoothOutput) 180 else 0
-        val estimatedLatency = depthMs + (activeTrackBufferMs / 2) + halBaseMs + btExtraMs
 
-        val trk = trackRef.get()
-        val playState = runCatching { trk?.playState ?: 0 }.getOrDefault(-1)
-        val head = runCatching { trk?.playbackHeadPosition ?: 0 }.getOrDefault(-1)
-        val sr = runCatching { trk?.sampleRate ?: 0 }.getOrDefault(-1)
-        val underrun = runCatching { trk?.underrunCount ?: 0 }.getOrDefault(-1)
+        val sink = sinkRef.get()
+        val sinkTel = sink?.telemetry() ?: AudioSinkTelemetry(
+            backendName = "none",
+            isLowLatency = activeFastTrack,
+            sampleRate = 0,
+            framesPerBurst = 0,
+            bufferSizeInFrames = 0,
+            bufferCapacityInFrames = 0,
+            queuedFrames = 0,
+            measuredLatencyMs = 0,
+            xRunCount = 0,
+            playState = AudioTrack.PLAYSTATE_STOPPED,
+            headPosition = 0L,
+            isBluetoothOutput = activeBluetoothOutput,
+            routeName = activeRouteName,
+        )
+        if (sink != null) {
+            activeFastTrack = sinkTel.isLowLatency
+            activeBluetoothOutput = sinkTel.isBluetoothOutput
+            if (!sinkTel.routeName.isNullOrBlank()) {
+                activeRouteName = sinkTel.routeName
+            }
+        }
+
+        val oneWayNetMs = if (hasMeasuredRtt) (measuredRttMs / 2f).roundToInt() else 3
+        val sinkLatMs = sinkTel.measuredLatencyMs.coerceAtLeast(0)
+        val btExtraMs = if (activeBluetoothOutput) 180 else 0
+        val estimatedLatency = 10 + oneWayNetMs + depthMs + sinkLatMs + btExtraMs
+
         val vol = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(-1)
         val maxVol = runCatching { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(-1)
         val muted = runCatching { audioManager.isStreamMute(AudioManager.STREAM_MUSIC) }.getOrDefault(false)
 
         val diag = "rx=${rxTotalPackets.get()}(aud=${rxAudioPackets.get()},ka=${rxSilenceKeepalives.get()},dHdr=${rxDroppedHeader.get()},dRep=${rxDroppedReplay.get()},authErr=${rxAuthFailed.get()},late=${rxPushLate.get()},ovf=${rxPushOverflow.get()}) " +
+            "rtt=${measuredRttMs}ms(n=${pingEchoesReceived.get()}) " +
             "rxPk=${rxPeakRecent.get()}/32767(max=${rxPeakMax.get()}) " +
             "outPk=${outPeakRecent.get()}/32767(max=${outPeakMax.get()}) " +
             "pop(aud=${popAudioFrames.get()},plc=${popPlcFrames.get()},sil=${popSilenceFrames.get()},pri=${popPrimingFrames.get()}) " +
-            "jb(tgt=${tgtMs}ms,prim=${prim},silMode=${silMode}) " +
-            "trk(st=${playState},head=${head},rate=${sr},underrun=${underrun},wr=${trackWriteCalls.get()},rec=${trackRecreateCount.get()},err=${trackWriteErrors.get()}/${lastWriteErrorCode}) " +
+            "jb(tgt=${tgtMs}ms,prim=${prim},silMode=${silMode},psm=${psmExp}) " +
+            "sink=${sinkTel.backendName}(low=${sinkTel.isLowLatency},burst=${sinkTel.framesPerBurst},buf=${sinkTel.bufferSizeInFrames}/${sinkTel.bufferCapacityInFrames},q=${sinkTel.queuedFrames},lat=${sinkTel.measuredLatencyMs}ms,xrun=${sinkTel.xRunCount},head=${sinkTel.headPosition},rec=${sinkRecreateCount.get()},err=${sinkWriteErrors.get()}) " +
             "vol=${vol}/${maxVol}(mute=${muted}) focus=${audioFocusResult} duck=${ducked} pNoisy=${pausedNoisy} pFocus=${pausedAudioFocus} route='${activeRouteName ?: "none"}'"
 
         val nowMs = SystemClock.elapsedRealtime()
@@ -1162,14 +1246,18 @@ internal class AudioBridgePlaybackEngine(
         private const val MAX_UDP_PACKET_BYTES = 2048
         private const val SOCKET_RCV_BUF_BYTES = 64 * 1024
         private const val SOCKET_SO_TIMEOUT_MS = 200
-        private const val DEFAULT_FRAMES_PER_BUFFER = 240
-        private const val BUFFER_BURST_MULTIPLIER = 2
         private const val REBUFFERING_WATCHDOG_MS = 3_000L
         private const val STATS_PUBLISH_INTERVAL_MS = 250L
         private const val PAUSED_POLL_MS = 25L
         private const val AUTH_FAIL_LOG_INTERVAL_MS = 5_000L
         private const val INITIAL_READY_PROBE_RETRIES = 30
         private const val INITIAL_READY_PROBE_INTERVAL_MS = 150L
+        private const val RTT_PING_INTERVAL_MS = 1_000L
+        private const val RTT_EWMA_ALPHA = 0.25f
+        private const val MAX_SANE_RTT_MS = 5_000
+        private const val SCREEN_STATE_POLL_INTERVAL_MS = 250L
+        private const val RAPID_RECREATE_GUARD_MS = 250L
+        private const val RAPID_RECREATE_BACKOFF_MS = 100L
         private const val UPLINK_KEEP_AWAKE_INTERVAL_MS = 35L
         private const val KEEP_AWAKE_IDLE_POLL_MS = 150L
         private const val DUCK_GAIN = 0.25f
