@@ -68,6 +68,7 @@ jmustache = "1.16"
 qrcodeKotlin = "4.5.0"
 androidx-camera = "1.7.0"
 zxingCore = "3.6.0"
+oboe = "1.9.3"
 
 [libraries]
 # buildSrc: renders the package manager manifests in packaging/
@@ -161,6 +162,7 @@ androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.r
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "androidx-camera" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "androidx-camera" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
+google-oboe = { module = "com.google.oboe:oboe", version.ref = "oboe" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

@@ -1,0 +1,685 @@
+/*
+ * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <android/log.h>
+#include <jni.h>
+#include <oboe/Oboe.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <mutex>
+
+namespace {
+
+constexpr const char* kLogTag = "SpotubeOboeSink";
+constexpr int32_t kChannels = 2;
+constexpr uint64_t kRingCapacityFrames = 8192; // Power of 2 (~170.7 ms @ 48 kHz)
+constexpr uint64_t kRingMask = kRingCapacityFrames - 1;
+constexpr int32_t kInitialBufferBursts = 2;
+constexpr int32_t kMaxBufferBursts = 4;
+constexpr int32_t kUnderflowRampFrames = 32; // ~0.67 ms @ 48 kHz linear ramp to zero
+constexpr int32_t kTuneCheckWriteInterval = 16;
+constexpr int32_t kJniChunkFrames = 512; // 1024 int16_t = 2 KB stack copy buffer
+
+static_assert((kRingCapacityFrames & kRingMask) == 0, "Ring capacity must be a power of 2");
+
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, kLogTag, __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, kLogTag, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, kLogTag, __VA_ARGS__)
+
+/**
+ * Lock-free single-producer, single-consumer stereo int16_t ring buffer.
+ * Zero heap allocations after construction; safe for real-time audio callbacks.
+ */
+class StereoSpscRingBuffer {
+public:
+    StereoSpscRingBuffer() = default;
+
+    // Producer thread only.
+    int32_t writeFrames(const int16_t* src, int32_t frameCount) {
+        if (frameCount <= 0) return 0;
+
+        const uint64_t w = writeFrame_.load(std::memory_order_relaxed);
+        const uint64_t r = readFrame_.load(std::memory_order_acquire);
+        const uint64_t used = (w >= r) ? (w - r) : kRingCapacityFrames;
+        const uint64_t freeFrames = (used < kRingCapacityFrames) ? (kRingCapacityFrames - used) : 0;
+        const uint64_t toWrite = std::min(static_cast<uint64_t>(frameCount), freeFrames);
+        if (toWrite == 0) return 0;
+
+        const uint64_t startIdx = w & kRingMask;
+        const uint64_t firstPart = std::min(toWrite, kRingCapacityFrames - startIdx);
+        std::memcpy(
+            buffer_ + (startIdx * kChannels),
+            src,
+            static_cast<size_t>(firstPart * kChannels) * sizeof(int16_t));
+
+        const uint64_t secondPart = toWrite - firstPart;
+        if (secondPart > 0) {
+            std::memcpy(
+                buffer_,
+                src + (firstPart * kChannels),
+                static_cast<size_t>(secondPart * kChannels) * sizeof(int16_t));
+        }
+
+        writeFrame_.store(w + toWrite, std::memory_order_release);
+        return static_cast<int32_t>(toWrite);
+    }
+
+    // Consumer thread only (real-time audio callback).
+    int32_t readFrames(int16_t* dst, int32_t frameCount) {
+        if (frameCount <= 0) return 0;
+
+        const uint64_t r = readFrame_.load(std::memory_order_relaxed);
+        const uint64_t w = writeFrame_.load(std::memory_order_acquire);
+        const uint64_t avail = (w >= r) ? (w - r) : 0;
+        const uint64_t toRead = std::min(static_cast<uint64_t>(frameCount), avail);
+        if (toRead == 0) return 0;
+
+        const uint64_t startIdx = r & kRingMask;
+        const uint64_t firstPart = std::min(toRead, kRingCapacityFrames - startIdx);
+        std::memcpy(
+            dst,
+            buffer_ + (startIdx * kChannels),
+            static_cast<size_t>(firstPart * kChannels) * sizeof(int16_t));
+
+        const uint64_t secondPart = toRead - firstPart;
+        if (secondPart > 0) {
+            std::memcpy(
+                dst + (firstPart * kChannels),
+                buffer_,
+                static_cast<size_t>(secondPart * kChannels) * sizeof(int16_t));
+        }
+
+        readFrame_.store(r + toRead, std::memory_order_release);
+        return static_cast<int32_t>(toRead);
+    }
+
+    // Consumer thread (or producer while stream is paused/stopped).
+    void drainToWriteCursor() {
+        const uint64_t w = writeFrame_.load(std::memory_order_acquire);
+        readFrame_.store(w, std::memory_order_release);
+    }
+
+    int32_t queuedFrames() const {
+        const uint64_t w = writeFrame_.load(std::memory_order_acquire);
+        const uint64_t r = readFrame_.load(std::memory_order_acquire);
+        return (w >= r) ? static_cast<int32_t>(w - r) : 0;
+    }
+
+private:
+    alignas(64) std::atomic<uint64_t> readFrame_{0};
+    alignas(64) std::atomic<uint64_t> writeFrame_{0};
+    int16_t buffer_[kRingCapacityFrames * kChannels]{};
+};
+
+class OboeAudioBridgeSink final
+    : public oboe::AudioStreamDataCallback,
+      public oboe::AudioStreamErrorCallback {
+public:
+    OboeAudioBridgeSink() = default;
+
+    ~OboeAudioBridgeSink() override {
+        close();
+    }
+
+    bool open() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+
+        oboe::AudioStreamBuilder builder;
+        builder.setDirection(oboe::Direction::Output)
+            ->setFormat(oboe::AudioFormat::I16)
+            ->setChannelCount(oboe::ChannelCount::Stereo)
+            ->setUsage(oboe::Usage::Media)
+            ->setContentType(oboe::ContentType::Music)
+            ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+            ->setSharingMode(oboe::SharingMode::Exclusive)
+            ->setSampleRate(oboe::kUnspecified)
+            ->setDataCallback(this)
+            ->setErrorCallback(this);
+
+        oboe::Result result = builder.openStream(stream_);
+        if (result != oboe::Result::OK) {
+            LOGW("Oboe Exclusive open failed (%s); retrying with SharingMode::Shared",
+                 oboe::convertToText(result));
+            builder.setSharingMode(oboe::SharingMode::Shared);
+            result = builder.openStream(stream_);
+            if (result != oboe::Result::OK) {
+                LOGE("Oboe Shared open failed (%s)", oboe::convertToText(result));
+                stream_.reset();
+                return false;
+            }
+        }
+
+        sampleRate_ = stream_->getSampleRate();
+        framesPerBurst_ = stream_->getFramesPerBurst();
+        if (framesPerBurst_ <= 0) {
+            framesPerBurst_ = 192;
+        }
+        bufferCapacityInFrames_ = stream_->getBufferCapacityInFrames();
+
+        const int32_t initialTarget = computeClampedBufferFrames(kInitialBufferBursts);
+        const auto tuneResult = stream_->setBufferSizeInFrames(initialTarget);
+        if (!tuneResult) {
+            LOGW("Initial setBufferSizeInFrames(%d) failed: %s",
+                 initialTarget,
+                 oboe::convertToText(tuneResult.error()));
+        }
+
+        const auto xrunInit = stream_->getXRunCount();
+        lastObservedXRunCount_ = xrunInit ? xrunInit.value() : 0;
+        currentBufferBursts_ = kInitialBufferBursts;
+        disconnected_.store(false, std::memory_order_release);
+
+        LOGI("Oboe stream opened: api=%s sharing=%s perf=%s rate=%dHz burst=%d buf=%d/%d",
+             stream_->getAudioApi() == oboe::AudioApi::AAudio ? "AAudio" : "OpenSLES",
+             stream_->getSharingMode() == oboe::SharingMode::Exclusive ? "Exclusive" : "Shared",
+             stream_->getPerformanceMode() == oboe::PerformanceMode::LowLatency ? "LowLatency" : "Other",
+             sampleRate_,
+             framesPerBurst_,
+             stream_->getBufferSizeInFrames(),
+             bufferCapacityInFrames_);
+        return true;
+    }
+
+    bool start() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return false;
+        const oboe::Result result = stream_->requestStart();
+        if (result != oboe::Result::OK) {
+            LOGE("Oboe requestStart failed: %s", oboe::convertToText(result));
+            return false;
+        }
+        return true;
+    }
+
+    void pause() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return;
+        const oboe::Result result = stream_->requestPause();
+        if (result != oboe::Result::OK && result != oboe::Result::ErrorInvalidState) {
+            LOGW("Oboe requestPause returned: %s", oboe::convertToText(result));
+        }
+    }
+
+    void resume() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return;
+        const oboe::Result result = stream_->requestStart();
+        if (result != oboe::Result::OK) {
+            LOGW("Oboe resume (requestStart) returned: %s", oboe::convertToText(result));
+        }
+    }
+
+    void flush() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) {
+            ring_.drainToWriteCursor();
+            return;
+        }
+        const oboe::StreamState state = stream_->getState();
+        if (state == oboe::StreamState::Paused) {
+            const oboe::Result result = stream_->requestFlush();
+            if (result != oboe::Result::OK && result != oboe::Result::ErrorUnimplemented) {
+                LOGW("Oboe requestFlush returned: %s", oboe::convertToText(result));
+            }
+            ring_.drainToWriteCursor();
+            flushRequested_.store(false, std::memory_order_release);
+        } else if (state == oboe::StreamState::Open ||
+                   state == oboe::StreamState::Stopped ||
+                   state == oboe::StreamState::Flushed ||
+                   state == oboe::StreamState::Disconnected) {
+            ring_.drainToWriteCursor();
+            flushRequested_.store(false, std::memory_order_release);
+        } else {
+            // Stream is actively pulling callbacks; let onAudioReady drain safely.
+            flushRequested_.store(true, std::memory_order_release);
+        }
+    }
+
+    void close() {
+        std::shared_ptr<oboe::AudioStream> streamToClose;
+        {
+            std::lock_guard<std::mutex> lock(streamMutex_);
+            streamToClose = std::move(stream_);
+        }
+        if (streamToClose) {
+            // Oboe close() stops the audio thread and joins callbacks before returning.
+            streamToClose->close();
+        }
+    }
+
+    int32_t writeSamplesFromJni(JNIEnv* env, jshortArray samples, jint offset, jint count) {
+        if (!samples || offset < 0 || count <= 0) return 0;
+
+        const jsize arrayLen = env->GetArrayLength(samples);
+        if (offset >= arrayLen) return 0;
+        const int32_t clampedCount = std::min(static_cast<int32_t>(count),
+                                              static_cast<int32_t>(arrayLen - offset));
+        const int32_t totalFrames = clampedCount / kChannels;
+        if (totalFrames <= 0) return 0;
+
+        int16_t chunk[kJniChunkFrames * kChannels];
+        int32_t framesWrittenTotal = 0;
+
+        while (framesWrittenTotal < totalFrames) {
+            const int32_t batchFrames = std::min(kJniChunkFrames, totalFrames - framesWrittenTotal);
+            const jsize srcOffset = offset + (framesWrittenTotal * kChannels);
+            const jsize batchSamples = batchFrames * kChannels;
+
+            env->GetShortArrayRegion(samples, srcOffset, batchSamples, chunk);
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                break;
+            }
+
+            const int32_t pushed = ring_.writeFrames(chunk, batchFrames);
+            framesWrittenTotal += pushed;
+            if (pushed < batchFrames) {
+                // Ring is full; return what was written without blocking in JNI.
+                break;
+            }
+        }
+
+        if ((++writeCounter_ % kTuneCheckWriteInterval) == 0) {
+            maybeTuneBufferOffCallback();
+        }
+
+        return framesWrittenTotal * kChannels;
+    }
+
+    int32_t getQueuedFrames() const {
+        return ring_.queuedFrames();
+    }
+
+    int32_t getSampleRate() const {
+        return sampleRate_;
+    }
+
+    int32_t getFramesPerBurst() const {
+        return framesPerBurst_;
+    }
+
+    int32_t getBufferSizeInFrames() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        return stream_ ? stream_->getBufferSizeInFrames() : 0;
+    }
+
+    int32_t getBufferCapacityInFrames() const {
+        return bufferCapacityInFrames_;
+    }
+
+    double getLatencyMillis() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return -1.0;
+        const auto result = stream_->calculateLatencyMillis();
+        if (!result || result.value() < 0.0) {
+            return -1.0;
+        }
+        return result.value();
+    }
+
+    int32_t getXRunCount() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return 0;
+        const auto result = stream_->getXRunCount();
+        return result ? result.value() : 0;
+    }
+
+    int64_t getRingUnderrunCount() const {
+        return ringUnderrunCount_.load(std::memory_order_relaxed);
+    }
+
+    bool isExclusive() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        return stream_ && stream_->getSharingMode() == oboe::SharingMode::Exclusive;
+    }
+
+    bool isAAudio() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        return stream_ && stream_->getAudioApi() == oboe::AudioApi::AAudio;
+    }
+
+    bool isLowLatency() {
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        return stream_ && stream_->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+    }
+
+    bool isDisconnected() {
+        if (disconnected_.load(std::memory_order_acquire)) {
+            return true;
+        }
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return true;
+        const oboe::StreamState state = stream_->getState();
+        return state == oboe::StreamState::Disconnected || state == oboe::StreamState::Closed;
+    }
+
+    // Real-time audio callback (Oboe thread). Lock-free and allocation-free.
+    oboe::DataCallbackResult onAudioReady(
+        oboe::AudioStream* /*oboeStream*/,
+        void* audioData,
+        int32_t numFrames) override {
+        auto* out = static_cast<int16_t*>(audioData);
+        if (!out || numFrames <= 0) {
+            return oboe::DataCallbackResult::Continue;
+        }
+
+        if (flushRequested_.exchange(false, std::memory_order_acq_rel)) {
+            ring_.drainToWriteCursor();
+            lastLeft_ = 0;
+            lastRight_ = 0;
+        }
+
+        const int32_t framesRead = ring_.readFrames(out, numFrames);
+        if (framesRead == numFrames) {
+            lastLeft_ = out[(numFrames - 1) * kChannels];
+            lastRight_ = out[(numFrames - 1) * kChannels + 1];
+            return oboe::DataCallbackResult::Continue;
+        }
+
+        // Partial or complete ring underrun: ramp down smoothly to zero to avoid pops.
+        ringUnderrunCount_.fetch_add(1, std::memory_order_relaxed);
+        if (framesRead > 0) {
+            lastLeft_ = out[(framesRead - 1) * kChannels];
+            lastRight_ = out[(framesRead - 1) * kChannels + 1];
+        }
+
+        const int32_t missingFrames = numFrames - framesRead;
+        if (lastLeft_ != 0 || lastRight_ != 0) {
+            const int32_t rampFrames = std::min(missingFrames, kUnderflowRampFrames);
+            for (int32_t i = 0; i < rampFrames; ++i) {
+                const float scale =
+                    static_cast<float>(rampFrames - 1 - i) / static_cast<float>(rampFrames);
+                const int32_t idx = (framesRead + i) * kChannels;
+                out[idx] = static_cast<int16_t>(static_cast<float>(lastLeft_) * scale);
+                out[idx + 1] = static_cast<int16_t>(static_cast<float>(lastRight_) * scale);
+            }
+            const int32_t lastIdx = (framesRead + rampFrames - 1) * kChannels;
+            lastLeft_ = out[lastIdx];
+            lastRight_ = out[lastIdx + 1];
+
+            const int32_t zeroFrames = missingFrames - rampFrames;
+            if (zeroFrames > 0) {
+                std::memset(
+                    out + ((framesRead + rampFrames) * kChannels),
+                    0,
+                    static_cast<size_t>(zeroFrames * kChannels) * sizeof(int16_t));
+            }
+        } else {
+            std::memset(
+                out + (framesRead * kChannels),
+                0,
+                static_cast<size_t>(missingFrames * kChannels) * sizeof(int16_t));
+        }
+
+        return oboe::DataCallbackResult::Continue;
+    }
+
+    void onErrorAfterClose(oboe::AudioStream* /*oboeStream*/, oboe::Result error) override {
+        LOGW("Oboe stream error after close (%s); marking disconnected for reopen",
+             oboe::convertToText(error));
+        disconnected_.store(true, std::memory_order_release);
+    }
+
+private:
+    int32_t computeClampedBufferFrames(int32_t bursts) const {
+        const int32_t desired = bursts * framesPerBurst_;
+        if (bufferCapacityInFrames_ > 0) {
+            return std::min(desired, bufferCapacityInFrames_);
+        }
+        return desired;
+    }
+
+    // Off-callback bounded latency tuner: +1 burst per xrun increase, capped at 4 bursts.
+    void maybeTuneBufferOffCallback() {
+        if (currentBufferBursts_ >= kMaxBufferBursts) return;
+
+        std::lock_guard<std::mutex> lock(streamMutex_);
+        if (!stream_) return;
+
+        const auto xrunResult = stream_->getXRunCount();
+        if (!xrunResult) return;
+
+        const int32_t xruns = xrunResult.value();
+        if (xruns > lastObservedXRunCount_) {
+            lastObservedXRunCount_ = xruns;
+            if (currentBufferBursts_ < kMaxBufferBursts) {
+                ++currentBufferBursts_;
+                const int32_t newTarget = computeClampedBufferFrames(currentBufferBursts_);
+                const auto res = stream_->setBufferSizeInFrames(newTarget);
+                if (res) {
+                    LOGI("Oboe latency tuner bumped buffer on xrun=%d -> %d bursts (%d frames)",
+                         xruns,
+                         currentBufferBursts_,
+                         res.value());
+                }
+            }
+        }
+    }
+
+    StereoSpscRingBuffer ring_;
+    std::mutex streamMutex_;
+    std::shared_ptr<oboe::AudioStream> stream_;
+
+    int32_t sampleRate_{0};
+    int32_t framesPerBurst_{192};
+    int32_t bufferCapacityInFrames_{0};
+    int32_t currentBufferBursts_{kInitialBufferBursts};
+    int32_t lastObservedXRunCount_{0};
+    uint32_t writeCounter_{0};
+
+    // Audio callback thread-only state.
+    int16_t lastLeft_{0};
+    int16_t lastRight_{0};
+
+    std::atomic<bool> disconnected_{false};
+    std::atomic<bool> flushRequested_{false};
+    std::atomic<int64_t> ringUnderrunCount_{0};
+};
+
+inline OboeAudioBridgeSink* fromHandle(jlong handle) {
+    return (handle == 0) ? nullptr : reinterpret_cast<OboeAudioBridgeSink*>(handle);
+}
+
+} // namespace
+
+extern "C" {
+
+JNIEXPORT jlong JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeOpen(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/) {
+    auto sink = std::make_unique<OboeAudioBridgeSink>();
+    if (!sink->open()) {
+        return 0;
+    }
+    return reinterpret_cast<jlong>(sink.release());
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeStart(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    if (!sink) return JNI_FALSE;
+    return sink->start() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeWrite(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handle,
+    jshortArray samples,
+    jint offset,
+    jint count) {
+    auto* sink = fromHandle(handle);
+    if (!sink) return 0;
+    return sink->writeSamplesFromJni(env, samples, offset, count);
+}
+
+JNIEXPORT jint JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetQueuedFrames(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return sink ? sink->getQueuedFrames() : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetSampleRate(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return sink ? sink->getSampleRate() : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetFramesPerBurst(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return sink ? sink->getFramesPerBurst() : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetBufferSizeInFrames(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return sink ? sink->getBufferSizeInFrames() : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetBufferCapacityInFrames(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return sink ? sink->getBufferCapacityInFrames() : 0;
+}
+
+JNIEXPORT jdouble JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetLatencyMillis(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return sink ? sink->getLatencyMillis() : -1.0;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetXRunCount(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return sink ? sink->getXRunCount() : 0;
+}
+
+JNIEXPORT jlong JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeGetRingUnderrunCount(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return sink ? sink->getRingUnderrunCount() : 0;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeIsExclusive(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return (sink && sink->isExclusive()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeIsAAudio(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return (sink && sink->isAAudio()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeIsLowLatency(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return (sink && sink->isLowLatency()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeIsDisconnected(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    return (!sink || sink->isDisconnected()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativePause(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    if (sink) sink->pause();
+}
+
+JNIEXPORT void JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeResume(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    if (sink) sink->resume();
+}
+
+JNIEXPORT void JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeFlush(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    if (sink) sink->flush();
+}
+
+JNIEXPORT void JNICALL
+Java_org_spotube_spotube_core_audiobridge_OboeNativeBridge_nativeClose(
+    JNIEnv* /*env*/,
+    jclass /*clazz*/,
+    jlong handle) {
+    auto* sink = fromHandle(handle);
+    if (!sink) return;
+    sink->close();
+    delete sink;
+}
+
+} // extern "C"
