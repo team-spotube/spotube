@@ -60,7 +60,7 @@ class PlaybackRecoveryService(
     private val audioPlayer: AudioPlayerInterface,
     private val networkMonitor: NetworkMonitor,
     private val invalidateStreamUrl: suspend (trackId: String) -> Unit,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
     private val settleDelay: Duration = 1500.milliseconds,
     private val retryDelays: List<Duration> = listOf(2.seconds, 4.seconds, 8.seconds, 15.seconds),
     private val healthyPlaybackDuration: Duration = 3.seconds,
@@ -115,29 +115,34 @@ class PlaybackRecoveryService(
     }
 
     fun retryNow() {
-        val currentState = _state.value
-        val canRetry = currentState is PlaybackRecoveryState.Failed ||
-            currentState is PlaybackRecoveryState.WaitingForNetwork ||
-            (audioPlayer.playerStateFlow.value == PlayerState.IDLE && pendingRecovery != null)
-        if (!canRetry) return
+        scope.launch {
+            val currentState = _state.value
+            val canRetry = currentState is PlaybackRecoveryState.Failed ||
+                currentState is PlaybackRecoveryState.WaitingForNetwork ||
+                (audioPlayer.playerStateFlow.value == PlayerState.IDLE && pendingRecovery != null)
+            if (!canRetry) return@launch
 
-        val target = pendingRecovery ?: buildPendingFromCurrent() ?: return
-        pendingRecovery = target
-        userPausedOrStopped = false
-        networkMonitor.refresh()
+            val target = pendingRecovery ?: buildPendingFromCurrent() ?: return@launch
+            pendingRecovery = target
+            userPausedOrStopped = false
+            networkMonitor.refresh()
 
-        cancelStallWatchdog()
-        cancelHealthyPlaybackWatcher()
-        failedWatcherJob?.cancel()
-        failedWatcherJob = null
-        recoveryJob?.cancel()
-        recoveryJob = scope.launch {
-            runImmediateAttempt(target)
+            cancelStallWatchdog()
+            cancelHealthyPlaybackWatcher()
+            failedWatcherJob?.cancel()
+            failedWatcherJob = null
+            recoveryJob?.cancel()
+            recoveryJob = scope.launch {
+                runImmediateAttempt(target)
+            }
         }
     }
 
     fun dismiss() {
-        cancelRecovery(clearPending = true)
+        _state.value = PlaybackRecoveryState.Idle
+        scope.launch {
+            cancelRecovery(clearPending = true)
+        }
     }
 
     fun dispose() {
@@ -731,7 +736,8 @@ class PlaybackRecoveryService(
                 return@coroutineScope ResumeResult.Error(errorDeferred.getCompleted())
             }
 
-            if (pending.resumePosition > 1.seconds) {
+            var needsSeek = pending.resumePosition > 1.seconds
+            if (needsSeek) {
                 val readyReached = waitForStateOrError(
                     errorDeferred = errorDeferred,
                     timeout = READY_TIMEOUT,
@@ -744,6 +750,7 @@ class PlaybackRecoveryService(
                 if (readyReached) {
                     try {
                         audioPlayer.seekTo(pending.resumePosition)
+                        needsSeek = false
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
@@ -760,7 +767,18 @@ class PlaybackRecoveryService(
             }
 
             when (audioPlayer.playerStateFlow.value) {
-                PlayerState.PLAYING -> ResumeResult.Success
+                PlayerState.PLAYING -> {
+                    if (needsSeek) {
+                        try {
+                            audioPlayer.seekTo(pending.resumePosition)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            return@coroutineScope ResumeResult.Error(e)
+                        }
+                    }
+                    ResumeResult.Success
+                }
                 PlayerState.BUFFERING -> {
                     val playingReached = waitForStateOrError(
                         errorDeferred = errorDeferred,
@@ -769,6 +787,15 @@ class PlaybackRecoveryService(
                     if (errorDeferred.isCompleted) {
                         ResumeResult.Error(errorDeferred.getCompleted())
                     } else if (playingReached) {
+                        if (needsSeek) {
+                            try {
+                                audioPlayer.seekTo(pending.resumePosition)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                return@coroutineScope ResumeResult.Error(e)
+                            }
+                        }
                         ResumeResult.Success
                     } else {
                         ResumeResult.Error(IllegalStateException("Playback stalled while buffering"))

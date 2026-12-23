@@ -27,7 +27,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -43,9 +43,9 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 private const val SHIMMER_DURATION_MILLIS = 1200
 
 @Composable
-private fun rememberBufferingShimmerProgress(label: String): Float {
+private fun rememberBufferingShimmerState(label: String): State<Float> {
     val transition = rememberInfiniteTransition(label = label)
-    val progress by transition.animateFloat(
+    return transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -54,7 +54,6 @@ private fun rememberBufferingShimmerProgress(label: String): Float {
         ),
         label = "bufferingShimmer"
     )
-    return progress
 }
 
 /**
@@ -79,7 +78,7 @@ fun PlayerSeekBar(
     val buffered = bufferedProgress.coerceIn(0f, 1f)
     val bufferedColor = AppTheme.colors.onSurfaceVariant
     val highlightColor = AppTheme.colors.primary
-    val shimmer = rememberBufferingShimmerProgress("playerSeekShimmer")
+    val shimmerState = if (isBuffering) rememberBufferingShimmerState("playerSeekShimmer") else null
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         MillenniumSlider(
@@ -116,6 +115,7 @@ fun PlayerSeekBar(
             }
 
             if (isBuffering && overlayStartX < trackRight) {
+                val shimmer = shimmerState?.value ?: 0f
                 val bandWidth = trackWidth * 0.35f
                 val travel = trackWidth + bandWidth
                 val bandStart = trackLeft - bandWidth + travel * shimmer
@@ -163,7 +163,7 @@ fun PlayerLinearProgressBar(
     val trackColor = AppTheme.colors.surfaceVariant
     val bufferedColor = AppTheme.colors.onSurfaceVariant
     val playedColor = AppTheme.colors.primary
-    val shimmer = rememberBufferingShimmerProgress("playerLinearShimmer")
+    val shimmerState = if (isBuffering) rememberBufferingShimmerState("playerLinearShimmer") else null
 
     Canvas(modifier = modifier) {
         if (size.width <= 0f || size.height <= 0f) return@Canvas
@@ -188,6 +188,7 @@ fun PlayerLinearProgressBar(
             )
         }
         if (isBuffering) {
+            val shimmer = shimmerState?.value ?: 0f
             val bandWidth = size.width * 0.35f
             val travel = size.width + bandWidth
             val bandStart = -bandWidth + travel * shimmer

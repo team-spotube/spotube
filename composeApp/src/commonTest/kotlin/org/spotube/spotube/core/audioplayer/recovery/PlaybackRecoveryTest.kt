@@ -635,6 +635,54 @@ class PlaybackRecoveryTest {
         assertEquals(PlaybackRecoveryState.Idle, service.state.value)
     }
 
+    @Test
+    fun slowInitialBufferingStillSeeksToSavedPositionWhenPlayingStarts() = runTest {
+        val player = FakeRecoveryAudioPlayer()
+        val network = FakeNetworkMonitor(NetworkStatus.Online)
+        val track = mediaItem(title = "Slow Buffer Song", url = "http://127.0.0.1:8080/stream/track-slow-buf")
+
+        player.setPlaylist(listOf(track))
+        player.setCurrentItem(track)
+        player.setPlayerState(PlayerState.PLAYING)
+        player.setPosition(65.seconds)
+
+        // jumpTo enters BUFFERING instead of immediately PLAYING
+        player.onJumpTo = { index, _ ->
+            player.setCurrentItem(player.playlistFlow.value[index])
+            player.setPlayerState(PlayerState.BUFFERING)
+        }
+
+        val service = PlaybackRecoveryService(
+            audioPlayer = player,
+            networkMonitor = network,
+            invalidateStreamUrl = {},
+            scope = backgroundScope,
+            retryDelays = listOf(1.seconds),
+        )
+        runCurrent()
+
+        player.emitError(RuntimeException("Transient drop"))
+        runCurrent()
+
+        // Attempt 1 starts at 1s -> player is BUFFERING
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        assertEquals(listOf(0 to true), player.jumpToCalls)
+        assertTrue(player.seekCalls.isEmpty())
+
+        // Buffering takes 6s (> READY_TIMEOUT of 5s) before reaching PLAYING
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        player.setPlayerState(PlayerState.PLAYING)
+        runCurrent()
+
+        // Finish remaining healthyPlaybackDuration -> must seek to 65s and reach Idle
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        assertEquals(listOf(65.seconds), player.seekCalls)
+        assertEquals(PlaybackRecoveryState.Idle, service.state.value)
+    }
+
     private fun mediaItem(title: String, url: String) = MediaItem(
         title = title,
         artist = "Artist",

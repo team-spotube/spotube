@@ -50,7 +50,19 @@ class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
         }
 
         override fun onLost(network: Network) {
-            _status.value = evaluateNetwork(emitChange = true)
+            val cm = connectivityManager
+            val active = cm?.activeNetwork
+            if (active == null || active == network) {
+                synchronized(lock) {
+                    if (lastValidatedNetwork == null || lastValidatedNetwork == network) {
+                        lastValidated = false
+                        lastValidatedNetwork = null
+                    }
+                }
+                _status.value = NetworkStatus.Offline
+            } else {
+                _status.value = evaluateNetwork(active, emitChange = true)
+            }
         }
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {

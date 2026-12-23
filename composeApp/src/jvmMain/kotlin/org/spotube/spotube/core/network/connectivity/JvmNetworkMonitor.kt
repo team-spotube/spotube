@@ -125,11 +125,11 @@ class JvmNetworkMonitor : NetworkMonitor {
         val addresses = mutableSetOf<String>()
         while (interfaces.hasMoreElements()) {
             val iface = interfaces.nextElement()
-            if (iface.isUp && !iface.isLoopback && !iface.isPointToPoint) {
+            if (iface.isUp && !iface.isLoopback) {
                 val inetAddresses = iface.inetAddresses
                 while (inetAddresses.hasMoreElements()) {
                     val addr = inetAddresses.nextElement()
-                    if (!addr.isLoopbackAddress) {
+                    if (!addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
                         addr.hostAddress?.let { addresses += it }
                     }
                 }
@@ -142,14 +142,31 @@ class JvmNetworkMonitor : NetworkMonitor {
         val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching false
         while (interfaces.hasMoreElements()) {
             val iface = interfaces.nextElement()
-            if (iface.isUp && !iface.isLoopback && !iface.isPointToPoint && iface.inetAddresses.hasMoreElements()) {
-                return@runCatching true
+            if (iface.isUp && !iface.isLoopback) {
+                val inetAddresses = iface.inetAddresses
+                while (inetAddresses.hasMoreElements()) {
+                    val addr = inetAddresses.nextElement()
+                    if (!addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
+                        return@runCatching true
+                    }
+                }
             }
         }
         false
     }.getOrDefault(true)
 
+    private fun hasConfiguredHttpProxy(): Boolean {
+        val propProxy = !System.getProperty("https.proxyHost").isNullOrBlank() ||
+            !System.getProperty("http.proxyHost").isNullOrBlank()
+        val envProxy = !System.getenv("HTTPS_PROXY").isNullOrBlank() ||
+            !System.getenv("https_proxy").isNullOrBlank() ||
+            !System.getenv("HTTP_PROXY").isNullOrBlank() ||
+            !System.getenv("http_proxy").isNullOrBlank()
+        return propProxy || envProxy
+    }
+
     private fun probeConnectivity(): Boolean {
+        if (hasConfiguredHttpProxy()) return true
         for ((host, port) in PROBE_TARGETS) {
             val connected = runCatching {
                 Socket().use { socket ->
@@ -167,6 +184,7 @@ class JvmNetworkMonitor : NetworkMonitor {
         private val PROBE_TARGETS = listOf(
             "1.1.1.1" to 443,
             "8.8.8.8" to 53,
+            "connectivitycheck.gstatic.com" to 443,
         )
     }
 }

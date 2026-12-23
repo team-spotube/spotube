@@ -379,15 +379,17 @@ internal class StreamProxy(
                     return
                 }
                 logger.w(failure) { "Failed to fetch upstream stream for track $trackId" }
-                if (isCachingEnabled()) {
+                if (isCachingEnabled() && !call.response.isCommitted) {
                     val cachedEntry = cacheManager.findCachedEntry(trackId)
                     if (cachedEntry != null) {
                         val (filePath, entry) = cachedEntry
                         logger.d { "Falling back to cache for track $trackId after upstream network failure" }
-                        when (requestMethod) {
-                            HttpMethod.Head -> cacheManager.serveCacheHead(call, entry)
-                            HttpMethod.Get -> cacheManager.serveCacheGet(call, filePath, entry)
-                            else -> call.respond(HttpStatusCode.MethodNotAllowed)
+                        runCatching {
+                            when (requestMethod) {
+                                HttpMethod.Head -> cacheManager.serveCacheHead(call, entry)
+                                HttpMethod.Get -> cacheManager.serveCacheGet(call, filePath, entry)
+                                else -> call.respond(HttpStatusCode.MethodNotAllowed)
+                            }
                         }
                         return
                     }
