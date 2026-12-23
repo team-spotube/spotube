@@ -382,8 +382,57 @@ class PlaylistViewModel(
                     _tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
+                is TrackOptionsAction.RemoveFromPlaylist -> {
+                    removeTrackFromPlaylist(track.id)
+                }
             }
         }
+    }
+
+    fun removeTrackFromPlaylist(trackId: String) {
+        val data = _state.value as? PlaylistScreenState.Data ?: return
+        val ownerId = data.playlist?.owner?.id
+        val userId = _currentUserId.value
+        if (userId == null || ownerId != userId) return
+        viewModelScope.launch {
+            runCatching {
+                libraryRepository.removeTracksFromPlaylist(playlistId, listOf(trackId))
+            }.onSuccess {
+                repository.invalidateCaches()
+                _state.update { state ->
+                    when (state) {
+                        is PlaylistScreenState.Data.Loaded -> {
+                            val remaining = state.tracks.filterNot { it.id == trackId }
+                            val removedCount = state.tracks.size - remaining.size
+                            state.copy(
+                                tracks = remaining,
+                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount)
+                            )
+                        }
+                        is PlaylistScreenState.Data.LoadingMore -> {
+                            val remaining = state.tracks.filterNot { it.id == trackId }
+                            val removedCount = state.tracks.size - remaining.size
+                            state.copy(
+                                tracks = remaining,
+                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount)
+                            )
+                        }
+                        else -> state
+                    }
+                }
+            }.onFailure { e ->
+                logger.e(e) { "Failed to remove track from playlist" }
+            }
+        }
+    }
+
+    private fun adjustOffsetPagination(
+        pagination: PaginationStrategy?,
+        removedCount: Int
+    ): PaginationStrategy? = when {
+        removedCount > 0 && pagination is PaginationStrategy.Offset && pagination.offset > 0 ->
+            pagination.copy(offset = (pagination.offset - removedCount).coerceAtLeast(0))
+        else -> pagination
     }
 
     fun addTracksToPlaylist(playlistId: String) {

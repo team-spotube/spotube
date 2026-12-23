@@ -90,6 +90,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private var positionPollingJob: Job? = null
     private var lastReportedError: String? = null
     private var completionHandledForUrl: String? = null
+    private var lastObservedDisconnectCount = 0L
+
+    @Volatile
+    var lastOutputDisconnectAtMs: Long = 0L
+        private set
 
     private val _playerState = MutableStateFlow(PlayerState.IDLE)
     private val _currentMediaItem = MutableStateFlow<MediaItem?>(null)
@@ -605,6 +610,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     /** Devices as the Rust engine (cpal) lists them (WASAPI endpoints, Core Audio devices, ALSA PCMs). */
     private fun refreshOutputs() {
         if (disposed) return
+        lock.withLock {
+            if (!disposed) {
+                observeOutputDisconnectLocked(engine.snapshot().outputDisconnectCount.toLong())
+            }
+        }
         val devices = runCatching { engine.outputDevices() }.getOrNull().orEmpty()
             .map {
                 AudioOutput(
@@ -683,8 +693,36 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
+    internal fun wasOutputRecentlyDisconnected(windowMs: Long): Boolean {
+        if (windowMs <= 0L) return false
+        lock.withLock {
+            if (!disposed) {
+                observeOutputDisconnectLocked(engine.snapshot().outputDisconnectCount.toLong())
+            }
+            val at = lastOutputDisconnectAtMs
+            return at > 0L && (System.currentTimeMillis() - at) in 0L..windowMs
+        }
+    }
+
+    private fun observeOutputDisconnectLocked(disconnectCount: Long): Boolean {
+        if (disconnectCount > lastObservedDisconnectCount) {
+            lastObservedDisconnectCount = disconnectCount
+            lastOutputDisconnectAtMs = System.currentTimeMillis()
+            if (_playerState.value == PlayerState.PLAYING || _playerState.value == PlayerState.BUFFERING) {
+                logger.i { "Audio output disconnected while playing; pausing playback" }
+                engine.pause()
+                _playerState.tryEmit(PlayerState.PAUSED)
+                return true
+            }
+        }
+        return false
+    }
+
     private fun pollEngineLocked() {
         val snap = engine.snapshot()
+        if (observeOutputDisconnectLocked(snap.outputDisconnectCount.toLong())) {
+            return
+        }
         snap.error?.let { message ->
             if (message != lastReportedError) {
                 lastReportedError = message

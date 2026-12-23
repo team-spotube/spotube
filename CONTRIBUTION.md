@@ -44,7 +44,7 @@ If you then still feel the need to ask a question and need clarification, we rec
 
 - Open an [Discussion](https://github.com/team-spotube/spotube/discussions/new) with the question label.
 - Provide as much context as you can about what you're running into.
-- Provide project and platform versions (flutter, dart, pub, linux etc..), depending on what seems relevant.
+- Provide project and platform versions (Kotlin, Gradle, JDK, OS, etc.), depending on what seems relevant.
 
 We will then take care of the issue as soon as possible.
 
@@ -115,52 +115,47 @@ Enhancement suggestions are tracked as [GitHub issues](https://github.com/team-s
 
 ### Your First Code Contribution
 
-<!-- Download -->
+Spotube is a Kotlin Multiplatform app built with Compose Multiplatform and Gradle.
 
 Do the following:
 
-- Install [Dart](https://dart.dev/get-dart) and [fvm](https://fvm.app/documentation/getting-started/installation)
-- Install Development dependencies in linux
-  - Debian (>=12/Bookworm)/Ubuntu
-    ```bash
-    $ apt-get install mpv libmpv-dev libappindicator3-1 gir1.2-appindicator3-0.1 libappindicator3-dev libsecret-1-0 libjsoncpp25 libsecret-1-dev libjsoncpp-dev libnotify-bin libnotify-dev avahi-daemon avahi-discover avahi-utils libnss-mdns mdns-scan libwebkit2gtk-4.1-0 libwebkit2gtk-4.1-dev libsoup-3.0-0 libsoup-3.0-dev
-    ```
-    - Use `libjsoncpp1` instead of `libjsoncpp25` (for Ubuntu < 22.04)
-  - Arch/Manjaro
-    ```bash
-    yay -S mpv libappindicator-gtk3 libsecret jsoncpp libnotify avahi nss-mdns mdns-scan webkit2gtk-4.1 libsoup3
-    ```
-  - Fedora
-    ```bash
-    dnf install mpv mpv-devel libappindicator-gtk3 libappindicator-gtk3-devel libsecret libsecret-devel jsoncpp jsoncpp-devel libnotify libnotify-devel avahi mdns-scan nss-mdns webkit2gtk4.1 webkit2gtk4.1-devel libsoup3 libsoup3-devel
-    ```
-- Clone the Repo
-- Create a `.env` in root of the project following the `.env.example` template
-- Now run the following to bootstrap the project
+- Install **JDK 21** to run Gradle (the Gradle daemon JDK and GraalVM are provisioned automatically by the build).
+- Install the **Rust** toolchain (`rustup` + `cargo`). The desktop audio engine in `composeApp/src/commonMain/rust/` is built through [Gobley](https://gobley.dev).
+- Install the **Android SDK** only if you want to build or run the Android app.
+- Build and publish [ComposeNativeWebview](https://github.com/kdroidFilter/ComposeNativeWebview) to `mavenLocal` if it is not available from Maven Central: clone it at the commit pinned as `COMPOSE_WEBVIEW_COMMIT` in `.github/workflows/spotube-release-binary.yml` and run `./gradlew publishToMavenLocal` inside that repository.
+- Install the Linux development and runtime libraries (see the "Building from source" section of [README.md](README.md#building-from-source) for the exact package lists):
+  - Debian/Ubuntu: `sudo apt-get install libasound2-dev pkg-config` for building, plus `sudo apt-get install libwebkit2gtk-4.1-0 libgtk-3-0 libasound2 libgl1 libxtst6 libxi6 libxrender1` for running.
+  - Fedora: `sudo dnf install alsa-lib-devel pkgconf-pkg-config` for building, plus `sudo dnf install webkit2gtk4.1 gtk3 alsa-lib mesa-libGL libXtst libXi libXrender` for running.
+  - Arch/Manjaro: `sudo pacman -S alsa-lib pkgconf` for building, plus `sudo pacman -S webkit2gtk-4.1 gtk3 alsa-lib libglvnd libxtst libxi libxrender` for running.
+- Clone the repository (use the Gradle wrapper `./gradlew`, never a system Gradle installation).
+- To run the desktop app from the project root:
   ```bash
-  fvm flutter pub get && fvm dart run build_runner build --delete-conflicting-outputs
+  ./gradlew :composeApp:run
   ```
-- Finally run these following commands in the root of the project to start the Spotube Locally
+- To build an Android debug APK:
   ```bash
-  fvm flutter run -d <window|macos|linux|(<android-device-id>)>
+  ./gradlew :composeApp:assembleStableDebug
   ```
+  > Use `./gradlew :composeApp:assembleNightlyDebug` for the nightly channel.
+- To verify your changes before submitting:
+  ```bash
+  ./gradlew :composeApp:check
+  ```
+  Focused tests are also available, e.g. `./gradlew :composeApp:jvmTest` or `cargo test audio_engine --lib` in `composeApp/` for the Rust audio engine.
 
 Do debugging/testing/build etc then submit to us with PR against the development branch (dev) & we'll review your code
 
 
 ### Submit Translations
 
-Make sure you're familiar with [Flutter localization](https://docs.flutter.dev/ui/accessibility-and-localization/internationalization). Then, you can start translating the app by following these steps:
+Translations are stored as Compose Multiplatform string resources under `composeApp/src/commonMain/composeResources/`, one directory per locale (`values/strings.xml` is the English reference, and locales use `values-<language>/strings.xml`, e.g. `values-de/strings.xml`, `values-pt/strings.xml`, `values-zh-rTW/strings.xml`). Then, you can start translating the app by following these steps:
 
 - Do all the steps in [Your First Code Contribution](#your-first-code-contribution)
-- Make sure application starts in debug mode
-- Now, in `lib/l10n/app_<2-letter code of your language>.arb` (create if not exists) add necessary translations  
-  > (You can follow the `lib/l10n/app_en.arb` for reference)
-- If you're adding missing translations, you can check the `/untranslated_messages.json` file to see which messages are missing in your native locale
-- If you added entirely new translations:
-  - Add `const Locale('<2-letter language code>', '<2-letter ISO country code>')` in `lib/l10n/l10n.dart`'s `static final all = [...]` variable
-  - Uncomment the Map entry of your locale from `lib/collections/language_codes.dart`'s `static final Map isoLangs = {` variable
-- Now restart (hot restart if running already) the app in debug mode & go to "Settings" > "Language" & see if your locale shows up
-- If it does, select it & see if the app is translated properly
+- Make sure the application starts in debug mode
+- In `composeApp/src/commonMain/composeResources/values-<language>/strings.xml` (create the directory and file if they don't exist) add the missing translations
+  > Use `composeApp/src/commonMain/composeResources/values/strings.xml` as the reference for all keys
+- Keep the `<string name="...">` keys identical to the English file; only translate the values (and keep placeholders such as `%1$s`/`%d` intact)
+- When adding UI code, never hardcode user-facing strings: add the English key to `values/strings.xml` and use it via `stringResource(Res.string.xxx)` inside composables or `getString(Res.string.xxx)` from `org.spotube.spotube.core.i18n` outside composables
+- Restart the app and check the translated strings appear correctly for that locale under "Settings" > "Language"
 - Now git commit the changes & push
 - Finally, submit a PR against the development branch (dev) & we'll review your code

@@ -67,6 +67,8 @@ data class UserSettings(
     val cacheSizeLimitMB: Long = -1L,
     val enableEndlessPlayback: Boolean = true,
     val playbackProxyServerPort: Int = 14769,
+    /** Saved player volume (0..1), restored and persisted by `VolumePersistenceService`. */
+    val playerVolume: Float = 1f,
     /** Applied to this device's own output by `EqualizerService`. */
     val equalizer: EqualizerSettings = EqualizerSettings(),
     /** Seconds the end of a track overlaps the next (`CrossfadeService`); 0 is off. */

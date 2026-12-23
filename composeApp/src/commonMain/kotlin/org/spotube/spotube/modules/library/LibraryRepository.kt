@@ -354,4 +354,15 @@ class LibraryRepository(
             playlistCache.invalidateAll()
         }
     }
+
+    suspend fun removeTracksFromPlaylist(playlistId: String, trackIds: List<String>) {
+        authPlugin?.let { plugin ->
+            pluginManager.withScope {
+                plugin.use {
+                    metadataPlaylistAPI.removeTracksFromPlaylist(playlistId, trackIds)
+                }
+            }
+            playlistCache.invalidateAll()
+        }
+    }
 }

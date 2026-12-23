@@ -18,6 +18,11 @@
 package org.spotube.spotube.core.share
 
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import uniffi.compose_app.clipboardSetText
 import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -25,18 +30,22 @@ import java.util.concurrent.TimeUnit
 
 class JvmShareService : ShareService {
     private val logger = Logger.withTag("JvmShareService")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun share(url: String, title: String) {
-        if (!GraphicsEnvironment.isHeadless()) {
-            val copied = runCatching {
-                Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(url), null)
-                true
-            }.getOrDefault(false)
-            if (copied) return
-        }
+        scope.launch {
+            val copiedViaRust = runCatching { clipboardSetText(url) }.getOrDefault(false)
+            if (copiedViaRust) return@launch
 
-        // Nucleus runs with headless AWT (Tao/Wry); run native OS clipboard tools off the UI thread.
-        Thread({
+            if (!GraphicsEnvironment.isHeadless()) {
+                val copiedViaAwt = runCatching {
+                    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(url), null)
+                    true
+                }.getOrDefault(false)
+                if (copiedViaAwt) return@launch
+            }
+
+            // Fallback when native clipboard fails (e.g. headless display server): invoke OS CLI tools.
             val os = System.getProperty("os.name").orEmpty().lowercase()
             val commands: List<List<String>> = when {
                 os.contains("mac") -> listOf(listOf("pbcopy"))
@@ -56,12 +65,9 @@ class JvmShareService : ShareService {
                     process.outputStream.use { it.write(url.toByteArray(Charsets.UTF_8)) }
                     process.waitFor(2, TimeUnit.SECONDS) && process.exitValue() == 0
                 }.getOrDefault(false)
-                if (ok) return@Thread
+                if (ok) return@launch
             }
             logger.w { "Unable to copy share URL to clipboard on this desktop environment" }
-        }, "spotube-clipboard").apply {
-            isDaemon = true
-            start()
         }
     }
 }

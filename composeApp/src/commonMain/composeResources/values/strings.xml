@@ -555,6 +555,7 @@
     </plurals>
     <string name="plugin_install_sheet_subtitle">Add a plugin from a link or a file on your device.</string>
     <string name="plugin_install_file_hint">Pick a .smplug file from your device</string>
+    <string name="plugin_install_file_picker_error">Failed to open file picker</string>
     <string name="plugin_install_or">or</string>
     <string name="plugin_info_dialog_title">Plugin details</string>
     <string name="plugin_install_section_title">Install a Plugin</string>
@@ -1148,6 +1149,7 @@
     <string name="track_options_remove_from_favorites">Remove from favorites</string>
     <string name="track_options_save_as_favorite">Save as favorite</string>
     <string name="track_options_add_to_playlist">Add to playlist</string>
+    <string name="track_options_remove_from_playlist">Remove from playlist</string>
     <string name="track_options_download">Download</string>
     <string name="track_options_share">Share</string>
 
@@ -1196,7 +1198,7 @@
     <string name="downloads_error_video_only">Only a video is available for this track, so it wasn't downloaded</string>
 
     <!-- Saved tracks -->
-    <string name="saved_tracks_title">Saved Tracks</string>
+    <string name="saved_tracks_title">Liked Tracks</string>
     <string name="saved_tracks_owner_you">You</string>
 
     <!-- Artist -->
@@ -1219,8 +1221,8 @@
     <!-- Player -->
     <string name="player_like_content_description">Like</string>
     <string name="player_unlike_content_description">Unlike</string>
-    <string name="player_fallback_title">No-op track title</string>
-    <string name="player_fallback_artists">No-op artists</string>
+    <string name="player_fallback_title">Nothing playing</string>
+    <string name="player_fallback_artists">Unknown artist</string>
     <string name="player_unknown_album">Unknown Album</string>
     <string name="player_seek_label">Seek</string>
     <string name="player_volume_label">Volume</string>

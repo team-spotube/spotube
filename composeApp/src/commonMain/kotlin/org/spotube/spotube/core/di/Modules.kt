@@ -368,6 +368,7 @@ val sharedModules = module {
 
     single { DiscordRpcService(get(), get()) } withOptions { createdAtStart() }
     single { org.spotube.spotube.core.audioplayer.equalizer.EqualizerService(get(), get(), get()) } withOptions { createdAtStart() }
+    single { org.spotube.spotube.core.audioplayer.VolumePersistenceService(get(), get()) } withOptions { createdAtStart() }
     single { org.spotube.spotube.core.audioplayer.output.AudioOutputService(get(), get()) } withOptions { createdAtStart() }
     single {
         org.spotube.spotube.core.audioplayer.TrackPreloader(

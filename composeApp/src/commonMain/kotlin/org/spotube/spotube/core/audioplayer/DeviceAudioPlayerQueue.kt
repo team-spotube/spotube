@@ -776,11 +776,24 @@ class DeviceAudioPlayerQueue(
         } ?: 0
         val normalizedCurrentIndex = currentIndex.coerceIn(0, queueEntries.lastIndex)
 
-        logger.d { "Persisting queue state: ${queueEntries.size} entries, currentIndex=$currentIndex (normalized: $normalizedCurrentIndex)" }
+        val (persistedEntries, persistedCurrentIndex) = if (queueEntries.size <= MAX_PERSISTED_QUEUE_ENTRIES) {
+            queueEntries to normalizedCurrentIndex
+        } else {
+            val halfWindow = MAX_PERSISTED_QUEUE_ENTRIES / 2
+            val maxStart = queueEntries.size - MAX_PERSISTED_QUEUE_ENTRIES
+            val start = (normalizedCurrentIndex - halfWindow).coerceIn(0, maxStart)
+            val end = start + MAX_PERSISTED_QUEUE_ENTRIES
+            queueEntries.subList(start, end).toList() to (normalizedCurrentIndex - start)
+        }
+
+        logger.d {
+            "Persisting queue state: ${persistedEntries.size}/${queueEntries.size} entries, " +
+                "currentIndex=$currentIndex (persisted: $persistedCurrentIndex)"
+        }
         repository.saveState(
             PersistedQueueState(
-                entries = queueEntries,
-                currentIndex = normalizedCurrentIndex,
+                entries = persistedEntries,
+                currentIndex = persistedCurrentIndex,
                 currentCollectionEntry = currentCollectionEntryState.value,
                 collectionHistory = collectionHistoryState.value)
         )
@@ -857,5 +870,6 @@ class DeviceAudioPlayerQueue(
         const val LAZY_LOOKAHEAD_THRESHOLD = 10
         const val LAZY_BATCH_SIZE = 20
         private const val PERSIST_DEBOUNCE_MS = 400L
+        private const val MAX_PERSISTED_QUEUE_ENTRIES = 400
     }
 }

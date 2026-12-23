@@ -57,6 +57,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
@@ -87,6 +90,12 @@ fun LyricsScreen(
     val uiState by viewModel.uiState.collectAsState()
     val colors = MillenniumTheme.colors
     var showOptions by remember { mutableStateOf(false) }
+    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = backState,
+        isBackEnabled = onClose != null,
+        onBackCompleted = { onClose?.invoke() }
+    )
 
     if (showOptions) {
         LyricsOptionsSheet(
@@ -117,23 +126,25 @@ fun LyricsScreen(
         }
 
         Column(Modifier.fillMaxSize()) {
-            if (onClose != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MillenniumIconButton(
-                        onClick = onClose,
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxArrowDown4,
-                            contentDescription = stringResource(Res.string.common_close)
-                        )
+            // Always draw the app bar: on desktop it carries the window controls, which must stay
+            // available over full-screen lyrics (including the compact in-window overlay).
+            ApplicationMainBar(
+                transparent = true,
+                backButton = onClose == null,
+                title = {
+                    if (onClose != null) {
+                        MillenniumIconButton(
+                            onClick = onClose,
+                            style = MillenniumIconButtonStyle.Quiet
+                        ) {
+                            AppIcon(
+                                imageVector = Iconsax.IconsaxArrowDown4,
+                                contentDescription = stringResource(Res.string.common_close)
+                            )
+                        }
                     }
+                },
+                actions = {
                     MillenniumIconButton(
                         onClick = { showOptions = true },
                         style = MillenniumIconButtonStyle.Quiet
@@ -144,22 +155,7 @@ fun LyricsScreen(
                         )
                     }
                 }
-            } else {
-                ApplicationMainBar(
-                    transparent = true,
-                    actions = {
-                        MillenniumIconButton(
-                            onClick = { showOptions = true },
-                            style = MillenniumIconButtonStyle.Quiet
-                        ) {
-                            AppIcon(
-                                imageVector = Iconsax.IconsaxSetting2,
-                                contentDescription = stringResource(Res.string.lyrics_options)
-                            )
-                        }
-                    }
-                )
-            }
+            )
 
             if (isWide) {
                 Row(

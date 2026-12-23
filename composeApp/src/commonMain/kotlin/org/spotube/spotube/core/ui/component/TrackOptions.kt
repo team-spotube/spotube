@@ -81,6 +81,7 @@ sealed interface TrackOptionsAction {
     data object RemoveFromQueue : TrackOptionsAction
     data object ToggleFavorite : TrackOptionsAction
     data object AddToPlaylist : TrackOptionsAction
+    data object RemoveFromPlaylist : TrackOptionsAction
     data object Download : TrackOptionsAction
     data object ToggleBlacklist : TrackOptionsAction
     data object Share : TrackOptionsAction
@@ -90,7 +91,8 @@ data class TrackOptionsState(
     val isInQueue: Boolean = false,
     val isCurrentlyPlaying: Boolean = false,
     val isFavorite: Boolean = false,
-    val isBlacklisted: Boolean = false)
+    val isBlacklisted: Boolean = false,
+    val canRemoveFromPlaylist: Boolean = false)
 
 data class TrackOptionsContext(
     val currentTrackId: String? = null,
@@ -331,6 +333,14 @@ internal fun buildTrackMenuItems(
             icon = Iconsax.IconsaxMusicPlaylist,
             label = stringResource(Res.string.track_options_add_to_playlist),
             onClick = { onAction(TrackOptionsAction.AddToPlaylist) }))
+
+    if (state.canRemoveFromPlaylist) {
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxMusicSquareRemove,
+                label = stringResource(Res.string.track_options_remove_from_playlist),
+                onClick = { onAction(TrackOptionsAction.RemoveFromPlaylist) }))
+    }
 
     add(
         AdaptiveMenuItem(

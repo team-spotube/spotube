@@ -27,6 +27,10 @@ ureq = "3.6.0"
 aac-decoder-symphonia = "0.0.2"
 url = "2.5.7"
 roxmltree = "0.21.2"
+arboard = { version = "3", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

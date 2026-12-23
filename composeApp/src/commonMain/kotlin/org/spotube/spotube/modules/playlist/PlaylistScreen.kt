@@ -189,7 +189,9 @@ fun PlaylistScreen(
         onArtistClick = { navigationCommands.navigateTo(Routes.Artist(it.id)) },
         onAlbumClick = { navigationCommands.navigateTo(Routes.Album(it.id)) },
         onTrackOptionsAction = viewModel::handleTrackOptionsAction,
-        trackOptionsState = trackOptionsContext::stateFor,
+        trackOptionsState = { track ->
+            trackOptionsContext.stateFor(track).copy(canRemoveFromPlaylist = isOwner)
+        },
         onBulkDownload = viewModel::downloadTracks,
         onBulkAddToQueue = viewModel::addTracksToQueue,
         onBulkPlayNext = viewModel::playTracksNext,

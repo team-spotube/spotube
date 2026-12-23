@@ -50,6 +50,7 @@ pub struct AudioEngineSnapshot {
     pub position_ms: i64,
     pub duration_ms: i64,
     pub error: Option<String>,
+    pub output_disconnect_count: u64,
 }
 
 #[derive(uniffi::Record, Clone, Debug)]
@@ -260,6 +261,7 @@ pub(crate) struct Shared {
     current_output: Mutex<Option<String>>,
     next_stream_id: AtomicU64,
     failed_stream_id: AtomicU64,
+    output_disconnect_count: AtomicU64,
 }
 
 fn store_f32(atomic: &AtomicU32, value: f32) {
@@ -294,6 +296,7 @@ impl Shared {
             current_output: Mutex::new(None),
             next_stream_id: AtomicU64::new(1),
             failed_stream_id: AtomicU64::new(0),
+            output_disconnect_count: AtomicU64::new(0),
         }
     }
 
@@ -314,7 +317,9 @@ impl Shared {
     }
 
     pub(crate) fn report_stream_error(&self, stream_id: u64) {
-        self.failed_stream_id.store(stream_id, Ordering::Release);
+        if self.failed_stream_id.swap(stream_id, Ordering::AcqRel) != stream_id {
+            self.output_disconnect_count.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     pub(crate) fn has_stream_failed(&self, stream_id: u64) -> bool {
@@ -1239,6 +1244,7 @@ impl RustAudioEngine {
             position_ms: mixer.main.position_ms.max(0.0).round() as i64,
             duration_ms: mixer.main.duration_ms as i64,
             error: status.main_error.clone(),
+            output_disconnect_count: self.shared.output_disconnect_count.load(Ordering::Relaxed),
         }
     }
 
