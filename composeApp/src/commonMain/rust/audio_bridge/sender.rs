@@ -34,6 +34,7 @@ pub(crate) struct SenderSharedState {
     pub audio_packets_sent: AtomicU64,
     pub silent_pcm_packets_sent: AtomicU64,
     pub keepalives_sent: AtomicU64,
+    pub ping_echoes_sent: AtomicU64,
     pub capture_callbacks: AtomicU64,
     pub capture_timeouts: AtomicU64,
     pub capture_silent_flags: AtomicU64,
@@ -54,6 +55,7 @@ impl SenderSharedState {
             audio_packets_sent: AtomicU64::new(0),
             silent_pcm_packets_sent: AtomicU64::new(0),
             keepalives_sent: AtomicU64::new(0),
+            ping_echoes_sent: AtomicU64::new(0),
             capture_callbacks: AtomicU64::new(0),
             capture_timeouts: AtomicU64::new(0),
             capture_silent_flags: AtomicU64::new(0),
@@ -72,6 +74,7 @@ impl SenderSharedState {
         self.audio_packets_sent.store(0, Ordering::Relaxed);
         self.silent_pcm_packets_sent.store(0, Ordering::Relaxed);
         self.keepalives_sent.store(0, Ordering::Relaxed);
+        self.ping_echoes_sent.store(0, Ordering::Relaxed);
         self.capture_callbacks.store(0, Ordering::Relaxed);
         self.capture_timeouts.store(0, Ordering::Relaxed);
         self.capture_silent_flags.store(0, Ordering::Relaxed);
@@ -110,13 +113,14 @@ impl SenderSharedState {
         let aud = self.audio_packets_sent.load(Ordering::Relaxed);
         let sil_pcm = self.silent_pcm_packets_sent.load(Ordering::Relaxed);
         let ka = self.keepalives_sent.load(Ordering::Relaxed);
+        let ping = self.ping_echoes_sent.load(Ordering::Relaxed);
         let cb = self.capture_callbacks.load(Ordering::Relaxed);
         let to = self.capture_timeouts.load(Ordering::Relaxed);
         let flag_sil = self.capture_silent_flags.load(Ordering::Relaxed);
         let peak = self.recent_peak_i16.load(Ordering::Relaxed);
         let max_peak = self.max_peak_i16.load(Ordering::Relaxed);
         let diagnostics = Some(format!(
-            "dev='{dev}' mode={mode} ready={ready} pkts={pkts}(aud={aud},silPcm={sil_pcm},ka={ka}) cap(cb={cb},to={to},flagSil={flag_sil}) peak={peak}/32767(max={max_peak})"
+            "dev='{dev}' mode={mode} ready={ready} pkts={pkts}(aud={aud},silPcm={sil_pcm},ka={ka},ping={ping}) cap(cb={cb},to={to},flagSil={flag_sil}) peak={peak}/32767(max={max_peak})"
         ));
         AudioBridgeSenderStats {
             is_running: self.is_running.load(Ordering::Acquire),
@@ -293,6 +297,12 @@ fn ips_match(src: IpAddr, target: IpAddr) -> bool {
 /// Sink abstraction allowing unit tests to inspect emitted UDP datagrams without sockets.
 pub(crate) trait PacketTransport {
     fn send_packet(&mut self, bytes: &[u8]) -> Result<(), AudioBridgeError>;
+
+    /// Non-blocking poll for authenticated receiver-to-sender RTT ping packets.
+    /// Returns the `timestamp_ms` of the latest valid `FLAG_PING` datagram if any arrived.
+    fn poll_ping_timestamp(&mut self, _cipher: &AeadCipher, _session_id: u32) -> Option<u32> {
+        None
+    }
 }
 
 pub(crate) struct UdpPacketTransport {
@@ -315,6 +325,45 @@ impl PacketTransport for UdpPacketTransport {
             .send_to(bytes, self.target_addr)
             .map_err(|e| AudioBridgeError::NetworkError(format!("UDP send_to failed: {e}")))?;
         Ok(())
+    }
+
+    fn poll_ping_timestamp(&mut self, cipher: &AeadCipher, session_id: u32) -> Option<u32> {
+        const MAX_DRAIN_PER_POLL: usize = 8;
+        let mut buf = [0u8; HEADER_LEN + TAG_LEN + 64];
+        let mut latest_ts: Option<u32> = None;
+
+        for _ in 0..MAX_DRAIN_PER_POLL {
+            match self.socket.recv_from(&mut buf) {
+                Ok((len, src)) => {
+                    if !ips_match(src.ip(), self.target_addr.ip()) || len < HEADER_LEN + TAG_LEN {
+                        continue;
+                    }
+                    if let Ok((header, _payload)) =
+                        cipher.decrypt_packet(&buf[..len], DIRECTION_R2S, 0, session_id)
+                        && header.is_ping()
+                    {
+                        latest_ts = Some(header.timestamp_ms);
+                    }
+                }
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::WouldBlock
+                        || e.kind() == std::io::ErrorKind::TimedOut =>
+                {
+                    break;
+                }
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::ConnectionReset
+                        || e.raw_os_error() == Some(10040) =>
+                {
+                    // Windows UDP sockets report ICMP Port Unreachable as WSAECONNRESET (10054)
+                    // and oversized stray datagrams as WSAEMSGSIZE (10040); skip and keep draining.
+                    continue;
+                }
+                Err(_) => break,
+            }
+        }
+
+        latest_ts
     }
 }
 
@@ -413,6 +462,21 @@ impl<T: PacketTransport> PcmFrameDispatcher<T> {
         }
     }
 
+    pub fn poll_and_echo_pings(&mut self) -> Result<(), AudioBridgeError> {
+        if let Some(client_ts_ms) = self
+            .transport
+            .poll_ping_timestamp(&self.cipher, self.session_id)
+        {
+            let seq = self.seq_counter.next()?;
+            let header = PacketHeader::new_ping_echo(self.session_id, seq, client_ts_ms);
+            let packet = self.cipher.encrypt_packet(&header, DIRECTION_S2R, 0, &[])?;
+            self.transport.send_packet(&packet)?;
+            self.shared.packets_sent.fetch_add(1, Ordering::Relaxed);
+            self.shared.ping_echoes_sent.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+
     pub fn on_pcm_48k_s16le(
         &mut self,
         pcm_bytes: &[u8],
@@ -433,7 +497,8 @@ impl<T: PacketTransport> PcmFrameDispatcher<T> {
         if is_silent || pcm_bytes.iter().all(|&b| b == 0) {
             // Convert byte count into duration at 48 kHz * 2 ch * 2 B = 192 B/ms.
             let elapsed_ms = ((pcm_bytes.len() as u64) / 192).max(1) as u32;
-            return self.handle_silence(elapsed_ms);
+            self.handle_silence(elapsed_ms)?;
+            return self.poll_and_echo_pings();
         }
 
         // Transitioning back from keepalive mode: re-anchor timestamp to monotonic wall clock.
@@ -446,12 +511,14 @@ impl<T: PacketTransport> PcmFrameDispatcher<T> {
         self.silence_elapsed_ms = 0;
 
         self.pcm_accum.extend_from_slice(pcm_bytes);
-        self.flush_complete_frames(false)
+        self.flush_complete_frames(false)?;
+        self.poll_and_echo_pings()
     }
 
     pub fn on_timeout_no_audio(&mut self, elapsed_ms: u32) -> Result<(), AudioBridgeError> {
         self.roll_peak_if_elapsed();
-        self.handle_silence(elapsed_ms)
+        self.handle_silence(elapsed_ms)?;
+        self.poll_and_echo_pings()
     }
 
     fn handle_silence(&mut self, elapsed_ms: u32) -> Result<(), AudioBridgeError> {
@@ -625,6 +692,12 @@ pub fn start_sender(config: AudioBridgeSenderConfig) -> Result<u16, AudioBridgeE
             }
             shared.ready_probe_received.store(true, Ordering::Release);
             eprintln!("[AudioBridge/Rust] Ready probe received from {target_ip}; starting capture loop");
+
+            // Switch UDP socket to non-blocking so capture callbacks can poll R2S RTT pings without stalling.
+            let _ = socket.set_read_timeout(None);
+            if let Err(e) = socket.set_nonblocking(true) {
+                log::debug!("audio_bridge: failed to set UDP socket nonblocking: {e}");
+            }
 
             let transport = UdpPacketTransport::new(socket, target_addr);
             let mut dispatcher = match PcmFrameDispatcher::new(
@@ -861,5 +934,183 @@ mod tests {
         );
         client_handle.join().unwrap();
         assert!(res.is_ok());
+    }
+
+    #[test]
+    fn udp_ping_echo_roundtrip_authenticates_r2s_and_echoes_latest_s2r() {
+        let key = SessionKey::from_slice(&[0x88u8; 32]).unwrap();
+        let sender_cipher = AeadCipher::new(key.clone());
+        let receiver_cipher = AeadCipher::new(key);
+        let session_id = 0x1357_2468;
+
+        let (sender_sock, sender_port) =
+            bind_qos_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST), 0, 0).unwrap();
+        sender_sock.set_nonblocking(true).unwrap();
+
+        let receiver_sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        receiver_sock
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let receiver_addr = receiver_sock.local_addr().unwrap();
+        let sender_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), sender_port);
+
+        let shared = Arc::new(SenderSharedState::new());
+        let transport = UdpPacketTransport::new(sender_sock, receiver_addr);
+        let mut dispatcher =
+            PcmFrameDispatcher::new(transport, sender_cipher, session_id, 5, shared.clone())
+                .unwrap();
+
+        // Noise / invalid packets must be ignored: wrong direction, non-ping silence, tampered tag, wrong session.
+        let wrong_dir = receiver_cipher
+            .encrypt_packet(
+                &PacketHeader::new_ping_echo(session_id, 1, 1111),
+                DIRECTION_S2R,
+                0,
+                &[],
+            )
+            .unwrap();
+        let plain_silence = receiver_cipher
+            .encrypt_packet(
+                &PacketHeader::new_silence(session_id, 2, 2222),
+                DIRECTION_R2S,
+                0,
+                &[],
+            )
+            .unwrap();
+        let mut tampered_ping = receiver_cipher
+            .encrypt_packet(
+                &PacketHeader::new_ping_echo(session_id, 3, 3333),
+                DIRECTION_R2S,
+                0,
+                &[],
+            )
+            .unwrap();
+        let last = tampered_ping.len() - 1;
+        tampered_ping[last] ^= 0xFF;
+        let wrong_session = receiver_cipher
+            .encrypt_packet(
+                &PacketHeader::new_ping_echo(session_id ^ 1, 4, 4444),
+                DIRECTION_R2S,
+                0,
+                &[],
+            )
+            .unwrap();
+
+        // Two valid R2S pings queued back-to-back -> dispatcher echoes the latest timestamp (98765).
+        let older_ping = receiver_cipher
+            .encrypt_packet(
+                &PacketHeader::new_ping_echo(session_id, 5, 55555),
+                DIRECTION_R2S,
+                0,
+                &[],
+            )
+            .unwrap();
+        let latest_ping = receiver_cipher
+            .encrypt_packet(
+                &PacketHeader::new_ping_echo(session_id, 6, 98765),
+                DIRECTION_R2S,
+                0,
+                &[],
+            )
+            .unwrap();
+
+        for pkt in [
+            &wrong_dir,
+            &plain_silence,
+            &tampered_ping,
+            &wrong_session,
+            &older_ping,
+            &latest_ping,
+        ] {
+            receiver_sock.send_to(pkt, sender_addr).unwrap();
+        }
+        // Give loopback socket a brief moment to queue all datagrams.
+        thread::sleep(Duration::from_millis(10));
+
+        dispatcher.poll_and_echo_pings().unwrap();
+        assert_eq!(shared.ping_echoes_sent.load(Ordering::Relaxed), 1);
+        assert_eq!(shared.packets_sent.load(Ordering::Relaxed), 1);
+
+        let mut recv_buf = [0u8; HEADER_LEN + PAYLOAD_BYTES_5MS + TAG_LEN + 64];
+        let (n, _) = receiver_sock.recv_from(&mut recv_buf).unwrap();
+        let (echo_hdr, echo_payload) = receiver_cipher
+            .decrypt_packet(&recv_buf[..n], DIRECTION_S2R, 0, session_id)
+            .unwrap();
+        assert!(echo_hdr.is_ping());
+        assert!(echo_hdr.is_silence());
+        assert_eq!(echo_hdr.timestamp_ms, 98765);
+        assert!(echo_payload.is_empty());
+
+        // Calling on_pcm_48k_s16le also polls and echoes a newly arrived ping.
+        let ping_during_pcm = receiver_cipher
+            .encrypt_packet(
+                &PacketHeader::new_ping_echo(session_id, 7, 111_222),
+                DIRECTION_R2S,
+                0,
+                &[],
+            )
+            .unwrap();
+        receiver_sock
+            .send_to(&ping_during_pcm, sender_addr)
+            .unwrap();
+        thread::sleep(Duration::from_millis(10));
+
+        let audio_5ms = vec![0x1Au8; PAYLOAD_BYTES_5MS];
+        dispatcher.on_pcm_48k_s16le(&audio_5ms, false, false).unwrap();
+        assert_eq!(shared.ping_echoes_sent.load(Ordering::Relaxed), 2);
+
+        let mut saw_pcm_echo = false;
+        for _ in 0..2 {
+            let (len, _) = receiver_sock.recv_from(&mut recv_buf).unwrap();
+            let (hdr, payload) = receiver_cipher
+                .decrypt_packet(&recv_buf[..len], DIRECTION_S2R, 0, session_id)
+                .unwrap();
+            if hdr.is_ping() {
+                assert!(hdr.is_silence());
+                assert_eq!(hdr.timestamp_ms, 111_222);
+                assert!(payload.is_empty());
+                saw_pcm_echo = true;
+            }
+        }
+        assert!(saw_pcm_echo);
+
+        // Calling on_timeout_no_audio also polls and echoes a newly arrived ping.
+        let ping_during_timeout = receiver_cipher
+            .encrypt_packet(
+                &PacketHeader::new_ping_echo(session_id, 8, 123_456),
+                DIRECTION_R2S,
+                0,
+                &[],
+            )
+            .unwrap();
+        receiver_sock
+            .send_to(&ping_during_timeout, sender_addr)
+            .unwrap();
+        thread::sleep(Duration::from_millis(10));
+
+        dispatcher.on_timeout_no_audio(15).unwrap();
+        assert_eq!(shared.ping_echoes_sent.load(Ordering::Relaxed), 3);
+
+        // Drain the 3 silent PCM frames emitted for 15 ms, then verify the echoed ping packet.
+        let mut saw_echo = false;
+        for _ in 0..4 {
+            let (len, _) = receiver_sock.recv_from(&mut recv_buf).unwrap();
+            let (hdr, payload) = receiver_cipher
+                .decrypt_packet(&recv_buf[..len], DIRECTION_S2R, 0, session_id)
+                .unwrap();
+            if hdr.is_ping() {
+                assert!(hdr.is_silence());
+                assert_eq!(hdr.timestamp_ms, 123_456);
+                assert!(payload.is_empty());
+                saw_echo = true;
+            }
+        }
+        assert!(saw_echo);
+
+        let diag = shared.snapshot().diagnostics.unwrap();
+        assert!(
+            diag.contains("ping=3"),
+            "Expected ping=3 in diagnostics, got: {diag}"
+        );
     }
 }

@@ -8,6 +8,7 @@ pub const TAG_LEN: usize = 16;
 pub const CODEC_PCM_S16LE: u8 = 0;
 pub const CODEC_MASK: u8 = 0x0F;
 pub const FLAG_SILENCE: u8 = 0x10;
+pub const FLAG_PING: u8 = 0x20;
 
 pub const SAMPLE_RATE_HZ: u32 = 48_000;
 pub const CHANNELS: u16 = 2;
@@ -54,12 +55,27 @@ impl PacketHeader {
         }
     }
 
+    pub fn new_ping_echo(session_id: u32, seq: u32, timestamp_ms: u32) -> Self {
+        Self {
+            magic: PACKET_MAGIC,
+            version: PACKET_VERSION,
+            codec_flags: CODEC_PCM_S16LE | FLAG_SILENCE | FLAG_PING,
+            session_id,
+            seq,
+            timestamp_ms,
+        }
+    }
+
     pub fn codec(&self) -> u8 {
         self.codec_flags & CODEC_MASK
     }
 
     pub fn is_silence(&self) -> bool {
         (self.codec_flags & FLAG_SILENCE) != 0
+    }
+
+    pub fn is_ping(&self) -> bool {
+        (self.codec_flags & FLAG_PING) != 0
     }
 
     pub fn encode(&self) -> [u8; HEADER_LEN] {
@@ -172,6 +188,7 @@ mod tests {
         assert_eq!(decoded, pcm);
         assert_eq!(decoded.codec(), CODEC_PCM_S16LE);
         assert!(!decoded.is_silence());
+        assert!(!decoded.is_ping());
 
         let silence = PacketHeader::new_silence(0xAABB_CCDD, 43, 510);
         let raw_s = silence.encode();
@@ -180,6 +197,22 @@ mod tests {
         assert_eq!(decoded_s, silence);
         assert_eq!(decoded_s.codec(), CODEC_PCM_S16LE);
         assert!(decoded_s.is_silence());
+        assert!(!decoded_s.is_ping());
+    }
+
+    #[test]
+    fn header_encode_decode_ping_echo() {
+        let ping = PacketHeader::new_ping_echo(0x1122_3344, 99, 123_456);
+        let raw = ping.encode();
+        assert_eq!(&raw[0..2], b"SB");
+        assert_eq!(raw[2], PACKET_VERSION);
+        assert_eq!(raw[3], CODEC_PCM_S16LE | FLAG_SILENCE | FLAG_PING);
+        let decoded = PacketHeader::decode(&raw).unwrap();
+        assert_eq!(decoded, ping);
+        assert_eq!(decoded.codec(), CODEC_PCM_S16LE);
+        assert!(decoded.is_silence());
+        assert!(decoded.is_ping());
+        assert_eq!(decoded.timestamp_ms, 123_456);
     }
 
     #[test]

@@ -8,8 +8,13 @@ use wasapi::{
     DeviceEventRegistration, Direction, Handle, SPEAKER_FRONT_LEFT, SPEAKER_FRONT_RIGHT,
     SampleType, StreamMode, WasapiError, WaveFormat,
 };
-use windows::Win32::Foundation::{RPC_E_CHANGED_MODE, S_FALSE, S_OK};
+use windows::Win32::Foundation::{HANDLE, RPC_E_CHANGED_MODE, S_FALSE, S_OK};
 use windows::Win32::Media::Audio::{AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_E_SERVICE_NOT_RUNNING};
+use windows::Win32::System::Threading::{
+    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, GetCurrentThread,
+    GetThreadPriority, SetThreadPriority, THREAD_PRIORITY, THREAD_PRIORITY_TIME_CRITICAL,
+};
+use windows::core::w;
 
 use super::packet::SAMPLE_RATE_HZ;
 use super::sender::{PacketTransport, PcmFrameDispatcher, SenderSharedState};
@@ -50,6 +55,70 @@ impl Drop for ComMtaGuard {
     fn drop(&mut self) {
         if self.should_uninitialize {
             unsafe { wasapi::deinitialize() };
+        }
+    }
+}
+
+/// RAII guard elevating the WASAPI capture thread with Windows MMCSS `"Pro Audio"` priority,
+/// falling back to `THREAD_PRIORITY_TIME_CRITICAL` if MMCSS is unavailable, and reverting on drop.
+struct MmcssProAudioGuard {
+    mmcss_handle: Option<HANDLE>,
+    prev_thread_priority: Option<i32>,
+}
+
+impl MmcssProAudioGuard {
+    fn enter() -> Self {
+        let mut task_index: u32 = 0;
+        match unsafe { AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task_index) } {
+            Ok(handle) if !handle.is_invalid() => {
+                eprintln!(
+                    "[AudioBridge/Rust] MMCSS 'Pro Audio' thread priority active (task_index={task_index})"
+                );
+                Self {
+                    mmcss_handle: Some(handle),
+                    prev_thread_priority: None,
+                }
+            }
+            mmcss_res => {
+                let reason = match mmcss_res {
+                    Err(e) => e.to_string(),
+                    Ok(_) => "invalid handle".to_string(),
+                };
+                let current_thread = unsafe { GetCurrentThread() };
+                let prev = unsafe { GetThreadPriority(current_thread) };
+                match unsafe { SetThreadPriority(current_thread, THREAD_PRIORITY_TIME_CRITICAL) } {
+                    Ok(()) => {
+                        eprintln!(
+                            "[AudioBridge/Rust] MMCSS 'Pro Audio' unavailable ({reason}); fallback THREAD_PRIORITY_TIME_CRITICAL active"
+                        );
+                        // THREAD_PRIORITY_ERROR_RETURN is i32::MAX (0x7FFF_FFFF).
+                        let prev_priority = (prev != i32::MAX).then_some(prev);
+                        Self {
+                            mmcss_handle: None,
+                            prev_thread_priority: prev_priority,
+                        }
+                    }
+                    Err(fb_err) => {
+                        eprintln!(
+                            "[AudioBridge/Rust] MMCSS 'Pro Audio' unavailable ({reason}); fallback THREAD_PRIORITY_TIME_CRITICAL failed ({fb_err})"
+                        );
+                        Self {
+                            mmcss_handle: None,
+                            prev_thread_priority: None,
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Drop for MmcssProAudioGuard {
+    fn drop(&mut self) {
+        if let Some(handle) = self.mmcss_handle.take() {
+            let _ = unsafe { AvRevertMmThreadCharacteristics(handle) };
+        } else if let Some(prev) = self.prev_thread_priority.take() {
+            let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY(prev)) };
         }
     }
 }
@@ -186,6 +255,7 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
     shared: &Arc<SenderSharedState>,
     dispatcher: &mut PcmFrameDispatcher<T>,
 ) -> Result<(), AudioBridgeError> {
+    let _mmcss = MmcssProAudioGuard::enter();
     // Dedicated sender worker thread owns its COM MTA apartment for the full capture lifetime.
     let _com = ComMtaGuard::init()?;
     let enumerator = DeviceEnumerator::new().map_err(map_wasapi_err)?;
@@ -410,7 +480,7 @@ fn open_loopback_stream(
             )
         })
         .unwrap_or_else(|| "unknown".into());
-    let (def_period, _) = audio_client
+    let (def_period, min_period) = audio_client
         .get_device_period()
         .unwrap_or((100_000, 100_000));
     let buffer_duration_hns = def_period.max(FALLBACK_BUFFER_DURATION_HNS);
@@ -489,8 +559,19 @@ fn open_loopback_stream(
         .get_audiocaptureclient()
         .map_err(map_wasapi_err)?;
 
+    let def_period_ms = (def_period as f64) / 10_000.0;
+    let min_period_ms = (min_period as f64) / 10_000.0;
+    let buffer_frames = audio_client
+        .get_buffer_size()
+        .map(|frames| frames.to_string())
+        .unwrap_or_else(|_| "n/a".into());
+    let stream_latency_ms = audio_client
+        .get_stream_latency()
+        .map(|hns| format!("{:.2}ms", (hns as f64) / 10_000.0))
+        .unwrap_or_else(|_| "n/a".into());
+
     eprintln!(
-        "[AudioBridge/Rust] WASAPI opened dev='{device_name}' id='{device_id}' mix={mix_info} mode={format_summary}"
+        "[AudioBridge/Rust] WASAPI opened dev='{device_name}' id='{device_id}' mix={mix_info} mode={format_summary} def_period={def_period_ms:.2}ms min_period={min_period_ms:.2}ms buf_frames={buffer_frames} stream_latency={stream_latency_ms}"
     );
 
     Ok(OpenedStream {
@@ -701,5 +782,14 @@ mod tests {
         let r = i16::from_le_bytes([out[2], out[3]]);
         assert!((l as i32 - 16384).abs() <= 2);
         assert!((r as i32 + 16384).abs() <= 2);
+    }
+
+    #[test]
+    fn mmcss_pro_audio_guard_enters_and_reverts_cleanly() {
+        let handle = thread::spawn(|| {
+            let guard = MmcssProAudioGuard::enter();
+            drop(guard);
+        });
+        handle.join().unwrap();
     }
 }
