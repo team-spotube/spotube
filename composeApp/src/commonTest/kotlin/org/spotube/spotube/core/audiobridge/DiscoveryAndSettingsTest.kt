@@ -137,9 +137,35 @@ class DiscoveryAndSettingsTest {
         )
         val roundTripped = json.decodeFromString<UserSettings>(json.encodeToString(updated))
         assertEquals(updated, roundTripped)
-        assertEquals(20, AudioBridgeBufferPreset.LOW_LATENCY.targetMs)
-        assertEquals(40, AudioBridgeBufferPreset.BALANCED.targetMs)
-        assertEquals(80, AudioBridgeBufferPreset.STABLE.targetMs)
+
+        // Verify backwards-compatible enum name deserialization & per-preset latency caps
+        assertEquals(
+            AudioBridgeBufferPreset.LOW_LATENCY,
+            json.decodeFromString<UserSettings>("""{"audioBridgeBufferPreset":"LOW_LATENCY"}""").audioBridgeBufferPreset,
+        )
+        assertEquals(
+            AudioBridgeBufferPreset.BALANCED,
+            json.decodeFromString<UserSettings>("""{"audioBridgeBufferPreset":"BALANCED"}""").audioBridgeBufferPreset,
+        )
+        assertEquals(
+            AudioBridgeBufferPreset.STABLE,
+            json.decodeFromString<UserSettings>("""{"audioBridgeBufferPreset":"STABLE"}""").audioBridgeBufferPreset,
+        )
+
+        assertEquals(15, AudioBridgeBufferPreset.LOW_LATENCY.targetMs)
+        assertEquals(40, AudioBridgeBufferPreset.LOW_LATENCY.maxScreenOnTargetMs)
+        assertEquals(60, AudioBridgeBufferPreset.LOW_LATENCY.maxScreenOffTargetMs)
+        assertEquals(20, AudioBridgeBufferPreset.LOW_LATENCY.maxHeadroomMs)
+
+        assertEquals(35, AudioBridgeBufferPreset.BALANCED.targetMs)
+        assertEquals(75, AudioBridgeBufferPreset.BALANCED.maxScreenOnTargetMs)
+        assertEquals(110, AudioBridgeBufferPreset.BALANCED.maxScreenOffTargetMs)
+        assertEquals(30, AudioBridgeBufferPreset.BALANCED.maxHeadroomMs)
+
+        assertEquals(65, AudioBridgeBufferPreset.STABLE.targetMs)
+        assertEquals(100, AudioBridgeBufferPreset.STABLE.maxScreenOnTargetMs)
+        assertEquals(150, AudioBridgeBufferPreset.STABLE.maxScreenOffTargetMs)
+        assertEquals(40, AudioBridgeBufferPreset.STABLE.maxHeadroomMs)
     }
 
     @Test

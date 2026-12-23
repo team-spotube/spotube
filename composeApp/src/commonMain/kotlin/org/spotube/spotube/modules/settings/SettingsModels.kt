@@ -39,10 +39,15 @@ enum class DownloadFolderLocation {
 }
 
 @Serializable
-enum class AudioBridgeBufferPreset(val targetMs: Int) {
-    LOW_LATENCY(20),
-    BALANCED(40),
-    STABLE(80),
+enum class AudioBridgeBufferPreset(
+    val targetMs: Int,
+    val maxScreenOnTargetMs: Int,
+    val maxScreenOffTargetMs: Int,
+    val maxHeadroomMs: Int,
+) {
+    LOW_LATENCY(targetMs = 15, maxScreenOnTargetMs = 40, maxScreenOffTargetMs = 60, maxHeadroomMs = 20),
+    BALANCED(targetMs = 35, maxScreenOnTargetMs = 75, maxScreenOffTargetMs = 110, maxHeadroomMs = 30),
+    STABLE(targetMs = 65, maxScreenOnTargetMs = 100, maxScreenOffTargetMs = 150, maxHeadroomMs = 40),
 }
 
 @Serializable

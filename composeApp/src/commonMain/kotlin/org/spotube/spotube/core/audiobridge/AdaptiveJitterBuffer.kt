@@ -29,9 +29,10 @@ import kotlin.math.roundToInt
  *
  * Features:
  * - Modular `u32` sequence ordering across `0xFFFF_FFFFu -> 0u` wraparound
- * - Playout pre-roll until `bufferDepth >= effectiveTarget`
- * - Late packet discard and upper cap at `effectiveTarget + 100 ms` with 2 ms crossfade
- * - Screen-off 802.11 PSM burst expansion up to 150-250 ms with gradual shrink when stable
+ * - Playout pre-roll until `bufferDepth >= effectiveTarget`, trimming stale startup surplus
+ * - Late packet discard and preset-bounded upper cap at `effectiveTarget + maxHeadroomMs` with 2 ms crossfade
+ * - Preset-bounded burst expansion (separate screen-on / screen-off caps) with fast shrink when stable
+ * - RFC 3550 transit-time arrival jitter when sender packet timestamps are supplied
  * - Packet Loss Concealment (PLC): WSOLA / mirrored-tail repetition with 2 ms overlap-add
  *   crossfade for 1-2 missing frames (avoiding static-repeat 200 Hz metallic buzz), and
  *   ~40 ms exponential decay to silence for >=3 consecutive missing frames.
@@ -87,6 +88,7 @@ class AdaptiveJitterBuffer(
     private val crossfadeFrames: Int = max(1, (sampleRateHz * CROSSFADE_MS) / 1000)
     private val crossfadeSamples: Int = min(samplesPerPacket, crossfadeFrames * channels)
 
+    private var currentPreset: AudioBridgeBufferPreset = initialPreset
     private var baseTargetMs: Int = initialPreset.targetMs
     private var effectiveTargetMs: Int = initialPreset.targetMs
 
@@ -98,9 +100,12 @@ class AdaptiveJitterBuffer(
 
     // Adaptive jitter / 802.11 PSM burst tracking
     private var lastArrivalTimeMs: Long = Long.MIN_VALUE
+    private var lastPacketTimestampMs: UInt = 0u
+    private var hasLastPacketTimestamp: Boolean = false
     private var jitterMs: Float = 0f
     private var stableDurationMs: Long = 0L
     private var lastShrinkTimeMs: Long = Long.MIN_VALUE
+    private var psmExpansionCount: Long = 0L
 
     // Loss & stats tracking
     private var consecutiveLossCount: Int = 0
@@ -113,9 +118,19 @@ class AdaptiveJitterBuffer(
     private var overflowFramesDroppedCount: Long = 0L
 
     fun updatePreset(preset: AudioBridgeBufferPreset) {
+        currentPreset = preset
         baseTargetMs = preset.targetMs
-        if (effectiveTargetMs < baseTargetMs) {
-            effectiveTargetMs = baseTargetMs
+        effectiveTargetMs = preset.targetMs
+        stableDurationMs = 0L
+        lastShrinkTimeMs = Long.MIN_VALUE
+
+        if (initialized && !priming) {
+            val keepFrames = effectiveTargetFrames() + 1
+            val span = seqDiff(highestSeqSeen, nextPlaySeq) + 1
+            if (span > keepFrames) {
+                val advanceTo = highestSeqSeen - (keepFrames - 1).toUInt()
+                trimOldestUpTo(advanceTo)
+            }
         }
     }
 
@@ -133,9 +148,12 @@ class AdaptiveJitterBuffer(
         highestSeqSeen = 0u
         queuedCount = 0
         lastArrivalTimeMs = Long.MIN_VALUE
+        lastPacketTimestampMs = 0u
+        hasLastPacketTimestamp = false
         jitterMs = 0f
         stableDurationMs = 0L
         lastShrinkTimeMs = Long.MIN_VALUE
+        psmExpansionCount = 0L
         consecutiveLossCount = 0
         consecutiveLateWhileEmpty = 0
         pendingCrossfadeFromLastOutput = false
@@ -156,6 +174,9 @@ class AdaptiveJitterBuffer(
         pcmOffset: Int = 0,
         isSilenceKeepalive: Boolean = false,
         arrivalTimeMs: Long = 0L,
+        packetTimestampMs: UInt = 0u,
+        hasPacketTimestamp: Boolean = false,
+        screenInteractive: Boolean = true,
     ): PushResult {
         if (!isSilenceKeepalive) {
             require(pcmOffset >= 0 && pcmOffset + samplesPerPacket <= pcm.size) {
@@ -163,7 +184,13 @@ class AdaptiveJitterBuffer(
             }
         }
 
-        updateArrivalJitter(arrivalTimeMs)
+        updateArrivalJitter(
+            arrivalTimeMs = arrivalTimeMs,
+            packetTimestampMs = packetTimestampMs,
+            hasPacketTimestamp = hasPacketTimestamp,
+            isSilenceKeepalive = isSilenceKeepalive,
+            screenInteractive = screenInteractive,
+        )
 
         if (!initialized) {
             initialized = true
@@ -206,8 +233,9 @@ class AdaptiveJitterBuffer(
             highestSeqSeen = seq
         }
 
-        // Enforce maximum buffer cap = effectiveTarget + 100 ms (and never exceed ring capacity - 1)
-        val maxSpanFrames = min(capacity - 2, effectiveTargetFrames() + (MAX_HEADROOM_OVER_TARGET_MS / frameDurationMs))
+        // Enforce preset-bounded maximum buffer cap = effectiveTarget + maxHeadroomMs
+        val headroomFrames = max(1, currentPreset.maxHeadroomMs / frameDurationMs)
+        val maxSpanFrames = min(capacity - 2, effectiveTargetFrames() + headroomFrames)
         var trimmed = false
         val span = seqDiff(highestSeqSeen, nextPlaySeq)
         if (span >= maxSpanFrames) {
@@ -243,9 +271,15 @@ class AdaptiveJitterBuffer(
 
         if (priming) {
             val depthFrames = currentSpanOrQueuedFrames()
-            if (depthFrames < effectiveTargetFrames()) {
+            val targetFrames = effectiveTargetFrames()
+            if (depthFrames < targetFrames) {
                 fillSilence(outPcm, outOffset)
                 return PopResult.PRIMING_SILENCE
+            }
+            if (depthFrames > targetFrames + 2) {
+                val keepFrames = targetFrames + 1
+                val advanceTo = highestSeqSeen - (keepFrames - 1).toUInt()
+                trimOldestUpTo(advanceTo)
             }
             priming = false
         }
@@ -344,6 +378,8 @@ class AdaptiveJitterBuffer(
 
     fun overflowFramesDropped(): Long = overflowFramesDroppedCount
 
+    fun psmExpansionCount(): Long = psmExpansionCount
+
     private fun currentSpanOrQueuedFrames(): Int {
         if (!initialized || queuedCount <= 0) return 0
         val span = seqDiff(highestSeqSeen, nextPlaySeq) + 1
@@ -383,21 +419,50 @@ class AdaptiveJitterBuffer(
         pendingCrossfadeFromLastOutput = true
     }
 
-    private fun updateArrivalJitter(arrivalTimeMs: Long) {
+    private fun updateArrivalJitter(
+        arrivalTimeMs: Long,
+        packetTimestampMs: UInt,
+        hasPacketTimestamp: Boolean,
+        isSilenceKeepalive: Boolean,
+        screenInteractive: Boolean,
+    ) {
+        if (isSilenceKeepalive) {
+            // Silence keepalives are sent sparsely (~300 ms); never pollute audio jitter or trigger PSM expansion.
+            lastArrivalTimeMs = Long.MIN_VALUE
+            hasLastPacketTimestamp = false
+            return
+        }
         if (arrivalTimeMs <= 0L) return
+
+        val maxTarget = if (screenInteractive) {
+            currentPreset.maxScreenOnTargetMs
+        } else {
+            currentPreset.maxScreenOffTargetMs
+        }
+        if (effectiveTargetMs > maxTarget) {
+            effectiveTargetMs = maxTarget
+        }
+
         if (lastArrivalTimeMs != Long.MIN_VALUE && arrivalTimeMs >= lastArrivalTimeMs) {
             val interArrival = arrivalTimeMs - lastArrivalTimeMs
-            val deviation = abs(interArrival.toFloat() - frameDurationMs.toFloat())
+            val deviation = if (hasPacketTimestamp && hasLastPacketTimestamp) {
+                val transitDelta = interArrival - (packetTimestampMs - lastPacketTimestampMs).toInt().toLong()
+                abs(transitDelta.toFloat())
+            } else {
+                abs(interArrival.toFloat() - frameDurationMs.toFloat())
+            }
             jitterMs += (deviation - jitterMs) / 16f
 
-            // Detect 802.11 PSM bursts (large arrival gaps >= 60 ms or high jitter)
+            // Detect real audio arrival gaps or high jitter within preset screen-state ceiling
             if (interArrival >= PSM_BURST_THRESHOLD_MS || jitterMs >= PSM_JITTER_EXPAND_THRESHOLD_MS) {
+                val gapExtra = (interArrival - frameDurationMs).toInt().coerceAtMost(maxTarget - baseTargetMs)
                 val burstTarget = min(
-                    PSM_MAX_TARGET_MS,
-                    max(PSM_MIN_EXPANDED_TARGET_MS, baseTargetMs + interArrival.toInt()),
+                    maxTarget,
+                    max(effectiveTargetMs + PSM_EXPAND_STEP_MS, baseTargetMs + gapExtra),
                 )
                 if (burstTarget > effectiveTargetMs) {
                     effectiveTargetMs = burstTarget
+                    psmExpansionCount++
                 }
                 stableDurationMs = 0L
                 lastShrinkTimeMs = arrivalTimeMs
@@ -417,6 +482,12 @@ class AdaptiveJitterBuffer(
             }
         }
         lastArrivalTimeMs = arrivalTimeMs
+        if (hasPacketTimestamp) {
+            lastPacketTimestampMs = packetTimestampMs
+            hasLastPacketTimestamp = true
+        } else {
+            hasLastPacketTimestamp = false
+        }
     }
 
     /**
@@ -572,14 +643,12 @@ class AdaptiveJitterBuffer(
 
     companion object {
         private const val CROSSFADE_MS = 2
-        private const val MAX_HEADROOM_OVER_TARGET_MS = 100
-        private const val PSM_BURST_THRESHOLD_MS = 60L
-        private const val PSM_JITTER_EXPAND_THRESHOLD_MS = 25f
+        private const val PSM_BURST_THRESHOLD_MS = 45L
+        private const val PSM_JITTER_EXPAND_THRESHOLD_MS = 18f
         private const val PSM_JITTER_STABLE_THRESHOLD_MS = 12f
-        private const val PSM_MIN_EXPANDED_TARGET_MS = 150
-        private const val PSM_MAX_TARGET_MS = 250
-        private const val PSM_STABLE_HOLD_MS = 2_000L
-        private const val PSM_SHRINK_INTERVAL_MS = 1_500L
+        private const val PSM_EXPAND_STEP_MS = 15
+        private const val PSM_STABLE_HOLD_MS = 1_500L
+        private const val PSM_SHRINK_INTERVAL_MS = 500L
         // tau = 13.3 ms -> exp(-40 / 13.3) ~= 0.049 (-26 dB) at 40 ms
         private const val PLC_DECAY_TAU_MS = 13.3
         private const val PLC_FULL_SILENCE_MS = 60.0

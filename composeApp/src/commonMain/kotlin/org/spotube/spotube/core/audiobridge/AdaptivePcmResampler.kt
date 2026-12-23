@@ -29,9 +29,9 @@ import kotlin.math.roundToInt
  * Designed for Android's Fast Track audio path (where `AudioTrack.setPlaybackRate()`
  * must never be called and per-packet UniFFI calls are forbidden):
  * - Converts nominal 48 kHz input to the device's native output rate (e.g. 44.1 / 48 / 96 kHz)
- * - Tracks sender/receiver crystal clock skew continuously within `±0.01%..±0.1%`
- * - Recommends discrete frame drop/insert (with 2-5 ms crossfade helper) only for
- *   large step errors exceeding `±90 ms`.
+ * - Tracks sender/receiver crystal clock skew continuously within `±0.25%` (`2.5 ms/s`)
+ * - Recommends discrete `DROP_FRAME` above `+25 ms` backlog and `INSERT_FRAME` only on true
+ *   starvation (`measuredDepthMs <= 5 ms`).
  */
 class AdaptivePcmResampler(
     val inputSampleRateHz: Int = AudioBridgeConstants.SAMPLE_RATE_HZ,
@@ -90,8 +90,9 @@ class AdaptivePcmResampler(
      * than playout, so the resampler speeds up consumption slightly (`drift > 0`, consuming
      * slightly more input samples per output sample).
      *
-     * Returns a [DiscreteAdjustment] only when the EWMA error exceeds [discreteErrorThresholdMs]
-     * (default ±90 ms).
+     * Returns `DROP_FRAME` when EWMA excess exceeds [discreteErrorThresholdMs] (default +25 ms),
+     * and `INSERT_FRAME` only when EWMA deficit exceeds [discreteErrorThresholdMs] AND the live
+     * buffer is near starvation (`measuredDepthMs <= 5 ms`).
      */
     fun updateClockControl(
         measuredDepthMs: Double,
@@ -105,10 +106,14 @@ class AdaptivePcmResampler(
         }
 
         val errorMs = ewmaDepthMs - targetDepthMs
-        if (abs(errorMs) > discreteErrorThresholdMs) {
+        if (errorMs > discreteErrorThresholdMs) {
             // Reset integrator around a discrete jump so PI doesn't overshoot afterward
             integralError *= 0.25
-            return if (errorMs > 0.0) DiscreteAdjustment.DROP_FRAME else DiscreteAdjustment.INSERT_FRAME
+            return DiscreteAdjustment.DROP_FRAME
+        }
+        if (errorMs < -discreteErrorThresholdMs && measuredDepthMs <= INSERT_STARVATION_DEPTH_MS) {
+            integralError *= 0.25
+            return DiscreteAdjustment.INSERT_FRAME
         }
 
         val dt = elapsedSeconds.coerceIn(0.001, 0.25)
@@ -256,12 +261,13 @@ class AdaptivePcmResampler(
     companion object {
         private const val HISTORY_FRAMES = 4
         private const val EWMA_ALPHA = 0.05
-        // Tuned so ±25 ms error reaches ~±0.05% (500 ppm) and caps at ±0.1% (1000 ppm)
-        private const val KP_PER_MS = 0.000018
-        private const val KI_PER_MS_SEC = 0.000004
+        // Tuned for fast, inaudible drift recovery up to ±0.25% (±2500 ppm = 2.5 ms/s)
+        private const val KP_PER_MS = 0.000045
+        private const val KI_PER_MS_SEC = 0.000010
         private const val MAX_INTEGRAL_MS_SEC = 150.0
-        const val MAX_DRIFT_RATIO = 0.001 // ±0.1% (±1000 ppm), below pitch perception threshold
-        const val DISCRETE_ERROR_THRESHOLD_MS = 90.0
+        private const val INSERT_STARVATION_DEPTH_MS = 5.0
+        const val MAX_DRIFT_RATIO = 0.0025 // ±0.25% (±2500 ppm = 2.5 ms/s), below pitch perception threshold
+        const val DISCRETE_ERROR_THRESHOLD_MS = 25.0
 
         internal fun hermite4(y0: Double, y1: Double, y2: Double, y3: Double, t: Double): Double {
             val c0 = y1

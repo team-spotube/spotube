@@ -227,4 +227,11 @@ class AudioBridgeProtocolTest {
         val regenerated = repo3.getOrCreateIdentity()
         assertNotEquals(id1.deviceId, regenerated.deviceId)
     }
+
+    @Test
+    fun packetFlagPingIsDistinctBitmask() {
+        assertEquals(0x20, AudioBridgeConstants.FLAG_PING)
+        assertEquals(0, AudioBridgeConstants.FLAG_PING and AudioBridgeConstants.FLAG_SILENCE)
+        assertEquals(0, AudioBridgeConstants.FLAG_PING and AudioBridgeConstants.CODEC_OPUS_RESERVED)
+    }
 }

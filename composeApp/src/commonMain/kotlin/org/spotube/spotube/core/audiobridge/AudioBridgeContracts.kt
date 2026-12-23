@@ -51,6 +51,7 @@ object AudioBridgeConstants {
     const val PACKET_HEADER_SIZE = 16
     const val AEAD_TAG_SIZE = 16
     const val FLAG_SILENCE = 0x10
+    const val FLAG_PING = 0x20
     const val DIRECTION_S2R: Byte = 0x01
     const val DIRECTION_R2S: Byte = 0x02
 

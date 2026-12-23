@@ -75,8 +75,10 @@ class AdaptivePcmResamplerTest {
     }
 
     @Test
-    fun piControllerTracksClockDriftWithinBoundsAndTriggersDiscreteOnlyForLargeErrors() {
+    fun piControllerTracksClockDriftWithinBoundsAndHandlesDiscreteDropAndStarvationInsert() {
         val resampler = AdaptivePcmResampler(48_000, 48_000)
+        assertEquals(0.0025, AdaptivePcmResampler.MAX_DRIFT_RATIO)
+        assertEquals(25.0, AdaptivePcmResampler.DISCRETE_ERROR_THRESHOLD_MS)
 
         // Buffer consistently 20 ms above target -> positive drift correction (consume slightly faster)
         repeat(100) {
@@ -84,7 +86,7 @@ class AdaptivePcmResamplerTest {
             assertEquals(AdaptivePcmResampler.DiscreteAdjustment.NONE, adj)
         }
         val highDrift = resampler.currentDriftRatio()
-        assertTrue(highDrift > 0.0001 && highDrift <= AdaptivePcmResampler.MAX_DRIFT_RATIO)
+        assertTrue(highDrift > 0.0005 && highDrift <= AdaptivePcmResampler.MAX_DRIFT_RATIO)
 
         // Reset and push buffer 20 ms below target -> negative drift correction
         resampler.reset()
@@ -93,17 +95,33 @@ class AdaptivePcmResamplerTest {
             assertEquals(AdaptivePcmResampler.DiscreteAdjustment.NONE, adj)
         }
         val lowDrift = resampler.currentDriftRatio()
-        assertTrue(lowDrift < -0.0001 && lowDrift >= -AdaptivePcmResampler.MAX_DRIFT_RATIO)
+        assertTrue(lowDrift < -0.0005 && lowDrift >= -AdaptivePcmResampler.MAX_DRIFT_RATIO)
 
-        // Large step error (+120 ms) -> discrete DROP_FRAME
+        // Excess above +25 ms threshold -> fast discrete DROP_FRAME
         resampler.reset()
-        val dropAdj = resampler.updateClockControl(measuredDepthMs = 160.0, targetDepthMs = 40.0, elapsedSeconds = 0.005)
+        val dropAdj = resampler.updateClockControl(measuredDepthMs = 41.0, targetDepthMs = 15.0, elapsedSeconds = 0.005)
         assertEquals(AdaptivePcmResampler.DiscreteAdjustment.DROP_FRAME, dropAdj)
 
-        // Large negative error (-120 ms) -> discrete INSERT_FRAME
+        // Expanded target (150 ms) while live buffer still holds 20 ms -> must NOT trigger INSERT_FRAME inflation
         resampler.reset()
-        val insertAdj = resampler.updateClockControl(measuredDepthMs = 0.0, targetDepthMs = 120.0, elapsedSeconds = 0.005)
-        assertEquals(AdaptivePcmResampler.DiscreteAdjustment.INSERT_FRAME, insertAdj)
+        repeat(20) {
+            val adj = resampler.updateClockControl(measuredDepthMs = 20.0, targetDepthMs = 150.0, elapsedSeconds = 0.005)
+            assertEquals(
+                AdaptivePcmResampler.DiscreteAdjustment.NONE,
+                adj,
+                "Must not insert duplicate frames when measuredDepthMs (20ms) > 5ms",
+            )
+        }
+        assertTrue(resampler.currentDriftRatio() < 0.0)
+
+        // True starvation (measuredDepthMs <= 5 ms) with large deficit -> discrete INSERT_FRAME
+        resampler.reset()
+        val insertZeroAdj = resampler.updateClockControl(measuredDepthMs = 0.0, targetDepthMs = 35.0, elapsedSeconds = 0.005)
+        assertEquals(AdaptivePcmResampler.DiscreteAdjustment.INSERT_FRAME, insertZeroAdj)
+
+        resampler.reset()
+        val insertLowAdj = resampler.updateClockControl(measuredDepthMs = 5.0, targetDepthMs = 35.0, elapsedSeconds = 0.005)
+        assertEquals(AdaptivePcmResampler.DiscreteAdjustment.INSERT_FRAME, insertLowAdj)
     }
 
     @Test
