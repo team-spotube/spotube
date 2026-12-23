@@ -253,10 +253,11 @@ internal class OboeAudioSink private constructor(
     private val primeFrames: Int = if (burstMs <= 10.5) {
         max(framesPerBurst + packetFrames, packetFrames * 2)
     } else {
-        min(framesPerBurst + packetFrames, 8192)
+        min(framesPerBurst + packetFrames * 2, 8192)
     }
     private val primeSilenceBuf = ShortArray(primeFrames * CHANNELS)
     private var nextPacedWriteNs: Long = 0L
+    private var lastWriteDoneNs: Long = 0L
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
@@ -295,6 +296,7 @@ internal class OboeAudioSink private constructor(
             started = true
             paused = false
             nextPacedWriteNs = 0L
+            lastWriteDoneNs = 0L
             Log.i(
                 TAG,
                 "$backendName started: rate=${sampleRate}Hz, burst=$framesPerBurst, " +
@@ -337,16 +339,12 @@ internal class OboeAudioSink private constructor(
             }
             lastQueued = queued
             val isSmallBurst = cbFrames <= packetFrames * 2
-            val urgentFloorFrames = if (isSmallBurst) {
-                max(cbFrames + packetFrames, packetFrames * 2)
-            } else {
-                packetFrames
-            }
+            val urgentFloorFrames = max(cbFrames + packetFrames, packetFrames * 2)
             lastUrgentFloor = urgentFloorFrames
             val highWaterFrames = (if (isSmallBurst) {
                 max(cbFrames + packetFrames * 2, packetFrames * 3)
             } else {
-                max(cbFrames + packetFrames * 2, packetFrames * 4)
+                max(cbFrames + packetFrames * 3, packetFrames * 5)
             }).coerceAtMost(MAX_HIGH_WATER_FRAMES)
 
             val nowNs = System.nanoTime()
@@ -361,11 +359,14 @@ internal class OboeAudioSink private constructor(
             if (nextPacedWriteNs == 0L) {
                 nextPacedWriteNs = nowNs
             }
-            val targetNs = if (queued < urgentFloorFrames) {
+            val minSpacingNs = frameDurationNs / 2L
+            val earliestBySpacingNs = if (lastWriteDoneNs > 0L) lastWriteDoneNs + minSpacingNs else nowNs
+            val targetByCadenceNs = if (queued < urgentFloorFrames) {
                 nextPacedWriteNs - URGENT_CATCHUP_NS
             } else {
                 nextPacedWriteNs
             }
+            val targetNs = max(earliestBySpacingNs, targetByCadenceNs)
             if (nowNs < targetNs) {
                 LockSupport.parkNanos(min(PACE_PARK_NS, targetNs - nowNs))
                 continue
@@ -374,9 +375,10 @@ internal class OboeAudioSink private constructor(
         }
 
         val nowAfterPace = System.nanoTime()
-        var scheduledNext = max(nextPacedWriteNs + frameDurationNs, nowAfterPace)
+        var scheduledNext = (nextPacedWriteNs + frameDurationNs)
+            .coerceAtLeast(nowAfterPace - frameDurationNs * 2L)
         if (lastQueued < lastUrgentFloor) {
-            scheduledNext = max(scheduledNext - URGENT_CATCHUP_NS, nowAfterPace + frameDurationNs / 2L)
+            scheduledNext -= URGENT_CATCHUP_NS
         }
         nextPacedWriteNs = scheduledNext
 
@@ -407,6 +409,7 @@ internal class OboeAudioSink private constructor(
                 LockSupport.parkNanos(PACE_PARK_NS)
             }
         }
+        lastWriteDoneNs = System.nanoTime()
         return writtenTotal
     }
 
@@ -415,6 +418,7 @@ internal class OboeAudioSink private constructor(
             OboeNativeBridge.nativePause(h)
             paused = true
             nextPacedWriteNs = 0L
+            lastWriteDoneNs = 0L
         }
     }
 
@@ -427,6 +431,7 @@ internal class OboeAudioSink private constructor(
             started = true
             paused = false
             nextPacedWriteNs = 0L
+            lastWriteDoneNs = 0L
         }
     }
 
@@ -434,6 +439,7 @@ internal class OboeAudioSink private constructor(
         withNativeHandle(Unit) { h ->
             OboeNativeBridge.nativeFlush(h)
             nextPacedWriteNs = 0L
+            lastWriteDoneNs = 0L
         }
     }
 

@@ -151,10 +151,10 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
-            Log.i(TAG, "ACTION_AUDIO_BECOMING_NOISY received; pausing output and scheduling 60s timeout")
-            engine?.setNoisyPaused(true)
+            Log.i(TAG, "ACTION_AUDIO_BECOMING_NOISY received; continuing playback on fallback speaker output")
+            cancelNoisyAutoDisconnect()
+            engine?.onAudioDevicesChanged()
             updateNotification(force = true)
-            scheduleNoisyAutoDisconnect()
         }
     }
 

@@ -426,9 +426,11 @@ internal class AudioBridgePlaybackEngine(
         // return-routability gate opens right away. Retry with monotonic R2S seq until
         // the first S2R audio/keepalive packet arrives (never reusing a nonce).
         var initialRetries = 0
+        var lastStatsPublishMs = SystemClock.elapsedRealtime()
         while (running.get() && !hasReceivedFirstPacket.get() && initialRetries < INITIAL_READY_PROBE_RETRIES) {
             if (r2sSeq >= MAX_SAFE_SEQ) return
-            val tsMs = (SystemClock.elapsedRealtime() - sessionStartElapsedMs).coerceAtLeast(0L).toUInt()
+            val nowInitMs = SystemClock.elapsedRealtime()
+            val tsMs = (nowInitMs - sessionStartElapsedMs).coerceAtLeast(0L).toUInt()
             val sent = sendAuthenticatedR2sProbe(
                 socket = socket,
                 cipher = encryptCipher,
@@ -446,12 +448,17 @@ internal class AudioBridgePlaybackEngine(
             if (initialRetries == 0) {
                 Log.i(TAG, "Sent initial authenticated UDP Ready probe to ${config.hostIp}:${config.serverUdpPort}")
             }
+            if (nowInitMs - lastStatsPublishMs >= STATS_PUBLISH_INTERVAL_MS) {
+                publishStats(force = true)
+                lastStatsPublishMs = nowInitMs
+            }
             initialRetries++
             if (!sleepInterruptibly(INITIAL_READY_PROBE_INTERVAL_MS)) return
         }
 
         // Steady-state uplink loop sharing strictly monotonic `r2sSeq`:
         // - 1 Hz authenticated RTT ping (FLAG_SILENCE | FLAG_PING) once S2R packets are flowing.
+        // - Periodic 250 ms telemetry/stats publish (kept off the real-time audio thread).
         // - Optional 35 ms screen-off keep-awake probe (FLAG_SILENCE) to counteract 802.11 PSM bursts.
         var lastPingSentMs = 0L
         while (running.get()) {
@@ -461,6 +468,11 @@ internal class AudioBridgePlaybackEngine(
             }
 
             val nowMs = SystemClock.elapsedRealtime()
+            if (nowMs - lastStatsPublishMs >= STATS_PUBLISH_INTERVAL_MS) {
+                publishStats(force = true)
+                lastStatsPublishMs = nowMs
+            }
+
             var sentPingThisTick = false
             if (hasReceivedFirstPacket.get() &&
                 (lastPingSentMs == 0L || nowMs - lastPingSentMs >= RTT_PING_INTERVAL_MS)
@@ -502,12 +514,14 @@ internal class AudioBridgePlaybackEngine(
                 }
                 if (!sleepInterruptibly(UPLINK_KEEP_AWAKE_INTERVAL_MS)) return
             } else {
-                val sleepMs = if (hasReceivedFirstPacket.get() && lastPingSentMs > 0L) {
-                    val remainingToPing = RTT_PING_INTERVAL_MS - (SystemClock.elapsedRealtime() - lastPingSentMs)
-                    remainingToPing.coerceIn(10L, KEEP_AWAKE_IDLE_POLL_MS)
+                val afterMs = SystemClock.elapsedRealtime()
+                val remainingToStats = STATS_PUBLISH_INTERVAL_MS - (afterMs - lastStatsPublishMs)
+                val remainingToWake = if (hasReceivedFirstPacket.get() && lastPingSentMs > 0L) {
+                    minOf(remainingToStats, RTT_PING_INTERVAL_MS - (afterMs - lastPingSentMs))
                 } else {
-                    KEEP_AWAKE_IDLE_POLL_MS
+                    remainingToStats
                 }
+                val sleepMs = remainingToWake.coerceIn(10L, KEEP_AWAKE_IDLE_POLL_MS)
                 if (!sleepInterruptibly(sleepMs)) return
             }
         }
@@ -810,9 +824,8 @@ internal class AudioBridgePlaybackEngine(
 
         var sinkPaused = false
         var lastRecreateMs = 0L
-        var lastStatsPublishMs = SystemClock.elapsedRealtime()
         var outIntervalPeak = 0
-        var outPeakResetMs = lastStatsPublishMs
+        var outPeakResetMs = SystemClock.elapsedRealtime()
         val elapsedSecPerFrame = config.frameDurationMs.toDouble() / 1000.0
 
         while (running.get()) {
@@ -865,7 +878,6 @@ internal class AudioBridgePlaybackEngine(
                 } else {
                     ReceiverPlaybackStatus.PAUSED_AUDIO_FOCUS
                 }
-                publishStats(force = false)
                 if (!sleepInterruptibly(PAUSED_POLL_MS)) break
                 continue
             } else if (sinkPaused) {
@@ -886,10 +898,6 @@ internal class AudioBridgePlaybackEngine(
                     }
                 }
                 writePcmToSink(sink, silenceOutBuf, silenceOutBuf.size)
-                if (nowMs - lastStatsPublishMs >= STATS_PUBLISH_INTERVAL_MS) {
-                    publishStats(force = true)
-                    lastStatsPublishMs = nowMs
-                }
                 continue
             }
 
@@ -919,10 +927,6 @@ internal class AudioBridgePlaybackEngine(
             if (idleSilence) {
                 currentStatus = ReceiverPlaybackStatus.STREAMING
                 writePcmToSink(sink, silenceOutBuf, silenceOutBuf.size)
-                if (nowMs - lastStatsPublishMs >= STATS_PUBLISH_INTERVAL_MS) {
-                    publishStats(force = true)
-                    lastStatsPublishMs = nowMs
-                }
                 continue
             }
 
@@ -1005,11 +1009,6 @@ internal class AudioBridgePlaybackEngine(
                     }
                     writePcmToSink(sink, resampleOutBuf, repeatSamples)
                 }
-            }
-
-            if (nowMs - lastStatsPublishMs >= STATS_PUBLISH_INTERVAL_MS) {
-                publishStats(force = true)
-                lastStatsPublishMs = nowMs
             }
         }
 
