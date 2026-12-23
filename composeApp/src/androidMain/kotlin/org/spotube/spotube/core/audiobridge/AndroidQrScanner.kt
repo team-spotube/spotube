@@ -146,7 +146,7 @@ class AudioBridgeQrScannerActivity : ComponentActivity() {
     override fun onDestroy() {
         analysisExecutor?.shutdownNow()
         analysisExecutor = null
-        if (finishedOnce.compareAndSet(false, true)) {
+        if (!isChangingConfigurations && finishedOnce.compareAndSet(false, true)) {
             AndroidQrScanner.deliverResult(null)
         }
         super.onDestroy()

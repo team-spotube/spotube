@@ -185,7 +185,18 @@ class LocalServerAudioBridgeIsolationTest {
                 AudioBridgeJson.decodeFromString(AudioBridgeMessage.serializer(), acceptedText)
             )
             assertEquals(14772, accepted.serverUdpPort)
-            assertTrue(verifyServerProof(clientCrypto, derived.authKey, transcript, accepted.serverProof))
+            assertTrue(
+                verifyServerProof(
+                    crypto = clientCrypto,
+                    authKey = derived.authKey,
+                    transcript = transcript,
+                    providedProofB64 = accepted.serverProof,
+                    qrToken = qr.uri.token,
+                    serverDeviceId = serverHello.serverDeviceId,
+                    serverPublicKey = serverHello.serverPublicKey,
+                    serverNonce = serverHello.serverNonce,
+                ),
+            )
 
             // Send signed HeartbeatStats then Stop
             val hbEnv = signControlMessage(

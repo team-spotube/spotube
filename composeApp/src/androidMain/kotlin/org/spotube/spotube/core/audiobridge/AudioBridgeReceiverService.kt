@@ -680,7 +680,11 @@ class AudioBridgeReceiverService : Service(), KoinComponent {
 
             val runningService = activeServiceRef.get()
             if (runningService != null) {
-                runningService.stopSelfSafely()
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    runningService.stopSelfSafely()
+                } else {
+                    runningService.mainHandler.post { runningService.stopSelfSafely() }
+                }
             } else {
                 runCatching { context.stopService(Intent(context, AudioBridgeReceiverService::class.java)) }
                 _isActive.value = false

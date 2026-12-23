@@ -78,8 +78,42 @@ class UniffiAudioBridgeCryptoTest {
         assertTrue(verifyServerProof(crypto, clientKeys.authKey, transcript, serverProof))
         assertFalse(verifyServerProof(crypto, clientKeys.authKey, tamperedTranscript, serverProof))
 
-        // QR HMAC proof roundtrip.
+        // QR HMAC proof roundtrip + mutual QR serverProof binding.
         val qrToken = encodeBase64UrlNoPad(crypto.randomBytes(AudioBridgeConstants.MIN_QR_TOKEN_BYTES))
+        val qrServerProof = computeServerProof(
+            crypto = crypto,
+            authKey = serverKeys.authKey,
+            transcript = transcript,
+            qrToken = qrToken,
+            serverDeviceId = "server-dev-01",
+            serverPublicKey = serverX.publicB64,
+            serverNonce = serverNonce,
+        )
+        assertTrue(
+            verifyServerProof(
+                crypto = crypto,
+                authKey = clientKeys.authKey,
+                transcript = transcript,
+                providedProofB64 = qrServerProof,
+                qrToken = qrToken,
+                serverDeviceId = "server-dev-01",
+                serverPublicKey = serverX.publicB64,
+                serverNonce = serverNonce,
+            ),
+        )
+        assertFalse(verifyServerProof(crypto, clientKeys.authKey, transcript, qrServerProof))
+        assertFalse(
+            verifyServerProof(
+                crypto = crypto,
+                authKey = clientKeys.authKey,
+                transcript = transcript,
+                providedProofB64 = qrServerProof,
+                qrToken = "wrong-token-value-1234567890",
+                serverDeviceId = "server-dev-01",
+                serverPublicKey = serverX.publicB64,
+                serverNonce = serverNonce,
+            ),
+        )
         val qrProof = computeQrTokenProof(
             crypto = crypto,
             qrToken = qrToken,

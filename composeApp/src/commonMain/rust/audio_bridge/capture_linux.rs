@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use libpulse_binding as pulse;
@@ -334,7 +335,14 @@ impl VirtualSinkGuard {
     }
 
     fn teardown(&mut self, pulse: &PulseSession) {
-    let mut sink_index_map = None;
+        if pulse.context.borrow().get_state() != ContextState::Ready {
+            log::warn!(
+                "audio_bridge: PulseAudio context not ready during virtual sink teardown; preserving recovery state file"
+            );
+            return;
+        }
+
+        let mut sink_index_map = None;
     if let Ok(sinks) = pulse.list_sinks() {
         sink_index_map = sinks
             .into_iter()
@@ -654,8 +662,9 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
             ))
         })?;
 
+    let ready_deadline = Instant::now() + Duration::from_secs(5);
     while !stop_flag.load(Ordering::Acquire) {
-        match session.pulse.mainloop.borrow_mut().iterate(true) {
+        match session.pulse.mainloop.borrow_mut().iterate(false) {
             IterateResult::Quit(_) | IterateResult::Err(_) => {
                 return Err(AudioBridgeError::CaptureError(
                     "PulseAudio mainloop error waiting for stream ready".into(),
@@ -672,6 +681,12 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
             }
             _ => {}
         }
+        if Instant::now() >= ready_deadline {
+            return Err(AudioBridgeError::CaptureError(
+                "Timed out waiting for PulseAudio monitor stream to become ready".into(),
+            ));
+        }
+        thread::sleep(Duration::from_millis(5));
     }
 
     if let Ok(latency) = stream.get_latency() {

@@ -116,3 +116,8 @@ android/app/.cxx
 /bun.lock
 
 **/target/
+
+# Local dev helpers, logs & planning notes
+log*.txt
+plans/
+run-spotube.bat

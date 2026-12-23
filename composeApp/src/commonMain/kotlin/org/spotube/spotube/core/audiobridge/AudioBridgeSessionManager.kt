@@ -218,6 +218,7 @@ class AudioBridgeSessionManager(
 
     // Client receiver session state
     private val receiverMutex = Mutex()
+    private val clientControlMutex = Mutex()
     private var receiverJob: Job? = null
     private var activeClientTransport: AudioBridgeControlTransport? = null
     private var activeClientControlKey: ByteArray? = null
@@ -476,17 +477,18 @@ class AudioBridgeSessionManager(
             var authenticated = false
             var verifiedIdentityPubKey: String? = verifiedClaimedPubKey
             var shouldPersistTrustedDevice = false
+            var consumedQrToken: String? = null
 
             // Path A: QR HMAC token proof (single-use, 120s TTL, constant-time)
             if (parsedHello.tokenProof != null) {
-                val qrValid = consumeQrTokenIfValid(
+                consumedQrToken = consumeQrTokenIfValid(
                     serverDeviceId = hostIdentity.deviceId,
                     clientDeviceId = cleanDeviceId,
                     clientPublicKey = parsedHello.clientPublicKey,
                     clientNonce = parsedHello.clientNonce,
                     providedProofB64 = parsedHello.tokenProof,
                 )
-                if (!qrValid) {
+                if (consumedQrToken == null) {
                     sendPlainErrorAndClose(transport, "invalid_qr_token", "QR token is invalid or expired", CloseReason.Codes.VIOLATED_POLICY.code)
                     return
                 }
@@ -654,10 +656,12 @@ class AudioBridgeSessionManager(
                     sendPlainMessage(transport, AudioBridgeMessage.Busy())
                     transport.close(CloseReason.Codes.NORMAL.code, "Host busy")
                 } else {
+                    val errorMsg = err?.message ?: "Failed to start audio sender"
+                    _hostState.value = AudioBridgeHostState.Error(errorMsg)
                     sendPlainErrorAndClose(
                         transport,
                         "sender_start_failed",
-                        err?.message ?: "Failed to start audio sender",
+                        errorMsg,
                         CloseReason.Codes.INTERNAL_ERROR.code,
                     )
                 }
@@ -678,8 +682,16 @@ class AudioBridgeSessionManager(
                 )
             }
 
-            // 5. Send SessionAccepted with HMAC-SHA256(auth_key, SHA-256(transcript)) key confirmation
-            val serverProof = computeServerProof(crypto, derivedKeys.authKey, transcript)
+            // 5. Send SessionAccepted with HMAC-SHA256 key confirmation (binding qrToken when QR-paired)
+            val serverProof = computeServerProof(
+                crypto = crypto,
+                authKey = derivedKeys.authKey,
+                transcript = transcript,
+                qrToken = consumedQrToken,
+                serverDeviceId = hostIdentity.deviceId,
+                serverPublicKey = serverX25519.publicB64,
+                serverNonce = serverNonce,
+            )
             val accepted = AudioBridgeMessage.SessionAccepted(
                 protocolVersion = AudioBridgeConstants.PROTOCOL_VERSION,
                 sessionId = sessionId,
@@ -865,6 +877,22 @@ class AudioBridgeSessionManager(
      * Initiates a receiver connection to a LAN Audio Bridge host, performing full X25519/Ed25519
      * authentication and automatic backoff reconnect (up to 15 seconds) on transient drops.
      */
+    fun clearHostError() {
+        if (_hostState.value is AudioBridgeHostState.Error) {
+            _hostState.value = if (settingsStore.userSettings.value.audioBridgeHostingEnabled) {
+                AudioBridgeHostState.HostingReady
+            } else {
+                AudioBridgeHostState.Idle
+            }
+        }
+    }
+
+    fun clearReceiverError() {
+        if (_receiverState.value is AudioBridgeReceiverState.Error) {
+            _receiverState.value = AudioBridgeReceiverState.Disconnected
+        }
+    }
+
     fun connectToHost(
         host: String,
         port: Int,
@@ -874,8 +902,8 @@ class AudioBridgeSessionManager(
         rememberDevice: Boolean = false,
     ) {
         scope.launch {
-            disconnectReceiver()
             receiverMutex.withLock {
+                disconnectReceiverLocked("reconnecting")
                 receiverJob = scope.launch {
                     runClientConnectionLoop(
                         host = host,
@@ -891,24 +919,29 @@ class AudioBridgeSessionManager(
     }
 
     suspend fun disconnectReceiver(reason: String = "client_disconnected") {
-        val jobToCancel = receiverMutex.withLock {
-            val j = receiverJob
-            receiverJob = null
-            j
+        receiverMutex.withLock {
+            disconnectReceiverLocked(reason)
         }
+    }
+
+    private suspend fun disconnectReceiverLocked(reason: String) {
+        val jobToCancel = receiverJob
+        receiverJob = null
         val transport = activeClientTransport
         val key = activeClientControlKey
         if (transport != null && key != null) {
-            runCatching {
-                activeClientTxCounter += 1L
-                val env = signControlMessage(
-                    crypto = crypto,
-                    controlKey = key,
-                    direction = ControlDirection.CLIENT_TO_SERVER,
-                    counter = activeClientTxCounter,
-                    message = AudioBridgeMessage.Stop(reason),
-                )
-                transport.sendText(AudioBridgeJson.encodeToString(AudioBridgeMessage.serializer(), env))
+            clientControlMutex.withLock {
+                runCatching {
+                    activeClientTxCounter += 1L
+                    val env = signControlMessage(
+                        crypto = crypto,
+                        controlKey = key,
+                        direction = ControlDirection.CLIENT_TO_SERVER,
+                        counter = activeClientTxCounter,
+                        message = AudioBridgeMessage.Stop(reason),
+                    )
+                    transport.sendText(AudioBridgeJson.encodeToString(AudioBridgeMessage.serializer(), env))
+                }
             }
         }
         runCatching { transport?.close(CloseReason.Codes.NORMAL.code, reason) }
@@ -916,6 +949,7 @@ class AudioBridgeSessionManager(
         activeClientControlKey?.fill(0)
         activeClientControlKey = null
         jobToCancel?.cancel()
+        jobToCancel?.join()
         runCatching { receiverBridge.stopReceiver() }
         _receiverState.value = AudioBridgeReceiverState.Disconnected
     }
@@ -1027,6 +1061,7 @@ class AudioBridgeSessionManager(
 
         activeClientTransport = transport
         var derivedKeys: AudioBridgeDerivedKeys? = null
+        var sessionControlKey: ByteArray? = null
         var established = false
         var verifiedServerDeviceId: String? = null
 
@@ -1051,6 +1086,15 @@ class AudioBridgeSessionManager(
                 AudioBridgeConstants.CODEC_PCM_S16LE !in serverHello.supportedCodecs
             ) {
                 return ClientSessionOutcome.FatalError("unsupported_protocol", "Host protocol version or codec unsupported")
+            }
+
+            if (serverHello.frameDurationMs != AudioBridgeConstants.FRAME_DURATION_5MS &&
+                serverHello.frameDurationMs != AudioBridgeConstants.FRAME_DURATION_7MS
+            ) {
+                return ClientSessionOutcome.FatalError(
+                    "invalid_audio_format",
+                    "Host requested unsupported frame duration (${serverHello.frameDurationMs} ms)",
+                )
             }
 
             if (expectedServerDeviceId != null && serverHello.serverDeviceId != expectedServerDeviceId) {
@@ -1153,11 +1197,32 @@ class AudioBridgeSessionManager(
                 }
             }
 
-            // 4. Verify SessionAccepted key confirmation proof
+            // 4. Verify SessionAccepted audio parameters & key confirmation proof
+            if (accepted.codec != AudioBridgeConstants.CODEC_PCM_S16LE ||
+                accepted.sampleRate != AudioBridgeConstants.SAMPLE_RATE_HZ ||
+                accepted.channels != AudioBridgeConstants.CHANNELS ||
+                accepted.bitDepth != AudioBridgeConstants.BIT_DEPTH ||
+                accepted.frameDurationMs != serverHello.frameDurationMs
+            ) {
+                return ClientSessionOutcome.FatalError(
+                    "invalid_audio_format",
+                    "Host negotiated unsupported audio format parameters",
+                )
+            }
+
             if (accepted.sessionId != serverHello.sessionId ||
                 accepted.serverDeviceId != serverHello.serverDeviceId ||
                 accepted.serverUdpPort !in AudioBridgeConstants.MIN_DYNAMIC_PORT..AudioBridgeConstants.MAX_PORT ||
-                !verifyServerProof(crypto, keys.authKey, transcript, accepted.serverProof)
+                !verifyServerProof(
+                    crypto = crypto,
+                    authKey = keys.authKey,
+                    transcript = transcript,
+                    providedProofB64 = accepted.serverProof,
+                    qrToken = qrToken,
+                    serverDeviceId = serverHello.serverDeviceId,
+                    serverPublicKey = serverHello.serverPublicKey,
+                    serverNonce = serverHello.serverNonce,
+                )
             ) {
                 return ClientSessionOutcome.FatalError("server_proof_invalid", "Host key confirmation failed")
             }
@@ -1183,8 +1248,12 @@ class AudioBridgeSessionManager(
 
             established = true
             verifiedServerDeviceId = accepted.serverDeviceId
-            activeClientControlKey = keys.controlKey.copyOf()
-            activeClientTxCounter = 0L
+            val controlKeyCopy = keys.controlKey.copyOf()
+            sessionControlKey = controlKeyCopy
+            clientControlMutex.withLock {
+                activeClientControlKey = controlKeyCopy
+                activeClientTxCounter = 0L
+            }
             _receiverState.value = AudioBridgeReceiverState.Connected(
                 host = host,
                 port = port,
@@ -1207,17 +1276,19 @@ class AudioBridgeSessionManager(
                             bufferDepthMs = currentStats.bufferDepthMs,
                             diagnostics = currentStats.diagnostics,
                         )
-                        activeClientTxCounter += 1L
-                        val envelope = signControlMessage(
-                            crypto = crypto,
-                            controlKey = keys.controlKey,
-                            direction = ControlDirection.CLIENT_TO_SERVER,
-                            counter = activeClientTxCounter,
-                            message = hb,
-                        )
-                        val sent = runCatching {
-                            transport.sendText(AudioBridgeJson.encodeToString(AudioBridgeMessage.serializer(), envelope))
-                        }.isSuccess
+                        val sent = clientControlMutex.withLock {
+                            activeClientTxCounter += 1L
+                            val envelope = signControlMessage(
+                                crypto = crypto,
+                                controlKey = keys.controlKey,
+                                direction = ControlDirection.CLIENT_TO_SERVER,
+                                counter = activeClientTxCounter,
+                                message = hb,
+                            )
+                            runCatching {
+                                transport.sendText(AudioBridgeJson.encodeToString(AudioBridgeMessage.serializer(), envelope))
+                            }.isSuccess
+                        }
                         if (!sent) break
                         delay(AudioBridgeConstants.HEARTBEAT_INTERVAL_MS)
                     }
@@ -1275,8 +1346,10 @@ class AudioBridgeSessionManager(
             return ClientSessionOutcome.Dropped(established, e.message ?: "Connection dropped", verifiedServerDeviceId)
         } finally {
             derivedKeys?.zeroize()
-            activeClientControlKey?.fill(0)
-            activeClientControlKey = null
+            sessionControlKey?.fill(0)
+            if (activeClientControlKey === sessionControlKey) {
+                activeClientControlKey = null
+            }
             if (activeClientTransport === transport) {
                 activeClientTransport = null
             }
@@ -1308,12 +1381,12 @@ class AudioBridgeSessionManager(
         clientPublicKey: String,
         clientNonce: String,
         providedProofB64: String,
-    ): Boolean = qrMutex.withLock {
-        val current = activeQrToken ?: return false
+    ): String? = qrMutex.withLock {
+        val current = activeQrToken ?: return null
         if (clockMs() > current.expiresAtMs) {
             activeQrToken = null
             _activeQrTokenExpiryMs.value = null
-            return false
+            return null
         }
         val ok = verifyQrTokenProof(
             crypto = crypto,
@@ -1328,8 +1401,10 @@ class AudioBridgeSessionManager(
             // Single-use: invalidate immediately on first valid handshake
             activeQrToken = null
             _activeQrTokenExpiryMs.value = null
+            current.token
+        } else {
+            null
         }
-        ok
     }
 
     private fun canTakeOver(

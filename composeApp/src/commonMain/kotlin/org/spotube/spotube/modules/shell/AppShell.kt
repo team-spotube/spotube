@@ -130,16 +130,28 @@ fun AppShell(
     val navigatorCommands: NavigationCommands = koinInject()
     val remotePlaybackController: RemotePlaybackController = koinInject()
     val audioBridgeSessionManager: AudioBridgeSessionManager = koinInject()
+    val audioBridgeCapabilities: org.spotube.spotube.core.audiobridge.AudioBridgeCapabilities = koinInject()
+    val audioBridgeReceiverBridge: org.spotube.spotube.core.audiobridge.AudioBridgeReceiverBridge = koinInject()
     val appShortcuts: AppShortcuts = koinInject()
     val deepLinkScope = rememberCoroutineScope()
     val shortcutFocus = remember { FocusRequester() }
     val snackbarHostState = remember { MillenniumSnackbarHostState() }
-    DisposableEffect(audioBridgeSessionManager, navigatorCommands) {
+    DisposableEffect(audioBridgeSessionManager, navigatorCommands, audioBridgeCapabilities, audioBridgeReceiverBridge) {
         ExternalUriHandler.listener = { uri ->
-            if (uri.startsWith("${AudioBridgeConstants.QR_SCHEME}://", ignoreCase = true)) {
+            if (uri.startsWith("${AudioBridgeConstants.QR_SCHEME}://", ignoreCase = true) &&
+                audioBridgeCapabilities.canReceiveAudio
+            ) {
                 navigatorCommands.navigateTo(Routes.Devices)
                 deepLinkScope.launch {
-                    audioBridgeSessionManager.connectFromQrUri(uri)
+                    val hasPerm = audioBridgeReceiverBridge.hasNotificationPermission() ||
+                        audioBridgeReceiverBridge.requestNotificationPermission()
+                    if (!hasPerm) {
+                        snackbarHostState.showSnackbar("Notification permission is required for Audio Bridge")
+                        return@launch
+                    }
+                    audioBridgeSessionManager.connectFromQrUri(uri).onFailure { err ->
+                        snackbarHostState.showSnackbar(err.message ?: "Invalid Audio Bridge QR link")
+                    }
                 }
             }
         }

@@ -241,14 +241,51 @@ fun verifyQrTokenProof(
     return crypto.constantTimeEq(expectedBytes, providedBytes)
 }
 
+fun buildQrServerProofInput(
+    serverDeviceId: String,
+    serverPublicKey: String,
+    serverNonce: String,
+): ByteArray {
+    val domain = "spotube-bridge-v1-server".encodeToByteArray()
+    val sDev = serverDeviceId.encodeToByteArray()
+    val sPub = serverPublicKey.encodeToByteArray()
+    val sNon = serverNonce.encodeToByteArray()
+
+    val total = (4 + domain.size) + (4 + sDev.size) + (4 + sPub.size) + (4 + sNon.size)
+    val out = ByteArray(total)
+    var offset = 0
+    offset = writeLengthPrefixed(out, offset, domain)
+    offset = writeLengthPrefixed(out, offset, sDev)
+    offset = writeLengthPrefixed(out, offset, sPub)
+    writeLengthPrefixed(out, offset, sNon)
+    return out
+}
+
 @OptIn(ExperimentalEncodingApi::class)
 fun computeServerProof(
     crypto: AudioBridgeCrypto,
     authKey: ByteArray,
     transcript: ByteArray,
+    qrToken: String? = null,
+    serverDeviceId: String? = null,
+    serverPublicKey: String? = null,
+    serverNonce: String? = null,
 ): String {
     val digest = sha256(transcript)
-    return Base64.encode(crypto.hmacSha256(authKey, digest))
+    val macInput = if (qrToken != null &&
+        serverDeviceId != null &&
+        serverPublicKey != null &&
+        serverNonce != null
+    ) {
+        val qrServerMac = crypto.hmacSha256(
+            qrToken.encodeToByteArray(),
+            buildQrServerProofInput(serverDeviceId, serverPublicKey, serverNonce),
+        )
+        digest + qrServerMac
+    } else {
+        digest
+    }
+    return Base64.encode(crypto.hmacSha256(authKey, macInput))
 }
 
 @OptIn(ExperimentalEncodingApi::class)
@@ -257,9 +294,27 @@ fun verifyServerProof(
     authKey: ByteArray,
     transcript: ByteArray,
     providedProofB64: String,
+    qrToken: String? = null,
+    serverDeviceId: String? = null,
+    serverPublicKey: String? = null,
+    serverNonce: String? = null,
 ): Boolean {
     val providedBytes = decodeBase64Strict(providedProofB64) ?: return false
-    val expectedBytes = crypto.hmacSha256(authKey, sha256(transcript))
+    val digest = sha256(transcript)
+    val macInput = if (qrToken != null &&
+        serverDeviceId != null &&
+        serverPublicKey != null &&
+        serverNonce != null
+    ) {
+        val qrServerMac = crypto.hmacSha256(
+            qrToken.encodeToByteArray(),
+            buildQrServerProofInput(serverDeviceId, serverPublicKey, serverNonce),
+        )
+        digest + qrServerMac
+    } else {
+        digest
+    }
+    val expectedBytes = crypto.hmacSha256(authKey, macInput)
     return crypto.constantTimeEq(expectedBytes, providedBytes)
 }
 

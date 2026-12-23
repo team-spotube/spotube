@@ -262,6 +262,7 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
     let mut is_reconnect = false;
     let mut raw_buf: Vec<u8> = Vec::with_capacity(65_536);
     let mut converted_buf: Vec<u8> = Vec::with_capacity(32_768);
+    let mut resampler_state = FallbackResamplerState::default();
 
     while !stop_flag.load(Ordering::Acquire) {
         let device_change_flag = Arc::new(AtomicBool::new(false));
@@ -278,6 +279,7 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
                 eprintln!("[AudioBridge/Rust] Failed to open WASAPI loopback stream: {err}");
                 log::warn!("audio_bridge: failed to open WASAPI loopback stream: {err}");
                 shared.set_last_error(err.to_string());
+                let _ = dispatcher.on_timeout_no_audio(DEVICE_RECOVERY_DELAY_MS as u32);
                 thread::sleep(Duration::from_millis(DEVICE_RECOVERY_DELAY_MS));
                 continue;
             }
@@ -287,13 +289,17 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
         shared.set_capture_format_info(Some(opened.format_summary.clone()));
         let mut need_reanchor = is_reconnect;
         is_reconnect = true;
+        resampler_state.reset();
 
         if let Err(err) = opened.audio_client.start_stream() {
             eprintln!("[AudioBridge/Rust] WASAPI start_stream failed: {err}");
             log::warn!("audio_bridge: start_stream failed: {err}");
+            shared.set_last_error(err.to_string());
+            let _ = dispatcher.on_timeout_no_audio(DEVICE_RECOVERY_DELAY_MS as u32);
             thread::sleep(Duration::from_millis(DEVICE_RECOVERY_DELAY_MS));
             continue;
         }
+        shared.clear_last_error();
 
         let mut invalidated = false;
         while !stop_flag.load(Ordering::Acquire) {
@@ -391,12 +397,13 @@ pub(crate) fn run_capture_loop<T: PacketTransport>(
                         bits_per_sample,
                     } => {
                         converted_buf.clear();
-                        convert_to_48k_stereo_s16le(
+                        convert_to_48k_stereo_s16le_stateful(
                             &raw_buf[..valid_bytes],
                             *channels,
                             *sample_rate,
                             *sample_type,
                             *bits_per_sample,
+                            &mut resampler_state,
                             &mut converted_buf,
                         );
                         &converted_buf
@@ -594,6 +601,7 @@ fn resolve_render_device(
     if let Some(id) = requested_device_id
         && !id.is_empty()
         && let Ok(dev) = enumerator.get_device(id)
+        && dev.get_state().ok() == Some(wasapi::DeviceState::Active)
     {
         return Ok(dev);
     }
@@ -616,13 +624,51 @@ fn map_wasapi_err(err: WasapiError) -> AudioBridgeError {
     AudioBridgeError::CaptureError(err.to_string())
 }
 
+#[derive(Default)]
+pub(crate) struct FallbackResamplerState {
+    pub phase: f64,
+    pub last_frame: [f32; 2],
+    pub has_last: bool,
+}
+
+impl FallbackResamplerState {
+    pub fn reset(&mut self) {
+        self.phase = 0.0;
+        self.last_frame = [0.0, 0.0];
+        self.has_last = false;
+    }
+}
+
 /// Converts arbitrary PCM/Float multichannel capture frames into 48 kHz stereo S16LE.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn convert_to_48k_stereo_s16le(
     input: &[u8],
     channels: usize,
     sample_rate: u32,
     sample_type: SampleType,
     bits_per_sample: u16,
+    out: &mut Vec<u8>,
+) {
+    let mut state = FallbackResamplerState::default();
+    convert_to_48k_stereo_s16le_stateful(
+        input,
+        channels,
+        sample_rate,
+        sample_type,
+        bits_per_sample,
+        &mut state,
+        out,
+    );
+}
+
+/// Phase-continuous multichannel-to-48kHz stereo S16LE converter across callback boundaries.
+pub(crate) fn convert_to_48k_stereo_s16le_stateful(
+    input: &[u8],
+    channels: usize,
+    sample_rate: u32,
+    sample_type: SampleType,
+    bits_per_sample: u16,
+    state: &mut FallbackResamplerState,
     out: &mut Vec<u8>,
 ) {
     if channels == 0 || bits_per_sample == 0 {
@@ -652,30 +698,49 @@ pub(crate) fn convert_to_48k_stereo_s16le(
         stereo_f32.push(downmix_frame_to_stereo(&ch_buf[..used_ch]));
     }
 
-    // Step 2: linear resample to 48 kHz if fallback mix format rate differs.
+    // Step 2: phase-continuous linear resample to 48 kHz if fallback mix format rate differs.
     if sample_rate == SAMPLE_RATE_HZ || sample_rate == 0 {
         out.reserve(stereo_f32.len() * 4);
-        for [l, r] in stereo_f32 {
+        for &[l, r] in &stereo_f32 {
             out.extend_from_slice(&f32_to_i16(l).to_le_bytes());
             out.extend_from_slice(&f32_to_i16(r).to_le_bytes());
         }
+        state.last_frame = stereo_f32[stereo_f32.len() - 1];
+        state.has_last = true;
     } else {
-        let out_frames = ((stereo_f32.len() as u64) * (SAMPLE_RATE_HZ as u64)
-            / (sample_rate as u64))
-            .max(1) as usize;
-        out.reserve(out_frames * 4);
-        let ratio = (sample_rate as f64) / (SAMPLE_RATE_HZ as f64);
-        let last_idx = stereo_f32.len() - 1;
-        for i in 0..out_frames {
-            let pos = (i as f64) * ratio;
-            let idx = (pos as usize).min(last_idx);
-            let next = (idx + 1).min(last_idx);
-            let frac = (pos - (idx as f64)) as f32;
-            let l = stereo_f32[idx][0] + (stereo_f32[next][0] - stereo_f32[idx][0]) * frac;
-            let r = stereo_f32[idx][1] + (stereo_f32[next][1] - stereo_f32[idx][1]) * frac;
+        let step = (sample_rate as f64) / (SAMPLE_RATE_HZ as f64);
+        let len = stereo_f32.len();
+        let len_f = len as f64;
+        let est_out = (((len_f - state.phase) / step).ceil().max(0.0) as usize) + 2;
+        out.reserve(est_out * 4);
+
+        let mut pos = state.phase;
+        let prev = if state.has_last {
+            state.last_frame
+        } else {
+            stereo_f32[0]
+        };
+
+        while pos < len_f {
+            let (s0, s1, frac) = if pos < 0.0 {
+                (prev, stereo_f32[0], (pos + 1.0).clamp(0.0, 1.0) as f32)
+            } else {
+                let idx = pos as usize;
+                if idx + 1 < len {
+                    (stereo_f32[idx], stereo_f32[idx + 1], (pos - idx as f64) as f32)
+                } else {
+                    (stereo_f32[len - 1], stereo_f32[len - 1], 0.0)
+                }
+            };
+            let l = s0[0] + (s1[0] - s0[0]) * frac;
+            let r = s0[1] + (s1[1] - s0[1]) * frac;
             out.extend_from_slice(&f32_to_i16(l).to_le_bytes());
             out.extend_from_slice(&f32_to_i16(r).to_le_bytes());
+            pos += step;
         }
+        state.phase = pos - len_f;
+        state.last_frame = stereo_f32[len - 1];
+        state.has_last = true;
     }
 }
 

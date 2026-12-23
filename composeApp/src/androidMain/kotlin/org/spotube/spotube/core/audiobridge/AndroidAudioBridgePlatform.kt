@@ -223,11 +223,15 @@ class AudioBridgePermissionActivity : ComponentActivity() {
             completeAndFinish(true)
             return
         }
-        permissionLauncher.launch(permission)
+        if (savedInstanceState == null) {
+            permissionLauncher.launch(permission)
+        }
     }
 
     override fun onDestroy() {
-        completeAndFinish(false)
+        if (!isChangingConfigurations) {
+            completeAndFinish(false)
+        }
         super.onDestroy()
     }
 

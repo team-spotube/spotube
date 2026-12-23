@@ -89,6 +89,12 @@
 # Tell ProGuard to explicitly keep the underlying service registration descriptors
 -keepclassmembers class * implements io.ktor.serialization.kotlinx.KotlinxSerializationExtensionProvider { *; }
 
+# LAN Audio Bridge JNI native sink (Google Oboe)
+-keep class org.spotube.spotube.core.audiobridge.OboeNativeBridge { *; }
+-keepclasseswithmembernames,includedescriptorclasses class * {
+    native <methods>;
+}
+
 # Keep all core Coil packages intact
 #-keep class coil3.** { *; }
 #-keep interface coil3.** { *; }

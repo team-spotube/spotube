@@ -101,7 +101,7 @@ data class AudioBridgeUiState(
     val rememberScannedDevice: Boolean = false,
     val showManualIpModal: Boolean = false,
     val manualIpInput: String = "",
-    val manualPortInput: String = "8080",
+    val manualPortInput: String = "14769",
     val manualIpError: String? = null,
     val receiverError: String? = null,
     val hostStatsFormattedLoss: String = "0.0",
@@ -172,9 +172,10 @@ class AudioBridgeViewModel(
         val rememberScannedDevice: Boolean = false,
         val showManualIpModal: Boolean = false,
         val manualIpInput: String = "",
-        val manualPortInput: String = "8080",
+        val manualPortInput: String = "14769",
         val manualIpError: String? = null,
         val receiverError: String? = null,
+        val dismissedReceiverStatsError: String? = null,
     )
 
     private val _modals = MutableStateFlow(ModalState())
@@ -218,9 +219,10 @@ class AudioBridgeViewModel(
 
         val hostStats = (hostState as? AudioBridgeHostState.Streaming)?.latestStats
         val effectiveHostError = modals.hostError ?: (hostState as? AudioBridgeHostState.Error)?.message
+        val visibleStatsError = receiverStats.lastError?.takeUnless { it == modals.dismissedReceiverStatsError }
         val effectiveReceiverError = modals.receiverError
             ?: (receiverState as? AudioBridgeReceiverState.Error)?.message
-            ?: receiverStats.lastError
+            ?: visibleStatsError
 
         AudioBridgeUiState(
             canHostDesktopAudio = capabilities.canHostDesktopAudio,
@@ -379,7 +381,7 @@ class AudioBridgeViewModel(
     }
 
     fun openManualIpModal() {
-        val currentPort = localServerPortFlow.value?.toString() ?: "8080"
+        val currentPort = localServerPortFlow.value?.toString() ?: "14769"
         _modals.update {
             it.copy(
                 showManualIpModal = true,
@@ -429,12 +431,20 @@ class AudioBridgeViewModel(
     fun connectToDiscoveredHost(key: String) {
         val device = discoveryStateFlow.value.devices[key] ?: return
         viewModelScope.launch {
+            val normalizedHost = validatePrivateOrLinkLocalHost(device.host.trim(), requireBracketsForIpv6 = false)
+            if (normalizedHost == null ||
+                device.port !in AudioBridgeConstants.MIN_DYNAMIC_PORT..AudioBridgeConstants.MAX_PORT
+            ) {
+                val msg = getString(Res.string.audio_bridge_receiver_manual_invalid)
+                _modals.update { it.copy(receiverError = msg) }
+                return@launch
+            }
             if (!ensureNotificationPermission()) return@launch
-            _modals.update { it.copy(receiverError = null) }
+            _modals.update { it.copy(receiverError = null, dismissedReceiverStatsError = null) }
             sessionManager.connectToHost(
-                host = device.host,
+                host = normalizedHost,
                 port = device.port,
-                hostDisplayName = device.name.ifBlank { device.host },
+                hostDisplayName = device.name.ifBlank { normalizedHost },
                 expectedServerDeviceId = device.bridgeDeviceId,
                 rememberDevice = _modals.value.rememberScannedDevice,
             )
@@ -481,11 +491,14 @@ class AudioBridgeViewModel(
     }
 
     fun clearHostError() {
+        sessionManager.clearHostError()
         _modals.update { it.copy(hostError = null, showVirtualSinkFallbackError = false) }
     }
 
     fun clearReceiverError() {
-        _modals.update { it.copy(receiverError = null) }
+        sessionManager.clearReceiverError()
+        val currentStatsErr = receiverBridge.stats.value.lastError
+        _modals.update { it.copy(receiverError = null, dismissedReceiverStatsError = currentStatsErr) }
     }
 
     private suspend fun ensureNotificationPermission(): Boolean {

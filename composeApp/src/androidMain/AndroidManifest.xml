@@ -75,10 +75,12 @@
         </activity>
         <activity
             android:name=".core.audiobridge.AudioBridgeQrScannerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".core.audiobridge.AudioBridgePermissionActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service

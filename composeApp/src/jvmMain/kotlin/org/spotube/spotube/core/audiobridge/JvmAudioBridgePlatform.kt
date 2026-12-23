@@ -34,6 +34,8 @@ import uniffi.compose_app.audioBridgeSenderStats
 import uniffi.compose_app.audioBridgeStartSender
 import uniffi.compose_app.audioBridgeStopSender
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val IDENTITY_FILENAME = "audio_bridge_identity.json"
@@ -61,14 +63,27 @@ class JvmAudioBridgeIdentityStorage(
         runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
     }
 
-    override suspend fun writeIdentity(serialized: String) = withContext(Dispatchers.IO) {
+    override suspend fun writeIdentity(serialized: String): Unit = withContext(Dispatchers.IO) {
         val file = identityFile
         file.parentFile?.mkdirs()
         val tempFile = File(file.parentFile, "$IDENTITY_FILENAME.tmp")
         tempFile.writeText(serialized, Charsets.UTF_8)
+        setOwnerOnlyPermissions(tempFile)
         if (!tempFile.renameTo(file)) {
             file.writeText(serialized, Charsets.UTF_8)
+            setOwnerOnlyPermissions(file)
             tempFile.delete()
+        } else {
+            setOwnerOnlyPermissions(file)
+        }
+    }
+
+    private fun setOwnerOnlyPermissions(target: File) {
+        runCatching {
+            Files.setPosixFilePermissions(
+                target.toPath(),
+                PosixFilePermissions.fromString("rw-------"),
+            )
         }
     }
 }

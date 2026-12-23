@@ -895,7 +895,7 @@ private fun ManualIpConnectModal(
             )
             MillenniumTextField(
                 state = portField,
-                placeholder = "8080",
+                placeholder = "14769",
                 modifier = Modifier.fillMaxWidth(),
             )
         }

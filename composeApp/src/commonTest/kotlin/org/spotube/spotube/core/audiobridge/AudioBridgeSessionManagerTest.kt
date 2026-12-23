@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.runTest
 import org.spotube.spotube.modules.settings.UserSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -132,14 +133,35 @@ class AudioBridgeSessionManagerTest {
         val hostJob1 = launch {
             h.manager.handleHostConnection(pair1.serverEndpoint, "192.168.1.77", clientId.deviceId, "Phone")
         }
-        val (_, keysAndTranscript1) = performClientHandshake(
+        val (serverHello1, keysAndTranscript1) = performClientHandshake(
             pair1.clientEndpoint, clientCrypto, clientId.deviceId, clientId, qrToken = qr.uri.token, rememberDevice = false,
         )
         val acceptedRaw = assertIs<AudioBridgeRawFrame.Text>(pair1.clientEndpoint.receiveFrame())
         val accepted = assertIs<AudioBridgeMessage.SessionAccepted>(
             AudioBridgeJson.decodeFromString(AudioBridgeMessage.serializer(), acceptedRaw.text)
         )
-        assertTrue(verifyServerProof(clientCrypto, keysAndTranscript1.first.authKey, keysAndTranscript1.second, accepted.serverProof))
+        // Mutual QR auth: proof must verify WITH qrToken and fail WITHOUT qrToken.
+        assertTrue(
+            verifyServerProof(
+                crypto = clientCrypto,
+                authKey = keysAndTranscript1.first.authKey,
+                transcript = keysAndTranscript1.second,
+                providedProofB64 = accepted.serverProof,
+                qrToken = qr.uri.token,
+                serverDeviceId = serverHello1.serverDeviceId,
+                serverPublicKey = serverHello1.serverPublicKey,
+                serverNonce = serverHello1.serverNonce,
+            ),
+        )
+        assertFalse(
+            verifyServerProof(
+                crypto = clientCrypto,
+                authKey = keysAndTranscript1.first.authKey,
+                transcript = keysAndTranscript1.second,
+                providedProofB64 = accepted.serverProof,
+            ),
+            "QR-paired serverProof must not validate without binding qrToken",
+        )
         assertTrue(h.settings.userSettings.value.allowedAudioBridgeDevices.isEmpty(), "rememberDevice=false must not persist device")
         assertNull(h.manager.activeQrTokenExpiryMs.value, "Single-use QR token must be invalidated immediately")
 

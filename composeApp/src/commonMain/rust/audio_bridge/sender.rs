@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use socket2::{Domain, Protocol, Socket, Type};
 
-use super::crypto::{AeadCipher, DIRECTION_R2S, DIRECTION_S2R, SessionKey};
+use super::crypto::{AeadCipher, DIRECTION_R2S, DIRECTION_S2R, ReplayWindow, SessionKey};
 use super::packet::{
     HEADER_LEN, PacketHeader, SeqCounter, TAG_LEN, payload_bytes_for_frame_ms,
 };
@@ -22,6 +22,14 @@ pub const READY_PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 pub const SILENCE_TAIL_MS: u32 = 500;
 /// Send a 0-byte payload SILENCE keepalive every 300 ms while silent so the receiver never hits its 3 s timeout.
 pub const KEEPALIVE_INTERVAL_MS: u32 = 300;
+
+struct RunningGuard(Arc<SenderSharedState>);
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        self.0.is_running.store(false, Ordering::Release);
+    }
+}
 
 struct ActiveSender {
     stop_flag: Arc<AtomicBool>,
@@ -98,6 +106,10 @@ impl SenderSharedState {
 
     pub fn set_last_error(&self, err: String) {
         *self.last_error.lock() = Some(err);
+    }
+
+    pub fn clear_last_error(&self) {
+        *self.last_error.lock() = None;
     }
 
     fn snapshot(&self) -> AudioBridgeSenderStats {
@@ -309,6 +321,7 @@ pub(crate) struct UdpPacketTransport {
     socket: UdpSocket,
     target_addr: SocketAddr,
     nonblocking: bool,
+    ping_replay: ReplayWindow,
 }
 
 impl UdpPacketTransport {
@@ -317,6 +330,7 @@ impl UdpPacketTransport {
             socket,
             target_addr,
             nonblocking,
+            ping_replay: ReplayWindow::new(),
         }
     }
 }
@@ -325,8 +339,18 @@ impl PacketTransport for UdpPacketTransport {
     fn send_packet(&mut self, bytes: &[u8]) -> Result<(), AudioBridgeError> {
         match self.socket.send_to(bytes, self.target_addr) {
             Ok(_) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                log::debug!("audio_bridge: UDP send_to WouldBlock; dropping single datagram");
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::Interrupted
+                        | std::io::ErrorKind::ConnectionReset
+                        | std::io::ErrorKind::ConnectionRefused
+                        | std::io::ErrorKind::NetworkUnreachable
+                        | std::io::ErrorKind::HostUnreachable
+                ) || matches!(e.raw_os_error(), Some(105 | 10055)) =>
+            {
+                log::debug!("audio_bridge: transient UDP send_to error ({e}); dropping single datagram");
                 Ok(())
             }
             Err(e) => Err(AudioBridgeError::NetworkError(format!(
@@ -349,9 +373,13 @@ impl PacketTransport for UdpPacketTransport {
                     if !ips_match(src.ip(), self.target_addr.ip()) || len < HEADER_LEN + TAG_LEN {
                         continue;
                     }
-                    if let Ok((header, _payload)) =
-                        cipher.decrypt_packet(&buf[..len], DIRECTION_R2S, 0, session_id)
-                        && header.is_ping()
+                    if let Ok((header, _payload)) = cipher.decrypt_packet_with_replay_check(
+                        &buf[..len],
+                        DIRECTION_R2S,
+                        0,
+                        session_id,
+                        &mut self.ping_replay,
+                    ) && header.is_ping()
                     {
                         latest_ts = Some(header.timestamp_ms);
                     }
@@ -663,6 +691,7 @@ pub fn start_sender(config: AudioBridgeSenderConfig) -> Result<u16, AudioBridgeE
     let worker = thread::Builder::new()
         .name("audio-bridge-sender".into())
         .spawn(move || {
+            let _running_guard = RunningGuard(shared.clone());
             let cipher = AeadCipher::new(session_key);
 
             // Prepare platform capture resources before signaling startup success so platform errors
