@@ -398,6 +398,7 @@ class PlaylistViewModel(
             runCatching {
                 libraryRepository.removeTracksFromPlaylist(playlistId, listOf(trackId))
             }.onSuccess {
+                repository.invalidateCaches()
                 _state.update { state ->
                     when (state) {
                         is PlaylistScreenState.Data.Loaded -> state.copy(

@@ -344,6 +344,13 @@ fun AppShell(
                         Box(
                             modifier = Modifier.fillMaxSize()
                                 .appBackground()
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent().changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
                         ) {
                             LyricsScreen(
                                 modifier = Modifier.fillMaxSize(),

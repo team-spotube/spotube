@@ -476,37 +476,92 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
     }
 
     /**
-     * Wraps a [BitmapLoader] without caching shared mutable instances, and guards against returning
-     * a recycled [Bitmap] (Android 15's MediaSession/notification pipeline can recycle bitmaps it
-     * receives, causing crashes if a shared or recycled instance is handed back).
+     * Wraps a [BitmapLoader] with single-entry caching (like Media3's `CacheBitmapLoader`), but
+     * hands out a fresh copy on each request and reloads if a cached [Bitmap] was recycled
+     * (Android 15's MediaSession/notification pipeline can recycle bitmaps it receives, causing
+     * crashes if a shared or recycled instance is handed back).
      */
     @OptIn(UnstableApi::class)
     private class SafeBitmapLoader(private val delegate: BitmapLoader) : BitmapLoader {
+        private val lock = Any()
+        private var lastUri: Uri? = null
+        private var lastData: ByteArray? = null
+        private var lastFuture: ListenableFuture<Bitmap>? = null
+
         override fun supportsMimeType(mimeType: String): Boolean =
             delegate.supportsMimeType(mimeType)
 
-        override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> =
-            guardBitmap(delegate.decodeBitmap(data)) { delegate.decodeBitmap(data) }
+        override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> {
+            val cached = synchronized(lock) {
+                val existing = if (lastData != null && lastData.contentEquals(data)) reusable(lastFuture) else null
+                existing ?: delegate.decodeBitmap(data).also { fresh ->
+                    lastUri = null
+                    lastData = data.copyOf()
+                    lastFuture = fresh
+                }
+            }
+            return copyOrReload(cached) {
+                delegate.decodeBitmap(data).also { fresh ->
+                    synchronized(lock) {
+                        lastUri = null
+                        lastData = data.copyOf()
+                        lastFuture = fresh
+                    }
+                }
+            }
+        }
 
-        override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> =
-            guardBitmap(delegate.loadBitmap(uri)) { delegate.loadBitmap(uri) }
+        override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
+            val cached = synchronized(lock) {
+                val existing = if (lastUri == uri) reusable(lastFuture) else null
+                existing ?: delegate.loadBitmap(uri).also { fresh ->
+                    lastUri = uri
+                    lastData = null
+                    lastFuture = fresh
+                }
+            }
+            return copyOrReload(cached) {
+                delegate.loadBitmap(uri).also { fresh ->
+                    synchronized(lock) {
+                        lastUri = uri
+                        lastData = null
+                        lastFuture = fresh
+                    }
+                }
+            }
+        }
 
-        private fun guardBitmap(
+        private fun reusable(existing: ListenableFuture<Bitmap>?): ListenableFuture<Bitmap>? {
+            if (existing == null) return null
+            if (!existing.isDone) return existing
+            val bitmap = runCatching { Futures.getDone(existing) }.getOrNull()
+            return if (bitmap != null && !bitmap.isRecycled) existing else null
+        }
+
+        private fun copyOrReload(
             future: ListenableFuture<Bitmap>,
             reload: () -> ListenableFuture<Bitmap>
         ): ListenableFuture<Bitmap> = Futures.transformAsync(
             future,
             AsyncFunction { bitmap ->
-                if (bitmap == null || bitmap.isRecycled) {
-                    reload()
+                val copy = bitmap?.takeUnless { it.isRecycled }?.let { safeCopy(it) }
+                if (copy != null) {
+                    Futures.immediateFuture(copy)
                 } else {
-                    val config = bitmap.config ?: Bitmap.Config.ARGB_8888
-                    val copy = runCatching { bitmap.copy(config, false) }.getOrNull()
-                    Futures.immediateFuture(copy ?: bitmap)
+                    Futures.transform(
+                        reload(),
+                        { reloaded -> reloaded?.let { safeCopy(it) ?: it } },
+                        MoreExecutors.directExecutor()
+                    )
                 }
             },
             MoreExecutors.directExecutor()
         )
+
+        private fun safeCopy(bitmap: Bitmap): Bitmap? {
+            val config = bitmap.config ?: Bitmap.Config.ARGB_8888
+            return runCatching { bitmap.copy(config, false) }.getOrNull()
+        }
     }
 
     companion object {

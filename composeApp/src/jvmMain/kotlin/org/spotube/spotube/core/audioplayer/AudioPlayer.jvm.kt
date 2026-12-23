@@ -708,7 +708,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         if (disconnectCount > lastObservedDisconnectCount) {
             lastObservedDisconnectCount = disconnectCount
             lastOutputDisconnectAtMs = System.currentTimeMillis()
-            return true
+            if (_playerState.value == PlayerState.PLAYING) {
+                logger.i { "Audio output disconnected while playing; pausing playback" }
+                engine.pause()
+                _playerState.tryEmit(PlayerState.PAUSED)
+                return true
+            }
         }
         return false
     }
@@ -716,12 +721,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private fun pollEngineLocked() {
         val snap = engine.snapshot()
         if (observeOutputDisconnectLocked(snap.outputDisconnectCount.toLong())) {
-            if (_playerState.value == PlayerState.PLAYING) {
-                logger.i { "Audio output disconnected while playing; pausing playback" }
-                engine.pause()
-                _playerState.tryEmit(PlayerState.PAUSED)
-                return
-            }
+            return
         }
         snap.error?.let { message ->
             if (message != lastReportedError) {
