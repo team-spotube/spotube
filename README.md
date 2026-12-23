@@ -42,7 +42,7 @@ Download Spotube from the Official Website: https://spotube.org
 ### 🔄 Nightly Builds
 
 Grab the latest nightly builds of
-Spotube [from the Offical Website](https://spotube.org/downloads/nightly).
+Spotube [from the Official Website](https://spotube.org/downloads/nightly).
 
 <details>
 <summary>
