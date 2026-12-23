@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
 import org.spotube.millennium.composables.MillenniumSlider
+import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.ui.theming.AppTheme
 
 private const val SHIMMER_DURATION_MILLIS = 1200
@@ -78,6 +79,7 @@ fun PlayerSeekBar(
     val buffered = bufferedProgress.coerceIn(0f, 1f)
     val bufferedColor = AppTheme.colors.onSurfaceVariant
     val highlightColor = AppTheme.colors.primary
+    val halfThumb = MillenniumTheme.sliderTheme.states.default.thumbSize / 2
     val shimmerState = if (isBuffering) rememberBufferingShimmerState("playerSeekShimmer") else null
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -90,7 +92,7 @@ fun PlayerSeekBar(
             modifier = Modifier.fillMaxWidth()
         )
         Canvas(modifier = Modifier.matchParentSize()) {
-            val trackInset = 12.dp.toPx()
+            val trackInset = halfThumb.toPx()
             val barHeight = 4.dp.toPx()
             val trackLeft = trackInset
             val trackRight = size.width - trackInset
@@ -103,7 +105,7 @@ fun PlayerSeekBar(
             val playedX = trackLeft + trackWidth * played
             val bufferedX = trackLeft + trackWidth * buffered
             // Start past the thumb so the overlay never paints over it.
-            val overlayStartX = (playedX + 12.dp.toPx()).coerceAtMost(trackRight)
+            val overlayStartX = (playedX + trackInset).coerceAtMost(trackRight)
 
             if (bufferedX > overlayStartX) {
                 drawRoundRect(

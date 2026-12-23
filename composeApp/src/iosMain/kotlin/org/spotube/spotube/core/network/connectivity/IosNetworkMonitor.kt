@@ -34,8 +34,7 @@ import platform.Network.nw_path_monitor_set_update_handler
 import platform.Network.nw_path_monitor_start
 import platform.Network.nw_path_status_satisfied
 import platform.Network.nw_path_uses_interface_type
-import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
-import platform.darwin.dispatch_get_global_queue
+import platform.darwin.dispatch_queue_create
 import kotlin.concurrent.Volatile
 
 class IosNetworkMonitor : NetworkMonitor {
@@ -78,7 +77,7 @@ class IosNetworkMonitor : NetworkMonitor {
         }
         nw_path_monitor_set_queue(
             monitor,
-            dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u)
+            dispatch_queue_create("org.spotube.network.monitor", null)
         )
         nw_path_monitor_start(monitor)
     }

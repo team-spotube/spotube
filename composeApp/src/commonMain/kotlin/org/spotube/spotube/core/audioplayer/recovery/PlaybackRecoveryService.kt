@@ -233,10 +233,7 @@ class PlaybackRecoveryService(
                     PlayerState.PLAYING -> {
                         userPausedOrStopped = false
                         cancelStallWatchdog()
-                        if (!isApplyingRecovery &&
-                            (_state.value is PlaybackRecoveryState.WaitingForNetwork ||
-                                _state.value is PlaybackRecoveryState.Failed)
-                        ) {
+                        if (!isApplyingRecovery && _state.value !is PlaybackRecoveryState.Idle) {
                             startHealthyPlaybackWatcher()
                         }
                     }
@@ -383,8 +380,7 @@ class PlaybackRecoveryService(
             delay(healthyPlaybackDuration)
             if (audioPlayer.playerStateFlow.value == PlayerState.PLAYING &&
                 !isApplyingRecovery &&
-                (_state.value is PlaybackRecoveryState.WaitingForNetwork ||
-                    _state.value is PlaybackRecoveryState.Failed)
+                _state.value !is PlaybackRecoveryState.Idle
             ) {
                 logger.i { "Playback recovered externally after $healthyPlaybackDuration of healthy playback" }
                 healthyPlaybackJob = null

@@ -683,6 +683,49 @@ class PlaybackRecoveryTest {
         assertEquals(PlaybackRecoveryState.Idle, service.state.value)
     }
 
+    @Test
+    fun manualResumeDuringRetryingBackoffCancelsRecovery() = runTest {
+        val player = FakeRecoveryAudioPlayer()
+        val network = FakeNetworkMonitor(NetworkStatus.Online)
+        val track = mediaItem(title = "Manual Resume Song", url = "http://127.0.0.1:8080/stream/track-manual")
+
+        player.setPlaylist(listOf(track))
+        player.setCurrentItem(track)
+        player.setPlayerState(PlayerState.PLAYING)
+        player.setPosition(40.seconds)
+
+        val service = PlaybackRecoveryService(
+            audioPlayer = player,
+            networkMonitor = network,
+            invalidateStreamUrl = {},
+            scope = backgroundScope,
+            retryDelays = listOf(10.seconds),
+            healthyPlaybackDuration = 3.seconds,
+        )
+        runCurrent()
+
+        player.emitError(RuntimeException("Transient error"))
+        runCurrent()
+        assertIs<PlaybackRecoveryState.Retrying>(service.state.value)
+
+        // User manually presses Play during the 10s backoff delay
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        player.setPlayerState(PlayerState.PLAYING)
+        runCurrent()
+
+        // After 3s of healthy playback, recovery cancels before the 10s retry fires
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        assertEquals(PlaybackRecoveryState.Idle, service.state.value)
+
+        // Past the original 10s backoff -> must NOT jumpTo or rewind
+        advanceTimeBy(10.seconds)
+        runCurrent()
+        assertTrue(player.jumpToCalls.isEmpty())
+        assertTrue(player.seekCalls.isEmpty())
+    }
+
     private fun mediaItem(title: String, url: String) = MediaItem(
         title = title,
         artist = "Artist",

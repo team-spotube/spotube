@@ -39,14 +39,14 @@ class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
     private val _networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val networkChanges: Flow<Unit> = _networkChanges.asSharedFlow()
 
-    private val _status = MutableStateFlow(evaluateNetwork(emitChange = false))
+    private val _status = MutableStateFlow(NetworkStatus.Online)
     override val status: StateFlow<NetworkStatus> = _status.asStateFlow()
 
     private var registered = false
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            _status.value = evaluateNetwork(network, emitChange = true)
+            evaluateNetwork(network, emitChange = true)
         }
 
         override fun onLost(network: Network) {
@@ -58,27 +58,28 @@ class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
                         lastValidated = false
                         lastValidatedNetwork = null
                     }
+                    _status.value = NetworkStatus.Offline
                 }
-                _status.value = NetworkStatus.Offline
             } else {
-                _status.value = evaluateNetwork(active, emitChange = true)
+                evaluateNetwork(active, emitChange = true)
             }
         }
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-            _status.value = evaluateCapabilities(network, networkCapabilities, emitChange = true)
+            evaluateCapabilities(network, networkCapabilities, emitChange = true)
         }
 
         override fun onUnavailable() {
             synchronized(lock) {
                 lastValidated = false
                 lastValidatedNetwork = null
+                _status.value = NetworkStatus.Offline
             }
-            _status.value = NetworkStatus.Offline
         }
     }
 
     init {
+        evaluateNetwork(emitChange = false)
         registered = runCatching {
             connectivityManager?.registerDefaultNetworkCallback(callback)
             connectivityManager != null
@@ -86,7 +87,7 @@ class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
     }
 
     override fun refresh() {
-        _status.value = evaluateNetwork(emitChange = true)
+        evaluateNetwork(emitChange = true)
     }
 
     override fun dispose() {
@@ -101,14 +102,20 @@ class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
     private fun evaluateNetwork(
         network: Network? = connectivityManager?.activeNetwork,
         emitChange: Boolean = true,
-    ): NetworkStatus {
-        val cm = connectivityManager ?: return NetworkStatus.Online
+    ) {
+        val cm = connectivityManager ?: run {
+            synchronized(lock) {
+                _status.value = NetworkStatus.Online
+            }
+            return
+        }
         val target = network ?: run {
             synchronized(lock) {
                 lastValidated = false
                 lastValidatedNetwork = null
+                _status.value = NetworkStatus.Offline
             }
-            return NetworkStatus.Offline
+            return
         }
         val caps = runCatching { cm.getNetworkCapabilities(target) }.getOrNull() ?: run {
             synchronized(lock) {
@@ -116,17 +123,18 @@ class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
                 if (lastValidatedNetwork == target) {
                     lastValidatedNetwork = null
                 }
+                _status.value = NetworkStatus.Offline
             }
-            return NetworkStatus.Offline
+            return
         }
-        return evaluateCapabilities(target, caps, emitChange)
+        evaluateCapabilities(target, caps, emitChange)
     }
 
     private fun evaluateCapabilities(
         network: Network,
         caps: NetworkCapabilities,
         emitChange: Boolean,
-    ): NetworkStatus {
+    ) {
         val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         val isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         val online = hasInternet && isValidated
@@ -140,17 +148,18 @@ class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
             if (online) {
                 lastValidated = true
                 lastValidatedNetwork = network
+                _status.value = NetworkStatus.Online
             } else {
                 lastValidated = false
                 if (lastValidatedNetwork == network) {
                     lastValidatedNetwork = null
                 }
+                _status.value = NetworkStatus.Offline
             }
             emit
         }
         if (shouldEmit) {
             _networkChanges.tryEmit(Unit)
         }
-        return if (online) NetworkStatus.Online else NetworkStatus.Offline
     }
 }

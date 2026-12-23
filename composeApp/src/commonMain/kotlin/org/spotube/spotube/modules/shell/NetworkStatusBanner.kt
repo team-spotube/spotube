@@ -112,7 +112,7 @@ fun NetworkStatusBanner(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (banner == NetworkStatusBannerKind.Failed) {
+        if (banner == NetworkStatusBannerKind.Failed || banner == NetworkStatusBannerKind.WaitingForNetwork) {
             MillenniumButton(
                 onClick = viewModel::retry,
                 style = MillenniumButtonStyle.Quiet

@@ -178,7 +178,7 @@ fun AppLargePlayer(
 
     fun onPlayPause() {
         scope.launch {
-            if (playerUiState.isPlaying) {
+            if (playerUiState.isPlaying || playerUiState.isBuffering) {
                 audioPlayer.pause()
             } else {
                 audioPlayer.play()
@@ -320,12 +320,12 @@ fun AppLargePlayer(
                         }
                         MillenniumIconButton(
                             onClick = ::onPlayPause,
-                            loading = playerUiState.isBuffering,
                             style = MillenniumIconButtonStyle.Primary
                         ) {
+                            val showPause = playerUiState.isPlaying || playerUiState.isBuffering
                             AppIcon(
-                                if (playerUiState.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                                contentDescription = stringResource(if (playerUiState.isPlaying) Res.string.player_pause_content_description else Res.string.player_play_or_pause_content_description),
+                                if (showPause) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                                contentDescription = stringResource(if (showPause) Res.string.player_pause_content_description else Res.string.player_play_or_pause_content_description),
                                 tint = LocalTextStyle.current.color
                             )
                         }
