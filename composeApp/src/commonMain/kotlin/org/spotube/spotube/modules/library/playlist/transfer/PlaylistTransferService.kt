@@ -235,9 +235,9 @@ class PlaylistTransferService(
             isPublic = isPublic,
             isCollaborating = false,
             imageBase64 = "",
-            trackIds = matchedIds.toList()
+            trackIds = emptyList()
         ) ?: throw IllegalStateException("Unable to create online playlist; metadata plugin unavailable")
-        if (matchedIds.isNotEmpty() && created.trackCount == 0) {
+        if (matchedIds.isNotEmpty()) {
             matchedIds.toList().chunked(100).forEach { chunk ->
                 libraryRepository.addTracksToPlaylist(created.id, chunk)
             }

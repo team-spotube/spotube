@@ -187,8 +187,10 @@ class SavedTracksViewModel(
                 _state.value = currentState.toLoadingMore()
                 runCatching {
                     val result = repository.getSavedTracks(currentState.nextPagination)
+                    val existingIds = currentState.tracks.mapTo(HashSet()) { it.id }
+                    val newItems = result?.items.orEmpty().filter { it.id !in existingIds }
                     _state.value = SavedTracksScreenState.Data.Loaded(
-                        tracks = currentState.tracks + (result?.items ?: emptyList()),
+                        tracks = currentState.tracks + newItems,
                         nextPagination = result?.nextPagination,
                         totalCount = currentState.totalCount)
                 }.onFailure { e ->

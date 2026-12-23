@@ -401,10 +401,22 @@ class PlaylistViewModel(
                 repository.invalidateCaches()
                 _state.update { state ->
                     when (state) {
-                        is PlaylistScreenState.Data.Loaded -> state.copy(
-                            tracks = state.tracks.filterNot { it.id == trackId })
-                        is PlaylistScreenState.Data.LoadingMore -> state.copy(
-                            tracks = state.tracks.filterNot { it.id == trackId })
+                        is PlaylistScreenState.Data.Loaded -> {
+                            val remaining = state.tracks.filterNot { it.id == trackId }
+                            val removedCount = state.tracks.size - remaining.size
+                            state.copy(
+                                tracks = remaining,
+                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount)
+                            )
+                        }
+                        is PlaylistScreenState.Data.LoadingMore -> {
+                            val remaining = state.tracks.filterNot { it.id == trackId }
+                            val removedCount = state.tracks.size - remaining.size
+                            state.copy(
+                                tracks = remaining,
+                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount)
+                            )
+                        }
                         else -> state
                     }
                 }
@@ -412,6 +424,15 @@ class PlaylistViewModel(
                 logger.e(e) { "Failed to remove track from playlist" }
             }
         }
+    }
+
+    private fun adjustOffsetPagination(
+        pagination: PaginationStrategy?,
+        removedCount: Int
+    ): PaginationStrategy? = when {
+        removedCount > 0 && pagination is PaginationStrategy.Offset && pagination.offset > 0 ->
+            pagination.copy(offset = (pagination.offset - removedCount).coerceAtLeast(0))
+        else -> pagination
     }
 
     fun addTracksToPlaylist(playlistId: String) {

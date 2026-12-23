@@ -708,7 +708,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         if (disconnectCount > lastObservedDisconnectCount) {
             lastObservedDisconnectCount = disconnectCount
             lastOutputDisconnectAtMs = System.currentTimeMillis()
-            if (_playerState.value == PlayerState.PLAYING) {
+            if (_playerState.value == PlayerState.PLAYING || _playerState.value == PlayerState.BUFFERING) {
                 logger.i { "Audio output disconnected while playing; pausing playback" }
                 engine.pause()
                 _playerState.tryEmit(PlayerState.PAUSED)
