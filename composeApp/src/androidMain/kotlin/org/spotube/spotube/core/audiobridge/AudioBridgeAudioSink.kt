@@ -249,13 +249,14 @@ internal class OboeAudioSink private constructor(
         get() = activeRouteName
 
     private val packetFrames: Int = ((sampleRate * 5) / 1000).coerceAtLeast(120)
-    private val primeFrames: Int = if (framesPerBurst <= 960) {
-        max(framesPerBurst, packetFrames)
+    private val burstMs: Double = (framesPerBurst * 1000.0) / sampleRate.toDouble()
+    private val primeFrames: Int = if (burstMs <= 10.5) {
+        max(framesPerBurst + packetFrames, packetFrames * 2)
     } else {
-        min(framesPerBurst, packetFrames * 4)
+        min(framesPerBurst + packetFrames, 8192)
     }
-    private val lowLatencyPacingFrames: Int = max(framesPerBurst * MAX_PACED_BURSTS, packetFrames * 2)
     private val primeSilenceBuf = ShortArray(primeFrames * CHANNELS)
+    private var nextPacedWriteNs: Long = 0L
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
@@ -293,6 +294,7 @@ internal class OboeAudioSink private constructor(
         if (ok) {
             started = true
             paused = false
+            nextPacedWriteNs = 0L
             Log.i(
                 TAG,
                 "$backendName started: rate=${sampleRate}Hz, burst=$framesPerBurst, " +
@@ -311,20 +313,21 @@ internal class OboeAudioSink private constructor(
             return -1
         }
 
-        // Pace writer naturally so SPSC ring stays tightly bounded without starving the callback.
+        // Smooth frame-cadence pacing locked to the DAC ring so large callbacks never drain
+        // multiple packets from the jitter buffer back-to-back.
+        val writeFrames = (count / CHANNELS).coerceAtLeast(1)
+        val frameDurationNs = (writeFrames.toLong() * 1_000_000_000L) / sampleRate.toLong()
         val paceDeadlineNs = System.nanoTime() + MAX_PACE_WAIT_NS
+        var lastQueued = 0
+        var lastUrgentFloor = packetFrames
         while (!closed.get() && !Thread.currentThread().isInterrupted) {
-            var pacingLimit = lowLatencyPacingFrames
+            var cbFrames = framesPerBurst
             val queued = withNativeHandle(default = -1) { h ->
                 if (OboeNativeBridge.nativeIsDisconnected(h)) {
                     -1
                 } else {
-                    if (framesPerBurst > 480) {
-                        val lastCb = OboeNativeBridge.nativeGetLastCallbackFrames(h)
-                        val cb = if (lastCb > 0) lastCb else framesPerBurst
-                        pacingLimit = max(cb + packetFrames * 2, packetFrames * 3)
-                            .coerceAtMost(max(framesPerBurst + packetFrames * 2, packetFrames * 4))
-                    }
+                    val lastCb = OboeNativeBridge.nativeGetLastCallbackFrames(h)
+                    if (lastCb > 0) cbFrames = lastCb
                     OboeNativeBridge.nativeGetQueuedFrames(h)
                 }
             }
@@ -332,10 +335,50 @@ internal class OboeAudioSink private constructor(
                 notifyRouteOrDisconnectOnce("Oboe stream disconnected while pacing")
                 return -1
             }
-            if (queued <= pacingLimit) break
-            if (System.nanoTime() >= paceDeadlineNs) break
-            LockSupport.parkNanos(PACE_PARK_NS)
+            lastQueued = queued
+            val isSmallBurst = cbFrames <= packetFrames * 2
+            val urgentFloorFrames = if (isSmallBurst) {
+                max(cbFrames + packetFrames, packetFrames * 2)
+            } else {
+                packetFrames
+            }
+            lastUrgentFloor = urgentFloorFrames
+            val highWaterFrames = (if (isSmallBurst) {
+                max(cbFrames + packetFrames * 2, packetFrames * 3)
+            } else {
+                max(cbFrames + packetFrames * 2, packetFrames * 4)
+            }).coerceAtMost(MAX_HIGH_WATER_FRAMES)
+
+            val nowNs = System.nanoTime()
+            if (nowNs >= paceDeadlineNs) break
+
+            if (queued > highWaterFrames) {
+                LockSupport.parkNanos(PACE_PARK_NS)
+                nextPacedWriteNs = System.nanoTime()
+                continue
+            }
+
+            if (nextPacedWriteNs == 0L) {
+                nextPacedWriteNs = nowNs
+            }
+            val targetNs = if (queued < urgentFloorFrames) {
+                nextPacedWriteNs - URGENT_CATCHUP_NS
+            } else {
+                nextPacedWriteNs
+            }
+            if (nowNs < targetNs) {
+                LockSupport.parkNanos(min(PACE_PARK_NS, targetNs - nowNs))
+                continue
+            }
+            break
         }
+
+        val nowAfterPace = System.nanoTime()
+        var scheduledNext = max(nextPacedWriteNs + frameDurationNs, nowAfterPace)
+        if (lastQueued < lastUrgentFloor) {
+            scheduledNext = max(scheduledNext - URGENT_CATCHUP_NS, nowAfterPace + frameDurationNs / 2L)
+        }
+        nextPacedWriteNs = scheduledNext
 
         var writtenTotal = 0
         val writeDeadlineNs = System.nanoTime() + MAX_WRITE_WAIT_NS
@@ -371,6 +414,7 @@ internal class OboeAudioSink private constructor(
         withNativeHandle(Unit) { h ->
             OboeNativeBridge.nativePause(h)
             paused = true
+            nextPacedWriteNs = 0L
         }
     }
 
@@ -382,12 +426,14 @@ internal class OboeAudioSink private constructor(
             OboeNativeBridge.nativeResume(h)
             started = true
             paused = false
+            nextPacedWriteNs = 0L
         }
     }
 
     override fun flush() {
         withNativeHandle(Unit) { h ->
             OboeNativeBridge.nativeFlush(h)
+            nextPacedWriteNs = 0L
         }
     }
 
@@ -535,7 +581,8 @@ internal class OboeAudioSink private constructor(
 
     companion object {
         private const val TAG = "OboeAudioSink"
-        private const val MAX_PACED_BURSTS = 2
+        private const val MAX_HIGH_WATER_FRAMES = 12_288
+        private const val URGENT_CATCHUP_NS = 500_000L // 0.5 ms gentle catch-up per packet
         private const val PACE_PARK_NS = 1_000_000L // 1 ms
         private const val MAX_PACE_WAIT_NS = 50_000_000L // 50 ms guard
         private const val MAX_WRITE_WAIT_NS = 100_000_000L // 100 ms guard

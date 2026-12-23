@@ -30,8 +30,9 @@ namespace {
 
 constexpr const char* kLogTag = "SpotubeOboeSink";
 constexpr int32_t kChannels = 2;
-constexpr uint64_t kRingCapacityFrames = 8192; // Power of 2 (~170.7 ms @ 48 kHz)
+constexpr uint64_t kRingCapacityFrames = 16384; // Power of 2 (~341 ms @ 48 kHz, ~85 ms @ 192 kHz)
 constexpr uint64_t kRingMask = kRingCapacityFrames - 1;
+constexpr int32_t kPreferredSampleRateHz = 48000;
 constexpr int32_t kInitialBufferBursts = 2;
 constexpr int32_t kMaxBufferBursts = 4;
 constexpr int32_t kUnderflowRampFrames = 32; // ~0.67 ms @ 48 kHz linear ramp to zero
@@ -279,19 +280,26 @@ public:
             oboe::SharingMode sharing;
             int32_t sampleRate;
             bool isLowLatency{false};
+            int32_t actualSampleRate{kPreferredSampleRateHz};
             int32_t framesPerBurst{0};
+            double burstMs{0.0};
         };
 
         auto isStrictlyBetter = [](const CandidateConfig& a, const CandidateConfig& b) -> bool {
             if (a.isLowLatency != b.isLowLatency) return a.isLowLatency;
-            return a.framesPerBurst < b.framesPerBurst;
+            const bool a48 = (a.actualSampleRate == kPreferredSampleRateHz);
+            const bool b48 = (b.actualSampleRate == kPreferredSampleRateHz);
+            if (a48 != b48) return a48;
+            return a.burstMs < b.burstMs;
         };
 
         auto isGreatFastPath = [](const std::shared_ptr<oboe::AudioStream>& s) -> bool {
             if (!s) return false;
             const bool low = s->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+            const int32_t rate = s->getSampleRate();
             const int32_t burst = s->getFramesPerBurst();
-            return low && burst > 0 && burst < 960;
+            const double burstMs = (rate > 0) ? (burst * 1000.0 / rate) : 0.0;
+            return low && rate == kPreferredSampleRateHz && burst > 0 && burstMs <= 10.5;
         };
 
         auto logOpened = [](const char* label, const std::shared_ptr<oboe::AudioStream>& s) {
@@ -311,14 +319,16 @@ public:
         bool hasBest = false;
         CandidateConfig bestConfig{};
 
-        // Candidate 1: default API, Usage::Media, ContentType::Music
+        // Candidate 1: default API, Usage::Media, ContentType::Music, prefer 48 kHz
         CandidateConfig c1{"Media", oboe::AudioApi::Unspecified, oboe::Usage::Media,
-                           oboe::ContentType::Music, oboe::SharingMode::Exclusive, oboe::kUnspecified};
+                           oboe::ContentType::Music, oboe::SharingMode::Exclusive, kPreferredSampleRateHz};
         std::shared_ptr<oboe::AudioStream> s1;
         if (openCandidate(c1.api, c1.usage, c1.contentType, c1.sharing, c1.sampleRate, s1)) {
             logOpened(c1.label, s1);
             c1.isLowLatency = s1->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+            c1.actualSampleRate = s1->getSampleRate();
             c1.framesPerBurst = s1->getFramesPerBurst() > 0 ? s1->getFramesPerBurst() : 192;
+            c1.burstMs = (c1.actualSampleRate > 0) ? (c1.framesPerBurst * 1000.0 / c1.actualSampleRate) : 4.0;
             if (isGreatFastPath(s1)) {
                 chosenStream = std::move(s1);
                 chosenConfig = c1;
@@ -331,15 +341,17 @@ public:
             }
         }
 
-        // Candidate 2: AAudio, Usage::Game, ContentType::Music (bypasses Media USB downgrade on some HALs)
+        // Candidate 2: AAudio, Usage::Game, ContentType::Music, prefer 48 kHz
         if (!chosenStream) {
             CandidateConfig c2{"AAudio-Game", oboe::AudioApi::AAudio, oboe::Usage::Game,
-                               oboe::ContentType::Music, oboe::SharingMode::Exclusive, oboe::kUnspecified};
+                               oboe::ContentType::Music, oboe::SharingMode::Exclusive, kPreferredSampleRateHz};
             std::shared_ptr<oboe::AudioStream> s2;
             if (openCandidate(c2.api, c2.usage, c2.contentType, c2.sharing, c2.sampleRate, s2)) {
                 logOpened(c2.label, s2);
                 c2.isLowLatency = s2->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+                c2.actualSampleRate = s2->getSampleRate();
                 c2.framesPerBurst = s2->getFramesPerBurst() > 0 ? s2->getFramesPerBurst() : 192;
+                c2.burstMs = (c2.actualSampleRate > 0) ? (c2.framesPerBurst * 1000.0 / c2.actualSampleRate) : 4.0;
                 c2.sharing = s2->getSharingMode();
                 if (isGreatFastPath(s2)) {
                     chosenStream = std::move(s2);
@@ -358,12 +370,14 @@ public:
         // Candidate 3: OpenSLES, Usage::Game, ContentType::Music, Shared, 48000 Hz
         if (!chosenStream) {
             CandidateConfig c3{"OpenSLES-Game", oboe::AudioApi::OpenSLES, oboe::Usage::Game,
-                               oboe::ContentType::Music, oboe::SharingMode::Shared, 48000};
+                               oboe::ContentType::Music, oboe::SharingMode::Shared, kPreferredSampleRateHz};
             std::shared_ptr<oboe::AudioStream> s3;
             if (openCandidate(c3.api, c3.usage, c3.contentType, c3.sharing, c3.sampleRate, s3)) {
                 logOpened(c3.label, s3);
                 c3.isLowLatency = s3->getPerformanceMode() == oboe::PerformanceMode::LowLatency;
+                c3.actualSampleRate = s3->getSampleRate();
                 c3.framesPerBurst = s3->getFramesPerBurst() > 0 ? s3->getFramesPerBurst() : 192;
+                c3.burstMs = (c3.actualSampleRate > 0) ? (c3.framesPerBurst * 1000.0 / c3.actualSampleRate) : 4.0;
                 c3.sharing = s3->getSharingMode();
                 if (!hasBest || isStrictlyBetter(c3, bestConfig)) {
                     chosenStream = std::move(s3);
@@ -402,10 +416,11 @@ public:
         isGameUsage_ = (chosenConfig.usage == oboe::Usage::Game);
 
         int32_t initialBursts = kInitialBufferBursts;
-        if (framesPerBurst_ >= 1920) {
+        const double burstMs = (sampleRate_ > 0) ? (framesPerBurst_ * 1000.0 / sampleRate_) : 4.0;
+        if (burstMs >= 25.0) {
             initialBursts = 1;
             maxBufferBursts_ = 2;
-        } else if (framesPerBurst_ > 480) {
+        } else if (burstMs >= 12.0) {
             initialBursts = 2;
             maxBufferBursts_ = 3;
         } else {
@@ -658,6 +673,14 @@ private:
             LOGW("Oboe Exclusive open failed (%s); retrying with SharingMode::Shared",
                  oboe::convertToText(result));
             builder.setSharingMode(oboe::SharingMode::Shared);
+            result = builder.openStream(out);
+        }
+        if (result != oboe::Result::OK && sampleRate != oboe::kUnspecified) {
+            LOGW("Oboe rate=%dHz open failed (%s); retrying with kUnspecified + Shared",
+                 sampleRate,
+                 oboe::convertToText(result));
+            builder.setSharingMode(oboe::SharingMode::Shared);
+            builder.setSampleRate(oboe::kUnspecified);
             result = builder.openStream(out);
         }
         if (result != oboe::Result::OK) {

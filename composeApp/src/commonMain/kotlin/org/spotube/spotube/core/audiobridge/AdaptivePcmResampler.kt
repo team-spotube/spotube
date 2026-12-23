@@ -268,13 +268,20 @@ class AdaptivePcmResampler(
         private const val INSERT_STARVATION_DEPTH_MS = 5.0
         const val MAX_DRIFT_RATIO = 0.0025 // ±0.25% (±2500 ppm = 2.5 ms/s), below pitch perception threshold
         const val DISCRETE_ERROR_THRESHOLD_MS = 25.0
+        private const val OVERSHOOT_GUARD_THRESHOLD = 32_000.0
 
         internal fun hermite4(y0: Double, y1: Double, y2: Double, y3: Double, t: Double): Double {
             val c0 = y1
             val c1 = 0.5 * (y2 - y0)
             val c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3
             val c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2)
-            return ((c3 * t + c2) * t + c1) * t + c0
+            val out = ((c3 * t + c2) * t + c1) * t + c0
+            if (abs(out) > OVERSHOOT_GUARD_THRESHOLD) {
+                val lo = if (y1 < y2) y1 else y2
+                val hi = if (y1 > y2) y1 else y2
+                return out.coerceIn(lo, hi)
+            }
+            return out
         }
 
         private fun clampShort(value: Int): Short = when {

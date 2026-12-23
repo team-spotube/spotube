@@ -138,4 +138,35 @@ class AdaptivePcmResamplerTest {
         assertTrue(abs(out[48 * 2].toInt()) < 500)
         assertEquals((-10_000).toShort(), out[(totalFrames - 1) * 2])
     }
+
+    @Test
+    fun hermiteInterpolationDoesNotHardClipNearFullScalePeaks() {
+        val peak = 32_444
+        val resampler = AdaptivePcmResampler(
+            inputSampleRateHz = 48_000,
+            outputSampleRateHz = 192_000,
+        )
+        val chunkFrames = 240
+        val inBuf = ShortArray(chunkFrames * 2)
+        val outBuf = ShortArray(chunkFrames * 8)
+
+        // Sharp step between -peak and +peak maximizes Catmull-Rom Gibbs overshoot.
+        for (f in 0 until chunkFrames) {
+            val v = (if ((f / 4) % 2 == 0) peak else -peak).toShort()
+            inBuf[f * 2] = v
+            inBuf[f * 2 + 1] = v
+        }
+
+        val written = resampler.process(inBuf, chunkFrames, outBuf)
+        assertTrue(written > 0)
+        var maxAbs = 0
+        for (i in 0 until written * 2) {
+            val mag = abs(outBuf[i].toInt())
+            if (mag > maxAbs) maxAbs = mag
+        }
+        assertTrue(
+            maxAbs <= peak,
+            "Expected overshoot guard to keep peak <= $peak (no hard-clip to 32767), got $maxAbs",
+        )
+    }
 }
