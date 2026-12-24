@@ -118,7 +118,6 @@ class SavedTracksRepository(
                 val resolved = if (
                     tracks.nextPagination == null &&
                     strategy is PaginationStrategy.Offset &&
-                    tracks.items.isNotEmpty() &&
                     strategy.offset + strategy.limit < tracks.totalCount
                 ) {
                     tracks.copy(
