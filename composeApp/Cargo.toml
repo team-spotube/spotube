@@ -16,6 +16,8 @@ tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "macros"] }
 symphonia = { version = "0.6.1", features = ["all"] }
 symphonia-opus = "0.1.3"
 ebur128 = "0.1.11"
+# HLS segments are usually MPEG-TS, which symphonia can't demux (mpeg_ts.rs).
+mpeg2ts-reader = "0.18.2"
 
 # DASH manifests (dash_manifest.rs): read by the desktop engine and by the stream cache everywhere.
 url = "2.5.7"

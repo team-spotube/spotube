@@ -12,6 +12,7 @@ use symphonia::core::io::MediaSource;
 
 use super::dash::open_dash;
 use super::engine::CancelToken;
+use crate::mpeg_ts::{unwrap_file, unwrap_stream};
 use crate::dash_manifest::{ByteRange, HlsResource, HlsSegment, MAX_HLS_SEGMENTS, resolve_url};
 
 /// Shared client so connections (and TLS sessions) are reused across range reads, seeks and HLS
@@ -64,12 +65,7 @@ pub fn open_source(
     }
     if let Some(path) = file_url_to_path(url) {
         let file = File::open(&path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
-        return Ok(OpenedSource {
-            source: Box::new(file),
-            skip_ms: 0,
-            duration_ms: None,
-            start_handled: false,
-        });
+        return open_file(Box::new(file));
     }
 
     let mut source = HttpMediaSource::open(url, 0)?;
@@ -82,6 +78,18 @@ pub fn open_source(
                 ManifestKind::Dash => open_dash(&manifest, &base, start_ms, cancel),
             }
         }
+        None if is_mpeg_ts(&source.content_type, &source.effective_url) => {
+            if source.is_seekable() {
+                open_file(Box::new(source))
+            } else {
+                Ok(OpenedSource {
+                    source: unwrap_stream(Box::new(source)).map_err(|e| format!("Read failed: {e}"))?,
+                    skip_ms: 0,
+                    duration_ms: None,
+                    start_handled: false,
+                })
+            }
+        }
         None => Ok(OpenedSource {
             source: Box::new(source),
             skip_ms: 0,
@@ -89,6 +97,18 @@ pub fn open_source(
             start_handled: false,
         }),
     }
+}
+
+fn open_file(source: Box<dyn MediaSource>) -> Result<OpenedSource, String> {
+    let (source, duration_ms) = unwrap_file(source).map_err(|e| format!("Read failed: {e}"))?;
+    Ok(OpenedSource { source, skip_ms: 0, duration_ms, start_handled: false })
+}
+
+/// Whether to look for a transport stream. Not done for every response: over HTTP, going back to
+/// the start after looking costs a request.
+fn is_mpeg_ts(content_type: &str, url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    content_type.to_ascii_lowercase().contains("mp2t") || path.ends_with(".ts")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -642,7 +662,9 @@ fn open_hls(
     if playlist.segments.is_empty() {
         return Err("HLS playlist has no segments".into());
     }
-    Ok(open_segments(&playlist.segments, playlist.total_ms, start_ms))
+    let mut opened = open_segments(&playlist.segments, playlist.total_ms, start_ms);
+    opened.source = unwrap_stream(opened.source).map_err(|e| format!("Read failed: {e}"))?;
+    Ok(opened)
 }
 
 /// Starts reading [segments] (not empty) at the one containing [start_ms].
