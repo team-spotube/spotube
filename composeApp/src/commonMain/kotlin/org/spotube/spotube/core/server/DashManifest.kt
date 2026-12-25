@@ -27,7 +27,7 @@ package org.spotube.spotube.core.server
  * Works on the raw XML: only the start of a URL changes, so entities and `$Number$` stay as they are.
  *
  * @param manifestUrl where the manifest was really downloaded from (after redirects).
- * @param proxyRoot `http://127.0.0.1:<port>/dash/<trackId>`
+ * @param proxyRoot `http://127.0.0.1:<port>/dash/<trackId>`, with the id from [encodeTrackId]
  */
 internal fun rewriteDashManifest(manifest: String, manifestUrl: String, proxyRoot: String): String {
     // Everything below is XML text, so what comes from outside the manifest is escaped once, here.
@@ -123,7 +123,8 @@ private fun String.withoutXmlComments(): String {
     }
 }
 
-private fun String.escapeXml(): String = replace("&", "&amp;").replace("<", "&lt;")
+private fun String.escapeXml(): String =
+    replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;").replace("'", "&apos;")
 
 private val ABSOLUTE_URL = Regex("^https?://", RegexOption.IGNORE_CASE)
 private val MPD_TAG = Regex("""<((?:\w+:)?)MPD\b[^>]*>""")

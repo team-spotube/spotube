@@ -184,6 +184,40 @@ class ManifestPlaybackTest {
     }
 
     @Test
+    fun `a track id with xml and template characters plays`() {
+        // Root-relative and single-quoted: the proxy url, and so the id, lands in the template itself.
+        val audio = wav()
+        val upstream = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { exchange ->
+                val body = when (val name = exchange.requestURI.path.removePrefix("/")) {
+                    "m.mpd" -> """<MPD mediaPresentationDuration="PT4S"><Period><AdaptationSet mimeType="audio/wav">
+                        <SegmentTemplate duration="1" initialization='/init' media='/s${'$'}Number${'$'}'/><Representation id="1"/>
+                        </AdaptationSet></Period></MPD>""".toByteArray()
+                    "init" -> audio.copyOfRange(0, 44)
+                    else -> name.last().digitToInt().let { audio.copyOfRange(44 + (it - 1) * 16_000, 44 + it * 16_000) }
+                }
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            }
+            start()
+        }
+        val id = "x+y&z='1'\$2"
+        ProxyHarness(mapOf(id to ("http://127.0.0.1:${upstream.address.port}/m.mpd" to StreamProtocol.DASH))).use { proxy ->
+            val engine = RustAudioEngine()
+            try {
+                engine.setVolume(0f)
+                engine.load("${proxy.baseUrl}/stream/${encodeTrackId(id)}", "PROGRESSIVE", 0, true)
+                val end = System.currentTimeMillis() + 5_000
+                while (engine.snapshot().positionMs < 300 && System.currentTimeMillis() < end) Thread.sleep(20)
+                assertTrue(engine.snapshot().positionMs >= 300, "did not play: ${engine.snapshot()}")
+            } finally {
+                engine.destroy()
+            }
+        }
+        upstream.stop(0)
+    }
+
+    @Test
     fun `a manifest url of a track that became a plain file still plays`() {
         val upstream = upstream()
         ProxyHarness(mapOf("t1" to ("http://127.0.0.1:${upstream.address.port}/v/audio/s1?sig=a%2Fb&k=1" to StreamProtocol.PROGRESSIVE)))

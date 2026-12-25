@@ -39,7 +39,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.decodeURLQueryComponent
 import io.ktor.http.encodeURLParameter
-import io.ktor.http.encodeURLPathPart
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
@@ -143,7 +142,7 @@ internal class StreamProxy(
 
         if (streamInfo.protocol != StreamProtocol.PROGRESSIVE) {
             val port = activePort() ?: 8080
-            val manifestUrl = "http://$HOST:$port/manifest/${trackId.encodeURLPathPart()}"
+            val manifestUrl = "http://$HOST:$port/manifest/${encodeTrackId(trackId)}"
             logger.d { "Redirecting $trackId to manifest URL: $manifestUrl" }
             call.response.headers.append(HttpHeaders.Location, manifestUrl)
             call.respond(HttpStatusCode.Found)
@@ -252,7 +251,7 @@ internal class StreamProxy(
         val rewrittenManifest = when (protocol) {
             StreamProtocol.HLS -> rewriteHlsManifest(manifestText, manifestUrl, serverUrl, trackId)
             StreamProtocol.DASH ->
-                rewriteDashManifest(manifestText, manifestUrl, "$serverUrl/dash/${trackId.encodeURLPathPart()}")
+                rewriteDashManifest(manifestText, manifestUrl, "$serverUrl/dash/${encodeTrackId(trackId)}")
             else -> manifestText
         }
 
@@ -274,7 +273,7 @@ internal class StreamProxy(
     }
 
     private suspend fun redirectToStream(call: ApplicationCall, trackId: String) {
-        val url = "http://$HOST:${activePort() ?: 8080}/stream/${trackId.encodeURLPathPart()}"
+        val url = "http://$HOST:${activePort() ?: 8080}/stream/${encodeTrackId(trackId)}"
         call.response.headers.append(HttpHeaders.Location, url)
         call.respond(HttpStatusCode.Found)
     }
@@ -683,7 +682,7 @@ internal class StreamProxy(
                                 match.value
                             } else {
                                 val absolute = resolveHlsUrl(baseUrl, uri)
-                                "URI=\"${serverUrl}/segment/${trackId.encodeURLPathPart()}?url=${encodeUrl(absolute)}\""
+                                "URI=\"${serverUrl}/segment/${encodeTrackId(trackId)}?url=${encodeUrl(absolute)}\""
                             }
                         }
                     } else {
@@ -692,7 +691,7 @@ internal class StreamProxy(
                 }
                 else -> {
                     val absolute = resolveHlsUrl(baseUrl, trimmed)
-                    "${serverUrl}/segment/${trackId.encodeURLPathPart()}?url=${encodeUrl(absolute)}"
+                    "${serverUrl}/segment/${encodeTrackId(trackId)}?url=${encodeUrl(absolute)}"
                 }
             }
         }

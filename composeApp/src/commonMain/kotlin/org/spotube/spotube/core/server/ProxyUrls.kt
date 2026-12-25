@@ -25,7 +25,14 @@ import io.ktor.http.encodeURLPathPart
  * anything, so build and read these urls only here and with [proxiedTrackId].
  */
 internal fun proxyTrackUrl(port: Int, trackId: String, manifest: Boolean = false): String =
-    "http://127.0.0.1:$port/${if (manifest) "manifest" else "stream"}/${trackId.encodeURLPathPart()}"
+    "http://127.0.0.1:$port/${if (manifest) "manifest" else "stream"}/${encodeTrackId(trackId)}"
+
+/**
+ * [trackId] as one path segment of a proxy url. Also encodes what urls allow but the manifests these
+ * end up in don't: `&` and `'` would break the XML and `$` starts a DASH template variable.
+ */
+internal fun encodeTrackId(trackId: String): String =
+    trackId.encodeURLPathPart().replace("&", "%26").replace("'", "%27").replace("$", "%24")
 
 /** The id of the track a [proxyTrackUrl] plays, or null for any other url. */
 internal fun proxiedTrackId(url: String): String? {
