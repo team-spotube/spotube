@@ -24,11 +24,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.composeunstyled.Text
-import com.mikepenz.markdown.m3.Markdown
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumAlertDialog
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.spotube.core.ui.component.AppMarkdown
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.theme_update_dialog_current_version
 import spotube.composeapp.generated.resources.theme_update_dialog_no_notes
@@ -54,7 +54,7 @@ fun ThemeUpdateDialog(
         },
         content = {
             if (update.update.notes.isNotBlank()) {
-                SelectionContainer { Markdown(content = update.update.notes) }
+                SelectionContainer { AppMarkdown(content = update.update.notes) }
             } else {
                 Text(stringResource(Res.string.theme_update_dialog_no_notes))
             }
