@@ -437,6 +437,13 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        warningsAsErrors = false
+        checkDependencies = false
+    }
+
 }
 
 dependencies {

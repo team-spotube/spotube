@@ -16,7 +16,7 @@
 - Build Android debug: `:composeApp:assembleStableDebug` (or `assembleNightlyDebug`). Android has `stable`/`nightly` product flavors (nightly = beta channel: `.nightly` applicationId suffix, own icons/name in `composeApp/src/nightly/res`). The nightly versionCode is the CI run number (`-PbuildNumber`); for a local debug build to install over an installed nightly, put `buildNumber=<that nightly's number or higher>` in `composeApp/local.properties` (Android Studio's runner can't pass env vars or `-P` to Gradle). Desktop icons come from `composeApp/icons/{stable,nightly}`, chosen with `-Pnightly=true`.
 - Module checks: `:composeApp:check`, `:plugin_interfaces:check`, `:js_plugin_example:check`
 - Focused tests: `:composeApp:jvmTest`, `:composeApp:iosSimulatorArm64Test`, `:plugin_interfaces:jvmTest`, `:plugin_interfaces:jsTest`, `:js_plugin_example:jsTest`
-- No lint/typecheck/formatter tasks are configured; `:composeApp:check` is the only aggregated check.
+- Lint & format: `./gradlew detekt` (`config/detekt/detekt.yml`, baseline `config/detekt/baseline.xml`), `./gradlew spotlessCheck` / `./gradlew spotlessApply` (ktlint via `.editorconfig`; CI ratchets with `-PspotlessRatchetFrom=<base>`), `:composeApp:lintStableDebug` (`composeApp/lint-baseline.xml`), and in `composeApp/`: `cargo fmt --check`, `cargo clippy --all-targets`, `cargo test --lib`. CI runs these in parallel via `.github/workflows/ci.yml` + PR policy checks in `.github/workflows/pr-check.yml`.
 
 ## Dependencies
 - `gradle/libs.versions.toml` is the single source of truth for all version pins and library declarations.

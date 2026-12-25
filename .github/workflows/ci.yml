@@ -1,0 +1,274 @@
+name: CI
+
+# Gobley 0.3.7 expects Cargo's pre-1.100 build-script output layout. Keep Rust pinned to 1.99.1
+# until Gobley supports Cargo 1.100+'s new layout (same pin as spotube-release-binary.yml).
+
+on:
+  push:
+    branches: [dev, master]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+      - 'LICENSE'
+      - 'packaging/**'
+  pull_request:
+    branches: [dev, master]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+      - 'LICENSE'
+      - 'packaging/**'
+
+# Strictly read-only: fork PRs never get write access or repository secrets.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check changed paths
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD")
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            CHANGED=$(git diff --name-only "${BEFORE_SHA}...HEAD" || true)
+          else
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if echo "$CHANGED" | grep -qE '^composeApp/(src/commonMain/rust/|Cargo\.(toml|lock)$)'; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  lint-and-format:
+    name: Kotlin Format & Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # Prevent untrusted PRs from polluting the shared Gradle cache
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run Detekt
+        run: ./gradlew detekt
+
+      - name: Run Spotless (ktlint) on changed Kotlin files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            ./gradlew spotlessCheck "-PspotlessRatchetFrom=origin/${BASE_REF}"
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            ./gradlew spotlessCheck "-PspotlessRatchetFrom=${BEFORE_SHA}"
+          else
+            echo "Skipping ratcheted Spotless check on initial/force push without base commit."
+          fi
+
+  rust:
+    name: Rust Lint & Tests
+    needs: changes
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.rust == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Linux audio headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: composeApp
+          # Prevent untrusted PRs from polluting the shared Cargo cache
+          save-if: ${{ github.event_name == 'push' }}
+
+      - name: Check rustfmt on changed Rust files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            RS_FILES=$(git diff --name-only --diff-filter=ACMR "origin/${BASE_REF}...HEAD" -- 'composeApp/src/commonMain/rust/*.rs' 'composeApp/src/commonMain/rust/**/*.rs')
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            RS_FILES=$(git diff --name-only --diff-filter=ACMR "${BEFORE_SHA}...HEAD" -- 'composeApp/src/commonMain/rust/*.rs' 'composeApp/src/commonMain/rust/**/*.rs')
+          else
+            RS_FILES=""
+          fi
+
+          if [ -n "$RS_FILES" ]; then
+            echo "$RS_FILES" | xargs -d '\n' rustfmt --edition 2024 --check
+          else
+            echo "No changed Rust files to format-check."
+          fi
+
+      - name: Run Clippy
+        working-directory: composeApp
+        run: cargo clippy --all-targets
+
+      - name: Run Rust tests
+        working-directory: composeApp
+        run: cargo test --lib
+
+  test-jvm-js:
+    name: JVM & JS Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux audio headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: composeApp
+          save-if: ${{ github.event_name == 'push' }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run JVM and JS tests
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: ./gradlew :composeApp:jvmTest :plugin_interfaces:jvmTest :plugin_interfaces:jsTest :js_plugin_example:jsTest
+
+  android:
+    name: Android Build & Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux audio headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: composeApp
+          save-if: ${{ github.event_name == 'push' }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build Android debug APK and run Android Lint
+        run: ./gradlew :composeApp:assembleStableDebug :composeApp:lintStableDebug
+
+  ios:
+    name: iOS Simulator Tests
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: composeApp
+          save-if: ${{ github.event_name == 'push' }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run iOS Simulator tests
+        run: ./gradlew :composeApp:iosSimulatorArm64Test

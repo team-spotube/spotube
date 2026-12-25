@@ -1,0 +1,343 @@
+name: PR Validation
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+
+# Strictly read-only, no secrets, no checkout of untrusted PR code.
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate-pr:
+    name: Validate PR Guidelines
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate target branch, PR size, protected files, binaries, and checklist
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const assoc = pr.author_association || '';
+            const isMaintainer = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(assoc);
+            const isBot = (pr.user?.type === 'Bot') || (pr.user?.login || '').endsWith('[bot]');
+            const labels = new Set((pr.labels || []).map(l => l.name.toLowerCase()));
+
+            const CODE_SOFT_LIMIT = 2000;
+            const CODE_HARD_LIMIT = 2200; // 2,000 +/- 200 LOC grace window
+            const TRANSLATION_HARD_LIMIT = 15000;
+
+            const MAX_BINARY_FILE_BYTES = 500 * 1024;      // 500 KB per binary file
+            const MAX_BINARY_TOTAL_BYTES = 2 * 1024 * 1024; // 2 MB total binaries per PR
+            const MAX_BINARY_FILE_COUNT = 10;
+
+            const errors = [];
+            const warnings = [];
+
+            // 1. Enforce target branch = dev
+            const isReleaseMerge = isMaintainer && pr.base.ref === 'master' && pr.head.ref === 'dev';
+            const targetBranchOk = pr.base.ref === 'dev' || isReleaseMerge || labels.has('target-branch-approved');
+            if (!targetBranchOk) {
+              errors.push(
+                `PRs must target the \`dev\` branch (this PR targets \`${pr.base.ref}\`). ` +
+                `Click **Edit** next to the PR title at the top of the page and change the base branch to \`dev\`.`
+              );
+            }
+
+            // Fetch all changed files in the PR via GitHub API (never checks out untrusted code)
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+
+            // 2. Protected files & sensitive diff guards (external contributors only)
+            const exemptFromProtected = isMaintainer || isBot || labels.has('protected-files-approved');
+            const protectedViolations = [];
+
+            const blockedFileRules = [
+              { re: /^(LICENSE|packaging\/chocolatey\/tools\/LICENSE\.txt)$/i, reason: 'license files cannot be modified in external PRs' },
+              { re: /^\.github\/agpl_header\.txt$/, reason: 'the AGPL license header template cannot be modified' },
+              { re: /^(PRIVACY_POLICY|CODE_OF_CONDUCT)\.md$/i, reason: 'legal/governance documents are maintained by the core team' },
+              { re: /^\.github\/FUNDING\.yml$/i, reason: 'funding configuration cannot be modified in external PRs' },
+              { re: /^(CHANGELOG\.md|plugin_interfaces\/CHANGELOG\.md|cliff\.toml)$/, reason: 'changelogs are generated automatically during releases' },
+              { re: /^\.github\/workflows\//, reason: 'CI/release workflows require maintainer approval (`protected-files-approved`)' },
+              { re: /^packaging\//, reason: 'package manager release templates require maintainer approval (`protected-files-approved`)' },
+            ];
+
+            const sensitivePatchRules = [
+              {
+                fileRe: /^composeApp\/src\/commonMain\/kotlin\/org\/spotube\/spotube\/modules\/plugin\/GitHubPluginRepo\.kt$/,
+                lineRe: /\b(OFFICIAL_PLUGIN_OWNERS|VERIFIED_PLUGIN_OWNERS|isOfficialPlugin|isVerifiedPlugin)\b/,
+                reason: 'official/verified plugin owner whitelists cannot be modified in external PRs',
+              },
+              {
+                fileRe: /^composeApp\/src\/commonMain\/kotlin\/org\/spotube\/spotube\/modules\/support\/Support\.kt$/,
+                lineRe: /(url\s*=|patreon\.com|buymeacoffee\.com|opencollective\.com)/i,
+                reason: 'donation/support URLs cannot be modified in external PRs',
+              },
+              {
+                fileRe: /^composeApp\/build\.gradle\.kts$/,
+                lineRe: /^\s*val\s+(version|betaNumber|buildNumber|bundleId|homePageUrl|repositoryUrl)\b|debMaintainer\s*=/,
+                reason: 'app version, build number, bundle ID, or repository metadata should not be changed in feature/fix PRs',
+              },
+              {
+                fileRe: /^plugin_interfaces\/build\.gradle\.kts$/,
+                lineRe: /^\s*version\s*=/,
+                reason: '`plugin_interfaces` version bumps are handled during releases',
+              },
+              {
+                fileRe: /^composeApp\/Cargo\.toml$/,
+                lineRe: /^\s*version\s*=/,
+                reason: 'Rust crate version bumps are handled during releases',
+              },
+              {
+                fileRe: /^iosApp\/Configuration\/Config\.xcconfig$/,
+                lineRe: /^\s*(MARKETING_VERSION|CURRENT_PROJECT_VERSION)\s*=/,
+                reason: 'iOS version/build number bumps are handled during releases',
+              },
+              {
+                fileRe: /^composeApp\/src\/commonMain\/kotlin\/org\/spotube\/spotube\/modules\/settings\/SettingsModels\.kt$/,
+                lineRe: /\bDEFAULT_JAM_SERVER_URL\b/,
+                reason: 'default Jam server URL cannot be changed in external PRs',
+              },
+            ];
+
+            const sourceFileWithHeaderRe = /\.(kt|kts|rs|swift)$/i;
+            const licenseHeaderLineRe = /(GNU Affero General Public License|Copyright \(C\))/i;
+
+            if (!exemptFromProtected) {
+              for (const f of files) {
+                for (const rule of blockedFileRules) {
+                  if (rule.re.test(f.filename)) {
+                    protectedViolations.push(`\`${f.filename}\`: ${rule.reason}`);
+                  }
+                }
+
+                if (f.patch) {
+                  const changedLines = f.patch
+                    .split('\n')
+                    .filter(line => (line.startsWith('+') || line.startsWith('-')) && !line.startsWith('+++') && !line.startsWith('---'))
+                    .map(line => line.slice(1));
+
+                  for (const rule of sensitivePatchRules) {
+                    if (rule.fileRe.test(f.filename) && changedLines.some(line => rule.lineRe.test(line))) {
+                      protectedViolations.push(`\`${f.filename}\`: ${rule.reason}`);
+                    }
+                  }
+
+                  // Prevent removing or altering existing AGPL / Copyright headers
+                  if (f.status === 'modified' && sourceFileWithHeaderRe.test(f.filename)) {
+                    const removedHeaderLines = f.patch
+                      .split('\n')
+                      .filter(l => l.startsWith('-') && !l.startsWith('---') && licenseHeaderLineRe.test(l));
+                    const addedHeaderLines = f.patch
+                      .split('\n')
+                      .filter(l => l.startsWith('+') && !l.startsWith('+++') && licenseHeaderLineRe.test(l));
+                    if (removedHeaderLines.length > 0 && removedHeaderLines.length > addedHeaderLines.length) {
+                      protectedViolations.push(`\`${f.filename}\`: existing AGPL/copyright license header must not be removed`);
+                    }
+                  }
+                }
+              }
+
+              for (const v of protectedViolations) {
+                errors.push(`Protected change blocked — ${v}. (Maintainers can override with \`protected-files-approved\` if intentional.)`);
+              }
+            }
+
+            // 3. Binary file guard (type, count, per-file size, total size)
+            const exemptFromBinary = isMaintainer || isBot || labels.has('binary-files-approved');
+            const dangerousBinaryRe = /\.(exe|dll|so|dylib|a|o|obj|class|jar|apk|aab|ipa|dmg|deb|rpm|msi|zip|tar|gz|tgz|xz|7z|rar|smplug|keystore|jks|p12|pfx|pem|key|bin|wasm)$/i;
+            const knownBinaryAssetRe = /\.(png|jpe?g|webp|gif|ico|icns|ttf|otf|woff2?|wav|mp3|ogg|flac|pdf)$/i;
+
+            let binaryFiles = 0;
+            let binaryTotalBytes = 0;
+            const binaryViolations = [];
+
+            for (const f of files) {
+              if (f.status === 'removed') continue;
+
+              const isDangerous = dangerousBinaryRe.test(f.filename);
+              const isBinary = isDangerous || knownBinaryAssetRe.test(f.filename) || (!f.patch && f.changes === 0 && (f.status === 'added' || f.status === 'modified'));
+
+              if (!isBinary) continue;
+              binaryFiles += 1;
+
+              if (isDangerous && !exemptFromBinary) {
+                binaryViolations.push(`\`${f.filename}\` is a disallowed binary/archive/key file type`);
+              }
+
+              if (f.sha) {
+                try {
+                  const blob = await github.rest.git.getBlob({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    file_sha: f.sha,
+                  });
+                  const size = blob.data?.size || 0;
+                  binaryTotalBytes += size;
+                  if (!exemptFromBinary && size > MAX_BINARY_FILE_BYTES) {
+                    binaryViolations.push(
+                      `\`${f.filename}\` is ${(size / 1024).toFixed(0)} KB (limit is ${MAX_BINARY_FILE_BYTES / 1024} KB per binary file)`
+                    );
+                  }
+                } catch (_) {
+                  // Ignore if blob metadata is unavailable
+                }
+              }
+            }
+
+            if (!exemptFromBinary) {
+              if (binaryFiles > MAX_BINARY_FILE_COUNT) {
+                binaryViolations.push(`PR adds/modifies ${binaryFiles} binary files (limit is ${MAX_BINARY_FILE_COUNT} per PR)`);
+              }
+              if (binaryTotalBytes > MAX_BINARY_TOTAL_BYTES) {
+                binaryViolations.push(
+                  `Total binary size is ${(binaryTotalBytes / (1024 * 1024)).toFixed(2)} MB (limit is ${(MAX_BINARY_TOTAL_BYTES / (1024 * 1024)).toFixed(0)} MB per PR)`
+                );
+              }
+              for (const v of binaryViolations) {
+                errors.push(`Binary file limit — ${v}. Please compress/remove unnecessary binaries, or ask a maintainer to add \`binary-files-approved\`.`);
+              }
+            }
+
+            // 4. Measure PR size (code vs translations vs ignored generated/lock files)
+            const ignoredPatterns = [
+              /(^|\/)(Cargo|Podfile|yarn|package-lock|pnpm-lock|gradle)\.lock(file)?$/i,
+              /\.lock$/i,
+              /^themes\/schema\/theme\.schema\.json$/,
+              /^composeApp\/graalvm\/reachability-metadata\.json$/,
+              /^config\/detekt\/baseline\.xml$/,
+              /^composeApp\/lint-baseline\.xml$/,
+              /GeneratedThemeProps\.kt$/,
+              knownBinaryAssetRe,
+            ];
+            const translationPattern = /^composeApp\/src\/commonMain\/composeResources\/values-[^/]+\/strings\.xml$/;
+
+            let codeLoc = 0;
+            let translationLoc = 0;
+            let ignoredLoc = 0;
+            let codeFiles = 0;
+            let translationFiles = 0;
+            let ignoredFiles = 0;
+
+            for (const f of files) {
+              const loc = (f.additions || 0) + (f.deletions || 0);
+              if (ignoredPatterns.some(re => re.test(f.filename))) {
+                ignoredLoc += loc;
+                ignoredFiles += 1;
+              } else if (translationPattern.test(f.filename)) {
+                translationLoc += loc;
+                translationFiles += 1;
+              } else {
+                codeLoc += loc;
+                codeFiles += 1;
+              }
+            }
+
+            const exemptFromSize = isMaintainer || isBot || labels.has('large-pr-approved');
+            if (!exemptFromSize) {
+              if (codeLoc > CODE_HARD_LIMIT) {
+                errors.push(
+                  `This PR changes **${codeLoc.toLocaleString()} lines of code**, which exceeds our external contributor guideline of ` +
+                  `**${CODE_SOFT_LIMIT.toLocaleString()} LOC** (with a +200 LOC grace window up to ${CODE_HARD_LIMIT.toLocaleString()} LOC). ` +
+                  `Smaller PRs are much faster and easier to review! Please split this into smaller, focused PRs — you can stack them from your fork ` +
+                  `(open PR #1 against \`dev\`, branch PR #2 off PR #1 and note "Depends on #1", then rebase PR #2 onto \`dev\` once #1 merges). ` +
+                  `If this change genuinely cannot be split, a maintainer can add the \`large-pr-approved\` label.`
+                );
+              } else if (codeLoc > CODE_SOFT_LIMIT) {
+                warnings.push(
+                  `This PR changes ${codeLoc.toLocaleString()} lines of code (within the +200 LOC grace window above ${CODE_SOFT_LIMIT.toLocaleString()} LOC). ` +
+                  `Consider splitting future PRs if possible to keep reviews fast.`
+                );
+              }
+
+              if (translationLoc > TRANSLATION_HARD_LIMIT) {
+                errors.push(
+                  `This PR changes **${translationLoc.toLocaleString()} translation lines**, which exceeds the ${TRANSLATION_HARD_LIMIT.toLocaleString()} LOC limit. ` +
+                  `Please split large multi-language translation updates into smaller PRs, or ask a maintainer to add \`large-pr-approved\`.`
+                );
+              }
+            }
+
+            // 5. Verify PR description & testing checklist (external contributors only)
+            if (!isMaintainer && !isBot) {
+              const rawBody = pr.body || '';
+              const strippedBody = rawBody.replace(/<!--[\s\S]*?-->/g, '').trim();
+
+              if (strippedBody.length < 30) {
+                errors.push(
+                  `Please fill out the PR description and explain how you tested your changes. ` +
+                  `We ask every contributor to verify their work (running the app and/or tests) before review.`
+                );
+              } else {
+                const checkedBoxes = (rawBody.match(/- \[[xX]\]/g) || []).length;
+                if (checkedBoxes === 0) {
+                  errors.push(
+                    `Please complete the verification checklist in the PR description (check the applicable \`- [x]\` boxes confirming you tested your changes).`
+                  );
+                }
+
+                const testedMatch = strippedBody.match(/##\s*How was this tested\?([\s\S]*?)(?=\n##\s|$)/i);
+                if (testedMatch) {
+                  const testedContent = testedMatch[1]
+                    .replace(/\*\*Platform\(s\) tested:\*\*/gi, '')
+                    .replace(/\*\*Verification steps \/ results:\*\*/gi, '')
+                    .replace(/\*\*Screenshots \/ recordings.*?:\*\*/gi, '')
+                    .replace(/[-*\s]/g, '');
+                  if (testedContent.length < 5) {
+                    errors.push(
+                      `Please fill in the **How was this tested?** section with the platform(s) you tested on and what you verified.`
+                    );
+                  }
+                }
+              }
+            }
+
+            // Write a clear summary for contributors
+            const summaryLines = [
+              `### PR Validation Summary`,
+              ``,
+              `| Check | Value | Status |`,
+              `| --- | --- | --- |`,
+              `| Target branch | \`${pr.base.ref}\` | ${targetBranchOk ? 'Pass' : 'Fail (must target `dev`)'} |`,
+              `| Code changes | ${codeLoc.toLocaleString()} LOC (${codeFiles} files) | ${exemptFromSize ? 'Exempt (maintainer/approved)' : codeLoc > CODE_HARD_LIMIT ? `Fail (limit ${CODE_SOFT_LIMIT.toLocaleString()} ± 200)` : codeLoc > CODE_SOFT_LIMIT ? 'Warning (in grace window)' : 'Pass'} |`,
+              `| Translation changes | ${translationLoc.toLocaleString()} LOC (${translationFiles} files) | ${exemptFromSize || translationLoc <= TRANSLATION_HARD_LIMIT ? 'Pass' : `Fail (limit ${TRANSLATION_HARD_LIMIT.toLocaleString()})`} |`,
+              `| Binary files | ${binaryFiles} file(s), ${(binaryTotalBytes / 1024).toFixed(0)} KB | ${exemptFromBinary ? 'Exempt' : binaryViolations.length > 0 ? 'Fail' : 'Pass'} |`,
+              `| Protected files / metadata | ${protectedViolations.length} issue(s) | ${exemptFromProtected ? 'Exempt' : protectedViolations.length > 0 ? 'Fail' : 'Pass'} |`,
+              `| Ignored (lock/generated/binary) | ${ignoredLoc.toLocaleString()} LOC (${ignoredFiles} files) | Ignored |`,
+              ``,
+            ];
+
+            if (warnings.length > 0) {
+              summaryLines.push(`#### Notes`);
+              for (const w of warnings) {
+                summaryLines.push(`- ${w}`);
+                core.warning(w);
+              }
+              summaryLines.push(``);
+            }
+
+            if (errors.length > 0) {
+              summaryLines.push(`#### Action Needed`);
+              summaryLines.push(`Thanks for contributing to Spotube! Please address the following before review:`);
+              for (const e of errors) {
+                summaryLines.push(`- ${e}`);
+                core.error(e);
+              }
+            } else {
+              summaryLines.push(`Thanks for contributing to Spotube! All PR guidelines passed.`);
+            }
+
+            await core.summary.addRaw(summaryLines.join('\n')).write();
+
+            if (errors.length > 0) {
+              core.setFailed(`PR validation failed (${errors.length} item${errors.length === 1 ? '' : 's'}). See the summary above for details.`);
+            }
