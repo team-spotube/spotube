@@ -1,5 +1,5 @@
 //! Stream sources for the desktop audio engine: local files, HTTP progressive streams (with
-//! byte-range seeking through Spotube's stream proxy) and HLS/DASH manifests.
+//! byte-range seeking through Spotube's stream proxy) and HLS manifests (DASH ones are in `dash`).
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -8,9 +8,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use roxmltree::{Document, Node};
 use symphonia::core::io::MediaSource;
 
+use super::dash::open_dash;
 use super::engine::CancelToken;
 
 /// Shared client so connections (and TLS sessions) are reused across range reads, seeks and HLS
@@ -35,7 +35,7 @@ const MAX_MANIFEST_BYTES: usize = 16 * 1024 * 1024;
 const MAX_MAP_BYTES: usize = 32 * 1024 * 1024;
 const MAX_MAP_CACHE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_MAP_CACHE_ENTRIES: usize = 64;
-const MAX_HLS_SEGMENTS: usize = 200_000;
+pub(super) const MAX_HLS_SEGMENTS: usize = 200_000;
 const MAX_REOPENS: u32 = 3;
 /// Overall budget for reading a manifest/init-map body (per-read timeouts alone can be reset
 /// forever by a server trickling one byte just under the timeout).
@@ -72,20 +72,62 @@ pub fn open_source(
         });
     }
 
-    let protocol = protocol.to_ascii_uppercase();
-    match protocol.as_str() {
-        "HLS" => open_hls(url, start_ms, cancel),
-        "DASH" => open_dash(url, start_ms, cancel),
-        _ => {
-            let source = HttpMediaSource::open(url, 0)?;
-            Ok(OpenedSource {
-                source: Box::new(source),
-                skip_ms: 0,
-                duration_ms: None,
-                start_handled: false,
-            })
+    let mut source = HttpMediaSource::open(url, 0)?;
+    match manifest_kind(&source.content_type, &source.effective_url, protocol) {
+        Some(kind) => {
+            let base = source.effective_url.clone();
+            let manifest = read_manifest(&mut source, cancel)?;
+            match kind {
+                ManifestKind::Hls => open_hls(&manifest, &base, start_ms, cancel),
+                ManifestKind::Dash => open_dash(&manifest, &base, start_ms, cancel),
+            }
         }
+        None => Ok(OpenedSource {
+            source: Box::new(source),
+            skip_ms: 0,
+            duration_ms: None,
+            start_handled: false,
+        }),
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ManifestKind {
+    Hls,
+    Dash,
+}
+
+/// Decides from the response whether it is a manifest. The queue's [protocol] is only a guess made
+/// before the stream was resolved (Spotube's proxy redirects `/stream` to `/manifest` once it
+/// knows, and back), so it is used only when the server doesn't say.
+fn manifest_kind(content_type: &str, url: &str, protocol: &str) -> Option<ManifestKind> {
+    let mime = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    if mime == "application/dash+xml" {
+        return Some(ManifestKind::Dash);
+    }
+    if mime.contains("mpegurl") {
+        return Some(ManifestKind::Hls);
+    }
+    if mime.starts_with("audio/") || mime.starts_with("video/") {
+        return None;
+    }
+    let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    if path.ends_with(".mpd") {
+        return Some(ManifestKind::Dash);
+    }
+    if path.ends_with(".m3u8") {
+        return Some(ManifestKind::Hls);
+    }
+    match protocol.to_ascii_uppercase().as_str() {
+        "HLS" => Some(ManifestKind::Hls),
+        "DASH" => Some(ManifestKind::Dash),
+        _ => None,
+    }
+}
+
+fn read_manifest<R: Read>(reader: R, cancel: &CancelToken) -> Result<String, String> {
+    let bytes = read_limited(reader, MAX_MANIFEST_BYTES, Some(cancel))?;
+    Ok(strip_bom(&String::from_utf8_lossy(&bytes)).to_string())
 }
 
 fn file_url_to_path(url: &str) -> Option<PathBuf> {
@@ -220,13 +262,8 @@ fn fetch_text(url: &str, cancel: &CancelToken) -> Result<(String, String), Strin
     if !(200..300).contains(&status) {
         return Err(format!("HTTP {status} fetching {url}"));
     }
-    let bytes = read_limited(
-        response.into_body().into_reader(),
-        MAX_MANIFEST_BYTES,
-        Some(cancel),
-    )?;
-    let text = String::from_utf8_lossy(&bytes).into_owned();
-    Ok((strip_bom(&text).to_string(), effective))
+    let text = read_manifest(response.into_body().into_reader(), cancel)?;
+    Ok((text, effective))
 }
 
 fn strip_bom(text: &str) -> &str {
@@ -244,26 +281,31 @@ struct HttpInner {
 /// proxy and most music CDNs support `Range`).
 pub struct HttpMediaSource {
     url: String,
+    /// Where redirects ended up: what a manifest's relative URLs resolve against.
+    effective_url: String,
+    content_type: String,
     inner: Mutex<HttpInner>,
 }
 
 impl HttpMediaSource {
     pub fn open(url: &str, start: u64) -> Result<Self, String> {
-        let (reader, len, seekable, pos) = http_open_range(url, start)?;
+        let opened = http_open_range(url, start)?;
         Ok(Self {
             url: url.to_string(),
+            effective_url: opened.effective_url,
+            content_type: opened.content_type,
             inner: Mutex::new(HttpInner {
-                reader: Some(reader),
-                pos,
-                len,
-                seekable,
+                reader: Some(opened.reader),
+                pos: opened.pos,
+                len: opened.len,
+                seekable: opened.seekable,
             }),
         })
     }
 
     fn reopen(&self, inner: &mut HttpInner, pos: u64) -> io::Result<()> {
-        let (reader, len, seekable, actual_pos) = http_open_range(&self.url, pos)
-            .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+        let HttpRange { reader, len, seekable, pos: actual_pos, .. } =
+            http_open_range(&self.url, pos).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
         if actual_pos != pos || !seekable {
             return Err(io::Error::new(
                 io::ErrorKind::Other,
@@ -460,12 +502,20 @@ struct ContentRange {
     total: Option<u64>,
 }
 
-/// Issues a ranged GET starting at [start]. Returns the body reader, total length, whether range
-/// requests work, and the actual starting byte.
-fn http_open_range(
-    url: &str,
-    start: u64,
-) -> Result<(Box<dyn Read + Send>, Option<u64>, bool, u64), String> {
+struct HttpRange {
+    reader: Box<dyn Read + Send>,
+    /// Total length of the resource, if known.
+    len: Option<u64>,
+    /// Whether the server honours range requests.
+    seekable: bool,
+    /// The byte the reader actually starts at.
+    pos: u64,
+    effective_url: String,
+    content_type: String,
+}
+
+/// Issues a ranged GET starting at [start].
+fn http_open_range(url: &str, start: u64) -> Result<HttpRange, String> {
     let response = http_get(url, Some(format!("bytes={start}-")))?;
     let status = response.status().as_u16();
     let content_range = response
@@ -502,8 +552,15 @@ fn http_open_range(
         200 => (content_length, false, 0),
         other => return Err(format!("HTTP {other} opening {url}")),
     };
-    let reader = response.into_body().into_reader();
-    Ok((Box::new(reader), len, seekable, pos))
+    let effective_url = effective_url(&response, url);
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let reader = Box::new(response.into_body().into_reader());
+    Ok(HttpRange { reader, len, seekable, pos, effective_url, content_type })
 }
 
 /// Parses `bytes <start>-<end>/<total>` (or `*` total), validating start <= end and total > end.
@@ -533,15 +590,15 @@ fn parse_content_range(value: Option<&str>) -> Option<ContentRange> {
 // ---------------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct ByteRange {
-    offset: u64,
-    length: u64,
+pub(super) struct ByteRange {
+    pub(super) offset: u64,
+    pub(super) length: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct HlsResource {
-    uri: String,
-    range: Option<ByteRange>,
+pub(super) struct HlsResource {
+    pub(super) uri: String,
+    pub(super) range: Option<ByteRange>,
 }
 
 impl HlsResource {
@@ -550,13 +607,13 @@ impl HlsResource {
     }
 }
 
-#[derive(Clone)]
-struct HlsSegment {
-    uri: String,
-    range: Option<ByteRange>,
+#[derive(Clone, Debug)]
+pub(super) struct HlsSegment {
+    pub(super) uri: String,
+    pub(super) range: Option<ByteRange>,
     /// Init (EXT-X-MAP) segment active for this media segment.
-    map: Option<HlsResource>,
-    duration_ms: u64,
+    pub(super) map: Option<HlsResource>,
+    pub(super) duration_ms: u64,
 }
 
 struct HlsPlaylist {
@@ -564,7 +621,7 @@ struct HlsPlaylist {
     total_ms: u64,
 }
 
-fn resolve_url(base: &str, relative: &str) -> String {
+pub(super) fn resolve_url(base: &str, relative: &str) -> String {
     if relative.starts_with("http://") || relative.starts_with("https://") {
         return relative.to_string();
     }
@@ -615,29 +672,36 @@ fn parse_byte_range(attr: &str, implied_from: Option<(u64, u64)>) -> Result<Byte
     Ok(ByteRange { offset, length })
 }
 
-fn open_hls(url: &str, start_ms: u64, cancel: &CancelToken) -> Result<OpenedSource, String> {
-    let playlist = load_hls_playlist(url, 0, cancel)?;
+fn open_hls(
+    text: &str,
+    base: &str,
+    start_ms: u64,
+    cancel: &CancelToken,
+) -> Result<OpenedSource, String> {
+    let playlist = load_hls_playlist(text, base, 0, cancel)?;
     if playlist.segments.is_empty() {
         return Err("HLS playlist has no segments".into());
     }
-    let duration_ms = playlist.total_ms;
-    let (selected, selected_start) = hls_segment_at(&playlist.segments, start_ms);
-    let skip_ms = start_ms.saturating_sub(selected_start);
-    let source = HlsSource::new(&playlist.segments[selected..]);
-    Ok(OpenedSource {
-        source: Box::new(source),
-        skip_ms,
-        duration_ms: Some(duration_ms),
+    Ok(open_segments(&playlist.segments, playlist.total_ms, start_ms))
+}
+
+/// Starts reading [segments] (not empty) at the one containing [start_ms].
+pub(super) fn open_segments(segments: &[HlsSegment], total_ms: u64, start_ms: u64) -> OpenedSource {
+    let (selected, selected_start) = hls_segment_at(segments, start_ms);
+    OpenedSource {
+        source: Box::new(HlsSource::new(&segments[selected..])),
+        skip_ms: start_ms.saturating_sub(selected_start),
+        duration_ms: Some(total_ms),
         start_handled: true,
-    })
+    }
 }
 
 fn load_hls_playlist(
-    url: &str,
+    text: &str,
+    effective_base: &str,
     depth: u32,
     cancel: &CancelToken,
 ) -> Result<HlsPlaylist, String> {
-    let (text, effective_base) = fetch_text(url, cancel)?;
     let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     match lines.next() {
         Some(first) if first.eq_ignore_ascii_case("#EXTM3U") => {}
@@ -677,7 +741,7 @@ fn load_hls_playlist(
                 _ => None,
             };
             current_map = Some(HlsResource {
-                uri: resolve_url(&effective_base, &uri),
+                uri: resolve_url(effective_base, &uri),
                 range,
             });
             continue;
@@ -688,7 +752,7 @@ fn load_hls_playlist(
                     if !uri.trim().is_empty() {
                         let entry = audio_renditions
                             .entry(group)
-                            .or_insert_with(|| resolve_url(&effective_base, &uri));
+                            .or_insert_with(|| resolve_url(effective_base, &uri));
                         let _ = entry;
                     }
                 }
@@ -750,7 +814,7 @@ fn load_hls_playlist(
 
         if saw_stream_inf || variant.is_some() {
             let (bandwidth, codecs, audio_group) = variant.take().unwrap_or((0, String::new(), String::new()));
-            let resolved = resolve_url(&effective_base, line);
+            let resolved = resolve_url(effective_base, line);
             let audio_ok = codecs.is_empty()
                 || !is_video_only_codecs(&codecs)
                 || audio_renditions.contains_key(&audio_group);
@@ -774,7 +838,7 @@ fn load_hls_playlist(
         let duration_ms = pending_duration_ms
             .take()
             .ok_or_else(|| "HLS segment without EXTINF duration".to_string())?;
-        let resolved = resolve_url(&effective_base, line);
+        let resolved = resolve_url(effective_base, line);
         let range = match pending_range.take() {
             Some((length, Some(offset))) => Some(ByteRange { offset, length }),
             Some((length, None)) => {
@@ -813,7 +877,8 @@ fn load_hls_playlist(
         let (_, variant_url, audio_uri) =
             best_variant.ok_or_else(|| "HLS master playlist has no playable variants".to_string())?;
         let target = audio_uri.unwrap_or(variant_url);
-        return load_hls_playlist(&target, depth + 1, cancel);
+        let (nested, nested_base) = fetch_text(&target, cancel)?;
+        return load_hls_playlist(&nested, &nested_base, depth + 1, cancel);
     }
     if !has_endlist {
         return Err("Live HLS playlists are not supported".into());
@@ -1002,7 +1067,7 @@ fn open_resource_reader(
     }
 }
 
-fn fetch_resource_bytes(resource: &HlsResource) -> Result<Vec<u8>, String> {
+pub(super) fn fetch_resource_bytes(resource: &HlsResource) -> Result<Vec<u8>, String> {
     let reader = open_resource_reader(resource, 0)?;
     read_limited(reader, MAX_MAP_BYTES, None)
 }
@@ -1119,504 +1184,6 @@ impl MediaSource for HlsSource {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// DASH (VOD audio: BaseURL, SegmentTemplate, SegmentList; SegmentBase is rejected clearly)
-// ---------------------------------------------------------------------------------------------
-
-fn open_dash(url: &str, start_ms: u64, cancel: &CancelToken) -> Result<OpenedSource, String> {
-    let (manifest, effective_url) = fetch_text(url, cancel)?;
-    if cancel.is_cancelled() {
-        return Err("cancelled".into());
-    }
-    let doc = Document::parse(&manifest).map_err(|e| format!("Invalid DASH manifest: {e}"))?;
-    let root = doc.root_element();
-    if root.tag_name().name() != "MPD" {
-        return Err("DASH manifest root is not MPD".into());
-    }
-    let mpd_duration_ms = root
-        .attribute("mediaPresentationDuration")
-        .and_then(parse_iso8601_duration_ms);
-
-    let mut best: Option<(u64, OpenedSource)> = None;
-    for rep in doc
-        .descendants()
-        .filter(|n| n.is_element() && n.tag_name().name() == "Representation")
-    {
-        if cancel.is_cancelled() {
-            return Err("cancelled".into());
-        }
-        let mime = attr_on_chain(rep, "mimeType").unwrap_or_default().to_ascii_lowercase();
-        let content_type = attr_on_chain(rep, "contentType")
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        let codecs = attr_on_chain(rep, "codecs").unwrap_or_default();
-        let video_only = (mime.starts_with("video/") || content_type == "video")
-            && is_video_only_codecs(&codecs);
-        if video_only {
-            continue;
-        }
-        let is_audio = content_type == "audio"
-            || mime.starts_with("audio/")
-            || (!codecs.is_empty() && !is_video_only_codecs(&codecs))
-            || (mime.is_empty() && content_type.is_empty());
-        if !is_audio {
-            continue;
-        }
-        let bandwidth = rep
-            .attribute("bandwidth")
-            .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(0);
-        if best.as_ref().is_some_and(|(b, _)| bandwidth <= *b) {
-            continue;
-        }
-        let (base, saw_base) = dash_node_base(rep, &effective_url)?;
-        let rep_id = rep.attribute("id").unwrap_or("").to_string();
-        let template = find_dash_child(rep, "SegmentTemplate")
-            .or_else(|| rep.parent().and_then(|p| find_dash_child(p, "SegmentTemplate")));
-        let list = find_dash_child(rep, "SegmentList")
-            .or_else(|| rep.parent().and_then(|p| find_dash_child(p, "SegmentList")));
-        let opened = if let Some(template) = template {
-            let (segments, total_ms) =
-                build_dash_segment_template(rep, template, &base, &rep_id, bandwidth, mpd_duration_ms)?;
-            if segments.is_empty() {
-                return Err("DASH SegmentTemplate produced no segments".into());
-            }
-            let (selected, selected_start) = hls_segment_at(&segments, start_ms);
-            let skip_ms = start_ms.saturating_sub(selected_start);
-            OpenedSource {
-                source: Box::new(HlsSource::new(&segments[selected..])),
-                skip_ms,
-                duration_ms: Some(total_ms),
-                start_handled: true,
-            }
-        } else if let Some(list) = list {
-            let (segments, total_ms) =
-                build_dash_segment_list(rep, list, &base, &rep_id, bandwidth, mpd_duration_ms)?;
-            if segments.is_empty() {
-                return Err("DASH SegmentList produced no segments".into());
-            }
-            let (selected, selected_start) = hls_segment_at(&segments, start_ms);
-            let skip_ms = start_ms.saturating_sub(selected_start);
-            OpenedSource {
-                source: Box::new(HlsSource::new(&segments[selected..])),
-                skip_ms,
-                duration_ms: Some(total_ms),
-                start_handled: true,
-            }
-        } else if rep.children().any(|c| c.is_element() && c.tag_name().name() == "SegmentBase") {
-            return Err("DASH SegmentBase manifests are not supported".into());
-        } else if saw_base {
-            let source = HttpMediaSource::open(&base, 0)?;
-            OpenedSource {
-                source: Box::new(source),
-                skip_ms: 0,
-                duration_ms: None,
-                start_handled: false,
-            }
-        } else {
-            return Err("DASH representation has no BaseURL or supported segment list".into());
-        };
-        best = Some((bandwidth, opened));
-    }
-
-    if let Some((_, opened)) = best {
-        return Ok(opened);
-    }
-
-    // A few minimal manifests have a single MPD-level BaseURL and no Representation element.
-    if let Some(base_url) = doc
-        .descendants()
-        .find(|n| n.is_element() && n.tag_name().name() == "BaseURL")
-    {
-        let text = base_url.text().unwrap_or("").trim();
-        if text.is_empty() {
-            return Err("DASH BaseURL is empty".into());
-        }
-        let resolved = resolve_url(&effective_url, text);
-        let source = HttpMediaSource::open(&resolved, 0)?;
-        return Ok(OpenedSource {
-            source: Box::new(source),
-            skip_ms: 0,
-            duration_ms: None,
-            start_handled: false,
-        });
-    }
-    Err("DASH manifest has no playable audio representation".into())
-}
-
-fn attr_on_chain(node: Node<'_, '_>, name: &str) -> Option<String> {
-    let mut current = Some(node);
-    while let Some(n) = current {
-        if let Some(value) = n.attribute(name) {
-            return Some(value.to_string());
-        }
-        current = n.parent();
-    }
-    None
-}
-
-fn find_dash_child<'a, 'input>(
-    node: Node<'a, 'input>,
-    tag: &str,
-) -> Option<Node<'a, 'input>> {
-    node.children()
-        .find(|c| c.is_element() && c.tag_name().name() == tag)
-}
-
-fn dash_node_base(
-    node: Node<'_, '_>,
-    manifest_url: &str,
-) -> Result<(String, bool), String> {
-    let mut chain: Vec<Node<'_, '_>> = node.ancestors().filter(|n| n.is_element()).collect();
-    chain.reverse();
-    let mut base = manifest_url.to_string();
-    let mut saw = false;
-    for current in chain {
-        if let Some(entry) = current
-            .children()
-            .find(|c| c.is_element() && c.tag_name().name() == "BaseURL")
-        {
-            let text = entry.text().unwrap_or("").trim();
-            if text.is_empty() {
-                return Err("DASH BaseURL is empty".into());
-            }
-            base = resolve_url(&base, text);
-            saw = true;
-        }
-    }
-    Ok((base, saw))
-}
-
-fn parse_iso8601_duration_ms(text: &str) -> Option<u64> {
-    let rest = text.trim().strip_prefix('P')?;
-    let mut ms = 0.0f64;
-    let mut in_time = false;
-    let mut number = String::new();
-    let mut saw_unit = false;
-    for ch in rest.chars() {
-        if ch == 'T' {
-            in_time = true;
-            number.clear();
-        } else if ch.is_ascii_digit() || ch == '.' {
-            number.push(ch);
-        } else {
-            let value = number.parse::<f64>().ok()?;
-            number.clear();
-            match (ch, in_time) {
-                ('D', false) => ms += value * 86_400_000.0,
-                ('H', true) => ms += value * 3_600_000.0,
-                ('M', true) => ms += value * 60_000.0,
-                ('S', true) => ms += value * 1_000.0,
-                ('W', false) => ms += value * 7.0 * 86_400_000.0,
-                // Years/months are not precise enough for media durations.
-                ('Y' | 'M', false) => return None,
-                _ => return None,
-            }
-            saw_unit = true;
-        }
-    }
-    if !number.is_empty() || !saw_unit || !ms.is_finite() || ms < 0.0 {
-        return None;
-    }
-    Some(ms.round() as u64)
-}
-
-fn expand_dash_template(
-    template: &str,
-    rep_id: &str,
-    bandwidth: u64,
-    number: u64,
-    time: u64,
-) -> Result<String, String> {
-    let mut out = String::with_capacity(template.len() + 16);
-    let mut rest = template;
-    while let Some(index) = rest.find('$') {
-        out.push_str(&rest[..index]);
-        let after = &rest[index + 1..];
-        if let Some(stripped) = after.strip_prefix('$') {
-            out.push('$');
-            rest = stripped;
-            continue;
-        }
-        let Some(end) = after.find('$') else {
-            return Err(format!("Unterminated DASH template variable in {template}"));
-        };
-        let expr = &after[..end];
-        let (name, format) = match expr.split_once('%') {
-            Some((name, fmt)) => (name, Some(fmt)),
-            None => (expr, None),
-        };
-        let value = match name {
-            "RepresentationID" => rep_id.to_string(),
-            "Bandwidth" => format_dash_number(bandwidth, format)?,
-            "Number" => format_dash_number(number, format)?,
-            "Time" => format_dash_number(time, format)?,
-            other => return Err(format!("Unsupported DASH template variable ${other}$")),
-        };
-        out.push_str(&value);
-        rest = &after[end + 1..];
-    }
-    out.push_str(rest);
-    Ok(out)
-}
-
-fn format_dash_number(value: u64, format: Option<&str>) -> Result<String, String> {
-    let Some(spec) = format else {
-        return Ok(value.to_string());
-    };
-    let spec = spec.trim();
-    if let Some(width_part) = spec.strip_suffix('d') {
-        let width_part = width_part.strip_prefix('0').unwrap_or(width_part);
-        if width_part.is_empty() {
-            return Ok(value.to_string());
-        }
-        let width = width_part
-            .parse::<usize>()
-            .map_err(|_| format!("Unsupported DASH number format %{spec}"))?;
-        return Ok(format!("{value:0width$}", width = width));
-    }
-    Err(format!("Unsupported DASH number format %{spec}"))
-}
-
-fn dash_template_resource(
-    base: &str,
-    template: Option<&str>,
-    rep_id: &str,
-    bandwidth: u64,
-    number: u64,
-    time: u64,
-) -> Result<Option<HlsResource>, String> {
-    let Some(template) = template else {
-        return Ok(None);
-    };
-    if template.trim().is_empty() {
-        return Err("Empty DASH segment template".into());
-    }
-    let expanded = expand_dash_template(template, rep_id, bandwidth, number, time)?;
-    Ok(Some(HlsResource {
-        uri: resolve_url(base, &expanded),
-        range: None,
-    }))
-}
-
-fn parse_dash_timeline(
-    node: Node<'_, '_>,
-) -> Result<Vec<(u64, u64)>, String> {
-    let mut out = Vec::new();
-    let mut current_time = 0u64;
-    for s in node
-        .children()
-        .filter(|c| c.is_element() && c.tag_name().name() == "S")
-    {
-        if let Some(t) = s.attribute("t") {
-            current_time = t
-                .parse::<u64>()
-                .map_err(|_| format!("Invalid DASH timeline t={t}"))?;
-        }
-        let d = s
-            .attribute("d")
-            .and_then(|v| v.parse::<u64>().ok())
-            .filter(|v| *v > 0)
-            .ok_or_else(|| "Invalid DASH timeline d attribute".to_string())?;
-        let repeat = s
-            .attribute("r")
-            .map(|v| v.parse::<i64>().map_err(|_| format!("Invalid DASH timeline r={v}")))
-            .transpose()?
-            .unwrap_or(0);
-        if repeat < 0 || repeat > 100_000 {
-            return Err("Unsupported DASH timeline repeat count".into());
-        }
-        for _ in 0..=repeat {
-            out.push((current_time, d));
-            current_time = current_time
-                .checked_add(d)
-                .ok_or_else(|| "DASH timeline overflow".to_string())?;
-            if out.len() > MAX_HLS_SEGMENTS {
-                return Err("DASH manifest has too many segments".into());
-            }
-        }
-    }
-    Ok(out)
-}
-
-fn build_dash_segment_template(
-    rep: Node<'_, '_>,
-    template: Node<'_, '_>,
-    base: &str,
-    rep_id: &str,
-    bandwidth: u64,
-    mpd_duration_ms: Option<u64>,
-) -> Result<(Vec<HlsSegment>, u64), String> {
-    let media_template = template
-        .attribute("media")
-        .ok_or_else(|| "DASH SegmentTemplate without media attribute".to_string())?;
-    let init_template = template.attribute("initialization");
-    let start_number = template
-        .attribute("startNumber")
-        .map(|v| v.parse::<u64>().map_err(|_| format!("Invalid DASH startNumber={v}")))
-        .transpose()?
-        .unwrap_or(1);
-    let timescale = template
-        .attribute("timescale")
-        .map(|v| v.parse::<u64>().map_err(|_| format!("Invalid DASH timescale={v}")))
-        .transpose()?
-        .filter(|v| *v > 0)
-        .unwrap_or(1);
-    let segment_duration = template
-        .attribute("duration")
-        .map(|v| v.parse::<u64>().map_err(|_| format!("Invalid DASH duration={v}")))
-        .transpose()?
-        .filter(|v| *v > 0);
-
-    let timings: Vec<(u64, u64)> = if let Some(timeline) =
-        find_dash_child(template, "SegmentTimeline")
-            .or_else(|| find_dash_child(rep, "SegmentTimeline"))
-    {
-        parse_dash_timeline(timeline)?
-    } else {
-        let duration = segment_duration
-            .ok_or_else(|| "DASH SegmentTemplate lacks duration/timeline".to_string())?;
-        let period_ms = dash_period_duration_ms(rep).or(mpd_duration_ms).ok_or_else(|| {
-            "DASH SegmentTemplate without duration cannot determine VOD length".to_string()
-        })?;
-        let count = period_ms
-            .saturating_mul(timescale)
-            .div_ceil(duration.saturating_mul(1000))
-            .max(1);
-        if count > MAX_HLS_SEGMENTS as u64 {
-            return Err("DASH segment count exceeds limit".into());
-        }
-        (0..count)
-            .map(|i| (i.saturating_mul(duration), duration))
-            .collect()
-    };
-
-    let init = dash_template_resource(base, init_template, rep_id, bandwidth, 0, 0)?;
-    let mut segments = Vec::with_capacity(timings.len());
-    let mut total_ms = 0u64;
-    for (index, (time, ticks)) in timings.into_iter().enumerate() {
-        let number = start_number.saturating_add(index as u64);
-        let media = dash_template_resource(
-            base,
-            Some(media_template),
-            rep_id,
-            bandwidth,
-            number,
-            time,
-        )?
-        .ok_or_else(|| "DASH media template missing".to_string())?;
-        let duration_ms = ticks
-            .checked_mul(1000)
-            .map(|v| v / timescale)
-            .ok_or_else(|| "DASH duration overflow".to_string())?;
-        total_ms = total_ms
-            .checked_add(duration_ms)
-            .ok_or_else(|| "DASH total duration overflow".to_string())?;
-        segments.push(HlsSegment {
-            uri: media.uri,
-            range: media.range,
-            map: init.clone(),
-            duration_ms,
-        });
-    }
-    Ok((segments, total_ms))
-}
-
-fn build_dash_segment_list(
-    rep: Node<'_, '_>,
-    list: Node<'_, '_>,
-    base: &str,
-    rep_id: &str,
-    bandwidth: u64,
-    mpd_duration_ms: Option<u64>,
-) -> Result<(Vec<HlsSegment>, u64), String> {
-    let init = if let Some(init_node) = find_dash_child(list, "Initialization") {
-        match init_node.attribute("sourceURL") {
-            Some(url) if !url.trim().is_empty() => Some(HlsResource {
-                uri: resolve_url(base, url),
-                range: None,
-            }),
-            _ => None,
-        }
-    } else {
-        None
-    };
-    let media_urls: Vec<String> = list
-        .children()
-        .filter(|c| c.is_element() && c.tag_name().name() == "SegmentURL")
-        .map(|c| {
-            c.attribute("media")
-                .map(str::trim)
-                .filter(|url| !url.is_empty())
-                .map(str::to_string)
-                .ok_or_else(|| "DASH SegmentURL missing media attribute".to_string())
-        })
-        .collect::<Result<_, _>>()?;
-    if media_urls.is_empty() {
-        return Err("DASH SegmentList has no SegmentURL entries".into());
-    }
-    let timescale = list
-        .attribute("timescale")
-        .map(|v| v.parse::<u64>().map_err(|_| format!("Invalid DASH timescale={v}")))
-        .transpose()?
-        .filter(|v| *v > 0)
-        .unwrap_or(1);
-    let timings: Vec<(u64, u64)> = if let Some(timeline) = find_dash_child(list, "SegmentTimeline") {
-        parse_dash_timeline(timeline)?
-    } else {
-        let duration = list
-            .attribute("duration")
-            .and_then(|v| v.parse::<u64>().ok())
-            .filter(|v| *v > 0)
-            .or_else(|| {
-                let period_ms = dash_period_duration_ms(rep).or(mpd_duration_ms)?;
-                let count = media_urls.len() as u64;
-                Some(period_ms.saturating_mul(timescale) / count.max(1))
-            })
-            .unwrap_or(0);
-        (0..media_urls.len() as u64)
-            .map(|i| (i.saturating_mul(duration), duration))
-            .collect()
-    };
-    let mut segments = Vec::with_capacity(media_urls.len());
-    let mut total_ms = 0u64;
-    for (index, url) in media_urls.into_iter().enumerate() {
-        let (_, ticks) = timings.get(index).copied().unwrap_or((0, 0));
-        let duration_ms = if timescale > 0 {
-            ticks.saturating_mul(1000) / timescale
-        } else {
-            0
-        };
-        total_ms = total_ms
-            .checked_add(duration_ms)
-            .ok_or_else(|| "DASH total duration overflow".to_string())?;
-        segments.push(HlsSegment {
-            uri: resolve_url(base, &url),
-            range: None,
-            map: init.clone(),
-            duration_ms,
-        });
-    }
-    // `base`, `rep_id` and `bandwidth` are only needed for template expansion; keep list
-    // resolution simple and rooted at the representation base.
-    let _ = (rep_id, bandwidth);
-    Ok((segments, total_ms))
-}
-
-fn dash_period_duration_ms(rep: Node<'_, '_>) -> Option<u64> {
-    let mut current = Some(rep);
-    while let Some(node) = current {
-        if node.is_element() && node.tag_name().name() == "Period" {
-            if let Some(duration) = node.attribute("duration") {
-                return parse_iso8601_duration_ms(duration);
-            }
-            return None;
-        }
-        current = node.parent();
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1697,6 +1264,19 @@ mod tests {
     }
 
     #[test]
+    fn manifests_are_recognised_whatever_the_queue_guessed() {
+        let kind = |mime, url| manifest_kind(mime, url, "PROGRESSIVE");
+        assert_eq!(kind("application/dash+xml", "http://h/manifest/1"), Some(ManifestKind::Dash));
+        assert_eq!(kind("application/vnd.apple.mpegurl; charset=utf-8", "http://h/x"), Some(ManifestKind::Hls));
+        assert_eq!(kind("audio/x-mpegURL", "http://h/x"), Some(ManifestKind::Hls));
+        assert_eq!(kind("text/xml", "http://h/a.mpd?x=1"), Some(ManifestKind::Dash));
+        assert_eq!(kind("audio/mp4", "http://h/a"), None);
+        // The queue said DASH, but the stream now resolves to a plain file.
+        assert_eq!(manifest_kind("audio/webm", "http://h/a", "DASH"), None);
+        assert_eq!(manifest_kind("application/octet-stream", "http://h/a", "DASH"), Some(ManifestKind::Dash));
+    }
+
+    #[test]
     fn parses_ext_x_map_uri() {
         assert_eq!(
             attribute("#EXT-X-MAP:URI=\"init.mp4\"", "URI"),
@@ -1735,23 +1315,6 @@ mod tests {
                 total: None
             })
         );
-    }
-
-    #[test]
-    fn parses_iso8601_durations() {
-        assert_eq!(parse_iso8601_duration_ms("PT1H2M3.5S"), Some(3_723_500));
-        assert_eq!(parse_iso8601_duration_ms("PT30S"), Some(30_000));
-        assert!(parse_iso8601_duration_ms("P1Y").is_none());
-    }
-
-    #[test]
-    fn expands_dash_templates_and_formats_numbers() {
-        assert_eq!(
-            expand_dash_template("$RepresentationID$/seg-$Number%05d$-$Time$.m4s", "a1", 128000, 7, 1234)
-                .unwrap(),
-            "a1/seg-00007-1234.m4s"
-        );
-        assert!(expand_dash_template("$Bandwidth$/x", "a", 1, 1, 1).is_ok());
     }
 
     #[test]

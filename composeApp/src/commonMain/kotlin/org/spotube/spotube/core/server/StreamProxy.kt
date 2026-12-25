@@ -29,6 +29,7 @@ import io.ktor.client.request.request
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.request
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HeadersBuilder
@@ -40,6 +41,7 @@ import io.ktor.http.decodeURLQueryComponent
 import io.ktor.http.encodeURLParameter
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
 import io.ktor.util.cio.ChannelWriteException
 import io.ktor.utils.io.ClosedByteChannelException
 import io.ktor.utils.io.ClosedWriteChannelException
@@ -140,7 +142,7 @@ internal class StreamProxy(
 
         if (streamInfo.protocol != StreamProtocol.PROGRESSIVE) {
             val port = activePort() ?: 8080
-            val manifestUrl = "http://$HOST:$port/manifest/${trackId}"
+            val manifestUrl = "http://$HOST:$port/manifest/${encodeTrackId(trackId)}"
             logger.d { "Redirecting $trackId to manifest URL: $manifestUrl" }
             call.response.headers.append(HttpHeaders.Location, manifestUrl)
             call.respond(HttpStatusCode.Found)
@@ -166,12 +168,44 @@ internal class StreamProxy(
         }
 
         if (streamInfo.protocol == StreamProtocol.PROGRESSIVE) {
-            logger.w { "Track $trackId is not a manifest stream" }
-            call.respond(HttpStatusCode.BadRequest, "Not a manifest stream")
+            // The queue remembers a protocol from when the track was picked; another quality, plugin
+            // or refreshed URL can resolve to a plain file since.
+            logger.d { "Track $trackId is not a manifest stream; redirecting to /stream" }
+            redirectToStream(call, trackId)
             return
         }
 
-        proxyManifest(call, streamInfo.url, trackId, streamInfo.protocol)
+        proxyManifest(call, streamInfo, trackId)
+    }
+
+    /**
+     * Tells how a track will be delivered, without opening it: ExoPlayer has to pick its media source
+     * before the first request, and the queue doesn't know until the stream is resolved.
+     */
+    suspend fun handleProtocolRequest(call: ApplicationCall) {
+        val trackId = call.parameters["trackId"]?.trim().orEmpty()
+        val protocol = when {
+            trackId.isBlank() -> null
+            isCachingEnabled() && cacheManager.findCachedEntry(trackId) != null -> StreamProtocol.PROGRESSIVE
+            else -> streamingUrlRepository.resolveStreamInfo(trackId)?.protocol
+        }
+        if (protocol == null) {
+            call.respond(HttpStatusCode.NotFound, "Unable to resolve stream for track $trackId")
+        } else {
+            call.respondText(protocol.name)
+        }
+    }
+
+    /** Segments of a DASH manifest: see [rewriteDashManifest] for the URL scheme. */
+    suspend fun handleDashRequest(call: ApplicationCall) {
+        val trackId = call.parameters["trackId"]?.trim().orEmpty()
+        val url = parseDashProxyUri(call.request.local.uri)
+        if (trackId.isBlank() || url == null) {
+            logger.w { "Rejecting malformed /dash request" }
+            call.respond(HttpStatusCode.BadRequest, "Malformed DASH segment url")
+            return
+        }
+        proxySegment(call, url, trackId)
     }
 
     suspend fun handleSegmentRequest(call: ApplicationCall) {
@@ -187,42 +221,37 @@ internal class StreamProxy(
         proxySegment(call, segmentUrl, trackId)
     }
 
-    private suspend fun proxyManifest(
-        call: ApplicationCall,
-        manifestUrl: String,
-        trackId: String,
-        protocol: StreamProtocol
-    ) {
-        logger.d { "Proxying manifest for track $trackId ($protocol): $manifestUrl" }
-
-        val response = runCatching {
-            httpClient.request(manifestUrl) {
-                method = HttpMethod.Get
-                timeout {
-                    requestTimeoutMillis = 15_000
-                    socketTimeoutMillis = 15_000
-                }
-                call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Accept)
-                call.forwardRequestHeaderIfPresent(headers, HttpHeaders.UserAgent)
+    private suspend fun proxyManifest(call: ApplicationCall, streamInfo: StreamInfo, trackId: String) {
+        var info = streamInfo
+        var response = fetchManifest(call, info, trackId)
+        if (response == null || response.status.value >= 400) {
+            // Same as for plain streams: a signed URL may have expired, so resolve it once more.
+            streamingUrlRepository.invalidateCachedStreamUrl(trackId, info.url)
+            val refreshed = streamingUrlRepository.resolveStreamInfo(trackId, forceRefresh = true)
+            if (refreshed?.protocol == StreamProtocol.PROGRESSIVE) {
+                redirectToStream(call, trackId)
+                return
             }
-        }.getOrElse { throwable ->
-            logger.w(throwable) { "Failed to fetch manifest for track $trackId" }
+            if (refreshed != null && refreshed.url != info.url) {
+                info = refreshed
+                response = fetchManifest(call, info, trackId)
+            }
+        }
+        if (response == null || response.status.value >= 400) {
+            logger.w { "Manifest request failed for track $trackId with status ${response?.status?.value}" }
             call.respond(HttpStatusCode.BadGateway, "Failed to fetch manifest")
             return
         }
 
-        if (response.status.value >= 400) {
-            logger.w { "Manifest request failed for track $trackId with status ${response.status.value}" }
-            call.respond(HttpStatusCode.BadGateway, "Failed to fetch manifest")
-            return
-        }
-
+        val protocol = info.protocol
+        // Relative URLs resolve against where redirects ended up.
+        val manifestUrl = response.request.url.toString()
         val manifestText = response.bodyAsText()
-        val port = activePort() ?: 8080
-        val serverUrl = "http://$HOST:$port"
+        val serverUrl = "http://$HOST:${activePort() ?: 8080}"
         val rewrittenManifest = when (protocol) {
             StreamProtocol.HLS -> rewriteHlsManifest(manifestText, manifestUrl, serverUrl, trackId)
-            StreamProtocol.DASH -> rewriteDashManifest(manifestText, manifestUrl, serverUrl, trackId)
+            StreamProtocol.DASH ->
+                rewriteDashManifest(manifestText, manifestUrl, "$serverUrl/dash/${encodeTrackId(trackId)}")
             else -> manifestText
         }
 
@@ -241,6 +270,31 @@ internal class StreamProxy(
                 channel.writeFully(rewrittenManifest.encodeToByteArray())
             }
         })
+    }
+
+    private suspend fun redirectToStream(call: ApplicationCall, trackId: String) {
+        val url = "http://$HOST:${activePort() ?: 8080}/stream/${encodeTrackId(trackId)}"
+        call.response.headers.append(HttpHeaders.Location, url)
+        call.respond(HttpStatusCode.Found)
+    }
+
+    private suspend fun fetchManifest(call: ApplicationCall, info: StreamInfo, trackId: String): HttpResponse? {
+        logger.d { "Proxying manifest for track $trackId (${info.protocol}): ${info.url}" }
+        return runCatching {
+            httpClient.request(info.url) {
+                method = HttpMethod.Get
+                timeout {
+                    requestTimeoutMillis = 15_000
+                    socketTimeoutMillis = 15_000
+                }
+                call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Accept)
+                call.forwardRequestHeaderIfPresent(headers, HttpHeaders.UserAgent)
+            }
+        }.getOrElse { throwable ->
+            if (throwable is CancellationException) throw throwable
+            logger.w(throwable) { "Failed to fetch manifest for track $trackId" }
+            null
+        }
     }
 
     private suspend fun proxySegment(
@@ -628,7 +682,7 @@ internal class StreamProxy(
                                 match.value
                             } else {
                                 val absolute = resolveHlsUrl(baseUrl, uri)
-                                "URI=\"${serverUrl}/segment/${trackId}?url=${encodeUrl(absolute)}\""
+                                "URI=\"${serverUrl}/segment/${encodeTrackId(trackId)}?url=${encodeUrl(absolute)}\""
                             }
                         }
                     } else {
@@ -637,7 +691,7 @@ internal class StreamProxy(
                 }
                 else -> {
                     val absolute = resolveHlsUrl(baseUrl, trimmed)
-                    "${serverUrl}/segment/${trackId}?url=${encodeUrl(absolute)}"
+                    "${serverUrl}/segment/${encodeTrackId(trackId)}?url=${encodeUrl(absolute)}"
                 }
             }
         }
@@ -669,33 +723,6 @@ internal class StreamProxy(
             }
         }
         return "$scheme://$authority/" + parts.joinToString("/")
-    }
-
-    private fun rewriteDashManifest(
-        manifest: String,
-        baseUrl: String,
-        serverUrl: String,
-        trackId: String
-    ): String {
-        val manifestBase = baseUrl.substringBeforeLast('/')
-        var rewritten = manifest
-
-        val urlRegex = Regex("""(BaseURL|SegmentURL|Location)>([^<]+)""")
-        rewritten = urlRegex.replace(rewritten) { match ->
-            val tag = match.groupValues[1]
-            val url = match.groupValues[2]
-            val absoluteUrl = if (url.startsWith("http")) url else "$manifestBase/$url"
-            "$tag>${serverUrl}/segment/${trackId}?url=${encodeUrl(absoluteUrl)}"
-        }
-
-        val srcRegex = Regex("""src="([^"]+)"""")
-        rewritten = srcRegex.replace(rewritten) { match ->
-            val url = match.groupValues[1]
-            val absoluteUrl = if (url.startsWith("http")) url else "$manifestBase/$url"
-            """src="${serverUrl}/segment/${trackId}?url=${encodeUrl(absoluteUrl)}"""
-        }
-
-        return rewritten
     }
 
     /**

@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.core.audioplayer
 
+import org.spotube.spotube.core.server.proxyTrackUrl
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
@@ -859,11 +860,7 @@ class DeviceAudioPlayerQueue(
     private suspend fun buildStreamingUrl(trackId: String, protocol: StreamProtocol, cachedPort: Int? = null): String {
         val port: Int = cachedPort
             ?: settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
-        val baseUrl = "http://127.0.0.1:$port"
-        return when (protocol) {
-            StreamProtocol.HLS, StreamProtocol.DASH -> "${baseUrl.trimEnd('/')}/manifest/$trackId"
-            StreamProtocol.PROGRESSIVE -> "${baseUrl.trimEnd('/')}/stream/$trackId"
-        }
+        return proxyTrackUrl(port, trackId, manifest = protocol != StreamProtocol.PROGRESSIVE)
     }
 
     companion object {

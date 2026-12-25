@@ -248,6 +248,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderersFactory)
+        .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(appContext))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -911,6 +912,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     .setAudioProcessors(arrayOf(equalizer))
                     .build()
             })
+            .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(appContext))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)

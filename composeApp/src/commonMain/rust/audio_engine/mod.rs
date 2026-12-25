@@ -5,6 +5,8 @@
 //! still link; only the desktop player uses it.
 
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+mod dash;
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod dsp;
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 mod engine;

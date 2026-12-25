@@ -493,8 +493,8 @@ internal fun normalizeManifestUrl(url: String, protocol: StreamProtocol): String
 
 /**
  * Selects the available stream closest to the user's preferred format and quality. Every
- * platform's player (ExoPlayer on Android, VLC elsewhere including iOS) can play any container,
- * codec and protocol plugins return, so nothing is ruled out up front.
+ * platform's player (ExoPlayer on Android, the Rust engine on desktop, VLC on iOS) handles
+ * progressive, DASH and HLS streams, so nothing is ruled out up front.
  */
 internal fun selectPreferredAudioStream(
     streams: List<AudioStream>,

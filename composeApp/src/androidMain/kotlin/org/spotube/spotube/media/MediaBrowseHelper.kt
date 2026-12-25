@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.media
 
+import org.spotube.spotube.core.server.proxyTrackUrl
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -665,6 +666,6 @@ class MediaBrowseHelper(
         val settings = settingsRepository.userSettings.first()
         val port = settings.playbackProxyServerPort
         if (port == 0) return null
-        return "http://127.0.0.1:$port/stream/$trackId"
+        return proxyTrackUrl(port, trackId)
     }
 }
