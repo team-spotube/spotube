@@ -67,10 +67,10 @@ class ISRCProviders : KoinComponent {
         "id=$id title='$title' artists=${artists.map { it.name }} album='${album?.title}' " +
             "durationMs=$durationMs isrc=$isrcCode externalUri=$externalUri"
 
-    /** Logs the full raw body (so parse failures are diagnosable) then decodes it. */
+    /** Logs the start of the raw body (so parse failures are diagnosable) then decodes it. */
     private suspend inline fun <reified T> HttpResponse.decodeLogged(provider: String): T {
         val text = bodyAsText()
-        logger.d { "[ISRC:$provider] status=${status.value} rawBody=$text" }
+        logger.d { "[ISRC:$provider] status=${status.value} length=${text.length} rawBody=${text.take(300)}" }
         return HttpJson.decodeFromString<T>(text)
     }
 
@@ -101,7 +101,7 @@ class ISRCProviders : KoinComponent {
         }
 
         if (res.status.value != 200) {
-            logger.w { "[ISRC:ifpi] session login failed status=${res.status.value} body=${res.bodyAsText()}" }
+            logger.w { "[ISRC:ifpi] session login failed status=${res.status.value} body=${res.bodyAsText().take(200)}" }
             return@withContext null
         }
 
@@ -144,7 +144,7 @@ class ISRCProviders : KoinComponent {
         }
 
         if (res.status.value != 200) {
-            logger.w { "[ISRC:ifpi] search failed status=${res.status.value} body=${res.bodyAsText()}" }
+            logger.w { "[ISRC:ifpi] search failed status=${res.status.value} body=${res.bodyAsText().take(200)}" }
             return@withContext null
         }
 
@@ -174,7 +174,7 @@ class ISRCProviders : KoinComponent {
         }
 
         if (res.status != HttpStatusCode.OK) {
-            logger.w { "[ISRC:musicGateway] failed status=${res.status.value} body=${res.bodyAsText()}" }
+            logger.w { "[ISRC:musicGateway] failed status=${res.status.value} body=${res.bodyAsText().take(200)}" }
             return@withContext null
         }
 
@@ -226,7 +226,7 @@ class ISRCProviders : KoinComponent {
             }
 
         if (res.status.value != 200) {
-            logger.w { "[ISRC:soundplate] failed status=${res.status.value} body=${res.bodyAsText()}" }
+            logger.w { "[ISRC:soundplate] failed status=${res.status.value} body=${res.bodyAsText().take(200)}" }
             return@withContext null
         }
 

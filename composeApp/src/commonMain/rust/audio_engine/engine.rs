@@ -262,6 +262,10 @@ pub(crate) struct Shared {
     next_stream_id: AtomicU64,
     failed_stream_id: AtomicU64,
     output_disconnect_count: AtomicU64,
+    /// From the stream's error callback, which may run on the audio thread, to the output thread,
+    /// which logs them.
+    stream_errors_tx: Sender<cpal::Error>,
+    stream_errors_rx: Receiver<cpal::Error>,
 }
 
 fn store_f32(atomic: &AtomicU32, value: f32) {
@@ -274,6 +278,7 @@ fn load_f32(atomic: &AtomicU32) -> f32 {
 
 impl Shared {
     fn new() -> Self {
+        let (stream_errors_tx, stream_errors_rx) = bounded(8);
         Self {
             mixer: Mutex::new(MixerState::new()),
             status: Mutex::new(EngineStatus {
@@ -297,6 +302,8 @@ impl Shared {
             next_stream_id: AtomicU64::new(1),
             failed_stream_id: AtomicU64::new(0),
             output_disconnect_count: AtomicU64::new(0),
+            stream_errors_tx,
+            stream_errors_rx,
         }
     }
 
@@ -316,7 +323,9 @@ impl Shared {
         self.next_stream_id.fetch_add(1, Ordering::SeqCst)
     }
 
-    pub(crate) fn report_stream_error(&self, stream_id: u64) {
+    /// Called on the audio thread by some backends: neither locks nor allocates.
+    pub(crate) fn report_stream_error(&self, stream_id: u64, error: cpal::Error) {
+        let _ = self.stream_errors_tx.try_send(error);
         if self.failed_stream_id.swap(stream_id, Ordering::AcqRel) != stream_id {
             self.output_disconnect_count.fetch_add(1, Ordering::Relaxed);
         }
@@ -324,6 +333,12 @@ impl Shared {
 
     pub(crate) fn has_stream_failed(&self, stream_id: u64) -> bool {
         self.failed_stream_id.load(Ordering::Acquire) == stream_id
+    }
+
+    fn log_stream_errors(&self) {
+        for error in self.stream_errors_rx.try_iter() {
+            engine_log!(Warn, "output stream error: {error}");
+        }
     }
 
     fn set_current_output(&self, id: Option<String>) {
@@ -530,7 +545,7 @@ fn spawn_decoder(
             &cancel,
         ) {
             if !cancel.is_cancelled() {
-                eprintln!("[audio-engine] playback error ({}): {message}", if is_tail { "tail" } else { "main" });
+                engine_log!(Error, "playback error ({}): {message}", if is_tail { "tail" } else { "main" });
                 thread_shared.set_error(is_tail, generation, message);
                 if is_tail {
                     thread_shared.tail_playing.store(false, Ordering::Release);
@@ -543,7 +558,7 @@ fn spawn_decoder(
         Err(e) => {
             // Could not create the worker thread: surface it like a decode error (the dropped tx
             // alone would look like a normal track completion).
-            eprintln!("[audio-engine] cannot spawn decoder thread: {e}");
+            engine_log!(Error, "cannot spawn decoder thread: {e}");
             shared.set_error(is_tail, generation, format!("Cannot start decoder thread: {e}"));
             if is_tail {
                 shared.tail_playing.store(false, Ordering::Release);
@@ -815,6 +830,11 @@ enum OutputCmd {
     Shutdown,
 }
 
+/// For the log. Device ids can hold people's names and network addresses.
+fn output_label(id: Option<&str>) -> &'static str {
+    id.map_or("default", |id| output::output_kind(id, ""))
+}
+
 /// Opens and starts the stream for [device_id]. Keeps the previous stream until the new one is
 /// built; if a build fails on an exclusive device (or same-device reselect), releases the old
 /// stream and retries. Once a new stream is ready the old one is dropped before play so both
@@ -854,20 +874,20 @@ fn switch_output(
                             *current_id = fallback.device_id.clone();
                             shared.set_current_output(current_id.clone());
                             *stream = Some(fallback.stream);
-                            eprintln!(
-                                "[audio-engine] requested output failed ({requested_err}); using default {} ({} Hz)",
-                                current_id.as_deref().unwrap_or("default"),
+                            engine_log!(Warn,
+                                "requested output failed ({requested_err}); using default {} ({} Hz)",
+                                output_label(current_id.as_deref()),
                                 sample_rate
                             );
                             return Ok(sample_rate);
                         }
                         Err(start_err) => {
-                            eprintln!("[audio-engine] Cannot start fallback audio stream: {start_err}");
+                            engine_log!(Warn, "Cannot start fallback audio stream: {start_err}");
                         }
                     }
                 }
                 Err(fallback_err) => {
-                    eprintln!("[audio-engine] no fallback output available: {fallback_err}");
+                    engine_log!(Warn, "no fallback output available: {fallback_err}");
                 }
             }
             *current_id = None;
@@ -895,9 +915,9 @@ fn switch_output(
                 *current_id = fallback.device_id.clone();
                 shared.set_current_output(current_id.clone());
                 *stream = Some(fallback.stream);
-                eprintln!(
-                    "[audio-engine] cannot start requested output ({err}); using default {} ({} Hz)",
-                    current_id.as_deref().unwrap_or("default"),
+                engine_log!(Warn,
+                    "cannot start requested output ({err}); using default {} ({} Hz)",
+                    output_label(current_id.as_deref()),
                     fallback_rate
                 );
                 return Ok(fallback_rate);
@@ -910,9 +930,9 @@ fn switch_output(
     }
     *current_stream_id = new_stream_id;
     *current_id = built.device_id.clone();
-    eprintln!(
-        "[audio-engine] output stream ready: {} ({} Hz)",
-        current_id.as_deref().unwrap_or("default"),
+    engine_log!(Info,
+        "output stream ready: {} ({} Hz)",
+        output_label(current_id.as_deref()),
         sample_rate
     );
     shared.set_current_output(current_id.clone());
@@ -941,22 +961,22 @@ fn output_thread_main(
                 Ok(()) => {
                     current_id = built.device_id.clone();
                     current_stream_id = built.stream_id;
-                    eprintln!(
-                        "[audio-engine] output stream ready: {} ({} Hz)",
-                        current_id.as_deref().unwrap_or("default"),
+                    engine_log!(Info,
+                        "output stream ready: {} ({} Hz)",
+                        output_label(current_id.as_deref()),
                         sample_rate
                     );
                     shared.set_current_output(current_id.clone());
                     stream = Some(built.stream);
                 }
                 Err(err) => {
-                    eprintln!("[audio-engine] cannot start output stream ({err}); using silent clock");
+                    engine_log!(Warn, "cannot start output stream ({err}); using silent clock");
                     shared.set_current_output(None);
                 }
             }
         }
         Err(err) => {
-            eprintln!("[audio-engine] no audio output available ({err}); using silent clock");
+            engine_log!(Warn, "no audio output available ({err}); using silent clock");
             shared.set_output_sample_rate(DEFAULT_OUTPUT_RATE);
             shared.set_current_output(None);
         }
@@ -968,6 +988,7 @@ fn output_thread_main(
     let mut null_scratch = vec![0.0f32; 480 * 2];
     let mut last_reconnect = Instant::now() - Duration::from_secs(10);
     loop {
+        shared.log_stream_errors();
         if stream.is_some() {
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(OutputCmd::Select { device_id, reply }) => {
@@ -987,7 +1008,7 @@ fn output_thread_main(
                 Ok(OutputCmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {
                     if shared.has_stream_failed(current_stream_id) {
-                        eprintln!("[audio-engine] output stream error; dropping stream");
+                        engine_log!(Warn, "output stream error; dropping stream");
                         drop(stream.take());
                         current_id = None;
                         current_stream_id = 0;
@@ -1033,9 +1054,9 @@ fn output_thread_main(
                                 current_id = built.device_id.clone();
                                 current_stream_id = built.stream_id;
                                 shared.set_current_output(current_id.clone());
-                                eprintln!(
-                                    "[audio-engine] output stream recovered: {} ({} Hz)",
-                                    current_id.as_deref().unwrap_or("default"),
+                                engine_log!(Info,
+                                    "output stream recovered: {} ({} Hz)",
+                                    output_label(current_id.as_deref()),
                                     sample_rate
                                 );
                                 stream = Some(built.stream);

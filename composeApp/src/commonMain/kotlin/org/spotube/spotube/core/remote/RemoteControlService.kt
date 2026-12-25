@@ -159,7 +159,7 @@ class RemoteControlService(
                 service.register(timeoutInMs = REGISTER_TIMEOUT_MS)
                 pendingService = null
                 advertisedService = service
-                log.i { "Advertising remote control service '$serviceName' on port $port (attempt $attempt)" }
+                log.i { "Advertising remote control service on port $port (attempt $attempt)" }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -24,9 +24,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.modules.settings.UserSettingsStore
 
 /**
@@ -47,6 +50,11 @@ class AudioOutputService(
 
     init {
         if (control != null) {
+            // Only the kind: names like "Sam's headphones" are personal
+            scope.launch {
+                control.current.filterNotNull().distinctUntilChangedBy { it.id }
+                    .collect { Breadcrumbs.playback("Audio output", "kind" to it.kind) }
+            }
             scope.launch {
                 combine(settings.userSettings.map { it.audioOutputId }.distinctUntilChanged(), control.outputs) { saved, outputs ->
                     saved?.takeIf { id -> outputs.any { it.id == id } }

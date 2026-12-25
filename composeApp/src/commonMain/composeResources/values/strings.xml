@@ -274,6 +274,9 @@
     <string name="settings_section_updates">Updates</string>
     <string name="settings_section_support">Support</string>
     <string name="settings_section_about">About</string>
+    <string name="settings_section_developers">Developers</string>
+    <string name="settings_logs_subtitle">See what the app recorded, or share it to get help</string>
+    <string name="settings_report_problem_subtitle">Describe what went wrong and open an issue on GitHub</string>
 
     <string name="common_close">Close</string>
     <string name="common_save">Save</string>
@@ -1462,6 +1465,52 @@
     <string name="network_status_retry">Retry</string>
     <string name="network_status_dismiss">Dismiss</string>
 
+    <!-- Crash prompt and problem report -->
+    <string name="crash_prompt_title">Spotube crashed last time</string>
+    <string name="crash_prompt_not_responding_title">Spotube stopped responding last time</string>
+    <string name="crash_prompt_message">Sorry about that. You can help fix it by sending a report. Nothing is sent unless you choose to.</string>
+    <string name="crash_prompt_dismiss">Dismiss</string>
+    <string name="crash_prompt_view">View log</string>
+    <string name="crash_prompt_report">Report</string>
+    <string name="issue_report_title">Report a problem</string>
+    <string name="issue_report_intro">Describe the problem in your own words, in English if you can. You will see everything that is sent before it leaves your device.</string>
+    <string name="issue_report_intro_crash">The details of the crash are already included. Just tell us what you were doing, in English if you can. You will see everything that is sent before it leaves your device.</string>
+    <string name="issue_report_what_label">What happened?</string>
+    <string name="issue_report_what_placeholder">I tapped play and the app closed.</string>
+    <string name="issue_report_what_missing">Please write a few words about what happened.</string>
+    <string name="issue_report_expected_label">What did you expect instead?</string>
+    <string name="issue_report_expected_placeholder">The song should have started.</string>
+    <string name="issue_report_steps_label">How can we make it happen again?</string>
+    <string name="issue_report_steps_placeholder">1. Open a playlist\n2. Tap the first song</string>
+    <string name="issue_report_title_label">Title</string>
+    <string name="issue_report_title_placeholder">Leave empty to use your description</string>
+    <string name="issue_report_review">Continue</string>
+    <string name="issue_report_file_title">1. Save the report file</string>
+    <string name="issue_report_file_message">This zip holds the log, the crash details and your description. Spotube tries to remove passwords, sign-in tokens and your user name from the log and crash details.</string>
+    <string name="issue_report_save_file">Save file</string>
+    <string name="issue_report_share_file">Share</string>
+    <string name="issue_report_file_saved">Report file saved. Now open GitHub and add the file there.</string>
+    <string name="issue_report_file_failed">The report file could not be created. Try again or choose another folder.</string>
+    <string name="issue_report_github_title">2. Finish on GitHub</string>
+    <string name="issue_report_github_message">Your browser opens a form that is already filled in. You need a free GitHub account. The file is not attached automatically: add it to the “Additional information” box yourself, tick the first checkbox, then press Create. The issue will be public.</string>
+    <string name="issue_report_open_github">Open GitHub</string>
+    <string name="issue_report_browser_opened">The form is open in your browser. Don’t forget to add the report file.</string>
+    <string name="issue_report_browser_failed">The browser could not be opened. Copy the link and open it yourself.</string>
+    <string name="issue_report_copy_link">Copy link</string>
+    <string name="issue_report_existing_open">Already reported: #%1$d</string>
+    <string name="issue_report_existing_closed">Reported before and closed: #%1$d</string>
+    <string name="issue_report_existing_message">This looks like the same crash. Adding your report file as a comment there helps more than a new issue.</string>
+    <string name="issue_report_existing_open_action">Open this issue</string>
+    <string name="issue_report_create_anyway">Create a new one</string>
+    <string name="issue_report_preview_title">What the form will contain</string>
+    <string name="issue_report_preview_message">This is the exact text. Go back to change your words. You can also edit everything on GitHub before you submit.</string>
+    <string name="issue_report_preview_shortened">Some text was shortened because a link can only hold so much. The report file has all of it.</string>
+    <string name="issue_report_field_logs">Log</string>
+    <string name="issue_report_field_os">Operating system</string>
+    <string name="issue_report_field_version">Spotube version</string>
+    <string name="issue_report_field_install_source">Installed from</string>
+    <string name="issue_report_field_additional">Additional information</string>
+
     <!-- System tray (desktop) -->
     <string name="tray_hide_window">Hide Window</string>
     <string name="tray_show_window">Show Window</string>
@@ -1480,6 +1529,59 @@
     <string name="tray_like_track">Like Track</string>
     <string name="tray_unlike_track">Unlike Track</string>
     <string name="tray_exit">Exit</string>
+
+    <!-- Log viewer (Settings > Developers > Logs) -->
+    <string name="logs_title">Logs</string>
+    <string name="logs_action_report">Report a problem</string>
+    <string name="logs_action_report_short">Report</string>
+    <string name="logs_action_share">Share</string>
+    <string name="logs_action_save">Save as zip</string>
+    <string name="logs_action_copy">Copy logs</string>
+    <string name="logs_action_clear">Delete logs</string>
+    <string name="logs_action_more">More options</string>
+    <string name="logs_choose_session">Choose a session</string>
+    <string name="logs_session_current">This session</string>
+    <string name="logs_session_crashed">Crashed</string>
+    <string name="logs_session_unexpected">Closed unexpectedly</string>
+    <string name="logs_search_placeholder">Search logs</string>
+    <string name="logs_filter_level">Filter by level</string>
+    <string name="logs_filter_tag">Filter by source</string>
+    <string name="logs_filters">Filters</string>
+    <string name="logs_clear_filters">Clear filters</string>
+    <string name="logs_level_all">All levels</string>
+    <string name="logs_level_info">Info and above</string>
+    <string name="logs_level_warnings">Warnings and errors</string>
+    <string name="logs_level_errors">Errors only</string>
+    <string name="logs_tag_all">All sources</string>
+    <string name="logs_tag_timeline">Timeline</string>
+    <string name="logs_tag_timeline_description">Only screens, playback and other events</string>
+    <string name="logs_severity_debug">Debug</string>
+    <string name="logs_severity_info">Info</string>
+    <string name="logs_severity_warning">Warning</string>
+    <string name="logs_severity_error">Error</string>
+    <string name="logs_severity_crash">Crash</string>
+    <string name="logs_show_more">Show more</string>
+    <string name="logs_show_trace">Show stack trace</string>
+    <string name="logs_show_less">Show less</string>
+    <string name="logs_copy_entry">Copy entry</string>
+    <string name="logs_jump_to_latest">Jump to latest</string>
+    <string name="logs_empty_title">No logs yet</string>
+    <string name="logs_empty_message">Spotube keeps the logs of the last few sessions on this device. They only leave it when you share them.</string>
+    <string name="logs_no_match_title">No matching entries</string>
+    <string name="logs_no_match_message">Try another search or clear the filters.</string>
+    <string name="logs_clear_title">Delete all logs?</string>
+    <string name="logs_clear_message">This deletes the logs and crash reports of all sessions from this device. It can't be undone.</string>
+    <string name="logs_clear_confirm">Delete</string>
+    <string name="logs_cleared">Logs deleted</string>
+    <plurals name="logs_copied">
+        <item quantity="one">Copied %1$d entry</item>
+        <item quantity="other">Copied the newest %1$d entries</item>
+    </plurals>
+    <string name="logs_saved">Logs saved</string>
+    <string name="logs_export_failed">Couldn't create the zip file</string>
+    <string name="logs_share_title">Spotube logs</string>
+    <string name="logs_share_failed">Couldn't share the logs. Try saving them instead.</string>
+    <string name="logs_share_shown_in_folder">The zip file is shown in your file manager. Attach it from there.</string>
 
     <!-- Desktop window controls -->
     <string name="app_window_minimize">Minimize</string>

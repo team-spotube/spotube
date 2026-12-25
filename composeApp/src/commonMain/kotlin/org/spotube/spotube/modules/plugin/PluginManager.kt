@@ -20,6 +20,7 @@ package org.spotube.spotube.modules.plugin
 import org.spotube.spotube.core.network.HttpClientFactory
 import org.spotube.spotube.core.db.Database
 import org.spotube.spotube.core.db.DatabaseKeys
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.paths.Paths
 import org.spotube.spotube.core.zipline.BuiltInPluginService
@@ -298,6 +299,7 @@ class PluginManager(
                             val service = createService(plugin)
                             try {
                                 service.start()
+                                Breadcrumbs.plugin("Loaded", "name" to plugin.name, "version" to plugin.version, "id" to plugin.id)
                                 ziplineServices[ability] = service
                                 ziplineServicesByPluginID[plugin.id] = service
                             } catch (e: CancellationException) {
@@ -305,6 +307,7 @@ class PluginManager(
                                 throw e
                             } catch (e: Exception) {
                                 failedPluginIds += plugin.id
+                                Breadcrumbs.plugin("Failed to load", "name" to plugin.name, "version" to plugin.version, "id" to plugin.id)
                                 logger.e(e) { "ziplineServices: failed to start ${plugin.name} (${plugin.id})" }
                                 withContext(NonCancellable) { runCatching { service.stop() } }
                             }

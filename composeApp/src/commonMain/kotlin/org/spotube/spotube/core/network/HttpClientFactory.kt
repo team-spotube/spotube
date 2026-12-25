@@ -34,9 +34,9 @@ import kotlinx.serialization.json.Json
  *   returned client and may close it without affecting anyone else.
  */
 class HttpClientFactory : AutoCloseable {
-    private val root = HttpClient()
+    private val root = HttpClient { install(NetworkBreadcrumbs) }
 
-    /** Plain client with no plugins installed. */
+    /** Plain client: it only notes failed requests for problem reports. */
     val default: HttpClient get() = root
 
     fun create(block: HttpClientConfig<*>.() -> Unit): HttpClient = root.config(block)

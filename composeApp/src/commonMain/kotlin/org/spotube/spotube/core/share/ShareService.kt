@@ -17,6 +17,24 @@
 
 package org.spotube.spotube.core.share
 
+import okio.Path
+
 interface ShareService {
     fun share(url: String, title: String)
+
+    /**
+     * Hands a file to the user: a share sheet on phones, the file manager with the file selected on desktop, which has
+     * no share sheet. Never throws.
+     *
+     * Android can only share files from [ExportFolder], and it's the safe place to put them on every platform.
+     */
+    suspend fun shareFile(file: Path, title: String, mimeType: String = "application/zip"): ShareFileResult
+}
+
+enum class ShareFileResult {
+    /** The share sheet is open. What the user does with it is not reported. */
+    ShareSheetShown,
+    /** The file manager shows the file. */
+    ShownInFolder,
+    Failed,
 }

@@ -19,6 +19,7 @@ package org.spotube.spotube.core.audioplayer
 
 import org.spotube.spotube.core.server.proxyTrackUrl
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaCacheRepository
@@ -536,6 +537,7 @@ class DeviceAudioPlayerQueue(
         val normalizedIndex = index.coerceIn(0, queueSize - 1)
         markUserMutation()
         logger.d { "Jumping to queue index $index (normalized: $normalizedIndex), autoPlay=$autoPlay" }
+        Breadcrumbs.playback("Jump to track", "index" to normalizedIndex)
         audioPlayer.jumpTo(normalizedIndex, autoPlay)
         persistQueueStateIfReady()
     }

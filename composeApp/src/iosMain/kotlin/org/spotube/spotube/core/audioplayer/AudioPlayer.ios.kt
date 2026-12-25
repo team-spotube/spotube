@@ -38,6 +38,7 @@ import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
 import org.spotube.spotube.core.audioplayer.output.IosAudioOutputs
 import org.spotube.spotube.core.audioplayer.crossfade.libVlcVolumeFor
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.modules.settings.SettingsRepository
 import kotlin.time.Duration
@@ -464,6 +465,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun skipToNext() {
+        Breadcrumbs.playback("Skip to next")
         lock.withLock {
             if (disposed || currentPlaylist.isEmpty()) return
             playIndexLocked((currentIndex + 1).coerceAtMost(currentPlaylist.lastIndex))
@@ -471,6 +473,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun skipToPrevious() {
+        Breadcrumbs.playback("Skip to previous")
         lock.withLock {
             if (disposed || currentPlaylist.isEmpty()) return
             playIndexLocked((currentIndex - 1).coerceAtLeast(0))
