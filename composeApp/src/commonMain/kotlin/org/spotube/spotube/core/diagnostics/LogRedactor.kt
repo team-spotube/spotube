@@ -100,17 +100,35 @@ class LogRedactor(
         !value.endsWith("Exception") && !value.endsWith("Error")
 
     /** `Cookie(name=…, value=…)` and `{"name": …, "value": …}`, where the key next to the secret doesn't tell what it is. */
-    private fun redactNamedValues(text: String): String = replaceValues(text, VALUE_KEY) { match ->
+    private fun redactNamedValues(text: String): String {
+        // Most matches are left alone and the next one starts a few characters on: the scans to the end of the value
+        // are remembered, or text full of `value=` would be read once per match
+        val lineEnds = ForwardScan { lineEnd(text, it) }
+        val tokenEnds = ForwardScan { tokenEnd(text, it) }
+        val fieldEnds = ForwardScan { UNQUOTED_VALUE_END.find(text, it)?.range?.first ?: text.length }
+        return replaceValues(text, VALUE_KEY) { match -> namedValue(text, match, lineEnds, tokenEnds, fieldEnds) }
+    }
+
+    private fun namedValue(
+        text: String,
+        match: MatchResult,
+        lineEnds: ForwardScan,
+        tokenEnds: ForwardScan,
+        fieldEnds: ForwardScan,
+    ): Pair<Int, Int>? {
         val start = match.range.last + 1
-        val (_, quotedEnd) = findValue(text, start, wholeLine = false)
+        val value = findValue(text, start, wholeLine = false, lineEnds.next(start), tokenEnds::next)
         val isQuoted = text.getOrNull(start).let { it == '"' || it == '\'' || it == '\\' }
         // A cookie may contain & and quotes, so an unquoted one ends where the next field starts
-        val bounds = if (isQuoted) findValue(text, start, wholeLine = false) else start to
-            maxOf(quotedEnd, UNQUOTED_VALUE_END.find(text, start)?.range?.first ?: text.length)
+        val bounds = if (isQuoted) value else start to maxOf(value.second, fieldEnds.next(start))
         val before = text.substring((match.range.first - PAIR_SEARCH).coerceAtLeast(0), match.range.first)
         val after = text.substring(bounds.second, (bounds.second + PAIR_SEARCH).coerceAtMost(text.length))
-        if (NAME_BEFORE.containsMatchIn(before) || NAME_AFTER.matchesAt(after, 0)) bounds else null
+        // Both patterns need one of the words, and checking for them is much cheaper than the patterns
+        val named = (mentionsName(before) && NAME_BEFORE.containsMatchIn(before)) || (mentionsName(after) && NAME_AFTER.matchesAt(after, 0))
+        return if (named) bounds else null
     }
+
+    private fun mentionsName(window: String) = NAME_WORDS.any { window.contains(it, ignoreCase = true) }
 
     /** `(Cookie, a=b; c=d)` and `["Authorization", "…"]`. */
     private fun redactHeaderPairs(text: String): String = replaceValues(text, HEADER_PAIR) { match ->
@@ -171,6 +189,13 @@ class LogRedactor(
 
     private fun lineEnd(text: String, from: Int) = text.indexOf('\n', from).let { if (it < 0) text.length else it }
 
+    /** Where an unquoted value starting at [from] ends. A line break counts as white space, so it never passes the line's end. */
+    private fun tokenEnd(text: String, from: Int): Int {
+        var end = from
+        while (end < text.length && !text[end].isWhitespace() && text[end] !in "&\"'") end++
+        return end
+    }
+
     private fun isRestOfLineBlank(text: String, start: Int) = (start until lineEnd(text, start)).all { text[it].isWhitespace() }
 
     /** The lines after the one at [position] that are indented deeper, except stack frames. Null if there are none. */
@@ -196,8 +221,13 @@ class LogRedactor(
     }
 
     /** The bounds of the value at [start], without its quotes. */
-    private fun findValue(text: String, start: Int, wholeLine: Boolean): Pair<Int, Int> {
-        val lineEnd = lineEnd(text, start)
+    private fun findValue(
+        text: String,
+        start: Int,
+        wholeLine: Boolean,
+        lineEnd: Int = lineEnd(text, start),
+        tokenEndAt: (Int) -> Int = { tokenEnd(text, it) },
+    ): Pair<Int, Int> {
         var quoteAt = start
         while (quoteAt < lineEnd && text[quoteAt] == '\\') quoteAt++
         val first = text.getOrNull(quoteAt)
@@ -233,8 +263,7 @@ class LogRedactor(
             return start to (indentedLines(text, start)?.second ?: lineEnd)
         }
         if (wholeLine) return start to lineEnd
-        var end = start
-        while (end < lineEnd && !text[end].isWhitespace() && text[end] !in "&\"'") end++
+        var end = tokenEndAt(start)
         while (end > start && text[end - 1] in ",;)}]") end--
         return start to end
     }
@@ -266,9 +295,11 @@ class LogRedactor(
     private fun redactAddresses(text: String): String {
         var out = text
         if ('.' in out) {
-            out = IPV4.replace(out) { redactIpv4(out, it) }
+            out = IPV4.replace(out) { it.groupValues[1] + redactIpv4(out, it.groupValues[2], it.range.first + it.groupValues[1].length) }
             // In a dotted name, such as an audio device's, a low number is more likely a version
-            out = EMBEDDED_IPV4.replace(out) { if (it.value.substringBefore('.').toInt() < 10) it.value else redactIpv4(out, it) }
+            out = EMBEDDED_IPV4.replace(out) {
+                if (it.value.substringBefore('.').toInt() < 10) it.value else redactIpv4(out, it.value, it.range.first)
+            }
         }
         if (':' in out) {
             out = FULL_IPV6.replace(out) { "<ip>${it.groupValues[1]}" }
@@ -278,14 +309,15 @@ class LogRedactor(
         return SEPARATED_MAC.replace(out, "<mac>")
     }
 
-    private fun redactIpv4(text: String, match: MatchResult): String {
-        val octets = match.value.split('.').map { it.toInt() }
+    /** @param value the address, found at [start] in [text]. */
+    private fun redactIpv4(text: String, value: String, start: Int): String {
+        val octets = value.split('.').map { it.toInt() }
         val (a, b) = octets
         return when {
-            octets.any { it > 255 } -> match.value
+            octets.any { it > 255 } -> value
             // Loopback and bind-all identify nobody; x.0.0.0 is a version (Chrome/120.0.0.0)
-            a == 127 || a == 0 || octets.drop(1).all { it == 0 } -> match.value
-            VERSION_PREFIX.containsMatchIn(text.substring((match.range.first - 12).coerceAtLeast(0), match.range.first)) -> match.value
+            a == 127 || a == 0 || octets.drop(1).all { it == 0 } -> value
+            VERSION_PREFIX.containsMatchIn(text.substring((start - 12).coerceAtLeast(0), start)) -> value
             a == 10 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 169 && b == 254) -> "<lan-ip>"
             else -> "<ip>"
         }
@@ -341,7 +373,7 @@ class LogRedactor(
         private val SENSITIVE_KEY = Regex(
             """((?:(authorization|set-cookie|cookies?)|(?:token|secret|passw(?:or)?d|passphrase|credentials?|signature|""" +
                 """(?:api|private|device|access|session)[_-]?key|session[_-]?id|visitor[_-]?data|code[_-]?verifier|""" +
-                """sp_dc|sp_key|sapisid)[\w-]{0,12}|(?:\b|(?<=%[0-9a-f]{2}))(?:sid|hsid|ssid|sig|pwd|auth|sk|jwt|csrf|otp)))""" +
+                """sp_dc|sp_key|sapisid)[\w-]{0,12}|(?:\b|%[0-9a-f]{2})(?:sid|hsid|ssid|sig|pwd|auth|sk|jwt|csrf|otp)))""" +
                 """[\\"']{0,4}\s{0,3}(?:[:=]|%3d)[ \t]{0,3}""",
             RegexOption.IGNORE_CASE)
         private val OAUTH_CODE = Regex(
@@ -349,8 +381,11 @@ class LogRedactor(
             RegexOption.IGNORE_CASE)
         private val VALUE_KEY = Regex("""(?<![\w-])value["'\\]{0,4}\s{0,3}[:=][ \t]{0,3}""", RegexOption.IGNORE_CASE)
         private val UNQUOTED_VALUE_END = Regex(""",\s|[)}\n]""")
+        /** The words of [NAME_KEY]. */
+        private val NAME_WORDS = listOf("name", "key", "header")
         private const val NAME_KEY = """(?<![\w-])(?:name|key|header)["'\\]{0,4}\s{0,3}[:=]"""
         private val NAME_BEFORE = Regex("""$NAME_KEY[^{}()\[\]]*$""", RegexOption.IGNORE_CASE)
+        /** Only ever tried at the start of a short window ([PAIR_SEARCH]): over a whole line it is quadratic. */
         private val NAME_AFTER = Regex("""[^{}()\[\]]*?$NAME_KEY""", RegexOption.IGNORE_CASE)
         private val HEADER_PAIR = Regex(
             """[(\[]\s{0,3}["']?[\w-]{0,24}(?:cookie|authorization|token|secret|api-?key)["']?\s{0,3},\s{0,3}""", RegexOption.IGNORE_CASE)
@@ -365,7 +400,8 @@ class LogRedactor(
         private val WINDOWS_HOME = Regex(
             """([a-z]:[\\/]{1,2}users[\\/]{1,2})(?:[^\\/\r\n:"'<>|]{1,64}(?=[\\/])|[^\\/\s:"'<>|]{1,64})""",
             RegexOption.IGNORE_CASE)
-        private val IPV4 = Regex("""(?:(?<![A-Za-z0-9.])|(?<=%[0-9A-Fa-f]{2}))\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)""")
+        // Group 1 is an escape before the address, group 2 the address
+        private val IPV4 = Regex("""(?:(?<![A-Za-z0-9.])|(%[0-9A-Fa-f]{2}))(\d{1,3}(?:\.\d{1,3}){3})(?!\d|\.\d)""")
         private val EMBEDDED_IPV4 =
             Regex("""(?<![A-Za-z0-9])(?<!\d\.)\d{1,3}(?:\.\d{1,3}){3}(?=\.\d{2,5}(?!\.?\d)|(?!\.?\d))""")
         private val VERSION_PREFIX = Regex("""(?:version|ver|release)["']?[\s:=]{0,3}["']?$""", RegexOption.IGNORE_CASE)
@@ -376,6 +412,24 @@ class LogRedactor(
         private val PREFIXED_IPV6 = Regex("""(?<=\w:)[0-9A-Fa-f]{4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![\w:])""")
         private val SEPARATED_MAC =
             Regex("""(?<![0-9A-Za-z])[0-9A-Fa-f]{2}([_-])[0-9A-Fa-f]{2}(?:\1[0-9A-Fa-f]{2}){4}(?![0-9A-Za-z])""")
+    }
+}
+
+/**
+ * Remembers the last answer of [find], which must give the first position at or after its argument where something
+ * holds that doesn't depend on where the search started. Searching again from anywhere up to that position gives the
+ * same answer, so a run of nearby searches reads the text once.
+ */
+private class ForwardScan(private val find: (Int) -> Int) {
+    private var from = Int.MAX_VALUE
+    private var found = -1
+
+    fun next(start: Int): Int {
+        if (start < from || start > found) {
+            found = find(start)
+            from = start
+        }
+        return found
     }
 }
 

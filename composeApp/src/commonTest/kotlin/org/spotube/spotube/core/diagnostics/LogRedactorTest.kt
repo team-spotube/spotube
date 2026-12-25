@@ -178,7 +178,11 @@ class LogRedactorTest {
             "token=".repeat(size / 6), "http://".repeat(size / 7), "\"token\":\"".repeat(size / 9), "\\".repeat(size),
             "token:" + "\\\"".repeat(size / 2), "token:" + "{".repeat(size), "C:\\Users\\".repeat(size / 9), "a:".repeat(size / 2),
             "value=".repeat(size / 6), "name=value=".repeat(size / 11), "token:\n ".repeat(size / 8), "token:[\n ".repeat(size / 9),
-            "%2F".repeat(size / 3), "a%3A%2F%2F".repeat(size / 10), "(cookie,".repeat(size / 8), "code=".repeat(size / 5), "ab_".repeat(size / 3))
+            "%2F".repeat(size / 3), "a%3A%2F%2F".repeat(size / 10), "(cookie,".repeat(size / 8), "code=".repeat(size / 5), "ab_".repeat(size / 3)) +
+            // Dense text right at the clipping limit, for the patterns that only run when '.', ':', '%' or '@' is present
+            listOf(".", ":", "0123456789", "%", "%3A", "%201.2.3.4", "1.2.3.4.", "@", "a.b@", "/home/",
+                "code=", "sid=", "%2Fsid%3D", "value=x, ", "value=x\n")
+                .map { it.repeat(LogRedactor.MAX_INPUT_LENGTH / it.length + 1).take(LogRedactor.MAX_INPUT_LENGTH) }
         for (input in inputs) {
             val took = measureTime {
                 assertTrue(redactor.redact(input).length <= input.length)
