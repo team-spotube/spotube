@@ -1,0 +1,1483 @@
+<!--
+  ~ Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+  ~
+  ~ This program is free software: you can redistribute it and/or modify
+  ~ it under the terms of the GNU Affero General Public License as published by
+  ~ the Free Software Foundation, either version 3 of the License, or
+  ~ (at your option) any later version.
+  ~
+  ~ This program is distributed in the hope that it will be useful,
+  ~ but WITHOUT ANY WARRANTY; without even the implied warranty of
+  ~ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  ~ GNU Affero General Public License for more details.
+  ~
+  ~ You should have received a copy of the GNU Affero General Public License
+  ~ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  -->
+
+<resources>
+    <string name="queue_title">Чарга</string>
+    <plurals name="queue_track_count">
+        <item quantity="one">%1$d трэк</item>
+        <item quantity="few">%1$d трэкі</item>
+        <item quantity="many">%1$d трэкаў</item>
+        <item quantity="other">%1$d трэка</item>
+    </plurals>
+    <string name="queue_track_count_lazy">Трэкі: %1$d / %2$d</string>
+    <string name="queue_track_count_lazy_more">Трэкі: %1$d+</string>
+    <string name="queue_track_count_filtered">%1$d з %2$d</string>
+    <string name="queue_clear_queue">Ачысціць чаргу</string>
+    <string name="queue_save_as_playlist">Захаваць чаргу як плэйліст</string>
+    <string name="queue_play_now">Прайграць зараз</string>
+    <string name="queue_play_next">Прайграць наступным</string>
+    <string name="queue_go_to_artist">Перайсці да выканаўцы</string>
+    <string name="queue_filter_queue">Фільтр чаргі...</string>
+    <string name="queue_no_queue_entries">Чарга пустая</string>
+
+    <string name="search_placeholder">Шукайце песні, выканаўцаў, альбомы...</string>
+    <string name="search_clear_history">Ачысціць усю гісторыю</string>
+    <string name="search_filter_placeholder">Пошук...</string>
+
+    <!-- Library toolbar -->
+    <string name="library_screen_title">Ваша бібліятэка</string>
+    <string name="library_toolbar_compact_title">Бібліятэка</string>
+    <string name="library_tab_playlists">Плэйлісты</string>
+    <string name="library_tab_albums">Альбомы</string>
+    <string name="library_tab_artists">Выканаўцы</string>
+    <string name="library_tab_local_tracks">Лакальныя трэкі</string>
+    <string name="library_tab_downloads">Спампоўкі</string>
+    <string name="library_filter_playlists">Пошук плэйлістоў…</string>
+    <string name="library_filter_albums">Пошук альбомаў…</string>
+    <string name="library_filter_artists">Пошук выканаўцаў…</string>
+    <string name="library_filter_local_tracks">Пошук папак або трэкаў…</string>
+    <string name="library_action_search">Фільтраваць бібліятэку</string>
+    <string name="library_action_close_search">Закрыць фільтр</string>
+    <string name="library_action_create_playlist">Стварыць плэйліст</string>
+    <string name="library_action_refresh_local_tracks">Абнавіць лакальныя трэкі</string>
+    <string name="library_action_grid_view">Паказаць сеткай</string>
+    <string name="library_action_list_view">Паказаць спісам</string>
+    <string name="library_playlists_empty">Няма захаваных плэйлістоў</string>
+    <string name="library_playlists_empty_local">Лакальных плэйлістоў пакуль няма</string>
+    <string name="library_playlists_no_results">Няма плэйлістоў, якія адпавядаюць «%1$s»</string>
+    <string name="library_albums_empty">Няма захаваных альбомаў</string>
+    <string name="library_albums_empty_local">Лакальных альбомаў пакуль няма</string>
+    <string name="library_albums_no_results">Няма альбомаў, якія адпавядаюць «%1$s»</string>
+    <string name="library_artists_empty">Няма захаваных выканаўцаў</string>
+    <string name="library_artists_empty_local">Лакальных выканаўцаў пакуль няма</string>
+    <string name="library_artists_no_results">Няма выканаўцаў, якія адпавядаюць «%1$s»</string>
+    <string name="library_filter_source_content_description">Фільтр па крыніцы</string>
+    <string name="library_filter_source_all">Усе</string>
+    <string name="library_filter_source_online">Анлайн</string>
+    <string name="library_filter_source_local">Лакальныя</string>
+    <string name="library_online_hint_playlists">Увайдзіце ў свой музычны ўліковы запіс, каб убачыць свае анлайн-плэйлісты.</string>
+    <string name="library_online_hint_albums">Увайдзіце ў свой музычны ўліковы запіс, каб убачыць свае анлайн-альбомы.</string>
+    <string name="library_online_hint_artists">Увайдзіце ў свой музычны ўліковы запіс, каб убачыць сваіх анлайн-выканаўцаў.</string>
+
+    <!-- Local media -->
+    <string name="library_local_folders">Папкі</string>
+    <string name="library_local_folder">Папка</string>
+    <string name="library_local_summary">%1$s • %2$s</string>
+    <plurals name="library_local_tracks_count">
+        <item quantity="one">%1$d трэк</item>
+        <item quantity="few">%1$d трэкі</item>
+        <item quantity="many">%1$d трэкаў</item>
+        <item quantity="other">%1$d трэка</item>
+    </plurals>
+    <plurals name="library_local_folders_count">
+        <item quantity="one">%1$d папка</item>
+        <item quantity="few">%1$d папкі</item>
+        <item quantity="many">%1$d папак</item>
+        <item quantity="other">%1$d папкі</item>
+    </plurals>
+    <string name="library_local_back">Назад да папак</string>
+    <string name="library_local_play_folder">Прайграць папку</string>
+    <string name="library_local_permission_title">Патрэбны доступ да аўдыя</string>
+    <string name="library_local_permission_description">Дазвольце доступ да аўдыя, каб праглядаць музыку на прыладзе.</string>
+    <string name="library_local_grant_access">Даць доступ</string>
+    <string name="library_local_empty_folders">Лакальныя папкі не знойдзены</string>
+    <string name="library_local_empty_folders_description">Дадайце папку з музыкай, каб прайграваць яе проста тут. Плагін не патрэбны.</string>
+    <string name="library_local_add_folder">Дадаць папку</string>
+    <string name="library_local_empty_tracks">У гэтай папцы няма трэкаў</string>
+    <string name="library_local_no_results">Няма адпаведных папак або трэкаў</string>
+    <string name="library_local_refresh_failed">Не ўдалося абнавіць лакальныя медыяфайлы</string>
+    <string name="library_browser_locations">Месцы з музыкай</string>
+    <string name="library_browser_home">Галоўная</string>
+    <string name="library_browser_device_storage">Памяць прылады</string>
+    <string name="library_browser_external_storage">Знешняе сховішча</string>
+    <string name="library_browser_private_data">Спампоўкі ў даных праграмы</string>
+    <string name="library_browser_private_cache">Спампоўкі ў кэшы праграмы</string>
+    <string name="library_browser_up">На адну папку вышэй</string>
+    <string name="library_browser_permission">Дазвольце доступ да аўдыя, каб бачыць агульную музыку. Прыватныя спампоўкі можна праглядаць і без яго.</string>
+    <string name="library_browser_empty">Тут няма папак або музыкі для прайгравання.</string>
+    <string name="library_browser_edit">Рэдагаваць метаданыя</string>
+    <string name="library_browser_details">Звесткі пра файл</string>
+    <string name="library_browser_file_name">Назва файла</string>
+    <string name="library_browser_path">Шлях</string>
+    <string name="library_browser_format">Фармат</string>
+    <string name="library_browser_size">Памер</string>
+    <string name="library_browser_size_bytes">Байтаў: %1$d</string>
+    <string name="library_browser_modified">Апошняя змена</string>
+    <string name="library_browser_access">Доступ Spotube да файлаў</string>
+    <string name="library_browser_access_summary">Чытанне: %1$s • Запіс: %2$s • Выдаленне: %3$s</string>
+    <string name="library_browser_access_allowed">Дазволена</string>
+    <string name="library_browser_access_denied">Забаронена</string>
+    <string name="library_browser_details_failed">Не ўдалося прачытаць звесткі пра гэты трэк.</string>
+    <string name="library_browser_cover">Вокладка трэка</string>
+    <string name="library_browser_cover_add">Дадаць вокладку</string>
+    <string name="library_browser_cover_change">Змяніць вокладку</string>
+    <string name="library_browser_cover_failed">Не ўдалося прачытаць вокладку. Выберыце выяву меншую за 20 МБ.</string>
+    <string name="library_browser_copy">Скапіяваць трэк</string>
+    <string name="library_browser_move">Перамясціць трэк</string>
+    <string name="library_browser_delete">Выдаліць трэк</string>
+    <string name="library_browser_delete_confirm">Назаўсёды выдаліць «%1$s» са сховішча?</string>
+    <plurals name="library_browser_delete_many_confirm">
+        <item quantity="one">Назаўсёды выдаліць %1$d трэк са сховішча?</item>
+        <item quantity="few">Назаўсёды выдаліць %1$d трэкі са сховішча?</item>
+        <item quantity="many">Назаўсёды выдаліць %1$d трэкаў са сховішча?</item>
+        <item quantity="other">Назаўсёды выдаліць %1$d трэка са сховішча?</item>
+    </plurals>
+    <string name="library_browser_select">Выбраць трэк</string>
+    <string name="library_browser_select_tracks">Выбраць трэкі</string>
+    <string name="library_browser_deselect">Зняць выбар з трэка</string>
+    <string name="library_browser_select_all">Выбраць усе бачныя трэкі</string>
+    <string name="library_browser_clear_selection">Зняць выбар</string>
+    <string name="library_browser_copy_selected">Скапіяваць выбраныя трэкі</string>
+    <string name="library_browser_move_selected">Перамясціць выбраныя трэкі</string>
+    <string name="library_browser_delete_selected">Выдаліць выбраныя трэкі</string>
+    <plurals name="library_browser_selected_count">
+        <item quantity="one">Выбраны %1$d трэк</item>
+        <item quantity="few">Выбраны %1$d трэкі</item>
+        <item quantity="many">Выбрана %1$d трэкаў</item>
+        <item quantity="other">Выбрана %1$d трэка</item>
+    </plurals>
+    <plurals name="library_browser_copying_count">
+        <item quantity="one">Капіяванне %1$d трэка</item>
+        <item quantity="few">Капіяванне %1$d трэкаў</item>
+        <item quantity="many">Капіяванне %1$d трэкаў</item>
+        <item quantity="other">Капіяванне %1$d трэка</item>
+    </plurals>
+    <plurals name="library_browser_moving_count">
+        <item quantity="one">Перамяшчэнне %1$d трэка</item>
+        <item quantity="few">Перамяшчэнне %1$d трэкаў</item>
+        <item quantity="many">Перамяшчэнне %1$d трэкаў</item>
+        <item quantity="other">Перамяшчэнне %1$d трэка</item>
+    </plurals>
+    <string name="library_browser_batch_report">Гатова: %1$d • Прапушчана (назва ўжо ёсць): %2$d • Памылак: %3$d</string>
+    <string name="library_browser_add_location">Дадаць месца з музыкай</string>
+    <string name="library_browser_new_folder">Новая папка</string>
+    <string name="library_browser_folder_name">Назва папкі</string>
+    <string name="library_browser_create_folder">Стварыць папку</string>
+    <string name="library_browser_folder_name_invalid">Увядзіце правільную назву папкі без касых рысак і іншых зарэзерваваных знакаў.</string>
+    <string name="library_browser_create_folder_failed">Не ўдалося стварыць папку. Праверце, ці можа Spotube запісваць сюды.</string>
+    <string name="library_browser_folder_exists">Тут ужо ёсць элемент з такой назвай.</string>
+    <string name="library_browser_folder_created">Папка створана.</string>
+    <string name="library_browser_folder_created_hidden">Папка створана. Пустыя папкі паказваюцца толькі пры выбары месца для капіявання або перамяшчэння.</string>
+    <string name="library_browser_artists">Выканаўцы (праз кропку з коскай)</string>
+    <string name="library_browser_actions">Дзеянні з трэкам %1$s</string>
+    <string name="library_browser_move_to">Перамясціць «%1$s»: адкрыйце папку прызначэння.</string>
+    <string name="library_browser_copy_to">Скапіяваць «%1$s»: адкрыйце папку прызначэння.</string>
+    <string name="library_browser_paste">Уставіць сюды</string>
+    <string name="library_browser_open_failed">Не ўдалося адкрыць гэту папку.</string>
+    <string name="library_browser_edit_failed">Не ўдалося прачытаць метаданыя гэтага трэка.</string>
+    <string name="library_browser_add_failed">Не ўдалося дадаць гэту папку. Праверце, ці мае Spotube доступ.</string>
+    <string name="library_browser_already_available">Гэта папка ўжо ёсць у браўзеры.</string>
+    <string name="library_browser_folder_added">Папка дададзена.</string>
+    <string name="library_browser_transfer_failed">Не ўдалося завяршыць перанос. Праверце доступ да папкі і вольнае месца.</string>
+    <string name="library_browser_file_exists">Тут ужо ёсць файл з такой назвай. Нічога не перазапісана.</string>
+    <string name="library_browser_moved">Трэк перамешчаны.</string>
+    <string name="library_browser_copied">Трэк скапіяваны.</string>
+    <string name="library_browser_delete_failed">Не ўдалося выдаліць трэк. Праверце, ці мае Spotube доступ на запіс.</string>
+    <string name="library_browser_deleted">Трэк выдалены.</string>
+    <string name="library_browser_invalid_tags">Увядзіце назву. Нумары трэка і дыска павінны быць цэлымі дадатнымі лікамі або пустымі.</string>
+    <string name="library_browser_save_failed">Не ўдалося захаваць метаданыя ў гэты файл. Вашы змены захаваліся тут.</string>
+    <string name="library_browser_unsupported_embedded_tags">Spotube можа прайграваць гэты файл, але не можа запісваць метаданыя ў гэты фармат. Файл не зменены.</string>
+    <string name="library_browser_write_access_not_granted">Доступ на запіс не дадзены. Вашы змены захаваліся тут; націсніце «Захаваць», каб паспрабаваць зноў.</string>
+    <string name="library_browser_wrong_write_file">Выберыце той самы трэк, каб даць доступ на запіс. Ніякія файлы не зменены.</string>
+    <string name="library_browser_tags_saved">Метаданыя захаваны.</string>
+
+    <!-- Local playlists (on-device collections) -->
+    <string name="local_playlist_empty">У гэтым плэйлісце пакуль няма трэкаў.</string>
+    <string name="local_playlist_empty_hint">Дадайце іх з лакальнай бібліятэкі прылады.</string>
+    <string name="local_playlist_not_found">Гэтага плэйліста больш не існуе.</string>
+    <string name="local_playlist_add_tracks_title">Дадаць лакальныя трэкі</string>
+    <string name="local_playlist_add_tracks_search_placeholder">Пошук лакальных трэкаў…</string>
+    <string name="local_playlist_add_tracks_empty">Лакальныя трэкі не знойдзены</string>
+    <string name="local_playlist_add_tracks_selected_count">Выбрана: %1$d</string>
+    <string name="local_playlist_remove_track">Выдаліць з гэтага плэйліста</string>
+    <string name="local_playlist_delete">Выдаліць плэйліст</string>
+    <string name="local_playlist_delete_title">Выдаліць плэйліст?</string>
+    <string name="local_playlist_delete_message">«%1$s» будзе выдалены з гэтай прылады. Гэта дзеянне нельга адрабіць.</string>
+    <string name="local_playlist_picker_title">Дадаць у лакальны плэйліст</string>
+    <string name="local_playlist_picker_empty">Лакальных плэйлістоў пакуль няма. Стварыце яго на ўкладцы «Плэйлісты».</string>
+    <string name="playlist_transfer_export_action">Экспартаваць плэйліст</string>
+    <string name="playlist_transfer_import_action">Імпартаваць плэйліст</string>
+    <string name="playlist_transfer_export_title">Экспарт плэйліста</string>
+    <string name="playlist_transfer_export_description">Выберыце стандартны фармат, каб захаваць «%1$s».</string>
+    <string name="playlist_transfer_export_success">Плэйліст экспартаваны</string>
+    <string name="playlist_transfer_export_failed">Не ўдалося экспартаваць плэйліст</string>
+    <string name="playlist_transfer_format_m3u8">M3U8 (пашыраны M3U)</string>
+    <string name="playlist_transfer_format_m3u8_desc">Стандарт для лакальных музычных плэераў (VLC, foobar2000, Poweramp, Navidrome)</string>
+    <string name="playlist_transfer_format_jspf">JSPF (Xiph.org JSON)</string>
+    <string name="playlist_transfer_format_jspf_desc">Адкрыты стандарт з багатымі метаданымі, ISRC і URI (сумяшчальны з ListenBrainz)</string>
+    <string name="playlist_transfer_format_csv">CSV (табліца / Exportify)</string>
+    <string name="playlist_transfer_format_csv_desc">Сумяшчальны з Exportify, Soundiiz, TuneMyMusic і электроннымі табліцамі</string>
+    <string name="playlist_transfer_import_title">Імпарт плэйліста</string>
+    <string name="playlist_transfer_import_summary">Знойдзена трэкаў: %1$d (%2$s)</string>
+    <string name="playlist_transfer_import_confirm">Імпартаваць</string>
+    <string name="playlist_transfer_import_importing">Імпарт трэкаў…</string>
+    <string name="playlist_transfer_import_result">Імпартаваны «%1$s» (супала трэкаў: %2$d з %3$d)</string>
+    <string name="playlist_transfer_import_empty">У выбраным файле не знойдзена трэкаў</string>
+    <string name="playlist_transfer_import_failed">Не ўдалося імпартаваць плэйліст</string>
+    <string name="playlist_transfer_default_name">Імпартаваны плэйліст</string>
+    <string name="playlist_transfer_file_too_large">Выбраны файл занадта вялікі для імпарту</string>
+    <string name="playlist_transfer_bulk_export_action">Экспартаваць плэйлісты</string>
+    <string name="playlist_transfer_bulk_export_title">Масавы экспарт плэйлістоў</string>
+    <string name="playlist_transfer_bulk_export_choose_folder">Выбраць папку і экспартаваць (%1$d)</string>
+    <string name="playlist_transfer_bulk_export_exporting">Экспарт %1$d з %2$d…</string>
+    <string name="playlist_transfer_bulk_export_result">Экспартавана плэйлістоў: %1$d з %2$d</string>
+    <string name="playlist_transfer_bulk_export_select_all">Выбраць усе</string>
+    <string name="playlist_transfer_bulk_export_deselect_all">Зняць выбар з усіх</string>
+    <string name="playlist_transfer_bulk_export_format_label">Фармат</string>
+    <string name="playlist_transfer_bulk_import_title">Масавы імпарт плэйлістоў</string>
+    <string name="playlist_transfer_bulk_import_summary">Плэйлістоў: %1$d (усяго трэкаў: %2$d)</string>
+    <string name="playlist_transfer_bulk_import_importing">Імпарт %1$d з %2$d…</string>
+    <string name="playlist_transfer_bulk_import_result">Імпартавана плэйлістоў: %1$d (супала трэкаў: %2$d з %3$d)</string>
+    <string name="library_browser_added_to_playlist">Дададзена ў лакальны плэйліст</string>
+    <string name="library_browser_add_to_playlist_selected">Дадаць выбранае ў плэйліст</string>
+
+    <!-- Local albums & artists (grouped from local track metadata) -->
+    <string name="local_album_not_found">Гэтага альбома больш няма ў вашай лакальнай бібліятэцы.</string>
+    <string name="local_artist_not_found">Гэтага выканаўцы больш няма ў вашай лакальнай бібліятэцы.</string>
+    <string name="local_album_subtitle">%1$s • %2$s</string>
+
+    <!-- Downloads -->
+    <string name="downloads_summary">Актыўныя: %1$d • Завершаныя: %2$d</string>
+    <string name="downloads_saved_to">Захавана ў %1$s</string>
+    <string name="downloads_clear_completed">Ачысціць завершаныя</string>
+    <string name="downloads_empty">Спамповак пакуль няма</string>
+    <string name="downloads_status_downloading">Спампоўванне %1$d%</string>
+    <string name="downloads_status_queued">У чарзе</string>
+    <string name="downloads_status_completed">Завершана</string>
+    <string name="downloads_status_cancelled">Скасавана</string>
+    <string name="downloads_status_failed">Памылка</string>
+    <string name="downloads_status_failed_error">Памылка: %1$s</string>
+    <string name="downloads_action_cancel">Скасаваць спампоўванне</string>
+    <string name="downloads_action_retry">Паўтарыць спампоўванне</string>
+    <string name="downloads_action_remove">Выдаліць спампоўку</string>
+
+    <!-- Shared media items -->
+    <string name="media_artist">Выканаўца</string>
+    <string name="media_blacklisted">У чорным спісе</string>
+    <string name="media_liked_tracks">Упадабаныя трэкі</string>
+    <string name="media_saved_songs">Вашы захаваныя песні</string>
+    <string name="media_unknown_artist">Невядомы выканаўца</string>
+    <string name="media_preview_title">Назва трэка</string>
+    <string name="media_preview_subtitle">Імя выканаўцы</string>
+
+    <string name="accessibility_selected">Выбрана</string>
+
+    <string name="settings_screen_title">Налады</string>
+
+    <string name="settings_section_plugins">Плагіны</string>
+    <string name="settings_section_language_region">Мова і рэгіён</string>
+    <string name="settings_section_appearance">Знешні выгляд</string>
+    <string name="settings_section_playback">Прайграванне</string>
+    <string name="settings_section_downloads">Спампоўкі</string>
+    <string name="settings_section_caching">Кэшаванне</string>
+    <string name="settings_section_desktop">Камп’ютар</string>
+    <string name="settings_section_updates">Абнаўленні</string>
+    <string name="settings_section_support">Падтрымка</string>
+    <string name="settings_section_about">Пра праграму</string>
+
+    <string name="common_close">Закрыць</string>
+    <string name="common_save">Захаваць</string>
+    <string name="common_cancel">Скасаваць</string>
+
+    <string name="settings_language_title">Мова</string>
+    <string name="settings_language_subtitle_current">Мова інтэрфейсу праграмы. Цяпер: %1$s</string>
+    <string name="settings_language_system_default">Як у сістэме</string>
+    <string name="settings_country_title">Краіна</string>
+    <string name="settings_country_subtitle_current">Краіна рэгіёна для кантэнту і даступнасці. Цяпер: %1$s</string>
+    <string name="settings_option_name_and_code">%1$s (%2$s)</string>
+
+    <string name="settings_theme_title">Тэма</string>
+    <string name="settings_theme_subtitle_current">Выберыце, як Spotube падладжваецца пад выгляд сістэмы. Цяпер: %1$s</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_dark">Цёмная</string>
+    <string name="settings_theme_system">Як у сістэме</string>
+
+    <string name="settings_surface_theme_title">Паверхня</string>
+    <string name="settings_surface_theme_subtitle_current">Матэрыял фону праграмы. Цяпер: %1$s</string>
+    <string name="settings_surface_watery">Водная</string>
+    <string name="settings_surface_icy">Ледзяная</string>
+    <string name="settings_surface_chrome">Хром</string>
+    <string name="settings_surface_acrylic">Акрыл</string>
+    <string name="settings_surface_glass">Шкло</string>
+
+    <string name="settings_accent_title">Колер акцэнту</string>
+    <string name="settings_accent_subtitle_current">Бягучая палітра: %1$s</string>
+    <string name="settings_accent_dialog_title">Колер акцэнту</string>
+    <string name="settings_accent_dialog_description">Выберыце палітру акцэнту і паглядзіце, як яна выглядае ў светлай і цёмнай тэмах.</string>
+    <string name="settings_preview_light">Светлая</string>
+    <string name="settings_preview_dark">Цёмная</string>
+    <string name="settings_preview_label">Перадпрагляд</string>
+    <string name="settings_preview_button">Кнопка</string>
+    <string name="settings_accent_green_goblin">Зялёны гоблін</string>
+    <string name="settings_accent_electric_violet">Электрычны фіялетавы</string>
+    <string name="settings_accent_oceanic_cyan">Акіянскі блакіт</string>
+    <string name="settings_accent_sunset_orange">Аранжавы захад</string>
+    <string name="settings_accent_rose_garden">Ружовы сад</string>
+    <string name="settings_accent_midnight_blue">Начны сіні</string>
+    <string name="settings_accent_metallic_slate">Металічны шыфер</string>
+
+
+    <string name="settings_themes_title">Тэмы</string>
+    <string name="settings_themes_install">Усталяваць тэму</string>
+    <string name="settings_theme_details">Падрабязнасці</string>
+    <string name="settings_themes_check_updates">Праверыць абнаўленні</string>
+    <string name="settings_themes_checking_updates">Праверка…</string>
+    <string name="settings_themes_up_to_date">Абноўлена</string>
+    <string name="settings_themes_update_check_failed">Праверка не ўдалася</string>
+    <string name="settings_theme_update_available">Абнавіць да %1$s</string>
+    <string name="settings_themes_discover_title">Пошук на GitHub</string>
+    <string name="settings_themes_discover_loading">Загрузка…</string>
+    <string name="settings_themes_discover_failed">Не ўдалося загрузіць тэмы</string>
+    <string name="settings_themes_discover_rate_limited">GitHub зараз абмяжоўвае колькасць запытаў. Паспрабуйце зноў праз некалькі хвілін.</string>
+    <string name="settings_themes_discover_retry">Паўтарыць</string>
+    <string name="settings_themes_discover_empty">Тэмы не знойдзены</string>
+    <string name="settings_themes_discover_load_more">Загрузіць яшчэ</string>
+    <string name="settings_theme_stars">%1$d ★</string>
+    <string name="settings_theme_releases_loading">Загрузка выпускаў…</string>
+    <string name="settings_theme_releases_failed">Не ўдалося загрузіць выпускі.</string>
+    <string name="settings_theme_releases_none">Ні ў адным выпуску няма пакета тэмы .zip.</string>
+    <string name="settings_theme_release_prerelease">Папярэдні выпуск</string>
+    <string name="settings_theme_downloading">Спампоўванне…</string>
+    <string name="settings_theme_download_failed">Не ўдалося спампаваць гэты файл.</string>
+    <string name="settings_theme_millennium_name">Millennium</string>
+    <string name="settings_theme_accent_label">Колер акцэнту</string>
+    <string name="settings_theme_builtin_description">Убудаваны выгляд Millennium: глянцавыя гелевыя кнопкі і перламутравыя паверхні.</string>
+    <string name="settings_theme_modern_name">Сучасная</string>
+    <string name="settings_theme_modern_description">Нейтральны, плоскі і мінімалістычны выгляд у духу shadcn/ui: суцэльныя паверхні, тонкія межы і без глянцу.</string>
+    <string name="settings_theme_customize">Наладзіць</string>
+    <string name="settings_theme_customize_reset">Скінуць да прадвызначаных</string>
+    <string name="settings_theme_customize_unselected">Выберыце гэту тэму, каб убачыць змены. Яны ў любым выпадку захоўваюцца для яе.</string>
+    <string name="settings_theme_color_hint">Колер у фармаце hex, напрыклад #3B82F6</string>
+    <string name="settings_theme_selected">Выбрана</string>
+    <string name="settings_theme_select">Выбраць</string>
+    <string name="settings_theme_by_author">аўтар: %1$s</string>
+    <string name="settings_theme_version">v%1$s</string>
+    <string name="settings_theme_remove">Выдаліць тэму</string>
+    <string name="settings_theme_close">Закрыць</string>
+    <string name="settings_theme_link_repository">Рэпазіторый</string>
+    <string name="settings_theme_link_report">Паведаміць пра праблему</string>
+    <string name="settings_theme_link_homepage">Хатняя старонка</string>
+    <string name="settings_theme_link_contact">Звязацца з аўтарам</string>
+    <string name="settings_theme_license">Ліцэнзія</string>
+    <string name="settings_theme_license_show">Паказаць тэкст ліцэнзіі</string>
+    <string name="settings_theme_license_hide">Схаваць тэкст ліцэнзіі</string>
+    <string name="settings_theme_contents">Пакет</string>
+    <string name="settings_theme_contents_value">Шрыфтоў: %1$d · Значкоў: %2$d</string>
+    <string name="settings_theme_warnings">Папярэджанні тэмы</string>
+    <string name="settings_theme_install_title">Усталяваць «%1$s»?</string>
+    <string name="settings_theme_update_title">Абнавіць «%1$s»?</string>
+    <string name="settings_theme_replace_title">Замяніць «%1$s»?</string>
+    <string name="settings_theme_update_message">Усталявана старэйшая версія (%1$s). Абнавіць да %2$s?</string>
+    <string name="settings_theme_replace_same_version">Версія %1$s ужо ўсталявана. Замяніць усталяваную тэму гэтай копіяй?</string>
+    <string name="settings_theme_replace_downgrade">Усталяваная версія %1$s навейшая за гэту (%2$s). Усё роўна замяніць?</string>
+    <string name="settings_theme_replace_invalid_incoming">Гэта тэма выкарыстоўвае несапраўдную семантычную версію (%1$s), і яе немагчыма параўнаць з усталяванай. Усё роўна замяніць?</string>
+    <string name="settings_theme_replace_invalid_installed">Усталяваную версію (%1$s) немагчыма параўнаць паводле семантычнага версіявання. Замяніць яе на %2$s?</string>
+    <string name="settings_theme_install_size">%1$d КБ</string>
+    <string name="settings_theme_install_warning">Шрыфты і выявы дэкадуюцца сістэмнымі бібліятэкамі, таму ўсталёўвайце тэмы толькі ад людзей, якім давяраеце.</string>
+    <string name="settings_theme_install_confirm">Усталяваць</string>
+    <string name="settings_theme_install_update">Абнавіць</string>
+    <string name="settings_theme_install_replace">Замяніць</string>
+    <string name="settings_custom_theme_import_failed">Гэты файл не з’яўляецца сапраўднай тэмай Spotube.</string>
+    <string name="settings_custom_theme_error_unreadable">Не ўдалося прачытаць гэты файл.</string>
+    <string name="settings_custom_theme_error_too_large">Гэта тэма перавышае дапушчальны памер.</string>
+    <string name="settings_custom_theme_error_corrupt">Гэты архіў пашкоджаны або мае непадтрымліваемы фармат.</string>
+    <string name="settings_custom_theme_error_unsafe">Гэты архіў змяшчае небяспечныя шляхі да файлаў і быў адхілены.</string>
+    <string name="settings_custom_theme_error_disallowed">Гэты архіў змяшчае файлы, якія нельга ўключаць у тэму. Дазволены толькі theme.json, лагатып, шрыфты .ttf/.otf і выявы .png (а таксама LICENSE).</string>
+    <string name="settings_custom_theme_error_font">Адзін са шрыфтоў не з’яўляецца сапраўдным файлам TrueType/OpenType.</string>
+    <string name="settings_custom_theme_error_image">Адна з выяў не з’яўляецца сапраўдным PNG (макс. 512 x 512).</string>
+    <string name="settings_custom_theme_error_metadata">Тэма павінна ўказваць назву, версію і аўтара ў theme.json (адсутнічае: %1$s).</string>
+    <string name="settings_appearance_title">Знешні выгляд</string>
+    <string name="settings_appearance_subtitle_current">Матэрыял паверхні і акцэнт. Цяпер: %1$s · %2$s</string>
+    <string name="settings_appearance_dialog_title">Знешні выгляд</string>
+    <string name="settings_appearance_dialog_description">Выберыце матэрыял паверхні, а потым акцэнт, які да яго пасуе. Кожны варыянт — падабраная камбінацыя.</string>
+    <string name="settings_appearance_surface_label">Паверхня</string>
+    <string name="settings_appearance_accent_label">Акцэнт</string>
+    <string name="settings_preview_secondary">Другасная</string>
+
+    <string name="settings_palette_title">Палітра</string>
+    <string name="settings_palette_subtitle_current">Палітра акцэнту Millennium. Цяпер: %1$s</string>
+    <string name="settings_palette_dialog_title">Палітра</string>
+    <string name="settings_palette_dialog_description">Выберыце палітру акцэнту Millennium і паглядзіце, як яна выглядае ў светлай і цёмнай тэмах.</string>
+    <string name="settings_palette_label">Палітра</string>
+    <string name="settings_appearance_subtitle_palette">Палітра і акцэнт Millennium. Цяпер: %1$s</string>
+    <string name="settings_palette_blue">Сіняя</string>
+    <string name="settings_palette_orange">Аранжавая</string>
+    <string name="settings_palette_lime">Лаймавая</string>
+
+    <string name="settings_download_folder_title">Свая папка для спамповак</string>
+    <string name="settings_download_folder_current">Бягучая папка: %1$s</string>
+    <string name="settings_download_folder_default_path">Бягучая папка: %1$s (прадвызначаная)</string>
+    <string name="settings_download_folder_description">Выберыце прыватнае сховішча праграмы, каб спампоўкі не траплялі ў агульныя папкі. Кэш праграмы можа ачышчацца сістэмай Android.</string>
+    <string name="settings_download_folder_placeholder">C:\Music\Spotube</string>
+    <string name="settings_download_folder_private_path">Бягучая папка: %1$s (прыватнае сховішча праграмы)</string>
+    <string name="settings_download_storage_title">Месца спампоўкі</string>
+    <string name="settings_download_storage_public">Агульнае</string>
+    <string name="settings_download_storage_app_data">Даныя праграмы</string>
+    <string name="settings_download_storage_app_cache">Кэш праграмы</string>
+    <string name="settings_download_storage_current_public">Цяпер: агульная папка</string>
+    <string name="settings_download_storage_current_app_data">Цяпер: прыватныя даныя праграмы</string>
+    <string name="settings_download_storage_current_app_cache">Цяпер: прыватны кэш праграмы (можа ачышчацца)</string>
+    <string name="settings_local_media_folders_title">Лакальныя медыяпапкі</string>
+    <string name="settings_local_media_folders_subtitle_current">Свае папкі для сканавання на камп’ютары. Дададзена: %1$d</string>
+    <string name="settings_local_media_folders_subtitle_empty">Свае папкі яшчэ не дададзены</string>
+    <string name="settings_local_media_folders_description">Свае папкі для вашай лакальнай музычнай бібліятэкі.</string>
+    <string name="settings_local_media_folders_manage">Кіраваць</string>
+    <string name="settings_local_media_folders_add_action">Дадаць папку</string>
+    <string name="settings_local_media_folders_remove_action">Выдаліць папку</string>
+    <string name="settings_local_media_folders_none_added">Свае папкі не дададзены.</string>
+    <string name="settings_local_media_folders_remove_named">Выдаліць %1$s са спіса сканавання</string>
+    <string name="settings_local_media_folders_automatic_both">Папкі спамповак і музычнага кэша ўключаюцца аўтаматычна.</string>
+    <string name="settings_local_media_folders_automatic_downloads">Ваша папка спамповак уключаецца аўтаматычна.</string>
+    <string name="settings_local_media_folders_automatic_cache">Папка музычнага кэша ўключаецца аўтаматычна.</string>
+    <string name="settings_local_media_folders_saving">Захаванне…</string>
+    <string name="settings_local_media_folders_save_error">Не ўдалося захаваць папкі. Вашы змены засталіся; паспрабуйце яшчэ раз.</string>
+    <plurals name="settings_local_media_folders_count">
+        <item quantity="one">%1$d папка</item>
+        <item quantity="few">%1$d папкі</item>
+        <item quantity="many">%1$d папак</item>
+        <item quantity="other">%1$d папкі</item>
+    </plurals>
+    <string name="settings_download_format_title">Фармат спампоўвання музыкі</string>
+    <string name="settings_download_format_subtitle_current">Пажаданы кодэк і кантэйнер для спамповак. Цяпер: %1$s</string>
+    <string name="settings_download_quality_title">Якасць спампоўвання музыкі</string>
+
+    <string name="settings_equalizer_subtitle_off">Выкл.</string>
+    <string name="settings_crossfade_title">Плаўны пераход</string>
+    <string name="settings_crossfade_subtitle">Плаўна змешваць канец кожнага трэка з пачаткам наступнага</string>
+    <string name="settings_crossfade_off">Выкл.</string>
+    <string name="settings_crossfade_seconds">%1$d с</string>
+    <string name="settings_smart_transitions_title">Разумныя пераходы</string>
+    <string name="settings_smart_transitions_subtitle">Прапускаць цішыню паміж трэкамі, улічваць уласнае згасанне трэка і прайграваць альбомы без паўз</string>
+    <string name="settings_loudness_normalization_title">Нармалізацыя гучнасці</string>
+    <string name="settings_loudness_normalization_subtitle">Прайграваць усе трэкі з падобнай гучнасцю: %1$s</string>
+    <string name="settings_loudness_normalization_off">Выкл.</string>
+    <string name="settings_loudness_normalization_quiet">Ціха (−23 LUFS)</string>
+    <string name="settings_loudness_normalization_normal">Звычайна (−14 LUFS)</string>
+    <string name="settings_loudness_normalization_loud">Гучна (−11 LUFS)</string>
+    <string name="settings_equalizer_subtitle_on">Укл. · %1$s</string>
+    <string name="settings_streaming_format_title">Фармат плыні музыкі</string>
+    <string name="settings_streaming_format_subtitle_current">Пажаданы кодэк і кантэйнер для струменевага прайгравання музыкі. Цяпер: %1$s</string>
+    <string name="settings_streaming_quality_title">Якасць плыні музыкі</string>
+    <string name="settings_subtitle_current">Цяпер: %1$s</string>
+    <string name="settings_enable_music_caching_title">Уключыць кэшаванне музыкі</string>
+    <string name="settings_enable_music_caching_subtitle">Захоўваць аўдыя з плыні лакальна, каб паўторнае прайграванне пачыналася хутчэй.</string>
+    <string name="settings_cache_folder_title">Папка кэша</string>
+    <string name="settings_cache_folder_current">Цяпер: %1$s</string>
+    <string name="settings_cache_folder_default">Цяпер: стандартны кэш праграмы</string>
+    <string name="settings_cache_size_limit_title">Абмежаванне памеру кэша</string>
+    <string name="settings_cache_size_limit_unlimited">Без абмежавання</string>
+    <string name="settings_cache_size_limit_current">Цяперашняе абмежаванне: %1$d МБ</string>
+    <string name="settings_cache_size_limit_description">Задайце максімальны памер кэша ў МБ. Увядзіце 0 або пакіньце поле пустым, каб не абмяжоўваць.</string>
+    <string name="settings_cache_size_limit_placeholder">500</string>
+    <string name="settings_error_cache_size_range">Памер павінен быць 0 або дадатным лікам.</string>
+    <string name="settings_enable_endless_playback_title">Бясконцае прайграванне</string>
+    <string name="settings_enable_endless_playback_subtitle">Працягваць прайграванне рэкамендаванымі трэкамі, калі чарга скончыцца.</string>
+    <string name="settings_playback_port_title">Порт проксі-сервера прайгравання</string>
+    <string name="settings_allow_remote_control_title">Дазволіць дыстанцыйнае кіраванне</string>
+    <string name="settings_allow_remote_control_subtitle">Дазволіць іншым прыладам у той жа сетцы кіраваць прайграваннем пасля падключэння.</string>
+    <string name="settings_remote_device_name_title">Назва прылады для дыстанцыйнага кіравання</string>
+    <string name="settings_remote_device_name_subtitle">Назва, якую бачаць іншыя прылады, калі знаходзяць гэтую. Цяпер: %1$s</string>
+    <string name="settings_remote_device_name_description">Выберыце зразумелую назву, якую ўбачаць іншыя прылады ў вашай сетцы, калі знойдуць гэты экзэмпляр Spotube.</string>
+    <string name="settings_remote_device_name_placeholder">напрыклад, Spotube у гасцёўні</string>
+    <string name="settings_remote_device_name_default">імя хоста прылады</string>
+    <string name="settings_playback_port_subtitle_current">Порт проксі-сервера прайгравання. Цяпер: %1$d</string>
+    <string name="settings_playback_port_description">Выберыце порт ад 1 да 65535.</string>
+    <string name="settings_playback_port_placeholder">14769</string>
+    <string name="settings_error_whole_number">Увядзіце правільны цэлы лік.</string>
+    <string name="settings_error_port_range">Порт павінен быць ад 1 да 65535.</string>
+
+    <string name="settings_blacklist_title">Чорны спіс</string>
+    <string name="settings_blacklist_subtitle">Кіраванне трэкамі і выканаўцамі ў чорным спісе</string>
+
+    <string name="settings_desktop_minimize_title">Згортваць у трэй</string>
+    <string name="settings_desktop_minimize_subtitle">Пакідаць Spotube працаваць у сістэмным трэі, калі акно згорнута.</string>
+    <string name="settings_desktop_discord_title">Статус у Discord (Rich Presence)</string>
+    <string name="settings_desktop_discord_subtitle">Паказваць у Discord на камп’ютары, што зараз прайграваецца.</string>
+
+    <string name="settings_updates_auto_check_title">Аўтаматычна правяраць абнаўленні</string>
+    <string name="settings_updates_auto_check_subtitle">Шукаць новыя версіі Spotube у фонавым рэжыме.</string>
+
+    <string name="settings_plugins_manage_title">Кіраванне плагінамі</string>
+    <string name="settings_plugins_manage_subtitle">Кіруйце сваімі плагінамі</string>
+    <string name="settings_plugins_default_ability_title">Плагін па змаўчанні: %1$s</string>
+    <string name="settings_plugins_ability_metadata">Метаданыя</string>
+    <string name="settings_plugins_ability_audio">Аўдыя</string>
+    <string name="settings_plugins_ability_lyrics">Тэксты песень</string>
+    <string name="settings_plugins_ability_scrobble">Скроблінг</string>
+    <string name="settings_plugins_no_selection">Плагін не выбраны</string>
+    <string name="settings_plugins_action_change">Змяніць</string>
+    <string name="settings_plugins_action_select">Выбраць</string>
+    <string name="settings_plugins_selected">Выбраны</string>
+    <string name="settings_plugins_clear">Зняць выбар</string>
+    <string name="settings_plugins_no_plugins">Няма даступных плагінаў</string>
+    <string name="settings_plugins_plugin_content_description">Плагін %1$s</string>
+    <string name="settings_plugins_clear_content_description">Ачысціць</string>
+
+    <string name="plugin_configure_title">Наладзіць</string>
+    <string name="plugin_defaults_title">Выкарыстоўваюцца</string>
+    <string name="plugin_selection_none">Няма</string>
+    <string name="plugin_ability_metadata_caption">Песні, альбомы, выканаўцы і пошук</string>
+    <string name="plugin_ability_audio_caption">Прайграе музыку</string>
+    <string name="plugin_ability_lyrics_caption">Сінхранізаваныя тэксты песень</string>
+    <string name="plugin_ability_scrobble_caption">Запісвае, што вы слухаеце</string>
+    <string name="plugin_installed_title">Усталяваныя</string>
+    <string name="plugin_action_details">Звесткі пра плагін</string>
+    <string name="plugin_action_support">Падтрымка</string>
+    <string name="plugin_action_more">Іншыя параметры</string>
+    <string name="plugin_screen_title">Кіраўнік плагінаў</string>
+    <string name="plugin_error_enter_url">Увядзіце URL</string>
+    <string name="plugin_error_url_scheme">URL павінен пачынацца з http:// або https://</string>
+    <string name="plugin_error_download_failed">Не ўдалося спампаваць плагін</string>
+    <string name="plugin_empty_title">Плагіны пакуль не ўсталяваны</string>
+    <string name="plugin_empty_subtitle">Устаўце URL для спампоўкі або выберыце файл вышэй.</string>
+    <string name="no_metadata_plugin_title">Плагін метаданых не выбраны</string>
+    <string name="no_metadata_plugin_description_install">Каб праглядаць, шукаць і паказваць вашу музыку, Spotube патрэбны плагін метаданых. Усталюйце яго, каб пачаць.</string>
+    <string name="no_metadata_plugin_description_select">У вас ужо ўсталяваны плагіны, але ніводны не выбраны крыніцай метаданых. Выберыце адзін, каб пачаць прагляд.</string>
+    <string name="no_metadata_plugin_step_discover">Знайдзіце плагін метаданых</string>
+    <string name="no_metadata_plugin_step_install">Праверце яе дазволы і ўсталюйце яе</string>
+    <string name="no_metadata_plugin_step_select">Выберыце яе крыніцай метаданых</string>
+    <string name="no_metadata_plugin_action_install">Усталяваць плагін</string>
+    <string name="no_metadata_plugin_action_select">Выбраць плагін</string>
+    <string name="no_metadata_plugin_action_local">Слухаць лакальную музыку</string>
+    <string name="no_metadata_plugin_local_hint">Лакальныя трэкі і спампоўкі працуюць без плагіна.</string>
+    <string name="plugin_tutorial_step_counter">Крок %1$d з %2$d</string>
+    <string name="plugin_tutorial_skip">Прапусціць</string>
+    <string name="plugin_tutorial_next">Далей</string>
+    <string name="plugin_tutorial_done">Зразумела</string>
+    <string name="plugin_tutorial_open_plugins_title">Наладзьце музычныя плагіны</string>
+    <string name="plugin_tutorial_open_plugins_body">Spotube выкарыстоўвае плагіны для музычнага каталога і прайгравання аўдыя. Націсніце тут, каб адкрыць старонку «Плагіны».</string>
+    <string name="plugin_tutorial_open_plugins_action">Адкрыць плагіны</string>
+    <string name="plugin_tutorial_discover_title">Усталюйце плагін каталога</string>
+    <string name="plugin_tutorial_discover_body">Націсніце «Усталяваць» у гэтым плагіне, каб праглядаць песні, альбомы і плэйлісты, або націсніце «Усталяваць» вышэй, каб дадаць плагін па спасылцы ці з файла .smplug.</string>
+    <string name="plugin_tutorial_select_title">Выберыце плагін метаданых</string>
+    <string name="plugin_tutorial_select_body">Выберыце тут усталяваны плагін метаданых, каб праглядаць музыку. Калі яму патрэбны ўліковы запіс, увайсці можна тут жа, побач з ім.</string>
+    <plurals name="plugin_installed_plugins_count">
+        <item quantity="one">Усталяваны %1$d плагін</item>
+        <item quantity="few">Усталявана %1$d плагіны</item>
+        <item quantity="many">Усталявана %1$d плагінаў</item>
+        <item quantity="other">Усталявана %1$d плагіна</item>
+    </plurals>
+    <string name="plugin_install_sheet_subtitle">Дадайце плагін па спасылцы або з файла на прыладзе.</string>
+    <string name="plugin_install_file_hint">Выберыце файл .smplug на прыладзе</string>
+    <string name="plugin_install_or">або</string>
+    <string name="plugin_info_dialog_title">Звесткі пра плагін</string>
+    <string name="plugin_install_section_title">Усталяваць плагін</string>
+    <string name="plugin_url_placeholder">https://example.com/plugin.smplug</string>
+    <string name="plugin_action_download">Спампаваць</string>
+    <string name="plugin_action_install_from_file">Усталяваць з файла (.smplug)</string>
+    <string name="plugin_state_active">Актыўны</string>
+    <string name="plugin_version_label">v%1$s</string>
+    <string name="plugin_state_builtin">Убудаваны</string>
+    <string name="plugin_action_configure">Наладзіць плагін</string>
+    <string name="plugin_action_remove">Выдаліць плагін</string>
+    <string name="plugin_action_login">Увайсці</string>
+    <string name="plugin_action_logout">Выйсці</string>
+    <string name="plugin_section_url_title">Спампаваць па URL</string>
+    <string name="plugin_section_file_title">Усталяваць з файла</string>
+    <string name="plugin_section_install">Усталяваць</string>
+
+    <string name="plugin_permissions_author_version">• %1$s</string>
+    <string name="plugin_permissions_requested_title">Запытаныя дазволы</string>
+    <string name="plugin_permissions_none">Гэтаму плагіну не патрэбны асаблівыя дазволы.</string>
+    <string name="plugin_permissions_compare_title">Усталяваная і новая версіі</string>
+    <string name="plugin_permissions_installed_label">Усталяваная</string>
+    <string name="plugin_permissions_supplied_label">Новая</string>
+    <string name="plugin_permissions_api_diff">API %1$s → %2$s</string>
+    <string name="plugin_permissions_capability_storage_title">Пастаяннае сховішча</string>
+    <string name="plugin_permissions_capability_storage_desc">Чытанне і запіс даных на дыск</string>
+    <string name="plugin_permissions_capability_network_title">Сеткавыя запыты</string>
+    <string name="plugin_permissions_capability_network_desc">Адпраўка і атрыманне даных праз інтэрнэт</string>
+    <string name="plugin_permissions_capability_webview_title">WebView</string>
+    <string name="plugin_permissions_capability_webview_desc">Паказ вэб-змесціва ўнутры праграмы</string>
+    <string name="plugin_permissions_capability_newpipe_title">NewPipe</string>
+    <string name="plugin_permissions_capability_newpipe_desc">Пошук на YouTube і атрыманне відэа- і аўдыяплыняў праз NewPipe</string>
+    <string name="plugin_permissions_cookie_domains_title">Можа чытаць файлы cookie з</string>
+    <string name="plugin_permissions_cookie_domains_none">Няма доступу да файлаў cookie</string>
+    <string name="plugin_permissions_cookie_domain_subdomains">Любы паддамен %1$s</string>
+    <string name="plugin_permissions_new_badge">Новае</string>
+    <string name="plugin_permissions_update_adds">Гэтае абнаўленне запытвае дазволы, якіх няма ва ўсталяванай версіі. Праверце іх перад абнаўленнем.</string>
+    <string name="settings_section_jam">Групавы джэм</string>
+    <string name="settings_jam_server_title">Сервер пакояў</string>
+    <string name="settings_jam_server_url">URL сервера</string>
+    <string name="settings_jam_server_url_invalid">Увядзіце URL, які пачынаецца з https://</string>
+    <string name="settings_jam_server_diagnostics_subtitle">Праверце сервер пакояў, перш чым ствараць пакой.</string>
+    <string name="settings_jam_server_note">Джэм выкарыстоўвае бясплатны сервер пакояў Spotube. Каб мець уласны сервер, разгарніце яго з github.com/team-spotube/jam-server і ўвядзіце яго URL.</string>
+    <string name="settings_jam_server_test">Праверыць падключэнне</string>
+    <string name="settings_jam_server_testing">Праверка…</string>
+    <string name="settings_jam_server_test_ok">Падключана за %1$d мс</string>
+    <string name="settings_jam_server_test_fail">Памылка: %1$s</string>
+    <string name="settings_jam_section_connection">Падключэнне</string>
+    <string name="settings_jam_section_diagnostics">Дыягностыка</string>
+    <string name="settings_jam_section_you">Вы</string>
+
+    <!-- Group Jam -->
+    <string name="jam_screen_title">Групавы джэм</string>
+    <string name="jam_setup_create_tab">Стварыць</string>
+    <string name="jam_setup_join_tab">Далучыцца</string>
+    <string name="jam_setup_create_hint">Стварыце пакой, а потым падзяліцеся яго кодам з сябрамі.</string>
+    <string name="jam_setup_create_button">Стварыць пакой</string>
+    <string name="jam_setup_join_button">Далучыцца да пакоя</string>
+    <string name="jam_setup_working">Падключэнне…</string>
+    <string name="jam_setup_code_label">Код пакоя</string>
+    <string name="jam_setup_code_placeholder">ABC123</string>
+    <string name="jam_connection_host">Сервер: %1$s</string>
+    <string name="jam_connection_missing">Задайце сервер пакояў у наладах, каб ствараць пакоі або далучацца да іх.</string>
+    <string name="jam_connection_settings">Налады сервера</string>
+    <string name="jam_session_connected">Падключана</string>
+    <string name="jam_session_connecting">Паўторнае падключэнне…</string>
+    <string name="jam_invite_copy">Скапіяваць код</string>
+    <string name="jam_invite_copied">Скапіявана!</string>
+    <string name="jam_invite_share">Падзяліцца</string>
+    <string name="jam_participants_heading">Удзельнікі (%1$d)</string>
+    <string name="jam_participants_host">Вядучы</string>
+    <string name="jam_participants_guest">Слухач</string>
+    <string name="jam_participants_you">%1$s (вы)</string>
+    <string name="jam_participants_waiting">Чакаем слухачоў…</string>
+    <string name="jam_participants_remove">Выдаліць</string>
+    <string name="jam_participants_ban">Заблакіраваць</string>
+    <string name="jam_participants_manage">Кіраваць</string>
+    <string name="jam_session_leave">Пакінуць пакой</string>
+    <string name="jam_error_title">Не ўдалося падключыцца</string>
+    <string name="jam_error_dismiss">Закрыць</string>
+    <string name="jam_error_create">Не ўдалося стварыць сеанс джэма</string>
+    <string name="jam_error_join">Не ўдалося далучыцца да сеанса джэма</string>
+    <string name="jam_error_invalid_code">Увядзіце шасцізначны код пакоя з літар і лічбаў.</string>
+    <string name="jam_share_message">Далучайцеся да майго джэма ў Spotube з кодам: %1$s</string>
+    <string name="jam_name_title">Ваша імя</string>
+    <string name="jam_name_subtitle">Іншыя ўдзельнікі джэма бачаць вас як %1$s</string>
+    <string name="jam_name_description">Паказваецца ўсім у джэме. Пакіньце пустым, каб выкарыстоўваць %1$s. Новае імя пачне дзейнічаць, калі вы наступны раз створыце пакой або далучыцеся да яго.</string>
+    <string name="jam_name_too_long">Не больш за %1$d знакаў.</string>
+    <!-- A generated name: adjective, then animal (e.g. "Mellow Otter"). Reorder for your language if needed. -->
+    <string name="jam_name_format">%1$s %2$s</string>
+    <!-- Word lists for generated jam names. Translations may use their own words and any number of them. -->
+    <string-array name="jam_name_adjectives">
+        <item>Бадзёры</item>
+        <item>Бліскучы</item>
+        <item>Бясстрашны</item>
+        <item>Вясёлы</item>
+        <item>Ветлівы</item>
+        <item>Гарэзлівы</item>
+        <item>Гучны</item>
+        <item>Дасціпны</item>
+        <item>Джазавы</item>
+        <item>Добры</item>
+        <item>Душэўны</item>
+        <item>Жвавы</item>
+        <item>Залаты</item>
+        <item>Зорны</item>
+        <item>Іскрысты</item>
+        <item>Імклівы</item>
+        <item>Касмічны</item>
+        <item>Лагодны</item>
+        <item>Лёгкі</item>
+        <item>Магутны</item>
+        <item>Маленькі</item>
+        <item>Месяцовы</item>
+        <item>Мілы</item>
+        <item>Мройны</item>
+        <item>Пухнаты</item>
+        <item>Пяшчотны</item>
+        <item>Плаўны</item>
+        <item>Разумны</item>
+        <item>Ружовы</item>
+        <item>Рытмічны</item>
+        <item>Светлы</item>
+        <item>Сонечны</item>
+        <item>Сонны</item>
+        <item>Спакойны</item>
+        <item>Спрытны</item>
+        <item>Смелы</item>
+        <item>Сціплы</item>
+        <item>Ціхі</item>
+        <item>Туманны</item>
+        <item>Утульны</item>
+        <item>Хвалісты</item>
+        <item>Хуткі</item>
+        <item>Цікаўны</item>
+        <item>Чароўны</item>
+        <item>Шчаслівы</item>
+        <item>Шчодры</item>
+        <item>Яскравы</item>
+        <item>Ясны</item>
+    </string-array>
+    <string-array name="jam_name_animals">
+        <item>Бабёр</item>
+        <item>Барсук</item>
+        <item>Бегемот</item>
+        <item>Бурундук</item>
+        <item>Бусел</item>
+        <item>Верабей</item>
+        <item>Воўк</item>
+        <item>Восьміног</item>
+        <item>Вожык</item>
+        <item>Гекон</item>
+        <item>Гепард</item>
+        <item>Дзяцел</item>
+        <item>Дэльфін</item>
+        <item>Жораў</item>
+        <item>Заяц</item>
+        <item>Зімародак</item>
+        <item>Зубр</item>
+        <item>Кот</item>
+        <item>Крумкач</item>
+        <item>Лебедзь</item>
+        <item>Ленівец</item>
+        <item>Лемур</item>
+        <item>Леў</item>
+        <item>Ліс</item>
+        <item>Лось</item>
+        <item>Мангуст</item>
+        <item>Морж</item>
+        <item>Мядзведзь</item>
+        <item>Нарвал</item>
+        <item>Пелікан</item>
+        <item>Пінгвін</item>
+        <item>Папугай</item>
+        <item>Салавей</item>
+        <item>Слон</item>
+        <item>Сокал</item>
+        <item>Сурок</item>
+        <item>Тапір</item>
+        <item>Трус</item>
+        <item>Тукан</item>
+        <item>Тыгр</item>
+        <item>Хамелеон</item>
+        <item>Хамяк</item>
+        <item>Цюлень</item>
+        <item>Ягуар</item>
+        <item>Янот</item>
+        <item>Арол</item>
+        <item>Вомбат</item>
+        <item>Шакал</item>
+    </string-array>
+
+    <string name="player_go_to_album">Перайсці да альбома</string>
+    <string name="player_sleep_timer">Таймер сну</string>
+    <string name="player_equalizer">Эквалайзер</string>
+    <string name="player_equalizer_per_output">Асобныя налады для кожнага выхаду</string>
+    <string name="player_equalizer_per_output_description">Навушнікі, дынамікі і Bluetooth-прылады запамінаюць кожная сваю крывую.</string>
+    <string name="player_equalizer_per_output_editing">Рэдагаванне крывой для %1$s</string>
+    <string name="player_equalizer_description">Змяняе гук толькі на гэтай прыладзе. Аддаленыя прылады і ўдзельнікі джэма выкарыстоўваюць уласны эквалайзер.</string>
+    <string name="player_equalizer_enable">Уключыць эквалайзер</string>
+    <string name="player_equalizer_preset_value">Набор налад: %1$s</string>
+    <string name="player_equalizer_preamp">Перадузмацненне</string>
+    <string name="player_equalizer_preamp_short">Перад.</string>
+    <string name="player_equalizer_reset">Скінуць</string>
+    <string name="player_equalizer_gain_db">%1$s дБ</string>
+    <string name="player_equalizer_frequency_hz">%1$s Гц</string>
+    <string name="player_equalizer_frequency_khz">%1$s кГц</string>
+    <string name="player_equalizer_frequency_khz_short">%1$sк</string>
+    <string name="player_equalizer_band_label">Паласа %1$s</string>
+    <string name="player_equalizer_preset_custom">Карыстальніцкі</string>
+    <string name="player_equalizer_save_preset">Захаваць набор налад</string>
+    <string name="player_equalizer_delete_preset">Выдаліць «%1$s»</string>
+    <string name="player_equalizer_preset_name">Назва набору налад</string>
+    <string name="player_equalizer_preset_name_placeholder">Мой набор налад</string>
+    <string name="player_equalizer_save">Захаваць</string>
+    <string name="player_equalizer_preset_flat">Роўны</string>
+    <string name="player_equalizer_preset_bass_boost">Узмацненне басоў</string>
+    <string name="player_equalizer_preset_bass_reducer">Памяншэнне басоў</string>
+    <string name="player_equalizer_preset_treble_boost">Узмацненне высокіх</string>
+    <string name="player_equalizer_preset_vocal">Вакал</string>
+    <string name="player_equalizer_preset_rock">Рок</string>
+    <string name="player_equalizer_preset_pop">Поп</string>
+    <string name="player_equalizer_preset_jazz">Джаз</string>
+    <string name="player_equalizer_preset_classical">Класіка</string>
+    <string name="player_equalizer_preset_electronic">Электроніка</string>
+    <string name="player_equalizer_preset_hip_hop">Хіп-хоп</string>
+    <string name="player_equalizer_preset_acoustic">Акустыка</string>
+    <string name="player_track_details">Звесткі пра трэк</string>
+    <string name="player_play_content_description">Прайграць</string>
+    <string name="player_pause_content_description">Паўза</string>
+    <string name="player_nothing_playing">Нічога не прайграецца</string>
+    <string name="player_add_to_queue_content_description">Дадаць у чаргу</string>
+
+    <string name="update_action_ignore">Ігнараваць</string>
+    <string name="update_action_update">Абнавіць</string>
+    <string name="app_update_dialog_title">Даступны Spotube %1$s</string>
+    <string name="app_update_dialog_no_notes">Пра навіны гэтага выпуску чытайце на старонцы спампоўкі Spotube.</string>
+    <string name="theme_update_dialog_title">Даступна %1$s %2$s</string>
+    <string name="theme_update_dialog_current_version">Цяпер усталявана: %1$s</string>
+    <string name="theme_update_dialog_no_notes">Пра навіны чытайце на старонцы тэмы ў GitHub.</string>
+    <string name="plugin_update_dialog_title">Даступна %1$s %2$s</string>
+    <string name="plugin_update_dialog_current_version">Цяпер усталявана: %1$s</string>
+    <string name="plugin_update_dialog_no_notes">Пра навіны гэтага абнаўлення чытайце на старонцы плагіна.</string>
+
+    <string name="welcome_skip">Прапусціць</string>
+    <string name="welcome_next">Далей</string>
+    <string name="welcome_back">Назад</string>
+    <string name="welcome_get_started">Пачаць</string>
+    <string name="welcome_app_name">Spotube</string>
+    <string name="welcome_brand_freedom">Музыка без абмежаванняў.</string>
+    <string name="welcome_brand_quiet_description">Прайгравальнік з адкрытым кодам для ўсяго свету музыкі.\nДаследуйце яго. Зрабіце яго сваім.</string>
+    <string name="welcome_donate_quiet_title">Падтрымайце жыццё праекта.</string>
+    <string name="welcome_donate_letter">Spotube ствараюць людзі, а не бізнес на падпісках. Калі ён стане часткай вашага паўсядзённага жыцця, нават невялікая падтрымка дапаможа нам клапаціцца пра яго так, як ён таго заслугоўвае.\n\nДзякуй, што знаходзіце месца для незалежных праграм.</string>
+    <string name="welcome_plugins_setup_guide">Пачніце з плагіна каталога, каб знаходзіць песні і плэйлісты. Выберыце аўдыяплагін, каб іх прайграваць. Тэксты песень і гісторыя праслухоўвання неабавязковыя. Знайдзіце плагін ніжэй, праверце яго дазволы, усталюйце яго, а потым выберыце тут.</string>
+    <string name="welcome_plugins_discover">Знайсці плагіны</string>
+    <string name="welcome_plugins_sources">Вашы крыніцы</string>
+    <string name="welcome_plugins_retry">Паспрабаваць зноў</string>
+    <string name="welcome_plugins_more">Больш плагінаў</string>
+    <string name="welcome_plugins_discovery_empty">Новых плагінаў не знойдзена. Таксама можна ўсталяваць плагін па спасылцы або з файла .smplug вышэй.</string>
+    <string name="welcome_plugins_discovery_error">Пошук плагінаў зараз недаступны. Паспрабуйце зноў або ўсталюйце плагін па спасылцы ці з файла.</string>
+    <string name="welcome_step_welcome">Вітаем</string>
+    <string name="welcome_step_support">Падтрымка</string>
+    <string name="welcome_step_plugins">Плагіны</string>
+    <string name="welcome_step_guide">Даведка</string>
+
+    <string name="welcome_guide_title">Як карыстацца Spotube</string>
+    <string name="welcome_guide_subtitle">Чатыры простыя крокі — і вы ўжо слухаеце.</string>
+    <string name="welcome_guide_signin_title">Увайдзіце</string>
+    <string name="welcome_guide_signin_desc">Падключыце свой уліковы запіс або выберыце ўласны плагін каталога.</string>
+    <string name="welcome_guide_search_title">Шукайце і слухайце</string>
+    <string name="welcome_guide_search_desc">Знайдзіце любую песню, альбом ці выканаўцу і націсніце «Прайграць».</string>
+    <string name="welcome_guide_offline_title">Слухайце без сеткі</string>
+    <string name="welcome_guide_offline_desc">Спампоўвайце трэкі, каб слухаць іх без падключэння.</string>
+    <string name="welcome_guide_lyrics_title">Сачыце за тэкстам</string>
+    <string name="welcome_guide_lyrics_desc">Падчас прайгравання трэка адкрывайце ў прайгравальніку сінхранізаваны тэкст песні.</string>
+
+    <!-- Page 1: branding -->
+    <string name="welcome_brand_tagline">Ваша музыка. Вашы крыніцы. Вашы правілы.</string>
+    <string name="welcome_brand_subtitle">Бясплатны музычны прайгравальнік з адкрытым кодам, створаны супольнасцю, якая проста любіць музыку.</string>
+    <string name="welcome_brand_chip_open_source">Адкрыты код</string>
+    <string name="welcome_brand_chip_no_ads">Без рэкламы</string>
+    <string name="welcome_brand_chip_no_tracking">Без тэлеметрыі</string>
+    <string name="welcome_brand_chip_plugin_powered">На плагінах</string>
+    <string name="welcome_lets_go">Пачынаем</string>
+
+    <!-- Page 2: donations -->
+    <string name="welcome_donate_eyebrow">Нас падтрымліваюць прыхільнікі</string>
+    <string name="welcome_donate_title">Створана з захапленнем. Жыве дзякуючы вам.</string>
+    <string name="welcome_donate_message">Spotube на 100% бясплатны, свабодны і з адкрытым кодам — без рэкламы, падпісак і сачэння. Кожная функцыя існуе таму, што такія людзі, як вы, вырашылі дапамагчы праекту развівацца.</string>
+    <string name="welcome_donate_patreon_title">Patreon</string>
+    <string name="welcome_donate_patreon_tag">Штомесячны спонсар</string>
+    <string name="welcome_donate_patreon_subtitle">Падтрымлівайце сталую распрацоўку і інфраструктуру</string>
+    <string name="welcome_donate_bmac_title">Buy Me a Coffee</string>
+    <string name="welcome_donate_bmac_tag">Разовая кава</string>
+    <string name="welcome_donate_bmac_subtitle">Падтрымайце начны сеанс праграмавання невялікім ахвяраваннем</string>
+    <string name="welcome_donate_opencollective_title">Open Collective</string>
+    <string name="welcome_donate_opencollective_tag">Фонд супольнасці</string>
+    <string name="welcome_donate_opencollective_subtitle">Празрыстае фінансаванне, якім кіруе супольнасць</string>
+    <string name="welcome_donate_thanks">Шчыры дзякуй, што верыце ў адкрытую музыку.</string>
+    <string name="welcome_donate_optional">Падтрымка цалкам добраахвотная — Spotube застаецца бясплатным у любым выпадку.</string>
+    <string name="welcome_donate_action">Падтрымаць</string>
+    <string name="welcome_donate_open_content_description">Адкрыць %1$s</string>
+
+    <!-- Support / donations -->
+    <string name="support_button_label">Падтрымаць Spotube</string>
+    <string name="support_dialog_title">Падтрымаць Spotube</string>
+    <string name="support_dialog_message">Spotube бясплатны, свабодны і з адкрытым кодам — без рэкламы, падпісак і сачэння. Калі ён вас радуе, падумайце пра падтрымку праекта.</string>
+    <string name="support_dialog_reminder_hint">Гэтыя напаміны можна адключыць у раздзеле «Налады → Падтрымка».</string>
+    <string name="support_dialog_dismiss">Можа, пазней</string>
+    <string name="settings_support_reminders_title">Напаміны пра падтрымку</string>
+    <string name="settings_support_reminders_subtitle">Раз на 7 дзён ненавязліва нагадваць пра падтрымку праекта.</string>
+
+    <!-- Page 3: plugins -->
+    <string name="welcome_plugins_eyebrow">Модульная архітэктура</string>
+    <string name="welcome_plugins_title">Выберыце, адкуль бярэцца ваша музыка.</string>
+    <string name="welcome_plugins_subtitle">Spotube падзяляе пошук па каталогу, струменевае прайграванне аўдыя і сінхранізаваныя тэксты. Наладзьце рухавікі ніжэй або змяніце іх у любы час.</string>
+    <string name="welcome_plugins_metadata_title">Рухавік метаданых</string>
+    <string name="welcome_plugins_metadata_description">Адказвае за адкрыццё музыкі, пошук, спісы трэкаў і плэйлісты.</string>
+    <string name="welcome_plugins_audio_title">Аўдыярухавік</string>
+    <string name="welcome_plugins_audio_description">Атрымлівае і дэкадуе аўдыяплыні для прайгравання.</string>
+    <string name="welcome_plugins_lyrics_title">Рухавік тэкстаў песень</string>
+    <string name="welcome_plugins_lyrics_description">Перадае сінхранізаваныя па часе тэксты ў стылі караоке ў рэальным часе.</string>
+    <string name="welcome_plugins_scrobble_title">Рухавік скроблінгу</string>
+    <string name="welcome_plugins_scrobble_description">Запісвае гісторыю праслухоўвання ў Last.fm або ListenBrainz.</string>
+    <string name="welcome_plugins_badge_active">Актыўны</string>
+    <string name="welcome_plugins_badge_builtin">Убудаваны</string>
+    <string name="welcome_plugins_badge_ready">Гатова</string>
+    <string name="welcome_plugins_badge_optional">Неабавязкова</string>
+    <string name="welcome_plugins_none_selected">Выберыце рухавік</string>
+    <string name="welcome_plugins_installed_section">Усталяваныя рухавікі</string>
+    <string name="welcome_plugins_set_default">Зрабіць прадвызначаным</string>
+    <string name="welcome_plugins_builtin_note">NewPipe YouTube і LRCLib Lyrics убудаваныя і адразу гатовыя да струменевага прайгравання.</string>
+    <string name="welcome_plugins_tip">Кіраваць плагінамі ці дадаваць новыя плагіны ад супольнасці можна ў любы час у Налады → Плагіны.</string>
+
+    <!-- Page 4: how it works -->
+    <string name="welcome_how_eyebrow">Рэтра-сучасная архітэктура</string>
+    <string name="welcome_how_title">Чысты Hi-Fi без пасярэднікаў</string>
+    <string name="welcome_how_subtitle">Вось як Spotube арганізуе дэцэнтралізаванае прайграванне непасрэдна на вашай прыладзе.</string>
+    <string name="welcome_how_status_badge">НАПРАМУЮ PEER-TO-PEER • 256 КБІТ/С OPUS</string>
+    <string name="welcome_how_mockup_title">Сіняя гадзіна</string>
+    <string name="welcome_how_mockup_artist">Spotube · дэманстрацыя плэера</string>
+    <string name="welcome_how_mockup_lyric">Крыху музыкі для хвілін паміж справамі.</string>
+    <string name="welcome_how_step_search_title">1. Дэцэнтралізаваны пошук</string>
+    <string name="welcome_how_step_search_desc">Запыты ідуць напрамую ў выбраны вамі плагін каталога. Spotube ніколі не складае профіль вашых густаў.</string>
+    <string name="welcome_how_step_stream_title">2. Прамое атрыманне плыні</string>
+    <string name="welcome_how_step_stream_desc">Аўдыя ідзе напрамую з сервераў кантэнту на вашу прыладу. Без пасярэдніх проксі і збору даных.</string>
+    <string name="welcome_how_step_playback_title">3. Лакальны DSP і прайграванне</string>
+    <string name="welcome_how_step_playback_desc">Дэкадуецца і кэшуецца лакальна, з эквалайзерам і магчымасцю спампаваць для праслухоўвання без сеткі.</string>
+    <string name="welcome_how_step_lyrics_title">4. Сінхранізаваныя тэксты і джэм</string>
+    <string name="welcome_how_step_lyrics_desc">Тэкст у стылі караоке ідзе ў такт з прайграваннем, а таксама ёсць дыстанцыйнае кіраванне па LAN і Групавы джэм.</string>
+    <string name="welcome_how_footer">Ніякіх сервераў-пасярэднікаў. Прайграванне адбываецца проста на вашай прыладзе — прыватна па задуме.</string>
+
+    <!-- Devices: play destination picker -->
+    <string name="devices_destination_title">Выберыце прыладу</string>
+    <string name="devices_destination_prompt">%1$s: «%2$s»</string>
+    <string name="devices_destination_action_play">Прайграць</string>
+    <string name="devices_destination_action_add_to_queue">Дадаць у чаргу</string>
+    <string name="devices_destination_action_play_next">Прайграць наступным</string>
+    <string name="devices_destination_this_device">Гэта прылада</string>
+    <string name="devices_destination_this_device_subtitle">На гэтай прыладзе</string>
+    <string name="devices_destination_remote_device">Аддаленая прылада</string>
+    <string name="devices_destination_remote_device_host">Аддаленая прылада (%1$s)</string>
+    <string name="devices_destination_remote_subtitle">На падключанай прыладзе</string>
+
+    <!-- Devices: connection errors -->
+    <string name="devices_error_connection_failed">Не ўдалося падключыцца</string>
+    <string name="devices_error_connection_lost">Злучэнне страчана</string>
+    <string name="devices_error_connection_denied">Іншая прылада адхіліла запыт або ў ёй выключана дыстанцыйнае кіраванне.</string>
+    <string name="devices_error_send_failed">Не ўдалося адправіць</string>
+    <string name="devices_error_discovery_failed">Не ўдалося знайсці прылады: %1$s</string>
+    <string name="devices_error_connect_failed">Не ўдалося падключыцца: %1$s</string>
+
+    <!-- Devices: discovery screen -->
+    <string name="devices_title">Прылады</string>
+    <string name="devices_refresh">Абнавіць</string>
+    <string name="devices_disconnect">Адключыцца</string>
+    <string name="devices_connecting">Падключэнне...</string>
+    <string name="devices_searching">Пошук прылад у сетцы...</string>
+    <string name="devices_empty">Прылады не знойдзены</string>
+    <string name="devices_empty_hint">Пераканайцеся, што на іншай прыладзе ў наладах уключана «Дазволіць дыстанцыйнае кіраванне».</string>
+    <string name="devices_unknown_device">Невядомая прылада</string>
+    <string name="devices_resolving">Вызначэнне...</string>
+    <string name="devices_section_connected">Падключана</string>
+    <string name="devices_section_available">Даступныя прылады</string>
+    <string name="devices_section_this_device">Гэта прылада</string>
+    <string name="devices_status_connected">Падключана</string>
+    <string name="devices_open_remote">Адкрыць пульт</string>
+    <string name="devices_search_again">Шукаць зноў</string>
+    <string name="devices_searching_more">Працягваецца пошук іншых прылад...</string>
+
+    <!-- Devices: remote control screen -->
+    <string name="devices_remote_title">Дыстанцыйнае кіраванне</string>
+    <string name="devices_remote_disconnected">Адключана</string>
+    <string name="devices_remote_connection_error">Памылка злучэння: %1$s</string>
+    <string name="devices_remote_unknown_track">Невядомы трэк</string>
+    <string name="devices_remote_unknown_artist">Невядомы выканаўца</string>
+    <string name="devices_remote_volume">Гучнасць</string>
+    <string name="devices_remote_remove_from_queue">Выдаліць з чаргі</string>
+    <string name="devices_remote_more_options">Іншыя параметры</string>
+    <string name="devices_remote_playing_on">Прайграецца на %1$s</string>
+    <string name="devices_remote_connecting_hint">Калі спатрэбіцца, спачатку дазвольце гэтую прыладу ў іншым Spotube.</string>
+    <string name="devices_remote_disconnected_hint">Вы больш не кіруеце іншай прыладай. Выберыце яе зноў, каб падключыцца.</string>
+    <string name="devices_remote_back_to_devices">Назад да прылад</string>
+    <string name="devices_remote_nothing_playing">Нічога не прайграецца</string>
+    <string name="devices_remote_nothing_playing_hint">Уключыце што-небудзь на іншай прыладзе або выберыце трэк з яе чаргі.</string>
+
+    <!-- Group Jam: play destination picker -->
+    <string name="jam_destination_title">Дзе прайграць?</string>
+    <string name="jam_destination_message">У вас ёсць актыўны сеанс джэма. Выберыце, дзе прайграць гэту калекцыю.</string>
+    <string name="jam_destination_play_here">Прайграць тут</string>
+    <string name="jam_destination_suggest">Прапанаваць у джэм</string>
+
+    <!-- Group Jam: connection errors -->
+    <string name="jam_error_no_server">Сервер джэма не наладжаны</string>
+    <string name="jam_error_server_unreachable">Не ўдалося звязацца з серверам джэма. Праверце сетку або URL сервера ў Налады → Джэм.</string>
+    <string name="jam_error_server_incompatible">На серверы джэма працуе несумяшчальная версія.</string>
+    <string name="jam_error_room_not_found">Пакоя з такім кодам няма. Праверце код і паспрабуйце зноў.</string>
+    <string name="jam_error_room_full">Гэты пакой запоўнены.</string>
+    <string name="jam_error_banned">Вядучы заблакіраваў вам доступ у гэты пакой.</string>
+    <string name="jam_error_kicked">Вядучы выдаліў вас з пакоя.</string>
+    <string name="jam_error_replaced">Гэты пакой зноў адкрылі на гэтай прыладзе, таму гэта злучэнне закрыта.</string>
+    <string name="jam_error_connection_failed">Не ўдалося падключыцца</string>
+    <string name="jam_error_connection_lost">Злучэнне страчана</string>
+
+
+    <!-- Group Jam: queue snackbar -->
+    <string name="jam_queue_added_track">Дададзена ў чаргу джэма</string>
+    <plurals name="jam_queue_added_tracks">
+        <item quantity="one">%1$d трэк дададзены ў чаргу джэма</item>
+        <item quantity="few">%1$d трэкі дададзены ў чаргу джэма</item>
+        <item quantity="many">%1$d трэкаў дададзена ў чаргу джэма</item>
+        <item quantity="other">%1$d трэка дададзена ў чаргу джэма</item>
+    </plurals>
+
+    <!-- Remote control: connection request dialog -->
+    <string name="remote_request_title">Запыт на дыстанцыйнае кіраванне</string>
+    <string name="remote_request_message">«%1$s» хоча кіраваць прайграваннем на гэтай прыладзе.</string>
+    <string name="remote_request_deny">Адмовіць</string>
+    <string name="remote_request_allow">Дазволіць</string>
+    <string name="remote_request_allow_always">Дазваляць заўсёды</string>
+
+    <!-- Search -->
+    <string name="search_results_title">Вынікі пошуку</string>
+    <string name="search_tab_all">Усе</string>
+    <string name="search_section_tracks">Трэкі</string>
+    <string name="search_section_users">Карыстальнікі</string>
+    <string name="search_no_search_types">Няма даступных тыпаў пошуку</string>
+    <string name="search_start_typing">Пачніце ўводзіць тэкст для пошуку</string>
+    <string name="search_start_typing_tracks">Пачніце ўводзіць тэкст для пошуку трэкаў</string>
+    <string name="search_no_results">Нічога не знойдзена</string>
+    <string name="common_no_results">Няма вынікаў</string>
+    <string name="search_see_all">Паказаць усе</string>
+    <string name="search_searching">Пошук</string>
+    <string name="search_loading_tracks">Загрузка трэкаў...</string>
+    <string name="search_loading_albums">Загрузка альбомаў...</string>
+    <string name="search_loading_artists">Загрузка выканаўцаў...</string>
+    <string name="search_loading_playlists">Загрузка плэйлістоў...</string>
+    <string name="search_loading_users">Загрузка карыстальнікаў...</string>
+    <string name="search_no_albums">Альбомы не знойдзены</string>
+    <string name="search_no_artists">Выканаўцы не знойдзены</string>
+    <string name="search_no_playlists">Плэйлісты не знойдзены</string>
+    <string name="search_no_users">Карыстальнікі не знойдзены</string>
+    <string name="search_warm_crates">Перабіраем скрыні з пласцінкамі...</string>
+    <string name="search_warm_cosmos">Шукаем у космасе...</string>
+    <string name="search_warm_speakers">Разаграваем дынамікі...</string>
+    <string name="search_warm_vinyl">Здзімаем пыл з вінілу...</string>
+    <string name="search_warm_music_gods">Раімся з багамі музыкі...</string>
+    <string name="search_warm_antennas">Наладжваем антэны...</string>
+    <string name="search_warm_records">Гартаем пласцінкі...</string>
+    <string name="search_error_capabilities">Не ўдалося загрузіць магчымасці пошуку</string>
+    <string name="search_error_search">Не ўдалося выканаць пошук</string>
+    <string name="search_error_tracks">Не ўдалося знайсці трэкі</string>
+    <string name="search_error_albums">Не ўдалося знайсці альбомы</string>
+    <string name="search_error_artists">Не ўдалося знайсці выканаўцаў</string>
+    <string name="search_error_playlists">Не ўдалося знайсці плэйлісты</string>
+    <string name="search_error_users">Не ўдалося знайсці карыстальнікаў</string>
+
+    <!-- Home -->
+    <string name="home_title_browse">Агляд</string>
+
+    <!-- Lyrics -->
+    <string name="lyrics_no_lyrics">Тэкст песні недаступны</string>
+    <string name="lyrics_options">Параметры тэксту</string>
+    <string name="lyrics_options_title">Параметры тэксту</string>
+    <string name="lyrics_jump_to_current">Вярнуцца да бягучага радка</string>
+    <string name="lyrics_credit_written_by">Аўтар: %1$s</string>
+    <string name="lyrics_credit_provider">Тэкст ад</string>
+    <string name="lyrics_credit_source_unknown">Крыніца тэксту невядомая</string>
+    <string name="lyrics_option_size">Памер тэксту</string>
+    <string name="lyrics_option_size_value">%1$d %</string>
+    <string name="lyrics_option_offset">Зрух па часе</string>
+    <string name="lyrics_option_offset_value">%1$d мс</string>
+    <string name="lyrics_option_reset">Скінуць</string>
+    <string name="lyrics_option_background">Фон з вокладкі</string>
+    <string name="lyrics_option_background_desc">Размытая вокладка, якая павольна круціцца за тэкстам</string>
+    <string name="lyrics_option_glow">Ззянне</string>
+    <string name="lyrics_option_glow_desc">Мяккі арэол вакол слова, якое спяваецца</string>
+    <string name="lyrics_option_letters">Вылучэнне літар</string>
+    <string name="lyrics_option_letters_desc">Доўгія распеўныя словы загараюцца літара за літарай</string>
+    <string name="lyrics_option_springs">Пругкі рух</string>
+    <string name="lyrics_option_springs_desc">Словы злёгку падскокваюць, калі павялічваюцца і супакойваюцца</string>
+    <string name="lyrics_option_bg_vocals">Бэк-вакал</string>
+    <string name="lyrics_option_bg_vocals_desc">Паказваць бэк-вакал пад асноўным радком</string>
+    <string name="lyrics_option_dots">Кропкі ў пройгрышах</string>
+    <string name="lyrics_option_dots_desc">Тры кропкі падчас інструментальных частак</string>
+    <string name="lyrics_option_center">Радкі па цэнтры</string>
+    <string name="lyrics_option_center_desc">Выраўноўваць тэкст па цэнтры, а не па левым краі</string>
+    <string name="lyrics_option_blur">Размываць іншыя радкі</string>
+    <string name="lyrics_option_blur_desc">Чым далей радок ад таго, што спяваецца, тым мацней ён размыты</string>
+    <string name="lyrics_option_romanization">Паказваць лацінскую транслітарацыю</string>
+    <string name="lyrics_option_romanization_desc">Паказваць радок лацінкай пад тэкстам, калі ён ёсць</string>
+
+    <!-- Settings: audio format/quality labels -->
+    <string name="settings_audio_format_label">%1$s у %2$s</string>
+    <string name="settings_audio_quality_lossy">%1$d кбіт/с</string>
+    <string name="settings_audio_quality_lossless">%1$s кГц • %2$d кан.</string>
+    <string name="search_error_no_metadata_plugin">Плагін метаданых не выбраны</string>
+
+    <!-- Common -->
+    <string name="common_back">Назад</string>
+    <string name="common_open">Адкрыць</string>
+    <string name="common_retry">Паўтарыць</string>
+    <string name="common_close_dialog">Закрыць дыялог</string>
+    <string name="common_loading">Загрузка...</string>
+    <string name="common_unknown">Невядома</string>
+    <string name="common_unknown_error">Невядомая памылка</string>
+
+    <!-- Media cards -->
+    <string name="media_user">Карыстальнік</string>
+    <string name="media_playlist">Плэйліст</string>
+
+    <!-- Login required -->
+    <string name="login_required_title">Увайдзіце, каб працягнуць</string>
+    <string name="login_required_description">Для гэтай часткі Spotube трэба ўвайсці праз ваш музычны сэрвіс. Увайдзіце адзін раз, і ўсё з’явіцца тут.</string>
+    <string name="login_required_description_plugin">Каб паказаць гэта, %1$s патрабуе ўваходу. Увайдзіце адзін раз, і ўсё з’явіцца тут.</string>
+    <string name="login_required_action">Увайсці</string>
+
+    <!-- Error display -->
+    <string name="error_title">Нам вельмі шкада</string>
+    <string name="error_description">Нешта зараз не працуе. Нам важна, каб вам было зручна, і мы робім усё, каб гэта выправіць. Паспрабуйце яшчэ раз або паглядзіце падрабязнасці памылкі ніжэй.</string>
+    <string name="error_details">Падрабязнасці памылкі</string>
+    <string name="error_copy_to_clipboard">Скапіяваць у буфер абмену</string>
+    <string name="error_view_full_log">Паказаць увесь журнал</string>
+    <string name="error_full_log_title">Поўны журнал памылкі</string>
+
+    <!-- Collection details -->
+    <string name="collection_details_shuffle">Перамяшаць</string>
+    <string name="collection_details_shuffle_play">Прайграць уперамешку</string>
+    <string name="collection_details_follow">Падпісацца</string>
+    <string name="collection_details_unfollow">Адпісацца</string>
+    <string name="collection_details_edit_playlist">Рэдагаваць плэйліст</string>
+    <string name="collection_details_by_owner">Аўтар: %1$s</string>
+
+    <!-- Track options -->
+    <string name="track_options_title">Параметры трэка</string>
+    <string name="track_options_add_to_jam">Дадаць у джэм</string>
+    <string name="track_options_start_radio">Запусціць радыё</string>
+    <string name="track_options_play_next">Прайграць наступным</string>
+    <string name="track_options_move_to_next">Перамясціць на наступнае месца</string>
+    <string name="track_options_remove_from_queue">Выдаліць з чаргі</string>
+    <string name="track_options_remove_from_favorites">Выдаліць з упадабанага</string>
+    <string name="track_options_save_as_favorite">Дадаць ва ўпадабанае</string>
+    <string name="track_options_add_to_playlist">Дадаць у плэйліст</string>
+    <string name="track_options_download">Спампаваць</string>
+    <string name="track_options_share">Падзяліцца</string>
+
+    <!-- Track list -->
+    <string name="track_list_sort_original">Зыходны парадак</string>
+    <string name="track_list_sort_title">Назва</string>
+    <string name="track_list_sort_artist">Выканаўца</string>
+    <string name="track_list_sort_album">Альбом</string>
+    <string name="track_list_sort_duration">Працягласць</string>
+    <string name="track_list_sort">Сартаванне</string>
+    <string name="track_list_no_tracks">Трэкі не знойдзены</string>
+    <string name="track_list_filter_placeholder">Фільтр</string>
+    <string name="track_list_bulk_actions">Групавыя дзеянні</string>
+    <string name="track_list_download_all">Спампаваць усе</string>
+    <string name="track_list_download_count">Спампаваць выбраныя: %1$d</string>
+    <string name="track_list_add_all_to_queue">Дадаць усе ў чаргу</string>
+    <string name="track_list_add_count_to_queue">Дадаць у чаргу выбраныя: %1$d</string>
+    <string name="track_list_play_all_next">Прайграць усе наступнымі</string>
+    <string name="track_list_play_count_next">Прайграць наступнымі выбраныя: %1$d</string>
+    <string name="track_list_add_all_to_playlist">Дадаць усе ў плэйліст</string>
+    <string name="track_list_add_count_to_playlist">Дадаць у плэйліст выбраныя: %1$d</string>
+    <string name="track_list_add_all_to_jam">Дадаць усе ў джэм</string>
+    <string name="track_list_add_count_to_jam">Дадаць у джэм выбраныя: %1$d</string>
+    <string name="track_list_more_artists">яшчэ +%1$d</string>
+
+    <!-- WebView -->
+    <string name="webview_no_url">Няма URL для загрузкі</string>
+    <string name="webview_go_back">Назад па гісторыі браўзера</string>
+    <string name="webview_go_forward">Наперад па гісторыі браўзера</string>
+
+    <!-- Blacklist -->
+    <string name="blacklist_filter_placeholder">Фільтр чорнага спіса...</string>
+    <string name="blacklist_empty">Чорны спіс пусты</string>
+    <string name="blacklist_no_results">Няма элементаў чорнага спіса, якія адпавядаюць «%1$s»</string>
+    <string name="blacklist_section_tracks">Трэкі</string>
+    <string name="blacklist_item_track">Трэк</string>
+    <string name="blacklist_add">Дадаць у чорны спіс</string>
+    <string name="blacklist_remove">Выдаліць з чорнага спіса</string>
+
+    <!-- Downloads -->
+    <string name="downloads_error_no_metadata">Няма метаданых трэка</string>
+    <string name="downloads_error_stream_unresolved_short">Не ўдалося вызначыць URL плыні</string>
+    <string name="downloads_error_stream_unresolved">Не ўдалося вызначыць URL плыні. Паспрабуйце спачатку прайграць трэк.</string>
+    <string name="downloads_error_http">Сервер адхіліў спампоўванне (HTTP %1$d)</string>
+    <string name="downloads_error_range_ignored">Сервер перадаў файл не цалкам. Паспрабуйце яшчэ раз.</string>
+    <string name="downloads_error_video_only">Для гэтага трэка даступна толькі відэа, таму ён не быў спампаваны</string>
+
+    <!-- Saved tracks -->
+    <string name="saved_tracks_title">Захаваныя трэкі</string>
+    <string name="saved_tracks_owner_you">Вы</string>
+
+    <!-- Artist -->
+    <string name="artist_following">Вы падпісаны</string>
+    <string name="artist_top_tracks">Папулярныя трэкі</string>
+    <string name="artist_play_top_tracks">Прайграць папулярныя трэкі</string>
+    <string name="artist_add_top_tracks_to_queue">Дадаць папулярныя трэкі ў чаргу</string>
+    <string name="artist_related_artists">Падобныя выканаўцы</string>
+    <string name="artist_featured_playlists">Рэкамендаваныя плэйлісты</string>
+    <string name="artist_error_load_failed">Не ўдалося загрузіць старонку выканаўцы</string>
+    <string name="artist_followers_unavailable">Колькасць падпісчыкаў недаступная</string>
+    <string name="artist_followers_thousands">%1$s тыс. падпісчыкаў</string>
+    <string name="artist_followers_millions">%1$s млн падпісчыкаў</string>
+    <string name="artist_followers_billions">%1$s млрд падпісчыкаў</string>
+    <plurals name="artist_followers_count">
+        <item quantity="one">%1$d падпісчык</item>
+        <item quantity="few">%1$d падпісчыкі</item>
+        <item quantity="many">%1$d падпісчыкаў</item>
+        <item quantity="other">%1$d падпісчыка</item>
+    </plurals>
+
+    <!-- Player -->
+    <string name="player_like_content_description">Падабаецца</string>
+    <string name="player_unlike_content_description">Прыбраць адзнаку «Падабаецца»</string>
+    <string name="player_fallback_title">Назва трэка-заглушкі</string>
+    <string name="player_fallback_artists">Выканаўцы-заглушкі</string>
+    <string name="player_unknown_album">Невядомы альбом</string>
+    <string name="player_seek_label">Перамотка</string>
+    <string name="player_volume_label">Гучнасць</string>
+    <string name="player_enable_shuffle_content_description">Уключыць перамешванне</string>
+    <string name="player_disable_shuffle_content_description">Выключыць перамешванне</string>
+    <string name="player_previous_content_description">Папярэдні</string>
+    <string name="player_next_content_description">Наступны</string>
+    <string name="player_play_or_pause_content_description">Прайграць або паставіць на паўзу</string>
+    <string name="player_loop_mode_none">Паўтор выключаны</string>
+    <string name="player_loop_mode_one">Паўтор аднаго трэка</string>
+    <string name="player_loop_mode_all">Паўтор усіх</string>
+    <string name="player_mute_content_description">Выключыць гук</string>
+    <string name="player_unmute_content_description">Уключыць гук</string>
+    <string name="player_more_options_content_description">Іншыя параметры</string>
+    <string name="player_options_content_description">Параметры прайгравальніка</string>
+    <string name="player_audio_output_content_description">Аўдыявыхад</string>
+    <string name="audio_output_automatic">Аўтаматычна</string>
+    <string name="audio_output_kind_speaker">Дынамік</string>
+    <string name="audio_output_kind_wired">Навушнікі</string>
+    <string name="audio_output_kind_bluetooth">Bluetooth</string>
+    <string name="audio_output_kind_usb">USB-аўдыя</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_airplay">AirPlay</string>
+    <string name="audio_output_kind_other">Аўдыяпрылада</string>
+    <string name="player_collapse_content_description">Згарнуць прайгравальнік</string>
+    <string name="player_expand_lyrics_content_description">Разгарнуць тэкст песні</string>
+    <string name="player_now_playing">Зараз грае</string>
+    <string name="player_lyrics">Тэкст песні</string>
+    <string name="player_alternative_source">Альтэрнатыўная крыніца</string>
+    <string name="player_alternative_source_content_description">Альтэрнатыўная крыніца</string>
+    <string name="player_download">Спампаваць</string>
+    <string name="player_download_status_downloaded">Спампавана</string>
+    <string name="player_download_status_downloading">Спампоўванне...</string>
+    <string name="player_download_already_downloaded">Ужо спампавана</string>
+    <string name="player_download_retrying">Паўторнае спампоўванне...</string>
+    <string name="player_download_started">Спампоўваецца «%1$s»</string>
+    <string name="player_download_completed">Спампавана «%1$s»</string>
+    <string name="player_download_in_progress">Спампоўванне ўжо ідзе</string>
+    <string name="player_sleep_timer_remaining">Прайграванне спыніцца праз %1$s.</string>
+    <string name="player_sleep_timer_description">Паставіць прайграванне на паўзу праз выбраную колькасць хвілін.</string>
+    <string name="player_sleep_timer_minutes_label">Хвіліны</string>
+    <string name="player_sleep_timer_minutes_placeholder">Выберыце ад 1 да 600 хвілін</string>
+    <string name="player_sleep_timer_cancel">Скасаваць таймер</string>
+    <string name="player_sleep_timer_start">Запусціць</string>
+    <string name="player_track_details_stream_mismatch">URL для прайгравання быў атрыманы з іншымі наладамі плыні. Вылучаная плынь адпавядае вашым цяперашнім наладам; актыўны URL абновіцца пры наступным запыце плыні.</string>
+    <string name="player_track_details_matched_source">Падабраная крыніца аўдыя</string>
+    <string name="player_track_details_loading_source">Загрузка падабранай крыніцы…</string>
+    <string name="player_track_details_source_not_needed">Падабраная аддаленая крыніца не патрэбна, пакуль прайграецца лакальны файл з кэша.</string>
+    <string name="player_track_details_no_source">Няма падабранай крыніцы.</string>
+    <string name="player_track_details_no_cached_source">Для гэтага трэка ў кэшы няма падабранай крыніцы аўдыя.</string>
+    <string name="player_track_details_streams_not_cached">Звесткі пра плыні яшчэ не захаваны ў кэшы. Спачатку прайграйце трэк, каб іх загрузіць.</string>
+    <string name="player_track_details_load_failed">Не ўдалося загрузіць звесткі пра трэк.</string>
+    <string name="player_track_details_available_streams">Даступныя плыні</string>
+    <string name="player_track_details_served_from_cache_description">Гэты трэк прайграецца з лакальнага кэша. Варыянты плыні для гэтага прайгравання не выкарыстоўваюцца.</string>
+    <string name="player_track_details_loading_streams">Загрузка плыняў…</string>
+    <string name="player_track_details_no_streams">Для гэтай крыніцы няма даступных плыняў.</string>
+    <string name="player_track_details_selected_stream_content_description">Выбраная плынь</string>
+    <string name="player_track_details_matches_preference">Адпавядае вашым наладам фармату і якасці плыні</string>
+    <string name="player_track_details_active_url">Актыўны URL прайгравання</string>
+    <string name="player_track_details_served_from_cache">З лакальнага кэша</string>
+    <string name="player_track_details_metadata_track">Трэк з метаданых</string>
+    <string name="player_track_details_title">Назва</string>
+    <string name="player_track_details_id">ID</string>
+    <string name="player_track_details_album">Альбом</string>
+    <string name="player_track_details_confidence">Дакладнасць супадзення</string>
+    <string name="player_track_details_external_uri">Знешні URI</string>
+    <string name="player_track_details_copy_url">Скапіяваць URL</string>
+    <string name="player_track_details_album_id">ID альбома</string>
+    <string name="player_track_details_album_type">Тып альбома</string>
+    <string name="player_track_details_album_release_date">Дата выхаду альбома</string>
+    <string name="player_track_details_album_track_count">Колькасць трэкаў у альбоме</string>
+    <string name="player_track_details_album_genres">Жанры альбома</string>
+    <string name="player_track_details_duration">Працягласць</string>
+    <string name="player_track_details_track_number">Нумар трэка</string>
+    <string name="player_track_details_disc_number">Нумар дыска</string>
+    <string name="player_track_details_explicit">Ненарматыўны змест</string>
+    <string name="player_track_details_popularity">Папулярнасць</string>
+    <string name="player_track_details_isrc">ISRC</string>
+    <string name="player_track_details_thumbnail_urls">URL мініяцюр</string>
+
+    <!-- Shell -->
+    <string name="shell_sidebar_toggle_content_description">Паказаць або схаваць бакавую панэль</string>
+
+    <!-- Alternative track -->
+    <string name="alternative_track_title">Альтэрнатыўныя крыніцы</string>
+    <string name="alternative_track_search_placeholder">Пошук крыніц аўдыя…</string>
+    <string name="alternative_track_search_action">Шукаць</string>
+    <string name="alternative_track_search_clear">Ачысціць пошук</string>
+    <string name="alternative_track_no_track">Зараз нічога не прайграецца</string>
+    <string name="alternative_track_searching">Пошук альтэрнатыўных крыніц...</string>
+    <string name="alternative_track_empty">Альтэрнатыўныя крыніцы не знойдзены</string>
+    <string name="alternative_track_confidence">Дакладнасць: %1$d%</string>
+    <string name="alternative_track_active_source">Актыўная крыніца</string>
+
+    <!-- Queue -->
+    <string name="queue_participant_kick">Выключыць</string>
+    <string name="queue_participant_kick_description">Выдаліць удзельніка з сеанса</string>
+    <string name="queue_participant_ban_description">Выдаліць і не дазваляць далучыцца зноў</string>
+    <string name="queue_participant_remove_suggestions">Выдаліць прапановы</string>
+    <string name="queue_participant_remove_suggestions_description">Выдаліць з чаргі ўсе трэкі, дададзеныя гэтым удзельнікам</string>
+    <string name="queue_reorder_content_description">Змяніць парадак</string>
+    <string name="queue_remove_from_queue">Выдаліць з чаргі</string>
+    <string name="queue_item_subtitle_added_by">%1$s • Дадаў(-ла) %2$s</string>
+
+    <!-- Playlist -->
+    <string name="playlist_owner_unknown">Невядома</string>
+    <string name="playlist_loading_title">Загрузка плэйліста...</string>
+    <string name="playlist_add_tracks_button">Дадаць трэкі</string>
+    <string name="playlist_add_tracks_title">Дадаць трэкі ў плэйліст</string>
+    <string name="playlist_add_tracks_search_placeholder">Пошук трэкаў...</string>
+    <string name="playlist_add_tracks_search_content_description">Пошук</string>
+    <string name="playlist_add_tracks_no_results">Трэкі не знойдзены</string>
+    <string name="playlist_add_tracks_hint">Знайдзіце трэкі, каб дадаць іх</string>
+    <string name="playlist_add_tracks_done">Гатова</string>
+    <string name="playlist_add_tracks_add">Дадаць</string>
+    <string name="playlist_add_tracks_added_content_description">Дададзена</string>
+
+    <!-- Album -->
+    <string name="album_loading_title">Загрузка альбома...</string>
+
+    <!-- Library -->
+    <string name="library_add_to_playlist_title">Дадаць у ваш плэйліст</string>
+    <string name="library_add_to_playlist_search_content_description">Пошук</string>
+    <string name="library_add_to_playlist_search_placeholder">Пошук у вашых плэйлістах...</string>
+    <string name="library_add_to_playlist_loading">Загрузка вашых плэйлістоў...</string>
+    <string name="library_add_to_playlist_empty">У вас пакуль няма ўласных плэйлістоў.\nСтварыце плэйліст, каб дадаваць трэкі.</string>
+    <string name="library_playlist_form_create_title">Стварыць плэйліст</string>
+    <string name="library_playlist_form_edit_title">Рэдагаваць плэйліст</string>
+    <string name="library_playlist_form_create">Стварыць</string>
+    <string name="library_playlist_form_name_label">Назва</string>
+    <string name="library_playlist_form_name_placeholder">Назва плэйліста</string>
+    <string name="library_playlist_form_description_label">Апісанне</string>
+    <string name="library_playlist_form_description_placeholder">Апісанне (неабавязкова)</string>
+    <string name="library_playlist_form_public">Публічны</string>
+    <string name="library_playlist_form_public_description">Гэты плэйліст бачны ўсім</string>
+    <string name="library_playlist_form_collaborative">Сумесны</string>
+    <string name="library_playlist_form_collaborative_description">Іншыя могуць дадаваць трэкі ў гэты плэйліст</string>
+    <string name="library_playlist_form_cover_image">Вокладка</string>
+    <string name="library_playlist_form_cover_content_description">Вокладка плэйліста</string>
+    <string name="library_playlist_form_no_image">Няма выявы</string>
+    <string name="library_playlist_form_change_image">Змяніць выяву</string>
+    <string name="library_playlist_form_pick_image">Выбраць выяву</string>
+    <string name="library_playlist_form_source_label">Захаваць у</string>
+    <string name="library_playlist_form_source_online">Анлайн-уліковы запіс</string>
+    <string name="library_playlist_form_source_online_description">Ствараецца праз музычны ўліковы запіс, у які вы ўвайшлі.</string>
+    <string name="library_playlist_form_source_local">На гэтай прыладзе</string>
+    <string name="library_playlist_form_source_local_description">Застаецца на гэтай прыладзе разам з вашымі лакальнымі трэкамі.</string>
+
+    <!-- Plugin install / errors -->
+    <string name="plugin_action_install">Усталяваць</string>
+    <string name="plugin_action_replace">Замяніць</string>
+    <string name="plugin_error_unsafe_archive">Архіў плагіна небяспечны або завялікі і быў адхілены (%1$s).</string>
+    <string name="plugin_error_plugin_json_missing">У zip-файле не знойдзены plugin.json</string>
+    <string name="plugin_error_zipline_manifest_missing">У zip-файле не знойдзены manifest.zipline.json</string>
+    <string name="plugin_error_invalid_plugin_json">Няправільны фармат plugin.json: %1$s</string>
+    <string name="plugin_error_read_failed">Не ўдалося прачытаць плагін: %1$s</string>
+    <string name="plugin_error_install_failed">Не ўдалося ўсталяваць плагін: %1$s</string>
+    <string name="plugin_error_update_needs_confirmation">Даступная навейшая версія %1$s. Пацвердзіце абнаўленне перад усталяваннем.</string>
+    <string name="plugin_error_replace_needs_confirmation">%1$s ужо ўсталяваны. Пацвердзіце замену перад усталяваннем.</string>
+    <string name="plugin_error_builtin_add">Убудаваныя плагіны ўжо ўключаны ў праграму, і іх нельга дадаць зноў.</string>
+    <string name="plugin_error_builtin_remove">Убудаваныя плагіны нельга выдаліць.</string>
+    <string name="plugin_error_api_version_invalid">%1$s паказвае няправільную apiVersion (%2$s). Чакаецца семантычная версія, сумяшчальная з %3$s.</string>
+    <string name="plugin_error_app_api_version_invalid">Версія API плагінаў Spotube %1$s няправільная.</string>
+    <string name="plugin_error_api_incompatible">%1$s разлічаны на API плагінаў %2$s, але Spotube падтрымлівае API плагінаў %3$s, які з ім несумяшчальны. Усталюйце плагін, зроблены для той жа асноўнай версіі API.</string>
+    <string name="plugin_error_api_too_new">%1$s патрабуе API плагінаў %2$s, але гэтая версія Spotube падтрымлівае толькі %3$s. Абнавіце Spotube, каб карыстацца гэтым плагінам.</string>
+    <string name="plugin_error_api_webview_outdated">%1$s разлічаны на API плагінаў %2$s, з часоў, калі WebView-плагіны яшчэ не павінны былі паказваць, з якіх сайтаў яны чытаюць cookie. Усталюйце версію для API плагінаў 0.1 або навейшага.</string>
+    <string name="plugin_error_invalid_cookie_domains">%1$s паказвае ў plugin.json няправільныя cookieDomains: %2$s. Укажыце хост, напрыклад example.com, або *.example.com для яго паддаменаў. Агульныя суфіксы, такія як *.co.uk або *.github.io, не дазваляюцца.</string>
+    <string name="plugin_error_suffix_list_unavailable">%1$s запытвае cookie з усіх паддаменаў %2$s. Spotube правярае іх па спісе публічных суфіксаў з publicsuffix.org, які яшчэ не спампаваны. Падключыцеся да інтэрнэту і паспрабуйце зноў.</string>
+    <string name="plugin_error_update_identity_mismatch">Гэты архіў абнаўлення прызначаны для %2$s, а не для %1$s, і быў адхілены.</string>
+    <string name="plugin_error_update_not_installed">Нельга абнавіць плагін, які не ўсталяваны.</string>
+    <string name="plugin_update_install_failed">Не ўдалося ўсталяваць абнаўленне: %1$s</string>
+
+    <!-- Plugin install prompts -->
+    <string name="plugin_prompt_incompatible_title">API плагіна несумяшчальны</string>
+    <string name="plugin_prompt_invalid_title">Плагін немагчыма ўсталяваць</string>
+    <string name="plugin_prompt_install_title">Усталяваць плагін?</string>
+    <string name="plugin_prompt_install_message">%1$s будзе дададзены да ўсталяваных плагінаў.</string>
+    <string name="plugin_prompt_update_title">Абнавіць плагін?</string>
+    <string name="plugin_prompt_update_message">Усталявана старэйшая версія (%1$s). Абнавіць да %2$s?</string>
+    <string name="plugin_prompt_replace_title">Замяніць усталяваны плагін?</string>
+    <string name="plugin_prompt_replace_invalid_incoming">%1$s мае няправільную семантычную версію (%2$s), і яго нельга параўнаць як абнаўленне. Усё роўна замяніць усталяваны плагін?</string>
+    <string name="plugin_prompt_replace_invalid_installed">Усталяваную версію (%1$s) нельга параўнаць паводле семантычнага версіявання. Замяніць яе на %2$s?</string>
+    <string name="plugin_prompt_replace_same_version">Версія %1$s ужо ўсталявана. Замяніць існы плагін гэтай копіяй?</string>
+    <string name="plugin_prompt_replace_downgrade">Усталяваная версія %1$s навейшая за версію %2$s, якую вы ўсталёўваеце. Усё роўна замяніць?</string>
+    <string name="plugin_prompt_replace_generic">Замяніць усталяваны плагін гэтай копіяй?</string>
+
+    <!-- Plugin info dialog -->
+    <string name="plugin_info_label_format">%1$s:</string>
+    <string name="plugin_info_version">Версія</string>
+    <string name="plugin_info_api_version">Версія API</string>
+    <string name="plugin_info_author">Аўтар</string>
+    <string name="plugin_info_license">Ліцэнзія</string>
+    <string name="plugin_info_capabilities">Магчымасці</string>
+    <string name="plugin_info_cookie_domains">Доступ да cookie</string>
+    <string name="plugin_info_abilities">Функцыі</string>
+    <string name="plugin_info_repository">Рэпазіторый</string>
+    <string name="plugin_info_contact">Кантакт</string>
+    <string name="plugin_info_report_bugs">Паведаміць пра памылку</string>
+    <string name="plugin_support_dialog_title">Падтрымаць %1$s</string>
+    <string name="plugin_support_unavailable">Гэты плагін пакуль не падаў спосабаў яго падтрымаць.</string>
+
+    <!-- Plugin discovery -->
+    <string name="plugin_discover_badge_official">Афіцыйны</string>
+    <string name="plugin_discover_badge_verified">Правераны</string>
+    <string name="plugin_discover_stars_content_description">Зоркі на GitHub</string>
+    <string name="plugin_discover_repository_content_description">URL рэпазіторыя на GitHub</string>
+    <string name="plugin_discover_repository_host">github.com</string>
+
+    <!-- Plugin release install dialog -->
+    <string name="plugin_install_no_releases">Выпускі не знойдзены</string>
+    <string name="plugin_install_select_release_label">Выберыце выпуск</string>
+    <string name="plugin_install_select_release_placeholder">Выберыце выпуск</string>
+    <string name="plugin_install_prerelease">Папярэдні выпуск</string>
+    <string name="plugin_install_release_notes">Нататкі да выпуску</string>
+
+    <!-- App navigation -->
+    <string name="nav_home">Галоўная</string>
+    <string name="nav_search">Пошук</string>
+    <string name="nav_group_on_device">На прыладзе</string>
+    <string name="nav_group_connect">Падключэнне</string>
+    <string name="nav_devices">Прылады</string>
+    <plurals name="connect_jam_hosting">
+        <item quantity="one">Вы вядучы · %1$d слухач</item>
+        <item quantity="few">Вы вядучы · %1$d слухачы</item>
+        <item quantity="many">Вы вядучы · %1$d слухачоў</item>
+        <item quantity="other">Вы вядучы · %1$d слухача</item>
+    </plurals>
+    <plurals name="connect_jam_joined">
+        <item quantity="one">У джэме · %1$d слухач</item>
+        <item quantity="few">У джэме · %1$d слухачы</item>
+        <item quantity="many">У джэме · %1$d слухачоў</item>
+        <item quantity="other">У джэме · %1$d слухача</item>
+    </plurals>
+
+    <!-- System tray (desktop) -->
+    <string name="tray_hide_window">Схаваць акно</string>
+    <string name="tray_show_window">Паказаць акно</string>
+    <string name="tray_next_track">Наступны трэк</string>
+    <string name="tray_previous_track">Папярэдні трэк</string>
+    <string name="tray_shuffle">Перамяшаць</string>
+    <string name="tray_loop">Паўтор</string>
+    <string name="tray_loop_off">Паўтор: ВЫКЛ.</string>
+    <string name="tray_loop_one">Паўтор: АДЗІН</string>
+    <string name="tray_loop_all">Паўтор: УСЕ</string>
+    <string name="tray_volume">Гучнасць: %1$d%</string>
+    <string name="tray_volume_up">Гучнасць +</string>
+    <string name="tray_volume_down">Гучнасць -</string>
+    <string name="tray_mute">Выключыць гук</string>
+    <string name="tray_unmute">Уключыць гук</string>
+    <string name="tray_like_track">Упадабаць трэк</string>
+    <string name="tray_unlike_track">Прыбраць з упадабаных</string>
+    <string name="tray_exit">Выйсці</string>
+
+    <!-- Desktop window controls -->
+    <string name="app_window_minimize">Згарнуць</string>
+    <string name="app_window_maximize">Разгарнуць</string>
+    <string name="app_window_restore">Аднавіць</string>
+    <string name="app_window_close">Закрыць</string>
+
+    <!-- Android playback notification -->
+    <string name="notification_playback_channel_name">Прайграванне</string>
+    <string name="notification_playback_channel_description">Кіраванне прайграваннем медыя</string>
+
+    <!-- Android Auto / media browser -->
+    <string name="media_browser_browse">Агляд</string>
+    <string name="media_browser_now_playing">Зараз грае</string>
+    <string name="media_browser_featured">Рэкамендаванае</string>
+    <string name="media_browser_saved_tracks">Захаваныя трэкі</string>
+    <string name="media_browser_top_tracks">Папулярныя трэкі</string>
+</resources>

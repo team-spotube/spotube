@@ -295,6 +295,7 @@ enum class SupportedLanguages(
     SYSTEM("", "", ""),
     EN("en", "", "English"),
     AR("ar", "", "العربية", isRtl = true),
+    BE("be", "", "Беларуская"),
     BN("bn", "", "বাংলা"),
     DE("de", "", "Deutsch"),
     ES("es", "", "Español"),
