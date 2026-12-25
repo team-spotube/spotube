@@ -12,6 +12,7 @@ use symphonia::core::io::MediaSource;
 
 use super::dash::open_dash;
 use super::engine::CancelToken;
+use crate::dash_manifest::{ByteRange, HlsResource, HlsSegment, MAX_HLS_SEGMENTS, resolve_url};
 
 /// Shared client so connections (and TLS sessions) are reused across range reads, seeks and HLS
 /// segments. Timeouts are per network operation only: no total-body limit, since a track streams
@@ -35,7 +36,6 @@ const MAX_MANIFEST_BYTES: usize = 16 * 1024 * 1024;
 const MAX_MAP_BYTES: usize = 32 * 1024 * 1024;
 const MAX_MAP_CACHE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_MAP_CACHE_ENTRIES: usize = 64;
-pub(super) const MAX_HLS_SEGMENTS: usize = 200_000;
 const MAX_REOPENS: u32 = 3;
 /// Overall budget for reading a manifest/init-map body (per-read timeouts alone can be reset
 /// forever by a server trickling one byte just under the timeout).
@@ -589,49 +589,9 @@ fn parse_content_range(value: Option<&str>) -> Option<ContentRange> {
 // HLS
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct ByteRange {
-    pub(super) offset: u64,
-    pub(super) length: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct HlsResource {
-    pub(super) uri: String,
-    pub(super) range: Option<ByteRange>,
-}
-
-impl HlsResource {
-    fn cache_key(&self) -> (String, Option<(u64, u64)>) {
-        (self.uri.clone(), self.range.as_ref().map(|r| (r.offset, r.length)))
-    }
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct HlsSegment {
-    pub(super) uri: String,
-    pub(super) range: Option<ByteRange>,
-    /// Init (EXT-X-MAP) segment active for this media segment.
-    pub(super) map: Option<HlsResource>,
-    pub(super) duration_ms: u64,
-}
-
 struct HlsPlaylist {
     segments: Vec<HlsSegment>,
     total_ms: u64,
-}
-
-pub(super) fn resolve_url(base: &str, relative: &str) -> String {
-    if relative.starts_with("http://") || relative.starts_with("https://") {
-        return relative.to_string();
-    }
-    match url::Url::parse(base) {
-        Ok(base_url) => base_url
-            .join(relative)
-            .map(|u| u.to_string())
-            .unwrap_or_else(|_| relative.to_string()),
-        Err(_) => relative.to_string(),
-    }
 }
 
 fn hls_segment_at(segments: &[HlsSegment], start_ms: u64) -> (usize, u64) {

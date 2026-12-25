@@ -320,6 +320,7 @@ internal fun contentTypeToExtension(contentType: String?): String {
         "mpeg" in contentType || "mp3" in contentType -> "mp3"
         "flac" in contentType -> "flac"
         "wav" in contentType -> "wav"
+        "mp2t" in contentType -> "ts"
         else -> "dat"
     }
 }

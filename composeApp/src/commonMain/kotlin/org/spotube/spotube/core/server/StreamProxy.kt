@@ -54,6 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.FileHandle
 import okio.FileSystem
 import okio.IOException
 import okio.Path.Companion.toPath
@@ -61,6 +62,8 @@ import okio.SYSTEM
 import okio.buffer
 import okio.use
 import org.koin.core.component.KoinComponent
+import uniffi.compose_app.StreamPart
+import uniffi.compose_app.dashAudioParts
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
@@ -83,6 +86,13 @@ internal class StreamProxy(
     /** Tracks whose response is being written to the music cache right now: one writer per track. */
     private val cacheWriters = mutableSetOf<String>()
     private val streamingMutex = Mutex()
+
+    private val segmentCache = SegmentCache(
+        fileSystem = fileSystem,
+        directory = { cacheManager.resolveCacheDir() / ".segments".toPath() },
+        scope = scope,
+        download = ::downloadPart,
+        store = ::storeTrack)
 
     private fun getTrackMetadata(trackId: String): MetadataTrack? {
         return audioPlayerQueue.queueFlow.value
@@ -255,6 +265,12 @@ internal class StreamProxy(
             else -> manifestText
         }
 
+        when (protocol) {
+            StreamProtocol.HLS -> cacheHlsPlaylist(manifestText, manifestUrl, trackId)
+            StreamProtocol.DASH -> cacheDashManifest(rewrittenManifest, serverUrl, trackId)
+            else -> {}
+        }
+
         val contentType = when (protocol) {
             StreamProtocol.HLS -> ContentType("application", "vnd.apple.mpegurl")
             StreamProtocol.DASH -> ContentType("application", "dash+xml")
@@ -304,21 +320,150 @@ internal class StreamProxy(
     ) {
         logger.d { "Proxying segment for track $trackId" }
 
+        val request = if (isCachingEnabled()) {
+            segmentCache.request(trackId, segmentUrl, call.request.headers[HttpHeaders.Range])
+        } else {
+            null
+        }
+        if (request is SegmentCache.Request.Hit) {
+            respondWithStored(call, request.stored)
+            return
+        }
+        val capture = (request as? SegmentCache.Request.Miss)?.capture
+        var complete = false
+        try {
+            complete = fetchSegment(call, segmentUrl, trackId, capture)
+        } finally {
+            capture?.finish(complete)
+        }
+    }
+
+    /** Streams a segment to the player and into [capture]. True if all of it went through. */
+    private suspend fun fetchSegment(
+        call: ApplicationCall,
+        segmentUrl: String,
+        trackId: String,
+        capture: SegmentCache.Capture?
+    ): Boolean {
         runCatching {
             httpClient.prepareRequest(segmentUrl) {
                 method = HttpMethod.Get
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Range)
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Accept)
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.UserAgent)
-            }.execute { response -> respondWithSegment(call, response, trackId, segmentUrl) }
+            }.execute { response -> respondWithSegment(call, response, trackId, segmentUrl, capture) }
         }.onFailure { throwable ->
             if (throwable is CancellationException) throw throwable
             if (throwable.isClientDisconnect()) {
                 logger.d { "Player closed the connection while streaming segment of track $trackId" }
-                return
+                return false
             }
             logger.w(throwable) { "Failed to fetch segment for track $trackId" }
             runCatching { call.respond(HttpStatusCode.BadGateway, "Failed to fetch segment") }
+            return false
+        }
+        return true
+    }
+
+    private suspend fun respondWithStored(call: ApplicationCall, stored: SegmentCache.Stored) {
+        val ranged = call.request.headers[HttpHeaders.Range] != null
+        call.respond(object : OutgoingContent.WriteChannelContent() {
+            override val status = if (ranged) HttpStatusCode.PartialContent else HttpStatusCode.OK
+            override val contentLength = stored.end - stored.start
+            override val contentType = stored.contentType?.let { runCatching { ContentType.parse(it) }.getOrNull() }
+            override val headers = HeadersBuilder().apply {
+                append(HttpHeaders.AcceptRanges, "bytes")
+                if (ranged) append(HttpHeaders.ContentRange, "bytes ${stored.start}-${stored.end - 1}/${stored.total}")
+            }.build()
+
+            override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                val buffer = ByteArray(64 * 1024)
+                var at = stored.start
+                while (true) {
+                    val read = stored.read(at, buffer)
+                    if (read <= 0) break
+                    channel.writeFully(buffer, 0, read)
+                    at += read
+                }
+            }
+        })
+    }
+
+    /** Part of a track the player jumped over, for [segmentCache]. */
+    private suspend fun downloadPart(url: String, span: ByteSpan, into: SegmentCache.Capture) {
+        httpClient.prepareRequest(url) {
+            method = HttpMethod.Get
+            if (span.start > 0 || span.end != null) {
+                headers.append(HttpHeaders.Range, "bytes=${span.start}-${span.end?.minus(1) ?: ""}")
+            }
+        }.execute { response ->
+            if (response.status.value !in 200..299) throw IOException("Status ${response.status.value}")
+            into.begin(response)
+            response.bodyAsChannel().forEachChunk { buffer, count -> into.write(buffer, count) }
+        }
+    }
+
+    private suspend fun SegmentCache.Capture.begin(response: HttpResponse) {
+        // Compressed bodies arrive unpacked: neither their length nor their ranges fit the bytes.
+        val encoding = response.headers[HttpHeaders.ContentEncoding]
+        if (encoding != null && !encoding.equals("identity", ignoreCase = true)) return
+        begin(
+            status = response.status.value,
+            contentRange = response.headers[HttpHeaders.ContentRange],
+            contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull(),
+            contentType = response.headers[HttpHeaders.ContentType])
+    }
+
+    private suspend inline fun io.ktor.utils.io.ByteReadChannel.forEachChunk(block: (ByteArray, Int) -> Unit) {
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = readAvailable(buffer, 0, buffer.size)
+            if (read < 0) return
+            if (read > 0) block(buffer, read)
+        }
+    }
+
+    private suspend fun cacheDashManifest(rewritten: String, serverUrl: String, trackId: String) {
+        val track = cacheableTrack(trackId) ?: return
+        // Read from what the player gets, so the urls are the ones it will ask for.
+        val plans = runCatching {
+            dashAudioParts(rewritten, "$serverUrl/").mapNotNull { audio ->
+                fun part(part: StreamPart) = parseDashProxyUri(part.url.removePrefix(serverUrl))?.let { url ->
+                    MediaPart(url, part.offset?.toLong() ?: 0, part.length?.toLong(), part.durationMs.toLong())
+                }
+                val segments = audio.segments.map { part(it) ?: return@mapNotNull null }
+                SegmentPlan(audio.init?.let { part(it) ?: return@mapNotNull null }, segments, audio.wholeFile)
+            }
+        }.onFailure { logger.w(it) { "Track $trackId won't be cached" } }.getOrNull() ?: return
+        segmentCache.register(track, plans)
+    }
+
+    private suspend fun cacheHlsPlaylist(playlist: String, url: String, trackId: String) {
+        val track = cacheableTrack(trackId) ?: return
+        segmentCache.registerPlaylist(track, url, parseHlsPlaylist(playlist) { resolveHlsUrl(url, it) })
+    }
+
+    private fun cacheableTrack(trackId: String): MetadataTrack? =
+        if (isCachingEnabled()) getTrackMetadata(trackId) else null
+
+    /** Adds a completely received segmented track to the music cache. */
+    private suspend fun storeTrack(track: MetadataTrack, write: (FileHandle) -> String) {
+        if (cacheManager.findCachedEntry(track.id) != null || !streamingMutex.withLock { cacheWriters.add(track.id) }) return
+        val dir = cacheManager.resolveCacheDir()
+        val part = dir / "${cacheManager.resolveCacheFilename(track, null)}.part".toPath()
+        try {
+            fileSystem.createDirectories(dir)
+            fileSystem.delete(part, mustExist = false)
+            val contentType = fileSystem.openReadWrite(part).use(write)
+            val filename = cacheManager.resolveCacheFilename(track, contentType)
+            val size = fileSystem.metadata(part).size ?: throw IOException("Unknown size of $part")
+            fileSystem.atomicMove(part, dir / filename.toPath())
+            cacheManager.commitCacheEntry(track.id, filename, size, contentType)
+            logger.i { "Cached segmented track ${track.id} ($contentType, $size bytes)" }
+            cacheManager.evictIfNeeded()
+        } finally {
+            runCatching { fileSystem.delete(part, mustExist = false) }
+            streamingMutex.withLock { cacheWriters.remove(track.id) }
         }
     }
 
@@ -326,7 +471,8 @@ internal class StreamProxy(
         call: ApplicationCall,
         response: HttpResponse,
         trackId: String,
-        segmentUrl: String
+        segmentUrl: String,
+        capture: SegmentCache.Capture?
     ) {
 
         if (response.status.value >= 400) {
@@ -346,6 +492,7 @@ internal class StreamProxy(
             val text = response.bodyAsText()
             val serverUrl = "http://$HOST:${activePort() ?: 8080}"
             val rewritten = rewriteHlsManifest(text, segmentUrl, serverUrl, trackId)
+            cacheHlsPlaylist(text, segmentUrl, trackId)
             val bytes = rewritten.encodeToByteArray()
             call.respond(object : OutgoingContent.WriteChannelContent() {
                 override val status: HttpStatusCode = HttpStatusCode.OK
@@ -362,6 +509,7 @@ internal class StreamProxy(
         val downstreamHeaders = upstreamHeadersToForward(response)
         val downstreamContentLength = downstreamHeaders[HttpHeaders.ContentLength]?.toLongOrNull()
 
+        capture?.begin(response)
         call.respond(object : OutgoingContent.WriteChannelContent() {
             override val status: HttpStatusCode = response.status
             override val headers: Headers = downstreamHeaders.passthroughForPlayer()
@@ -370,7 +518,15 @@ internal class StreamProxy(
                 downstreamHeaders[HttpHeaders.ContentType]?.let(ContentType.Companion::parse)
 
             override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
-                response.bodyAsChannel().copyTo(channel)
+                if (capture == null) {
+                    response.bodyAsChannel().copyTo(channel)
+                    return
+                }
+                response.bodyAsChannel().forEachChunk { buffer, count ->
+                    channel.writeFully(buffer, 0, count)
+                    channel.flush()
+                    capture.write(buffer, count)
+                }
             }
         })
     }
