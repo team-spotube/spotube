@@ -1339,6 +1339,7 @@
     <string name="playlist_add_tracks_done">Done</string>
     <string name="playlist_add_tracks_add">Add</string>
     <string name="playlist_add_tracks_added_content_description">Added</string>
+    <string name="playlist_remove_track_failed">Failed to remove the track from this playlist</string>
 
     <!-- Album -->
     <string name="album_loading_title">Loading album...</string>
