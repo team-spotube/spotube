@@ -28,7 +28,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FloatingScrollbarTest {
-
     @Test
     fun `returns null when content fits within viewport`() {
         assertNull(computeScrollbarThumb(viewportPx = 500f, contentExtentPx = 500f, scrollOffsetPx = 0f))
@@ -37,7 +36,7 @@ class FloatingScrollbarTest {
     }
 
     @Test
-    fun `computes accurate thumb offset at top, middle, and bottom`() {
+    fun `computes accurate thumb offset at top middle and bottom`() {
         val top = computeScrollbarThumb(viewportPx = 200f, contentExtentPx = 1000f, scrollOffsetPx = 0f, trackPaddingPx = 0f, minThumbPx = 20f)
         assertNotNull(top)
         assertEquals(40f, top.lengthPx, 0.01f)
@@ -54,13 +53,14 @@ class FloatingScrollbarTest {
 
     @Test
     fun `clamps thumb length to minThumbPx for huge lists`() {
-        val huge = computeScrollbarThumb(
-            viewportPx = 500f,
-            contentExtentPx = 100_000f,
-            scrollOffsetPx = 50_000f,
-            trackPaddingPx = 10f,
-            minThumbPx = 28f
-        )
+        val huge =
+            computeScrollbarThumb(
+                viewportPx = 500f,
+                contentExtentPx = 100_000f,
+                scrollOffsetPx = 50_000f,
+                trackPaddingPx = 10f,
+                minThumbPx = 28f,
+            )
         assertNotNull(huge)
         assertEquals(28f, huge.lengthPx, 0.01f)
         assertTrue(huge.offsetPx >= 10f && huge.offsetPx + huge.lengthPx <= 490f)
@@ -68,13 +68,14 @@ class FloatingScrollbarTest {
 
     @Test
     fun `dragDeltaToScrollDelta maps full track drag to full maxScrollPx`() {
-        val thumb = computeScrollbarThumb(
-            viewportPx = 400f,
-            contentExtentPx = 2400f,
-            scrollOffsetPx = 0f,
-            trackPaddingPx = 10f,
-            minThumbPx = 24f
-        )!!
+        val thumb =
+            computeScrollbarThumb(
+                viewportPx = 400f,
+                contentExtentPx = 2400f,
+                scrollOffsetPx = 0f,
+                trackPaddingPx = 10f,
+                minThumbPx = 24f,
+            )!!
         val scrollableTrack = thumb.trackLengthPx - thumb.lengthPx
         val scrollDelta = dragDeltaToScrollDelta(scrollableTrack, thumb)
         assertTrue(abs(scrollDelta - thumb.maxScrollPx) < 0.01f)

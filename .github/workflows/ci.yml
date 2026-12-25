@@ -32,39 +32,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
-    name: Detect Changes
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      rust: ${{ steps.filter.outputs.rust }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Check changed paths
-        id: filter
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD")
-          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            CHANGED=$(git diff --name-only "${BEFORE_SHA}...HEAD" || true)
-          else
-            echo "rust=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if echo "$CHANGED" | grep -qE '^composeApp/(src/commonMain/rust/|Cargo\.(toml|lock)$)'; then
-            echo "rust=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "rust=false" >> "$GITHUB_OUTPUT"
-          fi
-
   lint-and-format:
     name: Kotlin Format & Lint
     runs-on: ubuntu-latest
@@ -108,8 +75,6 @@ jobs:
 
   rust:
     name: Rust Lint & Tests
-    needs: changes
-    if: ${{ github.event_name == 'push' || needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -198,6 +163,8 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run JVM and JS tests
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
         run: ./gradlew :composeApp:jvmTest :plugin_interfaces:jvmTest :plugin_interfaces:jsTest :js_plugin_example:jsTest
 
   android:
@@ -206,6 +173,11 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install Linux audio headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
