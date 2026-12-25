@@ -1546,6 +1546,7 @@
     <string name="logs_search_placeholder">Search logs</string>
     <string name="logs_filter_level">Filter by level</string>
     <string name="logs_filter_tag">Filter by source</string>
+    <string name="logs_filters">Filters</string>
     <string name="logs_clear_filters">Clear filters</string>
     <string name="logs_level_all">All levels</string>
     <string name="logs_level_info">Info and above</string>

@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,11 +36,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,7 +51,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -61,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.touchlab.kermit.Severity
 import com.composeunstyled.Text
@@ -88,6 +94,7 @@ import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
+import org.spotube.spotube.modules.shell.LocalAppShellViewModel
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
@@ -120,13 +127,20 @@ fun LogViewerScreen(viewModel: LogViewerViewModel) {
         viewModel.messages.collect { snackbarHostState?.showSnackbar(it) }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        ApplicationMainBar(title = { Text(stringResource(Res.string.logs_title)) })
-        LogViewerContent(
-            state = state,
-            searchState = viewModel.searchState,
-            viewModel = viewModel,
-            modifier = Modifier.weight(1f))
+    // Next to the sidebar the player has its own place below, so nothing covers the list there
+    val shellInset = if (LocalAppShellViewModel.current?.useSidebar() == true) 0.dp else LocalAppShellBottomInset.current
+    CompositionLocalProvider(LocalAppShellBottomInset provides shellInset) {
+        // The screen's own width counts: next to the sidebar it has much less room than the window
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= WIDE_LAYOUT
+            Column(Modifier.fillMaxSize()) {
+                ApplicationMainBar(
+                    title = { Text(stringResource(Res.string.logs_title)) },
+                    subtitle = { if (!isWide) SessionSubtitle(state) },
+                    actions = { LogBarActions(state, viewModel, isWide) })
+                LogViewerContent(state, viewModel.searchState, viewModel, isWide, Modifier.weight(1f))
+            }
+        }
     }
 
     if (state.isConfirmingClear) {
@@ -146,18 +160,17 @@ fun LogViewerScreen(viewModel: LogViewerViewModel) {
     }
 }
 
-/** Laid out by its own width: next to the sidebar it has much less room than the window. */
 @Composable
 internal fun LogViewerContent(
     state: LogViewerUiState,
     searchState: TextFieldState,
     viewModel: LogViewerViewModel,
+    isWide: Boolean,
     modifier: Modifier = Modifier,
-) = BoxWithConstraints(modifier.fillMaxSize()) {
-    val isWide = maxWidth >= WIDE_LAYOUT
-    Column(Modifier.fillMaxSize()) {
+) {
+    Column(modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = if (isWide) 16.dp else 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (isWide) WideToolbar(state, searchState, viewModel) else CompactToolbar(state, searchState, viewModel)
         }
@@ -185,16 +198,16 @@ internal fun LogViewerContent(
     }
 }
 
-private val WIDE_LAYOUT = 760.dp
+private val WIDE_LAYOUT = 840.dp
 
 // Toolbar
 
+/** In the title bar, where they cost no height. */
 @Composable
-private fun WideToolbar(state: LogViewerUiState, searchState: TextFieldState, viewModel: LogViewerViewModel) {
-    ToolbarRow {
-        SessionPicker(state, onSelect = viewModel::selectSession)
-        Spacer(Modifier.weight(1f))
-        logActions(state, viewModel).forEach { action ->
+internal fun LogBarActions(state: LogViewerUiState, viewModel: LogViewerViewModel, isWide: Boolean) {
+    val actions = logActions(state, viewModel)
+    if (isWide) {
+        actions.forEach { action ->
             ToolbarButton(
                 onClick = action.onClick,
                 enabled = action.enabled,
@@ -205,8 +218,28 @@ private fun WideToolbar(state: LogViewerUiState, searchState: TextFieldState, vi
             }
         }
         ReportButton(Res.string.logs_action_report, viewModel::reportProblem)
+    } else {
+        ReportButton(Res.string.logs_action_report_short, viewModel::reportProblem)
+        MoreMenu(actions)
     }
+}
+
+/** Which session is shown, as its picker is behind the filters on small screens. */
+@Composable
+internal fun SessionSubtitle(state: LogViewerUiState) {
+    val session = state.selected ?: return
+    val end = session.end.labelResource?.let { stringResource(it) }
+    Text(
+        if (session.isLive && end != null) end else listOfNotNull(session.startedAt, end).joinToString(" · "),
+        color = if (session.end.isProblem) AppTheme.colors.error else AppTheme.colors.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun WideToolbar(state: LogViewerUiState, searchState: TextFieldState, viewModel: LogViewerViewModel) {
     ToolbarRow {
+        SessionPicker(state, onSelect = viewModel::selectSession)
         SearchField(searchState, Modifier.weight(1f))
         LevelMenu(state.filter, onSelect = viewModel::setLevel)
         TagMenu(state, viewModel)
@@ -216,16 +249,23 @@ private fun WideToolbar(state: LogViewerUiState, searchState: TextFieldState, vi
 @Composable
 private fun CompactToolbar(state: LogViewerUiState, searchState: TextFieldState, viewModel: LogViewerViewModel) {
     ToolbarRow {
-        Box(Modifier.weight(1f)) { SessionPicker(state, viewModel::selectSession, Modifier.fillMaxWidth()) }
-        ReportButton(Res.string.logs_action_report_short, viewModel::reportProblem)
-    }
-    ToolbarRow {
         SearchField(searchState, Modifier.weight(1f))
-        MoreMenu(logActions(state, viewModel))
+        ToolbarButton(
+            onClick = viewModel::toggleFilters,
+            style = if (state.filter.isNarrowed) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary) {
+            Text(stringResource(Res.string.logs_filters), maxLines = 1)
+            AppIcon(
+                Iconsax.IconsaxArrowDown4,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp).rotate(if (state.showFilters) 180f else 0f))
+        }
     }
-    ToolbarRow {
-        Box(Modifier.weight(1f)) { LevelMenu(state.filter, viewModel::setLevel, Modifier.fillMaxWidth()) }
-        Box(Modifier.weight(1f)) { TagMenu(state, viewModel, Modifier.fillMaxWidth()) }
+    if (state.showFilters) {
+        SessionPicker(state, viewModel::selectSession, Modifier.fillMaxWidth())
+        ToolbarRow {
+            Box(Modifier.weight(1f)) { LevelMenu(state.filter, viewModel::setLevel, Modifier.fillMaxWidth()) }
+            Box(Modifier.weight(1f)) { TagMenu(state, viewModel, Modifier.fillMaxWidth()) }
+        }
     }
 }
 
@@ -383,7 +423,7 @@ private fun LevelMenu(filter: LogFilter, onSelect: (LogLevelFilter) -> Unit, mod
             FilterButton(
                 label = stringResource(filter.level.labelResource),
                 description = Res.string.logs_filter_level,
-                active = filter.level != LogLevelFilter.All && filter.level != LogLevelFilter.Default,
+                active = filter.isLevelNarrowed,
                 onClick = open,
                 modifier = modifier)
         })
@@ -499,11 +539,12 @@ internal fun LogList(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp + bottomInset)) {
-            items(state.rows, key = { it.id }) { row ->
+            contentPadding = PaddingValues(bottom = 16.dp + bottomInset)) {
+            itemsIndexed(state.rows, key = { _, row -> row.id }) { index, row ->
                 LogRowItem(
                     row = row,
                     isWide = isWide,
+                    pin = { stuckOffset(listState, index, it) },
                     isExpanded = row.id in state.expandedIds,
                     onToggle = { onToggle(row.id) },
                     onCopy = { onCopy(row) })
@@ -512,7 +553,8 @@ internal fun LogList(
         if (state.showJumpToLatest) {
             MillenniumButton(
                 onClick = { onFollowingChange(true) },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp + bottomInset),
+                modifier = Modifier.align(if (isWide) Alignment.BottomEnd else Alignment.BottomCenter)
+                    .padding(horizontal = 20.dp).padding(bottom = 12.dp + bottomInset),
                 minSize = DpSize(0.dp, 36.dp),
                 padding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 style = MillenniumButtonStyle.Secondary) {
@@ -523,9 +565,25 @@ internal fun LogList(
     }
 }
 
+/**
+ * How far down the header of an entry has to move to stay at the top of the list while the rest of the entry scrolls
+ * by. It never leaves its entry. Read while drawing only, so that scrolling doesn't recompose anything.
+ */
+private fun stuckOffset(listState: LazyListState, index: Int, headerHeight: Float): Float {
+    val item = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == index } ?: return 0f
+    return (-item.offset).toFloat().coerceIn(0f, (item.size - headerHeight).coerceAtLeast(0f))
+}
+
 /** Everything is readable as it is; only stack traces and very long messages wait behind a button. */
 @Composable
-private fun LogRowItem(row: LogRow, isWide: Boolean, isExpanded: Boolean, onToggle: () -> Unit, onCopy: () -> Unit) {
+private fun LogRowItem(
+    row: LogRow,
+    isWide: Boolean,
+    pin: (headerHeight: Float) -> Float,
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+    onCopy: () -> Unit,
+) {
     val interactions = remember { MutableInteractionSource() }
     val isHovered by interactions.collectIsHoveredAsState()
     val background = when {
@@ -534,24 +592,32 @@ private fun LogRowItem(row: LogRow, isWide: Boolean, isExpanded: Boolean, onTogg
         else -> Color.Transparent
     }
     val frame = Modifier.fillMaxWidth().hoverable(interactions).background(background)
+    val sticky = Modifier.graphicsLayer { translationY = pin(size.height) }
     if (isWide) {
         Row(frame.padding(start = 16.dp, end = 12.dp), Arrangement.spacedBy(12.dp)) {
-            val top = Modifier.padding(top = 6.dp)
-            TimeText(row, top.width(88.dp))
-            LevelText(row, top.width(60.dp))
-            TagText(row, top.width(168.dp))
+            val meta = sticky.padding(vertical = 6.dp)
+            TimeText(row, meta.width(88.dp))
+            LevelText(row, meta.width(60.dp))
+            TagText(row, meta.width(168.dp))
             LogBody(row, isExpanded, onToggle, Modifier.weight(1f).padding(vertical = 5.dp))
-            CopyEntryButton(onCopy)
+            CopyEntryButton(onCopy, sticky)
         }
     } else {
-        Column(frame.padding(start = 16.dp, end = 8.dp, bottom = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        // Opaque only while the message scrolls by underneath
+        val covering = background.compositeOver(AppTheme.colors.background)
+        Column(frame) {
+            Row(
+                modifier = Modifier.zIndex(1f).then(sticky).fillMaxWidth()
+                    .drawBehind { if (pin(size.height) > 0f) drawRect(covering) }
+                    .padding(start = 12.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 TimeText(row)
                 LevelText(row)
                 TagText(row, Modifier.weight(1f))
                 CopyEntryButton(onCopy)
             }
-            LogBody(row, isExpanded, onToggle, Modifier.fillMaxWidth().padding(end = 8.dp))
+            LogBody(row, isExpanded, onToggle, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp))
         }
         MillenniumSeparator()
     }
@@ -583,8 +649,9 @@ private fun TagText(row: LogRow, modifier: Modifier = Modifier) = Text(
     overflow = TextOverflow.Ellipsis)
 
 @Composable
-private fun CopyEntryButton(onCopy: () -> Unit) =
+private fun CopyEntryButton(onCopy: () -> Unit, modifier: Modifier = Modifier) = Box(modifier) {
     TooltipIconButton(FeatherIcons.Copy, stringResource(Res.string.logs_copy_entry), onCopy, iconSize = 14.dp, modifier = Modifier.size(28.dp))
+}
 
 @Composable
 private fun LogBody(row: LogRow, isExpanded: Boolean, onToggle: () -> Unit, modifier: Modifier) {

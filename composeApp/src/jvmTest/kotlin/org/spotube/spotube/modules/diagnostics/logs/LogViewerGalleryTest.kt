@@ -17,16 +17,20 @@
 
 package org.spotube.spotube.modules.diagnostics.logs
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.use
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import co.touchlab.kermit.Severity
 import okio.Path.Companion.toOkioPath
+import com.composeunstyled.Text
 import org.jetbrains.skia.EncodedImageFormat
+import org.spotube.millennium.composables.MillenniumTopAppBar
 import org.spotube.spotube.core.diagnostics.BreadcrumbType
 import org.spotube.spotube.core.diagnostics.DiagnosticsRepository
 import org.spotube.spotube.core.diagnostics.LogEntry
@@ -77,20 +81,37 @@ class LogViewerGalleryTest {
             render("wide", 970, 620, state, viewModel)
             render("wide-crashed-dark", 970, 620, state.copy(selected = crashed, expandedIds = setOf(4)), viewModel, Theme.DARK)
             render("compact", 400, 720, state.copy(canShare = true), viewModel)
-            render("compact-crashed", 360, 720, state.copy(selected = crashed, isFollowing = false), viewModel)
+            render("compact-crashed", 360, 720, state.copy(selected = crashed, showFilters = true), viewModel)
+            // The time, level and source must stay visible above a message that is scrolled half out of view
+            val long = LogEntry(1_766_652_743_000, Severity.Info, "NewPipeService", List(60) { "line $it of a long message" }.joinToString("\n"))
+            val reading = state.copy(rows = listOf(LogRow(0, long)) + state.rows.map { LogRow(it.id + 1, it.entry) }, expandedIds = setOf(0), isFollowing = false)
+            render("compact-sticky", 400, 720, reading, viewModel, scroll = 5f)
+            render("wide-sticky", 970, 620, reading, viewModel, scroll = 5f)
         } finally {
             base.deleteRecursively()
         }
     }
 
-    private fun render(name: String, width: Int, height: Int, state: LogViewerUiState, viewModel: LogViewerViewModel, theme: Theme = Theme.LIGHT) {
+    private fun render(name: String, width: Int, height: Int, state: LogViewerUiState, viewModel: LogViewerViewModel, theme: Theme = Theme.LIGHT, scroll: Float = 0f) {
         ImageComposeScene(width, height) {
             SpotubeTheme(UserSettings(theme = theme), theme = null) {
-                Box(Modifier.fillMaxSize().appBackground()) { LogViewerContent(state, TextFieldState(), viewModel) }
+                val isWide = width >= 840
+                Column(Modifier.fillMaxSize().appBackground()) {
+                    // The app's own bar needs a window
+                    MillenniumTopAppBar(
+                        title = { Text("Logs") },
+                        subtitle = { if (!isWide) SessionSubtitle(state) },
+                        actions = { LogBarActions(state, viewModel, isWide) })
+                    LogViewerContent(state, TextFieldState(), viewModel, isWide)
+                }
             }
         }.use { scene ->
             repeat(30) { scene.render(it * 16_000_000L) }
-            val png = scene.render(500_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            if (scroll != 0f) {
+                scene.sendPointerEvent(PointerEventType.Scroll, Offset(width / 2f, height / 2f), scrollDelta = Offset(0f, scroll))
+                repeat(60) { scene.render((30 + it) * 16_000_000L) }
+            }
+            val png = scene.render(2_000_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
             File("build/log-viewer-gallery").apply { mkdirs() }.resolve("$name.png").writeBytes(png)
         }
     }

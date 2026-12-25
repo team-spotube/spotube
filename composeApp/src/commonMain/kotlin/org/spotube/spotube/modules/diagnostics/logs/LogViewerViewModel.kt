@@ -102,6 +102,8 @@ data class LogViewerUiState(
     val isConfirmingClear: Boolean = false,
     /** Desktops have no share sheet; saving does the same there. */
     val canShare: Boolean = false,
+    /** Small screens keep the filters folded away. */
+    val showFilters: Boolean = false,
 ) {
     val canExport: Boolean get() = selected != null && exporting == null
     val showJumpToLatest: Boolean get() = !isFollowing && rows.isNotEmpty()
@@ -130,6 +132,7 @@ class LogViewerViewModel(
         val isFollowing: Boolean = true,
         val exporting: LogExport? = null,
         val isConfirmingClear: Boolean = false,
+        val showFilters: Boolean = false,
     )
 
     val searchState = TextFieldState()
@@ -192,7 +195,8 @@ class LogViewerViewModel(
             isFollowing = view.isFollowing,
             exporting = view.exporting,
             isConfirmingClear = view.isConfirmingClear,
-            canShare = canShare)
+            canShare = canShare,
+            showFilters = view.showFilters)
     }
         .flowOn(computation)
         // Restarting would read the log again and lose the scroll position. The ViewModel ends with the screen.
@@ -227,6 +231,8 @@ class LogViewerViewModel(
     fun showTimelineOnly() = filter.update { it.copy(tag = null, timelineOnly = true) }
 
     fun setTag(tag: String) = filter.update { it.copy(tag = tag, timelineOnly = false) }
+
+    fun toggleFilters() = view.update { it.copy(showFilters = !it.showFilters) }
 
     fun clearFilters() {
         searchState.clearText()

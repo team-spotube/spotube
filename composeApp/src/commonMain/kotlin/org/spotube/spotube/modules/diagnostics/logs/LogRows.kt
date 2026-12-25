@@ -55,8 +55,8 @@ class LogRow(val id: Long, val entry: LogEntry) {
     val isShortened: Boolean = preview != entry.message || entry.throwable?.trim().orEmpty() != traceSummary?.trim().orEmpty()
 
     private companion object {
-        const val MAX_PREVIEW_CHARS = 600
-        const val MAX_PREVIEW_LINES = 8
+        const val MAX_PREVIEW_CHARS = 400
+        const val MAX_PREVIEW_LINES = 6
     }
 }
 
@@ -79,6 +79,10 @@ data class LogFilter(
     val tag: String? = null,
     val timelineOnly: Boolean = false,
 ) {
+    /** Hides more than the viewer does by default. */
+    val isLevelNarrowed: Boolean get() = level.minimum > LogLevelFilter.Default.minimum
+    val isNarrowed: Boolean get() = isLevelNarrowed || tag != null || timelineOnly
+
     val isActive: Boolean get() = query.isNotBlank() || level != LogLevelFilter.All || tag != null || timelineOnly
 
     fun matches(entry: LogEntry): Boolean {
