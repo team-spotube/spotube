@@ -29,6 +29,8 @@ class ProxyUrlsTest {
         assertEquals("a", proxiedTrackId("http://localhost:1/manifest/a?x=1"))
         assertEquals("50%", proxiedTrackId("http://127.0.0.1:1/stream/50%"))
         assertNull(proxiedTrackId("http://127.0.0.1:1/stream/a/b"))
+        assertEquals("http://127.0.0.1:1/prefetch/a%3Fb", proxyPrefetchUrl(proxyTrackUrl(1, "a?b", manifest = true)))
+        assertNull(proxyPrefetchUrl("https://cdn.example/stream/a"))
         assertNull(proxiedTrackId("https://cdn.example/stream/a"))
         assertNull(proxiedTrackId("/music/stream/a.mp3"))
     }

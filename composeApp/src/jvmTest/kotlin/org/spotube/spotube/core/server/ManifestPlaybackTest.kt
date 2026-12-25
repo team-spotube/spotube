@@ -21,6 +21,7 @@ import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.paths.Paths
+import org.spotube.spotube.modules.settings.UserSettings
 import uniffi.compose_app.RustAudioEngine
 import java.net.InetSocketAddress
 import java.net.URI
@@ -34,10 +35,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The proxy in front of [streams] (track id to upstream URL and protocol), as players see it. */
-internal class ProxyHarness(streams: Map<String, Pair<String, StreamProtocol>>, port: Int = 0) : AutoCloseable {
+internal class ProxyHarness(
+    streams: Map<String, Pair<String, StreamProtocol>>,
+    port: Int = 0,
+    /** Turns on the music cache, kept in this folder. */
+    cacheFolder: String? = null) : AutoCloseable {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val client = HttpClient(OkHttp) { install(HttpTimeout) }
     private var boundPort = 0
+    private val settings = FakeUserSettingsSource(UserSettings(cacheFolder = cacheFolder))
+    val cacheManager = CacheManager(Paths(), settings)
 
     private fun track(id: String) = MetadataTrack(
         id = id, title = id, durationMs = 4_000, trackNumber = 1, discNumber = 1, artists = emptyList(),
@@ -48,7 +55,6 @@ internal class ProxyHarness(streams: Map<String, Pair<String, StreamProtocol>>, 
             // As the app queues them: the protocol isn't known yet.
             setQueue(streams.keys.map { QueueEntry.StreamingTrack(track(it), url = "") })
         }
-        val settings = FakeUserSettingsSource()
         val api = FakeAudioAPI(onGetStreamsByTrack = { track ->
             val (url, protocol) = streams.getValue(track.id)
             listOf(AudioSource.Streamed(
@@ -60,8 +66,8 @@ internal class ProxyHarness(streams: Map<String, Pair<String, StreamProtocol>>, 
         val repository = StreamingUrlRepository(
             FakeAudioPluginSource(FakeAudioPluginService("test", api)), queue, FakeTrackSourceRepository(), settings)
         val proxy = StreamProxy(
-            httpClient = client, streamingUrlRepository = repository, cacheManager = CacheManager(Paths(), settings),
-            audioPlayerQueue = queue, isCachingEnabled = { false }, activePort = { boundPort }, scope = scope)
+            httpClient = client, streamingUrlRepository = repository, cacheManager = cacheManager,
+            audioPlayerQueue = queue, isCachingEnabled = { cacheFolder != null }, activePort = { boundPort }, scope = scope)
         embeddedServer(CIO, host = "127.0.0.1", port = port) { routing { streamProxyRoutes(proxy) } }.start()
     }
 

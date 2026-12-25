@@ -46,13 +46,13 @@ import org.koin.core.component.KoinComponent
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.SYSTEM
+import org.spotube.spotube.core.server.proxyPrefetchUrl
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.MediaItem
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
-import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.spotube.core.audioplayer.crossfade.TransitionHints
 import org.spotube.spotube.core.audioplayer.crossfade.naturalNextIndex
 import org.spotube.spotube.core.di.injectLogger
@@ -183,7 +183,7 @@ class TrackAnalysisService(
                 ?.let { (path, cacheEntry) -> path.toString() to cacheEntry.sizeBytes }
         }
         if (location == null) {
-            if (fetch && entry is QueueEntry.StreamingTrack) startPrefetch(url, entry)
+            if (fetch && entry is QueueEntry.StreamingTrack) startPrefetch(url)
             return
         }
         val (path, size) = location
@@ -224,16 +224,17 @@ class TrackAnalysisService(
         _analyses.value = _analyses.value + (url to analysis)
     }
 
-    /** Downloads [entry] through the stream proxy, which stores it in the music cache. */
-    private fun startPrefetch(url: String, entry: QueueEntry.StreamingTrack) {
-        if (!settings.userSettings.value.enableMusicCaching || entry.protocol != StreamProtocol.PROGRESSIVE) return
+    /** Has the stream proxy download the track played from [url] into the music cache. */
+    private fun startPrefetch(url: String) {
+        if (!settings.userSettings.value.enableMusicCaching) return
+        val prefetchUrl = proxyPrefetchUrl(url) ?: return
         val existing = prefetch
         if (existing != null && existing.first == url && existing.second.isActive) return
         existing?.second?.cancel()
         log.d { "Prefetching $url" }
         val job = scope.launch {
             try {
-                httpClients.default.prepareGet(url).execute { it.bodyAsChannel().discard() }
+                httpClients.default.prepareGet(prefetchUrl).execute { it.bodyAsChannel().discard() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

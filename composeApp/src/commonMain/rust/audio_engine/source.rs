@@ -12,6 +12,8 @@ use symphonia::core::io::MediaSource;
 
 use super::dash::open_dash;
 use super::engine::CancelToken;
+use crate::mpeg_ts::{unwrap_file, unwrap_stream};
+use crate::dash_manifest::{ByteRange, HlsResource, HlsSegment, MAX_HLS_SEGMENTS, resolve_url};
 
 /// Shared client so connections (and TLS sessions) are reused across range reads, seeks and HLS
 /// segments. Timeouts are per network operation only: no total-body limit, since a track streams
@@ -35,7 +37,6 @@ const MAX_MANIFEST_BYTES: usize = 16 * 1024 * 1024;
 const MAX_MAP_BYTES: usize = 32 * 1024 * 1024;
 const MAX_MAP_CACHE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_MAP_CACHE_ENTRIES: usize = 64;
-pub(super) const MAX_HLS_SEGMENTS: usize = 200_000;
 const MAX_REOPENS: u32 = 3;
 /// Overall budget for reading a manifest/init-map body (per-read timeouts alone can be reset
 /// forever by a server trickling one byte just under the timeout).
@@ -64,12 +65,7 @@ pub fn open_source(
     }
     if let Some(path) = file_url_to_path(url) {
         let file = File::open(&path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
-        return Ok(OpenedSource {
-            source: Box::new(file),
-            skip_ms: 0,
-            duration_ms: None,
-            start_handled: false,
-        });
+        return open_file(Box::new(file));
     }
 
     let mut source = HttpMediaSource::open(url, 0)?;
@@ -82,6 +78,18 @@ pub fn open_source(
                 ManifestKind::Dash => open_dash(&manifest, &base, start_ms, cancel),
             }
         }
+        None if is_mpeg_ts(&source.content_type, &source.effective_url) => {
+            if source.is_seekable() {
+                open_file(Box::new(source))
+            } else {
+                Ok(OpenedSource {
+                    source: unwrap_stream(Box::new(source)).map_err(|e| format!("Read failed: {e}"))?,
+                    skip_ms: 0,
+                    duration_ms: None,
+                    start_handled: false,
+                })
+            }
+        }
         None => Ok(OpenedSource {
             source: Box::new(source),
             skip_ms: 0,
@@ -89,6 +97,18 @@ pub fn open_source(
             start_handled: false,
         }),
     }
+}
+
+fn open_file(source: Box<dyn MediaSource>) -> Result<OpenedSource, String> {
+    let (source, duration_ms) = unwrap_file(source).map_err(|e| format!("Read failed: {e}"))?;
+    Ok(OpenedSource { source, skip_ms: 0, duration_ms, start_handled: false })
+}
+
+/// Whether to look for a transport stream. Not done for every response: over HTTP, going back to
+/// the start after looking costs a request.
+fn is_mpeg_ts(content_type: &str, url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    content_type.to_ascii_lowercase().contains("mp2t") || path.ends_with(".ts")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -589,49 +609,9 @@ fn parse_content_range(value: Option<&str>) -> Option<ContentRange> {
 // HLS
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct ByteRange {
-    pub(super) offset: u64,
-    pub(super) length: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct HlsResource {
-    pub(super) uri: String,
-    pub(super) range: Option<ByteRange>,
-}
-
-impl HlsResource {
-    fn cache_key(&self) -> (String, Option<(u64, u64)>) {
-        (self.uri.clone(), self.range.as_ref().map(|r| (r.offset, r.length)))
-    }
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct HlsSegment {
-    pub(super) uri: String,
-    pub(super) range: Option<ByteRange>,
-    /// Init (EXT-X-MAP) segment active for this media segment.
-    pub(super) map: Option<HlsResource>,
-    pub(super) duration_ms: u64,
-}
-
 struct HlsPlaylist {
     segments: Vec<HlsSegment>,
     total_ms: u64,
-}
-
-pub(super) fn resolve_url(base: &str, relative: &str) -> String {
-    if relative.starts_with("http://") || relative.starts_with("https://") {
-        return relative.to_string();
-    }
-    match url::Url::parse(base) {
-        Ok(base_url) => base_url
-            .join(relative)
-            .map(|u| u.to_string())
-            .unwrap_or_else(|_| relative.to_string()),
-        Err(_) => relative.to_string(),
-    }
 }
 
 fn hls_segment_at(segments: &[HlsSegment], start_ms: u64) -> (usize, u64) {
@@ -682,7 +662,9 @@ fn open_hls(
     if playlist.segments.is_empty() {
         return Err("HLS playlist has no segments".into());
     }
-    Ok(open_segments(&playlist.segments, playlist.total_ms, start_ms))
+    let mut opened = open_segments(&playlist.segments, playlist.total_ms, start_ms);
+    opened.source = unwrap_stream(opened.source).map_err(|e| format!("Read failed: {e}"))?;
+    Ok(opened)
 }
 
 /// Starts reading [segments] (not empty) at the one containing [start_ms].
