@@ -244,7 +244,7 @@ class AlbumViewModel(
 
     fun playAlbum() {
         val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
-        remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Album, albumId, title)
+        remotePlaybackController.requestCollectionPlayPause(RemoteCollectionType.Album, albumId, title)
     }
 
     fun shufflePlayAlbum() {

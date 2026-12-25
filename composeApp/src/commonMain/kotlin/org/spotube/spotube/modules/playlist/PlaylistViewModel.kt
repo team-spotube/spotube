@@ -272,7 +272,7 @@ class PlaylistViewModel(
 
     fun playPlaylist() {
         val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
-        remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Playlist, playlistId, title)
+        remotePlaybackController.requestCollectionPlayPause(RemoteCollectionType.Playlist, playlistId, title)
     }
 
     fun shufflePlayPlaylist() {
