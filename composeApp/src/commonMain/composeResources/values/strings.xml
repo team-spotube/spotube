@@ -1533,10 +1533,11 @@
     <!-- Log viewer (Settings > Developers > Logs) -->
     <string name="logs_title">Logs</string>
     <string name="logs_action_report">Report a problem</string>
-    <string name="logs_action_share">Share logs as a zip file</string>
-    <string name="logs_action_save">Save logs as a zip file</string>
-    <string name="logs_action_copy">Copy shown entries</string>
-    <string name="logs_action_clear">Delete all logs</string>
+    <string name="logs_action_report_short">Report</string>
+    <string name="logs_action_share">Share</string>
+    <string name="logs_action_save">Save as zip</string>
+    <string name="logs_action_copy">Copy logs</string>
+    <string name="logs_action_clear">Delete logs</string>
     <string name="logs_action_more">More options</string>
     <string name="logs_choose_session">Choose a session</string>
     <string name="logs_session_current">This session</string>
@@ -1558,8 +1559,9 @@
     <string name="logs_severity_warning">Warning</string>
     <string name="logs_severity_error">Error</string>
     <string name="logs_severity_crash">Crash</string>
-    <string name="logs_expand">Show details</string>
-    <string name="logs_collapse">Hide details</string>
+    <string name="logs_show_more">Show more</string>
+    <string name="logs_show_trace">Show stack trace</string>
+    <string name="logs_show_less">Show less</string>
     <string name="logs_copy_entry">Copy entry</string>
     <string name="logs_jump_to_latest">Jump to latest</string>
     <string name="logs_empty_title">No logs yet</string>

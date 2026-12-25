@@ -41,13 +41,35 @@ class LogRow(val id: Long, val entry: LogEntry) {
 
     /** What a collapsed row shows of the stack trace: its first line names the exception. */
     val traceSummary: String? = entry.throwable?.lineSequence()?.firstOrNull { it.isNotBlank() }
+
+    /** The message, cut only if it would fill the screen. */
+    val preview: String = entry.message.let { message ->
+        var end = minOf(message.length, MAX_PREVIEW_CHARS)
+        var line = -1
+        repeat(MAX_PREVIEW_LINES) { if (line < end) line = message.indexOf('\n', line + 1).let { at -> if (at < 0) end else at } }
+        end = minOf(end, line)
+        if (end == message.length) message else message.take(end).trimEnd() + "…"
+    }
+
+    /** Whether there is more to show than [preview] and [traceSummary]. */
+    val isShortened: Boolean = preview != entry.message || entry.throwable?.trim().orEmpty() != traceSummary?.trim().orEmpty()
+
+    private companion object {
+        const val MAX_PREVIEW_CHARS = 600
+        const val MAX_PREVIEW_LINES = 8
+    }
 }
 
 enum class LogLevelFilter(val minimum: Severity, val labelResource: StringResource) {
     All(Severity.Verbose, Res.string.logs_level_all),
     Info(Severity.Info, Res.string.logs_level_info),
     Warnings(Severity.Warn, Res.string.logs_level_warnings),
-    Errors(Severity.Error, Res.string.logs_level_errors),
+    Errors(Severity.Error, Res.string.logs_level_errors);
+
+    companion object {
+        /** What the viewer opens with: debug lines bury what matters. */
+        val Default = Info
+    }
 }
 
 /** @property timelineOnly keeps what the app noted on purpose (screens, playback, errors) and hides ordinary log lines. */

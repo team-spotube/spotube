@@ -64,6 +64,8 @@ import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.share.ExportFolder
 import org.spotube.spotube.core.share.ShareFileResult
 import org.spotube.spotube.core.share.ShareService
+import org.spotube.spotube.getPlatform
+import org.spotube.spotube.isMobile
 import org.spotube.spotube.modules.diagnostics.report.IssueReportController
 import org.spotube.spotube.modules.diagnostics.report.ReportTarget
 import spotube.composeapp.generated.resources.Res
@@ -98,6 +100,8 @@ data class LogViewerUiState(
     val isFollowing: Boolean = true,
     val exporting: LogExport? = null,
     val isConfirmingClear: Boolean = false,
+    /** Desktops have no share sheet; saving does the same there. */
+    val canShare: Boolean = false,
 ) {
     val canExport: Boolean get() = selected != null && exporting == null
     val showJumpToLatest: Boolean get() = !isFollowing && rows.isNotEmpty()
@@ -114,6 +118,7 @@ class LogViewerViewModel(
     private val exportFolder: ExportFolder,
     private val issueReportController: IssueReportController,
     private val computation: CoroutineDispatcher = Dispatchers.Default,
+    private val canShare: Boolean = getPlatform().isMobile(),
 ) : ViewModel() {
     private val logger = Logger.withTag("LogViewer")
 
@@ -131,7 +136,7 @@ class LogViewerViewModel(
 
     private val sessions = MutableStateFlow<List<LogSession>?>(null)
     private val selection = MutableStateFlow<Selection?>(null)
-    private val filter = MutableStateFlow(LogFilter())
+    private val filter = MutableStateFlow(LogFilter(level = LogLevelFilter.Default))
     private val view = MutableStateFlow(ViewState())
 
     private var sessionToSave: String? = null
@@ -186,7 +191,8 @@ class LogViewerViewModel(
             expandedIds = view.expandedIds,
             isFollowing = view.isFollowing,
             exporting = view.exporting,
-            isConfirmingClear = view.isConfirmingClear)
+            isConfirmingClear = view.isConfirmingClear,
+            canShare = canShare)
     }
         .flowOn(computation)
         // Restarting would read the log again and lose the scroll position. The ViewModel ends with the screen.
