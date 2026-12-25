@@ -574,10 +574,6 @@
     <string name="home_title_browse">瀏覽</string>
 
     <!-- Lyrics -->
-    <string name="lyrics_mode_synced">同步</string>
-    <string name="lyrics_mode_plain">純文字</string>
-    <string name="lyrics_no_synced">沒有可用的同步歌詞</string>
-    <string name="lyrics_no_plain">沒有可用的純文字歌詞</string>
 
     <!-- Settings: audio format/quality labels -->
     <string name="settings_audio_format_label">%1$s（%2$s）</string>
@@ -917,4 +913,663 @@
     <string name="media_browser_featured">精選</string>
     <string name="media_browser_saved_tracks">已儲存的曲目</string>
     <string name="media_browser_top_tracks">熱門曲目</string>
+
+    <!-- Complete zh-TW translation -->
+    <plurals name="queue_track_count">
+        <item quantity="other">%1$d 首曲目</item>
+    </plurals>
+    <string name="queue_track_count_lazy">%1$d / %2$d 首曲目</string>
+    <string name="queue_track_count_lazy_more">%1$d+ 首曲目</string>
+    <string name="queue_track_count_filtered">%1$d / %2$d</string>
+    <string name="queue_save_as_playlist">將待播清單儲存為播放清單</string>
+    <string name="queue_play_now">立即播放</string>
+    <string name="queue_play_next">下一首播放</string>
+    <string name="queue_go_to_artist">前往藝人頁面</string>
+    <string name="library_playlists_empty_local">尚無本機播放清單</string>
+    <string name="library_albums_empty_local">尚無本機專輯</string>
+    <string name="library_artists_empty_local">尚無本機藝人</string>
+    <string name="library_filter_source_content_description">依來源篩選</string>
+    <string name="library_filter_source_all">全部</string>
+    <string name="library_filter_source_online">線上</string>
+    <string name="library_filter_source_local">本機</string>
+    <string name="library_online_hint_playlists">登入你的音樂帳號，即可查看線上的播放清單。</string>
+    <string name="library_online_hint_albums">登入你的音樂帳號，即可查看線上的專輯。</string>
+    <string name="library_online_hint_artists">登入你的音樂帳號，即可查看線上的藝人。</string>
+    <string name="library_local_empty_folders_description">加入存放音樂的資料夾，即可直接在這裡播放，不需要外掛程式。</string>
+    <string name="library_local_add_folder">加入資料夾</string>
+    <string name="library_browser_locations">音樂位置</string>
+    <string name="library_browser_home">主目錄</string>
+    <string name="library_browser_device_storage">裝置儲存空間</string>
+    <string name="library_browser_external_storage">外部儲存空間</string>
+    <string name="library_browser_private_data">應用程式資料中的下載項目</string>
+    <string name="library_browser_private_cache">應用程式快取中的下載項目</string>
+    <string name="library_browser_up">回到上一層資料夾</string>
+    <string name="library_browser_permission">允許存取音訊，即可查看共用的音樂。你仍可瀏覽私人下載項目。</string>
+    <string name="library_browser_empty">這裡沒有資料夾或可播放的音樂。</string>
+    <string name="library_browser_edit">編輯中繼資料</string>
+    <string name="library_browser_details">檔案詳細資料</string>
+    <string name="library_browser_file_name">檔案名稱</string>
+    <string name="library_browser_path">路徑</string>
+    <string name="library_browser_format">格式</string>
+    <string name="library_browser_size">大小</string>
+    <string name="library_browser_size_bytes">%1$d 位元組</string>
+    <string name="library_browser_modified">上次修改</string>
+    <string name="library_browser_access">Spotube 的檔案存取權限</string>
+    <string name="library_browser_access_summary">讀取：%1$s • 寫入：%2$s • 刪除：%3$s</string>
+    <string name="library_browser_access_allowed">已允許</string>
+    <string name="library_browser_access_denied">已拒絕</string>
+    <string name="library_browser_details_failed">無法讀取這首曲目的詳細資料。</string>
+    <string name="library_browser_cover">曲目封面</string>
+    <string name="library_browser_cover_add">加入封面</string>
+    <string name="library_browser_cover_change">更換封面</string>
+    <string name="library_browser_cover_failed">無法讀取封面。請選擇小於 20 MB 的圖片。</string>
+    <string name="library_browser_copy">複製曲目</string>
+    <string name="library_browser_move">移動曲目</string>
+    <string name="library_browser_delete">刪除曲目</string>
+    <string name="library_browser_delete_confirm">要從儲存空間永久刪除「%1$s」嗎？</string>
+    <plurals name="library_browser_delete_many_confirm">
+        <item quantity="other">要從儲存空間永久刪除 %1$d 首曲目嗎？</item>
+    </plurals>
+    <string name="library_browser_select">選取曲目</string>
+    <string name="library_browser_select_tracks">選取曲目</string>
+    <string name="library_browser_deselect">取消選取曲目</string>
+    <string name="library_browser_select_all">選取所有可見的曲目</string>
+    <string name="library_browser_clear_selection">清除選取項目</string>
+    <string name="library_browser_copy_selected">複製選取的曲目</string>
+    <string name="library_browser_move_selected">移動選取的曲目</string>
+    <string name="library_browser_delete_selected">刪除選取的曲目</string>
+    <plurals name="library_browser_selected_count">
+        <item quantity="other">已選取 %1$d 首曲目</item>
+    </plurals>
+    <plurals name="library_browser_copying_count">
+        <item quantity="other">正在複製 %1$d 首曲目</item>
+    </plurals>
+    <plurals name="library_browser_moving_count">
+        <item quantity="other">正在移動 %1$d 首曲目</item>
+    </plurals>
+    <string name="library_browser_batch_report">已完成 %1$d 個 • 已略過 %2$d 個（名稱已存在）• 失敗 %3$d 個</string>
+    <string name="library_browser_add_location">加入音樂位置</string>
+    <string name="library_browser_new_folder">新增資料夾</string>
+    <string name="library_browser_folder_name">資料夾名稱</string>
+    <string name="library_browser_create_folder">建立資料夾</string>
+    <string name="library_browser_folder_name_invalid">請輸入有效的資料夾名稱，不要包含斜線或其他保留字元。</string>
+    <string name="library_browser_create_folder_failed">無法建立資料夾。請確認 Spotube 可以寫入這個位置。</string>
+    <string name="library_browser_folder_exists">這裡已有同名的項目。</string>
+    <string name="library_browser_folder_created">已建立資料夾。</string>
+    <string name="library_browser_folder_created_hidden">已建立資料夾。空資料夾只會在選擇複製或移動目的地時顯示。</string>
+    <string name="library_browser_artists">藝人（以分號分隔）</string>
+    <string name="library_browser_actions">%1$s 的曲目動作</string>
+    <string name="library_browser_move_to">移動「%1$s」：請開啟目的地資料夾。</string>
+    <string name="library_browser_copy_to">複製「%1$s」：請開啟目的地資料夾。</string>
+    <string name="library_browser_paste">貼到這裡</string>
+    <string name="library_browser_open_failed">無法開啟這個資料夾。</string>
+    <string name="library_browser_edit_failed">無法讀取這首曲目的中繼資料。</string>
+    <string name="library_browser_add_failed">無法加入這個資料夾。請確認 Spotube 有存取權限。</string>
+    <string name="library_browser_already_available">這個資料夾已可在瀏覽器中使用。</string>
+    <string name="library_browser_folder_added">已加入資料夾。</string>
+    <string name="library_browser_transfer_failed">無法完成傳輸。請確認資料夾存取權限和可用空間。</string>
+    <string name="library_browser_file_exists">這裡已有同名的檔案，未覆寫任何內容。</string>
+    <string name="library_browser_moved">已移動曲目。</string>
+    <string name="library_browser_copied">已複製曲目。</string>
+    <string name="library_browser_delete_failed">無法刪除曲目。請確認 Spotube 有寫入權限。</string>
+    <string name="library_browser_deleted">已刪除曲目。</string>
+    <string name="library_browser_invalid_tags">請輸入標題。曲目編號和光碟編號必須是正整數或留空。</string>
+    <string name="library_browser_save_failed">無法將中繼資料儲存到這個檔案。你的編輯內容仍保留在這裡。</string>
+    <string name="library_browser_unsupported_embedded_tags">Spotube 可以播放這個檔案，但無法將中繼資料寫入這種格式。檔案未做任何變更。</string>
+    <string name="library_browser_write_access_not_granted">未授予寫入權限。你的編輯內容仍保留在這裡；請點選儲存再試一次。</string>
+    <string name="library_browser_wrong_write_file">請選取同一首曲目以授予寫入權限。未變更任何檔案。</string>
+    <string name="library_browser_tags_saved">已儲存中繼資料。</string>
+    <string name="local_playlist_empty">這個播放清單尚無曲目。</string>
+    <string name="local_playlist_empty_hint">從裝置的本機音樂庫加入一些曲目。</string>
+    <string name="local_playlist_not_found">這個播放清單已不存在。</string>
+    <string name="local_playlist_add_tracks_title">加入本機曲目</string>
+    <string name="local_playlist_add_tracks_search_placeholder">搜尋本機曲目…</string>
+    <string name="local_playlist_add_tracks_empty">找不到本機曲目</string>
+    <string name="local_playlist_add_tracks_selected_count">已選取 %1$d 首</string>
+    <string name="local_playlist_remove_track">從這個播放清單移除</string>
+    <string name="local_playlist_delete">刪除播放清單</string>
+    <string name="local_playlist_delete_title">要刪除播放清單嗎？</string>
+    <string name="local_playlist_delete_message">「%1$s」將從這台裝置移除，且無法復原。</string>
+    <string name="local_playlist_picker_title">加入本機播放清單</string>
+    <string name="local_playlist_picker_empty">尚無本機播放清單。請在播放清單分頁建立一個。</string>
+    <string name="playlist_transfer_export_action">匯出播放清單</string>
+    <string name="playlist_transfer_import_action">匯入播放清單</string>
+    <string name="playlist_transfer_export_title">匯出播放清單</string>
+    <string name="playlist_transfer_export_description">選擇標準格式來儲存「%1$s」。</string>
+    <string name="playlist_transfer_export_success">已匯出播放清單</string>
+    <string name="playlist_transfer_export_failed">匯出播放清單失敗</string>
+    <string name="playlist_transfer_format_m3u8">M3U8（延伸 M3U）</string>
+    <string name="playlist_transfer_format_m3u8_desc">本機音樂播放器的標準格式（VLC、foobar2000、Poweramp、Navidrome）</string>
+    <string name="playlist_transfer_format_jspf">JSPF（Xiph.org JSON）</string>
+    <string name="playlist_transfer_format_jspf_desc">包含豐富中繼資料、ISRC 和 URI 的開放標準（相容於 ListenBrainz）</string>
+    <string name="playlist_transfer_format_csv">CSV（試算表／Exportify）</string>
+    <string name="playlist_transfer_format_csv_desc">相容於 Exportify、Soundiiz、TuneMyMusic 和試算表</string>
+    <string name="playlist_transfer_import_title">匯入播放清單</string>
+    <string name="playlist_transfer_import_summary">偵測到 %1$d 首曲目（%2$s）</string>
+    <string name="playlist_transfer_import_confirm">匯入</string>
+    <string name="playlist_transfer_import_importing">正在匯入曲目…</string>
+    <string name="playlist_transfer_import_result">已匯入「%1$s」（%3$d 首曲目中有 %2$d 首相符）</string>
+    <string name="playlist_transfer_import_empty">在選取的檔案中找不到曲目</string>
+    <string name="playlist_transfer_import_failed">匯入播放清單失敗</string>
+    <string name="playlist_transfer_default_name">匯入的播放清單</string>
+    <string name="playlist_transfer_file_too_large">選取的檔案太大，無法匯入</string>
+    <string name="playlist_transfer_bulk_export_action">匯出播放清單</string>
+    <string name="playlist_transfer_bulk_export_title">批次匯出播放清單</string>
+    <string name="playlist_transfer_bulk_export_choose_folder">選擇資料夾並匯出（%1$d 個）</string>
+    <string name="playlist_transfer_bulk_export_exporting">正在匯出第 %1$d / %2$d 個…</string>
+    <string name="playlist_transfer_bulk_export_result">已匯出 %2$d 個播放清單中的 %1$d 個</string>
+    <string name="playlist_transfer_bulk_export_select_all">全選</string>
+    <string name="playlist_transfer_bulk_export_deselect_all">取消全選</string>
+    <string name="playlist_transfer_bulk_export_format_label">格式</string>
+    <string name="playlist_transfer_bulk_import_title">批次匯入播放清單</string>
+    <string name="playlist_transfer_bulk_import_summary">%1$d 個播放清單（共 %2$d 首曲目）</string>
+    <string name="playlist_transfer_bulk_import_importing">正在匯入第 %1$d / %2$d 個…</string>
+    <string name="playlist_transfer_bulk_import_result">已匯入 %1$d 個播放清單（%3$d 首曲目中有 %2$d 首相符）</string>
+    <string name="library_browser_added_to_playlist">已加入本機播放清單</string>
+    <string name="library_browser_add_to_playlist_selected">將選取項目加入播放清單</string>
+    <string name="local_album_not_found">這張專輯已不在你的本機音樂庫中。</string>
+    <string name="local_artist_not_found">這位藝人已不在你的本機音樂庫中。</string>
+    <string name="local_album_subtitle">%1$s • %2$s</string>
+    <string name="downloads_saved_to">已儲存至 %1$s</string>
+    <string name="settings_section_developers">開發人員</string>
+    <string name="settings_logs_subtitle">查看應用程式記錄的內容，或分享記錄以取得協助</string>
+    <string name="settings_report_problem_subtitle">描述發生的問題，並在 GitHub 開啟議題</string>
+    <string name="settings_themes_title">主題</string>
+    <string name="settings_themes_install">安裝主題</string>
+    <string name="settings_theme_details">詳細資料</string>
+    <string name="settings_themes_check_updates">檢查更新</string>
+    <string name="settings_themes_checking_updates">檢查中…</string>
+    <string name="settings_themes_up_to_date">已是最新版本</string>
+    <string name="settings_themes_update_check_failed">檢查失敗</string>
+    <string name="settings_theme_update_available">更新至 %1$s</string>
+    <string name="settings_themes_discover_title">在 GitHub 探索</string>
+    <string name="settings_themes_discover_loading">載入中…</string>
+    <string name="settings_themes_discover_failed">無法載入主題</string>
+    <string name="settings_themes_discover_rate_limited">GitHub 目前正在限制要求。請稍候幾分鐘再試。</string>
+    <string name="settings_themes_discover_retry">重試</string>
+    <string name="settings_themes_discover_empty">找不到主題</string>
+    <string name="settings_themes_discover_load_more">載入更多</string>
+    <string name="settings_theme_stars">%1$d ★</string>
+    <string name="settings_theme_releases_loading">正在載入版本…</string>
+    <string name="settings_theme_releases_failed">無法載入版本。</string>
+    <string name="settings_theme_releases_none">這些版本都沒有 .zip 主題套件。</string>
+    <string name="settings_theme_release_prerelease">預先發行版</string>
+    <string name="settings_theme_downloading">下載中…</string>
+    <string name="settings_theme_download_failed">無法下載該檔案。</string>
+    <string name="settings_theme_millennium_name">Millennium</string>
+    <string name="settings_theme_accent_label">強調色</string>
+    <string name="settings_theme_builtin_description">內建的 Millennium 外觀：光澤果凍按鈕和珍珠般的表面。</string>
+    <string name="settings_theme_modern_name">Modern</string>
+    <string name="settings_theme_modern_description">受 shadcn/ui 啟發的中性、扁平、簡約外觀：純色表面、細邊框，沒有光澤。</string>
+    <string name="settings_theme_customize">自訂</string>
+    <string name="settings_theme_customize_reset">重設為預設值</string>
+    <string name="settings_theme_customize_unselected">選取這個主題即可查看你的變更。無論如何，變更都會為它儲存。</string>
+    <string name="settings_theme_color_hint">十六進位顏色，例如 #3B82F6</string>
+    <string name="settings_theme_selected">已選取</string>
+    <string name="settings_theme_select">選取</string>
+    <string name="settings_theme_by_author">作者：%1$s</string>
+    <string name="settings_theme_version">v%1$s</string>
+    <string name="settings_theme_remove">移除主題</string>
+    <string name="settings_theme_close">關閉</string>
+    <string name="settings_theme_link_repository">儲存庫</string>
+    <string name="settings_theme_link_report">回報問題</string>
+    <string name="settings_theme_link_homepage">首頁</string>
+    <string name="settings_theme_link_contact">聯絡作者</string>
+    <string name="settings_theme_license">授權條款</string>
+    <string name="settings_theme_license_show">顯示授權條款文字</string>
+    <string name="settings_theme_license_hide">隱藏授權條款文字</string>
+    <string name="settings_theme_contents">套件內容</string>
+    <string name="settings_theme_contents_value">%1$d 種字型 · %2$d 個圖示</string>
+    <string name="settings_theme_warnings">主題警告</string>
+    <string name="settings_theme_install_title">要安裝「%1$s」嗎？</string>
+    <string name="settings_theme_update_title">要更新「%1$s」嗎？</string>
+    <string name="settings_theme_replace_title">要取代「%1$s」嗎？</string>
+    <string name="settings_theme_update_message">已安裝舊版本（%1$s）。要更新至 %2$s 嗎？</string>
+    <string name="settings_theme_replace_same_version">版本 %1$s 已安裝。要以這個副本取代已安裝的主題嗎？</string>
+    <string name="settings_theme_replace_downgrade">已安裝的版本 %1$s 比這個版本（%2$s）新。仍要取代嗎？</string>
+    <string name="settings_theme_replace_invalid_incoming">這個主題使用無效的語意化版本（%1$s），無法與已安裝的版本比較。仍要取代嗎？</string>
+    <string name="settings_theme_replace_invalid_installed">已安裝的版本（%1$s）無法以語意化版本方式比較。要以 %2$s 取代嗎？</string>
+    <string name="settings_theme_install_size">%1$d KB</string>
+    <string name="settings_theme_install_warning">字型和圖片會由系統程式庫解碼，因此只安裝你信任的人提供的主題。</string>
+    <string name="settings_theme_install_confirm">安裝</string>
+    <string name="settings_theme_install_update">更新</string>
+    <string name="settings_theme_install_replace">取代</string>
+    <string name="settings_custom_theme_import_failed">該檔案不是有效的 Spotube 主題。</string>
+    <string name="settings_custom_theme_error_unreadable">無法讀取該檔案。</string>
+    <string name="settings_custom_theme_error_too_large">該主題超過允許的大小。</string>
+    <string name="settings_custom_theme_error_corrupt">該封存檔已損壞，或使用不支援的格式。</string>
+    <string name="settings_custom_theme_error_unsafe">該封存檔包含不安全的檔案路徑，已遭拒絕。</string>
+    <string name="settings_custom_theme_error_disallowed">該封存檔包含主題不得包含的檔案。只允許 theme.json、標誌、.ttf/.otf 字型和 .png 圖片（以及 LICENSE）。</string>
+    <string name="settings_custom_theme_error_font">其中一種字型不是有效的 TrueType/OpenType 檔案。</string>
+    <string name="settings_custom_theme_error_image">其中一張圖片不是有效的 PNG（最大 512 x 512）。</string>
+    <string name="settings_custom_theme_error_metadata">主題必須在 theme.json 中宣告名稱、版本和作者（缺少：%1$s）。</string>
+    <string name="settings_download_folder_default_path">目前的資料夾：%1$s（預設）</string>
+    <string name="settings_download_folder_private_path">目前的資料夾：%1$s（私人應用程式儲存空間）</string>
+    <string name="settings_download_storage_title">下載位置</string>
+    <string name="settings_download_storage_public">公開</string>
+    <string name="settings_download_storage_app_data">應用程式資料</string>
+    <string name="settings_download_storage_app_cache">應用程式快取</string>
+    <string name="settings_download_storage_current_public">目前：公開資料夾</string>
+    <string name="settings_download_storage_current_app_data">目前：私人應用程式資料</string>
+    <string name="settings_download_storage_current_app_cache">目前：私人應用程式快取（可能會被清除）</string>
+    <string name="settings_equalizer_subtitle_off">關閉</string>
+    <string name="settings_crossfade_title">交叉淡化</string>
+    <string name="settings_crossfade_subtitle">將每首曲目的結尾與下一首混合</string>
+    <string name="settings_crossfade_off">關閉</string>
+    <string name="settings_crossfade_seconds">%1$d 秒</string>
+    <string name="settings_smart_transitions_title">智慧轉換</string>
+    <string name="settings_smart_transitions_subtitle">略過曲目之間的靜音、跟隨曲目本身的淡出，並無間隔地播放專輯</string>
+    <string name="settings_loudness_normalization_title">響度正規化</string>
+    <string name="settings_loudness_normalization_subtitle">以相近的音量播放每首曲目：%1$s</string>
+    <string name="settings_loudness_normalization_off">關閉</string>
+    <string name="settings_loudness_normalization_quiet">安靜（−23 LUFS）</string>
+    <string name="settings_loudness_normalization_normal">一般（−14 LUFS）</string>
+    <string name="settings_loudness_normalization_loud">大聲（−11 LUFS）</string>
+    <string name="settings_equalizer_subtitle_on">開啟 · %1$s</string>
+    <string name="plugin_defaults_title">使用中</string>
+    <string name="plugin_selection_none">無</string>
+    <string name="plugin_ability_metadata_caption">歌曲、專輯、藝人和搜尋</string>
+    <string name="plugin_ability_audio_caption">播放音樂</string>
+    <string name="plugin_ability_lyrics_caption">同步歌詞</string>
+    <string name="plugin_ability_scrobble_caption">記錄你收聽的內容</string>
+    <string name="plugin_installed_title">已安裝</string>
+    <string name="plugin_action_details">外掛程式詳細資料</string>
+    <string name="plugin_action_support">支援</string>
+    <string name="plugin_action_more">更多選項</string>
+    <string name="no_metadata_plugin_title">未選取中繼資料外掛程式</string>
+    <string name="no_metadata_plugin_description_install">Spotube 需要中繼資料外掛程式才能瀏覽、搜尋和顯示你的音樂。安裝一個即可開始。</string>
+    <string name="no_metadata_plugin_description_select">你已安裝外掛程式，但沒有一個被設為中繼資料來源。請選擇一個即可開始瀏覽。</string>
+    <string name="no_metadata_plugin_step_discover">探索中繼資料外掛程式</string>
+    <string name="no_metadata_plugin_step_install">檢視其權限並安裝</string>
+    <string name="no_metadata_plugin_step_select">將它選為你的中繼資料來源</string>
+    <string name="no_metadata_plugin_action_install">安裝外掛程式</string>
+    <string name="no_metadata_plugin_action_select">選擇外掛程式</string>
+    <string name="no_metadata_plugin_action_local">播放本機音樂</string>
+    <string name="no_metadata_plugin_local_hint">你的本機曲目和下載項目不需要外掛程式也能使用。</string>
+    <string name="plugin_tutorial_step_counter">第 %1$d / %2$d 步</string>
+    <string name="plugin_tutorial_skip">略過</string>
+    <string name="plugin_tutorial_next">下一步</string>
+    <string name="plugin_tutorial_done">知道了</string>
+    <string name="plugin_tutorial_open_plugins_title">設定你的音樂外掛程式</string>
+    <string name="plugin_tutorial_open_plugins_body">Spotube 使用外掛程式提供音樂目錄和音訊播放功能。點選這裡開啟外掛程式頁面。</string>
+    <string name="plugin_tutorial_open_plugins_action">開啟外掛程式</string>
+    <string name="plugin_tutorial_discover_title">安裝目錄外掛程式</string>
+    <string name="plugin_tutorial_discover_body">點選這個外掛程式上的「安裝」即可瀏覽歌曲、專輯和播放清單，或點選上方的「安裝」，透過連結或 .smplug 檔案加入。</string>
+    <string name="plugin_tutorial_select_title">選擇你的中繼資料外掛程式</string>
+    <string name="plugin_tutorial_select_body">在這裡選取你已安裝的中繼資料外掛程式，即可瀏覽音樂。如果它使用帳號，你可以在它旁邊登入。</string>
+    <string name="plugin_install_sheet_subtitle">透過連結或裝置上的檔案加入外掛程式。</string>
+    <string name="plugin_install_file_hint">從裝置選擇 .smplug 檔案</string>
+    <string name="plugin_install_file_picker_error">無法開啟檔案選擇器</string>
+    <string name="plugin_install_or">或</string>
+    <string name="plugin_info_dialog_title">外掛程式詳細資料</string>
+    <string name="plugin_action_configure">設定外掛程式</string>
+    <string name="plugin_permissions_capability_newpipe_title">NewPipe</string>
+    <string name="plugin_permissions_capability_newpipe_desc">透過 NewPipe 搜尋 YouTube 並取得影片和音訊串流</string>
+    <string name="plugin_permissions_cookie_domains_title">可以讀取以下來源的 Cookie</string>
+    <string name="plugin_permissions_cookie_domains_none">無法存取 Cookie</string>
+    <string name="plugin_permissions_cookie_domain_subdomains">%1$s 的任何子網域</string>
+    <string name="plugin_permissions_new_badge">新增</string>
+    <string name="plugin_permissions_update_adds">這次更新要求的權限是已安裝版本所沒有的。更新前請先檢視。</string>
+    <string name="jam_name_format">%1$s %2$s</string>
+    <string-array name="jam_name_adjectives">
+        <item>勇敢的</item>
+        <item>明亮的</item>
+        <item>冷靜的</item>
+        <item>開朗的</item>
+        <item>悠閒的</item>
+        <item>聰明的</item>
+        <item>宇宙的</item>
+        <item>舒適的</item>
+        <item>好奇的</item>
+        <item>俐落的</item>
+        <item>夢幻的</item>
+        <item>熱切的</item>
+        <item>電力的</item>
+        <item>時髦的</item>
+        <item>無畏的</item>
+        <item>冒泡的</item>
+        <item>蓬鬆的</item>
+        <item>時髦律動的</item>
+        <item>溫柔的</item>
+        <item>雀躍的</item>
+        <item>發光的</item>
+        <item>金色的</item>
+        <item>律動的</item>
+        <item>開心的</item>
+        <item>謙遜的</item>
+        <item>爵士的</item>
+        <item>歡樂的</item>
+        <item>跳躍的</item>
+        <item>善良的</item>
+        <item>活力的</item>
+        <item>幸運的</item>
+        <item>月亮的</item>
+        <item>柔和的</item>
+        <item>愉快的</item>
+        <item>強大的</item>
+        <item>薄霧的</item>
+        <item>靈巧的</item>
+        <item>精神抖擻的</item>
+        <item>勇敢堅定的</item>
+        <item>有禮的</item>
+        <item>快速的</item>
+        <item>安靜的</item>
+        <item>急速的</item>
+        <item>有節奏的</item>
+        <item>紅潤的</item>
+        <item>傻氣的</item>
+        <item>沉睡的</item>
+        <item>滑順的</item>
+        <item>俐落明快的</item>
+        <item>深情的</item>
+        <item>閃亮的</item>
+        <item>高速的</item>
+        <item>辛辣的</item>
+        <item>陽光的</item>
+        <item>迅捷的</item>
+        <item>整潔的</item>
+        <item>小小的</item>
+        <item>鮮明的</item>
+        <item>波浪的</item>
+        <item>吹口哨的</item>
+        <item>機智的</item>
+        <item>滑稽的</item>
+        <item>熱情的</item>
+        <item>輕快的</item>
+    </string-array>
+    <string-array name="jam_name_animals">
+        <item>羊駝</item>
+        <item>獾</item>
+        <item>海狸</item>
+        <item>野牛</item>
+        <item>兔子</item>
+        <item>水豚</item>
+        <item>獵豹</item>
+        <item>花栗鼠</item>
+        <item>眼鏡蛇</item>
+        <item>柯基</item>
+        <item>郊狼</item>
+        <item>鶴</item>
+        <item>澳洲野犬</item>
+        <item>海豚</item>
+        <item>小鴨</item>
+        <item>老鷹</item>
+        <item>獵鷹</item>
+        <item>雪貂</item>
+        <item>雀鳥</item>
+        <item>紅鶴</item>
+        <item>狐狸</item>
+        <item>瞪羚</item>
+        <item>壁虎</item>
+        <item>長頸鹿</item>
+        <item>刺蝟</item>
+        <item>蒼鷺</item>
+        <item>河馬</item>
+        <item>朱鷺</item>
+        <item>美洲豹</item>
+        <item>無尾熊</item>
+        <item>狐猴</item>
+        <item>大羊駝</item>
+        <item>猞猁</item>
+        <item>喜鵲</item>
+        <item>海牛</item>
+        <item>土撥鼠</item>
+        <item>狐獴</item>
+        <item>貓鼬</item>
+        <item>駝鹿</item>
+        <item>獨角鯨</item>
+        <item>虎貓</item>
+        <item>章魚</item>
+        <item>虎鯨</item>
+        <item>水獺</item>
+        <item>貓頭鷹</item>
+        <item>熊貓</item>
+        <item>穿山甲</item>
+        <item>鸚鵡</item>
+        <item>鵜鶘</item>
+        <item>企鵝</item>
+        <item>海鸚</item>
+        <item>短尾矮袋鼠</item>
+        <item>浣熊</item>
+        <item>渡鴉</item>
+        <item>知更鳥</item>
+        <item>海豹</item>
+        <item>樹懶</item>
+        <item>麻雀</item>
+        <item>松鼠</item>
+        <item>貘</item>
+        <item>老虎</item>
+        <item>巨嘴鳥</item>
+        <item>海象</item>
+        <item>袋熊</item>
+    </string-array>
+    <string name="player_equalizer">等化器</string>
+    <string name="player_equalizer_per_output">每個輸出使用個別設定</string>
+    <string name="player_equalizer_per_output_description">耳機、喇叭和藍牙裝置會各自記住自己的曲線。</string>
+    <string name="player_equalizer_per_output_editing">正在編輯 %1$s 的曲線</string>
+    <string name="player_equalizer_description">只調整這台裝置的聲音。遠端裝置和 Jam 訪客會使用自己的等化器。</string>
+    <string name="player_equalizer_enable">啟用等化器</string>
+    <string name="player_equalizer_preset_value">預設：%1$s</string>
+    <string name="player_equalizer_preamp">前級放大</string>
+    <string name="player_equalizer_preamp_short">前級</string>
+    <string name="player_equalizer_reset">重設</string>
+    <string name="player_equalizer_gain_db">%1$s dB</string>
+    <string name="player_equalizer_frequency_hz">%1$s Hz</string>
+    <string name="player_equalizer_frequency_khz">%1$s kHz</string>
+    <string name="player_equalizer_frequency_khz_short">%1$sk</string>
+    <string name="player_equalizer_band_label">%1$s 頻段</string>
+    <string name="player_equalizer_preset_custom">自訂</string>
+    <string name="player_equalizer_save_preset">儲存預設</string>
+    <string name="player_equalizer_delete_preset">刪除「%1$s」</string>
+    <string name="player_equalizer_preset_name">預設名稱</string>
+    <string name="player_equalizer_preset_name_placeholder">我的預設</string>
+    <string name="player_equalizer_save">儲存</string>
+    <string name="player_equalizer_preset_flat">平坦</string>
+    <string name="player_equalizer_preset_bass_boost">低音增強</string>
+    <string name="player_equalizer_preset_bass_reducer">低音減弱</string>
+    <string name="player_equalizer_preset_treble_boost">高音增強</string>
+    <string name="player_equalizer_preset_vocal">人聲</string>
+    <string name="player_equalizer_preset_rock">搖滾</string>
+    <string name="player_equalizer_preset_pop">流行</string>
+    <string name="player_equalizer_preset_jazz">爵士</string>
+    <string name="player_equalizer_preset_classical">古典</string>
+    <string name="player_equalizer_preset_electronic">電子</string>
+    <string name="player_equalizer_preset_hip_hop">嘻哈</string>
+    <string name="player_equalizer_preset_acoustic">原聲</string>
+    <string name="theme_update_dialog_title">%1$s %2$s 已可使用</string>
+    <string name="theme_update_dialog_current_version">目前已安裝：%1$s</string>
+    <string name="theme_update_dialog_no_notes">請查看主題的 GitHub 頁面，了解更新內容。</string>
+    <string name="devices_error_connection_denied">另一台裝置拒絕了要求，或已關閉遠端控制。</string>
+    <string name="devices_section_connected">已連線</string>
+    <string name="devices_section_available">可用的裝置</string>
+    <string name="devices_section_this_device">這台裝置</string>
+    <string name="devices_status_connected">已連線</string>
+    <string name="devices_open_remote">開啟遠端控制</string>
+    <string name="devices_search_again">再次搜尋</string>
+    <string name="devices_searching_more">仍在尋找更多裝置...</string>
+    <string name="devices_remote_playing_on">正在 %1$s 上播放</string>
+    <string name="devices_remote_connecting_hint">如果出現提示，請在另一台 Spotube 上允許這台裝置。</string>
+    <string name="devices_remote_disconnected_hint">你已不再控制另一台裝置。再次選取它即可重新連線。</string>
+    <string name="devices_remote_back_to_devices">返回裝置清單</string>
+    <string name="devices_remote_nothing_playing">沒有正在播放的內容</string>
+    <string name="devices_remote_nothing_playing_hint">在另一台裝置上開始播放，或從它的待播清單選擇曲目。</string>
+    <string name="common_no_results">沒有結果</string>
+    <string name="lyrics_no_lyrics">沒有可用的歌詞</string>
+    <string name="lyrics_options">歌詞選項</string>
+    <string name="lyrics_options_title">歌詞選項</string>
+    <string name="lyrics_jump_to_current">返回目前的歌詞行</string>
+    <string name="lyrics_credit_written_by">詞曲作者：%1$s</string>
+    <string name="lyrics_credit_provider">歌詞來源</string>
+    <string name="lyrics_credit_source_unknown">歌詞來源不明</string>
+    <string name="lyrics_option_size">文字大小</string>
+    <string name="lyrics_option_size_value">%1$d %</string>
+    <string name="lyrics_option_offset">時間偏移</string>
+    <string name="lyrics_option_offset_value">%1$d 毫秒</string>
+    <string name="lyrics_option_reset">重設</string>
+    <string name="lyrics_option_background">封面背景</string>
+    <string name="lyrics_option_background_desc">歌詞後方模糊且緩慢旋轉的封面圖片</string>
+    <string name="lyrics_option_glow">光暈</string>
+    <string name="lyrics_option_glow_desc">正在演唱的文字周圍有柔和光暈</string>
+    <string name="lyrics_option_letters">字母強調</string>
+    <string name="lyrics_option_letters_desc">長時間演唱的文字會逐個字母亮起</string>
+    <string name="lyrics_option_springs">彈性動態</string>
+    <string name="lyrics_option_springs_desc">文字在放大和穩定時會稍微彈跳</string>
+    <string name="lyrics_option_bg_vocals">背景人聲</string>
+    <string name="lyrics_option_bg_vocals_desc">在主歌詞行下方顯示背景人聲</string>
+    <string name="lyrics_option_dots">間奏圓點</string>
+    <string name="lyrics_option_dots_desc">器樂段落期間顯示三個圓點</string>
+    <string name="lyrics_option_center">置中歌詞行</string>
+    <string name="lyrics_option_center_desc">將歌詞置中，而不是靠左對齊</string>
+    <string name="lyrics_option_blur">模糊其他歌詞行</string>
+    <string name="lyrics_option_blur_desc">歌詞行距離正在演唱的行越遠，模糊程度越高</string>
+    <string name="lyrics_option_romanization">顯示羅馬拼音</string>
+    <string name="lyrics_option_romanization_desc">在附有羅馬拼音的歌詞下方顯示一行羅馬拼音</string>
+    <string name="common_open">開啟</string>
+    <string name="login_required_title">登入以繼續</string>
+    <string name="login_required_description">Spotube 的這個部分需要你登入音樂供應商。登入一次後，所有內容都會顯示在這裡。</string>
+    <string name="login_required_description_plugin">%1$s 需要你登入才能顯示這個內容。登入一次後，所有內容都會顯示在這裡。</string>
+    <string name="login_required_action">登入</string>
+    <string name="track_options_remove_from_playlist">從播放清單移除</string>
+    <string name="downloads_error_http">伺服器拒絕了下載（HTTP %1$d）</string>
+    <string name="downloads_error_range_ignored">伺服器傳送了不完整的下載。請再試一次。</string>
+    <string name="downloads_error_video_only">這首曲目只有影片可用，因此未下載</string>
+    <string name="player_audio_output_content_description">音訊輸出</string>
+    <string name="audio_output_automatic">自動</string>
+    <string name="audio_output_kind_speaker">喇叭</string>
+    <string name="audio_output_kind_wired">耳機</string>
+    <string name="audio_output_kind_bluetooth">藍牙</string>
+    <string name="audio_output_kind_usb">USB 音訊</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_airplay">AirPlay</string>
+    <string name="audio_output_kind_other">音訊裝置</string>
+    <string name="player_download_completed">已下載 %1$s</string>
+    <string name="player_download_in_progress">下載已在進行中</string>
+    <string name="player_track_details_copy_url">複製 URL</string>
+    <string name="alternative_track_search_placeholder">搜尋音訊來源…</string>
+    <string name="alternative_track_search_action">搜尋</string>
+    <string name="alternative_track_search_clear">清除搜尋</string>
+    <string name="playlist_remove_track_failed">無法從這個播放清單移除曲目</string>
+    <string name="library_playlist_form_source_label">儲存至</string>
+    <string name="library_playlist_form_source_online">線上帳號</string>
+    <string name="library_playlist_form_source_online_description">透過你已登入的音樂帳號建立。</string>
+    <string name="library_playlist_form_source_local">這台裝置</string>
+    <string name="library_playlist_form_source_local_description">與你的本機曲目一起留在這台裝置上。</string>
+    <string name="plugin_error_unsafe_archive">外掛程式封存檔不安全或太大，已遭拒絕（%1$s）。</string>
+    <string name="plugin_error_api_too_new">%1$s 需要外掛程式 API %2$s，但這個版本的 Spotube 只支援 %3$s。請更新 Spotube 以使用這個外掛程式。</string>
+    <string name="plugin_error_api_webview_outdated">%1$s 目標為外掛程式 API %2$s，該版本早於 WebView 外掛程式必須宣告要讀取哪些網站 Cookie 的規定。請安裝為外掛程式 API 0.1 或更新版本建置的版本。</string>
+    <string name="plugin_error_invalid_cookie_domains">%1$s 在 plugin.json 中宣告了無效的 cookieDomains：%2$s。請使用 example.com 這類主機名稱，或以 *.example.com 表示其子網域。不允許 *.co.uk 或 *.github.io 這類共用尾碼。</string>
+    <string name="plugin_error_suffix_list_unavailable">%1$s 要求存取 %2$s 每個子網域的 Cookie。Spotube 會使用 publicsuffix.org 的公開尾碼清單檢查，但該清單尚未下載。請連上網際網路後再試一次。</string>
+    <string name="plugin_error_update_identity_mismatch">這個更新封存檔是給 %2$s 的，不是 %1$s，已遭拒絕。</string>
+    <string name="plugin_error_update_not_installed">無法更新未安裝的外掛程式。</string>
+    <string name="plugin_update_install_failed">無法安裝更新：%1$s</string>
+    <string name="plugin_prompt_invalid_title">無法安裝外掛程式</string>
+    <string name="plugin_info_cookie_domains">Cookie 存取權限</string>
+    <string name="plugin_support_unavailable">這個外掛程式尚未分享任何支援方式。</string>
+    <string name="plugin_discover_repository_host">github.com</string>
+    <plurals name="connect_jam_hosting">
+        <item quantity="other">主持中 · %1$d 位聽眾</item>
+    </plurals>
+    <plurals name="connect_jam_joined">
+        <item quantity="other">在 Jam 中 · %1$d 位聽眾</item>
+    </plurals>
+    <string name="network_status_offline">你目前離線</string>
+    <string name="network_status_waiting_to_resume">離線 — 恢復連線後將繼續播放</string>
+    <string name="network_status_reconnecting">連線中斷 — 正在重新連線（%1$d/%2$d）…</string>
+    <string name="network_status_playback_interrupted">網路錯誤中斷了播放</string>
+    <string name="network_status_retry">重試</string>
+    <string name="network_status_dismiss">關閉</string>
+    <string name="crash_prompt_title">Spotube 上次發生當機</string>
+    <string name="crash_prompt_not_responding_title">Spotube 上次停止回應</string>
+    <string name="crash_prompt_message">很抱歉。你可以傳送報告協助修復。除非你選擇傳送，否則不會傳送任何內容。</string>
+    <string name="crash_prompt_dismiss">關閉</string>
+    <string name="crash_prompt_view">查看記錄</string>
+    <string name="crash_prompt_report">回報</string>
+    <string name="issue_report_title">回報問題</string>
+    <string name="issue_report_intro">請用你自己的話描述問題，如能使用英文更好。在離開你的裝置之前，你會看到所有將傳送的內容。</string>
+    <string name="issue_report_intro_crash">當機的詳細資料已包含在內。請告訴我們你當時在做什麼，如能使用英文更好。在離開你的裝置之前，你會看到所有將傳送的內容。</string>
+    <string name="issue_report_what_label">發生了什麼事？</string>
+    <string name="issue_report_what_placeholder">我點選播放後，應用程式就關閉了。</string>
+    <string name="issue_report_what_missing">請簡單寫幾句發生了什麼事。</string>
+    <string name="issue_report_expected_label">你原本預期會發生什麼事？</string>
+    <string name="issue_report_expected_placeholder">歌曲應該開始播放。</string>
+    <string name="issue_report_steps_label">我們要如何重現這個問題？</string>
+    <string name="issue_report_steps_placeholder">1. 開啟播放清單\n2. 點選第一首歌曲</string>
+    <string name="issue_report_title_label">標題</string>
+    <string name="issue_report_title_placeholder">留空即可使用你的描述</string>
+    <string name="issue_report_review">繼續</string>
+    <string name="issue_report_file_title">1. 儲存報告檔案</string>
+    <string name="issue_report_file_message">這個 zip 包含記錄、當機詳細資料和你的描述。Spotube 會嘗試從記錄和當機詳細資料中移除密碼、登入權杖和你的使用者名稱。</string>
+    <string name="issue_report_save_file">儲存檔案</string>
+    <string name="issue_report_share_file">分享</string>
+    <string name="issue_report_file_saved">已儲存報告檔案。現在請開啟 GitHub，並在那裡加入該檔案。</string>
+    <string name="issue_report_file_failed">無法建立報告檔案。請再試一次，或選擇其他資料夾。</string>
+    <string name="issue_report_github_title">2. 在 GitHub 完成</string>
+    <string name="issue_report_github_message">你的瀏覽器會開啟已填好的表單。你需要一個免費的 GitHub 帳號。檔案不會自動附加：請自行將它加入「Additional information」欄位，勾選第一個核取方塊，然後按下 Create。該議題將會公開。</string>
+    <string name="issue_report_open_github">開啟 GitHub</string>
+    <string name="issue_report_browser_opened">表單已在你的瀏覽器中開啟。別忘了加入報告檔案。</string>
+    <string name="issue_report_browser_failed">無法開啟瀏覽器。請複製連結並自行開啟。</string>
+    <string name="issue_report_copy_link">複製連結</string>
+    <string name="issue_report_existing_open">已有人回報：#%1$d</string>
+    <string name="issue_report_existing_closed">先前已回報並已關閉：#%1$d</string>
+    <string name="issue_report_existing_message">這看起來是同一個當機問題。將你的報告檔案以留言加入該議題，會比建立新議題更有幫助。</string>
+    <string name="issue_report_existing_open_action">開啟這個議題</string>
+    <string name="issue_report_create_anyway">仍要建立新的</string>
+    <string name="issue_report_preview_title">表單將包含的內容</string>
+    <string name="issue_report_preview_message">這是確切的文字。返回即可變更你的用詞。你也可以在 GitHub 上提交前編輯所有內容。</string>
+    <string name="issue_report_preview_shortened">部分文字因連結長度限制而縮短。報告檔案包含完整內容。</string>
+    <string name="issue_report_field_logs">記錄</string>
+    <string name="issue_report_field_os">作業系統</string>
+    <string name="issue_report_field_version">Spotube 版本</string>
+    <string name="issue_report_field_install_source">安裝來源</string>
+    <string name="issue_report_field_additional">其他資訊</string>
+    <string name="logs_title">記錄</string>
+    <string name="logs_action_report">回報問題</string>
+    <string name="logs_action_report_short">回報</string>
+    <string name="logs_action_share">分享</string>
+    <string name="logs_action_save">儲存為 zip</string>
+    <string name="logs_action_copy">複製記錄</string>
+    <string name="logs_action_clear">刪除記錄</string>
+    <string name="logs_action_more">更多選項</string>
+    <string name="logs_choose_session">選擇工作階段</string>
+    <string name="logs_session_current">目前的工作階段</string>
+    <string name="logs_session_crashed">已當機</string>
+    <string name="logs_session_unexpected">意外關閉</string>
+    <string name="logs_search_placeholder">搜尋記錄</string>
+    <string name="logs_filter_level">依層級篩選</string>
+    <string name="logs_filter_tag">依來源篩選</string>
+    <string name="logs_filters">篩選條件</string>
+    <string name="logs_clear_filters">清除篩選條件</string>
+    <string name="logs_level_all">所有層級</string>
+    <string name="logs_level_info">資訊和更高層級</string>
+    <string name="logs_level_warnings">警告和錯誤</string>
+    <string name="logs_level_errors">僅錯誤</string>
+    <string name="logs_tag_all">所有來源</string>
+    <string name="logs_tag_timeline">時間軸</string>
+    <string name="logs_tag_timeline_description">僅畫面、播放和其他事件</string>
+    <string name="logs_severity_debug">偵錯</string>
+    <string name="logs_severity_info">資訊</string>
+    <string name="logs_severity_warning">警告</string>
+    <string name="logs_severity_error">錯誤</string>
+    <string name="logs_severity_crash">當機</string>
+    <string name="logs_show_more">顯示更多</string>
+    <string name="logs_show_trace">顯示堆疊追蹤</string>
+    <string name="logs_show_less">顯示更少</string>
+    <string name="logs_copy_entry">複製項目</string>
+    <string name="logs_jump_to_latest">跳至最新項目</string>
+    <string name="logs_empty_title">尚無記錄</string>
+    <string name="logs_empty_message">Spotube 會在這台裝置上保留最近幾個工作階段的記錄。只有在你分享時，它們才會離開裝置。</string>
+    <string name="logs_no_match_title">沒有相符的記錄</string>
+    <string name="logs_no_match_message">請嘗試其他搜尋或清除篩選條件。</string>
+    <string name="logs_clear_title">要刪除所有記錄嗎？</string>
+    <string name="logs_clear_message">這會從這台裝置刪除所有工作階段的記錄和當機報告，且無法復原。</string>
+    <string name="logs_clear_confirm">刪除</string>
+    <string name="logs_cleared">已刪除記錄</string>
+    <plurals name="logs_copied">
+        <item quantity="other">已複製最新的 %1$d 個項目</item>
+    </plurals>
+    <string name="logs_saved">已儲存記錄</string>
+    <string name="logs_export_failed">無法建立 zip 檔案</string>
+    <string name="logs_share_title">Spotube 記錄</string>
+    <string name="logs_share_failed">無法分享記錄。請改為儲存記錄。</string>
+    <string name="logs_share_shown_in_folder">zip 檔案已顯示在你的檔案管理員中。請從那裡附加它。</string>
 </resources>
