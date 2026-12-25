@@ -139,11 +139,16 @@ Do the following:
   > Use `./gradlew :composeApp:assembleNightlyDebug` for the nightly channel.
 - To verify your changes before submitting:
   ```bash
+  ./gradlew detekt spotlessCheck
   ./gradlew :composeApp:check
   ```
-  Focused tests are also available, e.g. `./gradlew :composeApp:jvmTest` or `cargo test audio_engine --lib` in `composeApp/` for the Rust audio engine.
+  Run `./gradlew spotlessApply` to auto-format Kotlin files (and `cargo fmt` in `composeApp/` if you edited Rust files). Focused tests are also available, e.g. `./gradlew :composeApp:jvmTest` or `cargo test --lib` in `composeApp/` for the Rust audio engine.
 
-Do debugging/testing/build etc then submit to us with PR against the development branch (dev) & we'll review your code
+#### Pull Request Guidelines
+
+- **Target `dev`:** All pull requests must target the `dev` branch (not `master`).
+- **Keep PRs focused and reviewable:** Aim to keep code changes under **~2,000 LOC** (±200 LOC). If you are building a large feature, please split it into smaller, stacked PRs so reviews stay fast and thorough. Translation PRs (`values-*/strings.xml`) have a much higher limit and lockfiles/generated files are excluded.
+- **Verify your work:** Please build and run Spotube (and/or the relevant test suite) and fill out the **How was this tested?** section in the PR template. If you use AI/LLM tools, you are responsible for reviewing, understanding, and testing every line you submit.
 
 
 ### Submit Translations

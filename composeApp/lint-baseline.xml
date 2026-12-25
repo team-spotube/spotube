@@ -1,0 +1,1455 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.5.3" type="baseline" client="gradle" dependencies="false" name="AGP (9.5.3)" variant="all" version="9.5.3">
+
+    <issue
+        id="EmptySuperCall"
+        message="No need to call `super.onCleared`; the super method is defined to be empty"
+        errorLine1="        super.onCleared()"
+        errorLine2="              ~~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/shell/PlayerOptionsViewModel.kt"
+            line="246"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="InlinedApi"
+        message="Field requires API level 33 (current min is 28): `android.Manifest.permission#NEARBY_WIFI_DEVICES`"
+        errorLine1="        Manifest.permission.NEARBY_WIFI_DEVICES"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/discovery/LocalNetworkPermission.android.kt"
+            line="46"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="MissingIntentFilterForMediaSearch"
+        message="Missing `intent-filter` for action `android.media.action.MEDIA_PLAY_FROM_SEARCH`."
+        errorLine1="    &lt;application"
+        errorLine2="    ^">
+        <location
+            file="src/androidMain/AndroidManifest.xml"
+            line="38"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="NewApi"
+        message="Call requires API level 35 (current min is 28): `java.util.List#removeFirst` (Prior to API level 35, this call would resolve to a Kotlin stdlib extension function. You can use `removeAt(0)` instead.)"
+        errorLine1="                val entry = sorted.removeFirst()"
+        errorLine2="                                   ~~~~~~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/core/server/CacheManager.kt"
+            line="180"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="AppBundleLocaleChanges"
+        message="Found dynamic locale changes, but did not find corresponding Play Core library calls for downloading languages and splitting by language is not disabled in the `bundle` configuration"
+        errorLine1="    val configuration = Configuration(LocalConfiguration.current).apply { setLocale(locale) }"
+        errorLine2="                                                                          ~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/i18n/AppLocale.android.kt"
+            line="37"
+            column="75"/>
+    </issue>
+
+    <issue
+        id="AndroidGradlePluginVersion"
+        message="A newer version of Gradle than 9.9.3 is available: 9.9.4"
+        errorLine1="distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.3-all.zip"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/wrapper/gradle-wrapper.properties"
+            line="3"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.activity:activity-compose than 1.13.0 is available: 1.13.1"
+        errorLine1="androidx-activity = &quot;1.13.0&quot;"
+        errorLine2="                    ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="22"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.car.app:app than 1.7.0 is available: 1.8.0"
+        errorLine1="carApp = &quot;1.7.0&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="26"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-common than 1.11.1 is available: 1.11.2"
+        errorLine1="media3 = &quot;1.11.1&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="56"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-exoplayer than 1.11.1 is available: 1.11.2"
+        errorLine1="media3 = &quot;1.11.1&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="56"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-exoplayer-dash than 1.11.1 is available: 1.11.2"
+        errorLine1="media3 = &quot;1.11.1&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="56"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-exoplayer-hls than 1.11.1 is available: 1.11.2"
+        errorLine1="media3 = &quot;1.11.1&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="56"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.media3:media3-session than 1.11.1 is available: 1.11.2"
+        errorLine1="media3 = &quot;1.11.1&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="56"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.coil-kt.coil3:coil-compose than 3.6.3 is available: 3.7.0"
+        errorLine1="coil = &quot;3.6.3&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="29"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.coil-kt.coil3:coil-network-ktor3 than 3.6.3 is available: 3.7.0"
+        errorLine1="coil = &quot;3.6.3&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="29"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.chrisbanes.haze:haze than 2.2.0 is available: 2.3.0"
+        errorLine1="haze = &quot;2.2.0&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="32"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.chrisbanes.haze:haze-blur than 2.2.0 is available: 2.3.0"
+        errorLine1="haze = &quot;2.2.0&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="32"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.chrisbanes.haze:haze-blur-materials than 2.2.0 is available: 2.3.0"
+        errorLine1="haze = &quot;2.2.0&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="32"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of co.touchlab:kermit than 2.2.0 is available: 2.2.1"
+        errorLine1="kermit = &quot;2.2.0&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="34"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of co.touchlab:kermit-koin than 2.2.0 is available: 2.2.1"
+        errorLine1="kermit = &quot;2.2.0&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="34"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of no.synth:kmp-zip than 2.1.0 is available: 3.0.0"
+        errorLine1="kmpZip = &quot;2.1.0&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="35"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of no.synth:kmp-zip-kotlinx than 2.1.0 is available: 3.0.0"
+        errorLine1="kmpZip = &quot;2.1.0&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="35"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of no.synth:kmp-zip-okio than 2.1.0 is available: 3.0.0"
+        errorLine1="kmpZip = &quot;2.1.0&quot;"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="35"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlin.jvm than 2.4.21 is available: 2.5.0"
+        errorLine1="kotlin = &quot;2.4.21&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="36"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlin.multiplatform than 2.4.21 is available: 2.5.0"
+        errorLine1="kotlin = &quot;2.4.21&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="36"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlin.plugin.compose than 2.4.21 is available: 2.5.0"
+        errorLine1="kotlin = &quot;2.4.21&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="36"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlin.plugin.serialization than 2.4.21 is available: 2.5.0"
+        errorLine1="kotlin = &quot;2.4.21&quot;"
+        errorLine2="         ~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="36"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.github.yushosei:newpipe-extractor-kmp than 1.3.0 is available: 2.0.0"
+        errorLine1="newpipeExtractorKmp = &quot;1.3.0&quot;"
+        errorLine2="                      ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="43"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.nucleusframework than 3.0.1 is available: 3.0.9"
+        errorLine1="nucleusNucleusApplication = &quot;3.0.1&quot;"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="44"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.nucleusframework:nucleus.core-runtime than 3.0.1 is available: 3.0.9"
+        errorLine1="nucleusNucleusApplication = &quot;3.0.1&quot;"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="44"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.nucleusframework:nucleus.darkmode-detector than 3.0.1 is available: 3.0.9"
+        errorLine1="nucleusNucleusApplication = &quot;3.0.1&quot;"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="44"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.nucleusframework:nucleus.graalvm-runtime than 3.0.1 is available: 3.0.9"
+        errorLine1="nucleusNucleusApplication = &quot;3.0.1&quot;"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="44"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.nucleusframework:nucleus.media-control than 3.0.1 is available: 3.0.9"
+        errorLine1="nucleusNucleusApplication = &quot;3.0.1&quot;"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="44"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.nucleusframework:nucleus.nucleus-application than 3.0.1 is available: 3.0.9"
+        errorLine1="nucleusNucleusApplication = &quot;3.0.1&quot;"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="44"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.nucleusframework:nucleus.tray than 3.0.1 is available: 3.0.9"
+        errorLine1="nucleusNucleusApplication = &quot;3.0.1&quot;"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="44"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.nucleusframework:nucleus.webview than 3.0.1 is available: 3.0.9"
+        errorLine1="nucleusNucleusApplication = &quot;3.0.1&quot;"
+        errorLine2="                            ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="44"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-client-cio than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-client-core than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-client-darwin than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-client-logging than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-client-mock than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-client-okhttp than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-client-websockets than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-server-cio than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-server-core than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.ktor:ktor-server-websockets than 3.6.2 is available: 3.6.3"
+        errorLine1="ktor = &quot;3.6.2&quot;"
+        errorLine2="       ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="47"
+            column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of org.jetbrains.kotlinx:kotlinx-datetime than 0.8.0 is available: 0.9.1"
+        errorLine1="kotlinx-datetime = &quot;0.8.0&quot;"
+        errorLine2="                   ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="55"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.mokkery than 3.6.0 is available: 3.7.0"
+        errorLine1="mokkery = &quot;3.6.0&quot;"
+        errorLine2="          ~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="63"
+            column="11"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.samskivert:jmustache than 1.16 is available: 1.17"
+        errorLine1="jmustache = &quot;1.16&quot;"
+        errorLine2="            ~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="64"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of dev.detekt than 2.0.0-alpha.7 is available: 2.0.0-alpha.8"
+        errorLine1="detekt = &quot;2.0.0-alpha.7&quot;"
+        errorLine2="         ~~~~~~~~~~~~~~~">
+        <location
+            file="$HOME/programming/dev/team-spotube/spotube/gradle/libs.versions.toml"
+            line="67"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="    private val equalizerProcessor = EqualizerAudioProcessor()"
+        errorLine2="                ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="192"
+            column="17"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="    private val equalizerProcessor = EqualizerAudioProcessor()"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="192"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="    private val renderersFactory = object : DefaultRenderersFactory(appContext) {"
+        errorLine2="                                   ^">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="218"
+            column="36"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="    private val renderersFactory = object : DefaultRenderersFactory(appContext) {"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="218"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="    private val renderersFactory = object : DefaultRenderersFactory(appContext) {"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="218"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="        override fun buildAudioRenderers("
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="219"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="            mediaCodecSelector: MediaCodecSelector,"
+        errorLine2="                                ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="222"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="            audioSink: AudioSink,"
+        errorLine2="                       ~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="224"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="            eventListener: AudioRendererEventListener,"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="226"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="            out: ArrayList&lt;Renderer>"
+        errorLine2="                           ~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="227"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="            out.add(TrackAwareAudioRenderer("
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="229"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="                context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback,"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="230"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="        override fun buildAudioSink("
+        errorLine2="                     ~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="240"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="        ): AudioSink = DefaultAudioSink.Builder(context)"
+        errorLine2="           ~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="244"
+            column="12"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="        ): AudioSink = DefaultAudioSink.Builder(context)"
+        errorLine2="                                        ~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="244"
+            column="41"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="            .setEnableFloatOutput(enableFloatOutput)"
+        errorLine2="             ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="245"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)"
+        errorLine2="             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="246"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="            .setAudioProcessors(arrayOf(equalizerProcessor))"
+        errorLine2="             ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="247"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="            .build()"
+        errorLine2="             ~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="248"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderersFactory)"
+        errorLine2="                                                 ~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="251"
+            column="50"/>
+    </issue>
+
+    <issue
+        id="UnsafeOptInUsageError"
+        message="This declaration is opt-in and its usage should be marked with `@androidx.media3.common.util.UnstableApi` or `@OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)`"
+        errorLine1="        exoPlayer.setPreferredAudioDevice(device)"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="268"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val jamActive by jamRoomService.role.map { it != null }"
+        errorLine2="                                         ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/album/AlbumScreen.kt"
+            line="50"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }"
+        errorLine2="                                          ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/album/AlbumScreen.kt"
+            line="52"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="        .map { it == JamRole.Guest }"
+        errorLine2="         ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/shell/AppExpandedPlayer.kt"
+            line="203"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="        .map { it == JamRole.Guest }"
+        errorLine2="         ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/shell/AppLargePlayer.kt"
+            line="160"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val jamActive by jamRoomService.role.map { it != null }"
+        errorLine2="                                         ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/artist/ArtistScreen.kt"
+            line="112"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }"
+        errorLine2="                                          ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/artist/ArtistScreen.kt"
+            line="114"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val jamActive by jamRoomService.role.map { it != null }"
+        errorLine2="                                         ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/playlist/PlaylistScreen.kt"
+            line="80"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }"
+        errorLine2="                                          ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/playlist/PlaylistScreen.kt"
+            line="82"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val jamActive by jamRoomService.role.map { it != null }"
+        errorLine2="                                         ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/saved_tracks/SavedTracksScreen.kt"
+            line="51"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }"
+        errorLine2="                                          ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/saved_tracks/SavedTracksScreen.kt"
+            line="53"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val jamActive by jamRoomService.role.map { it != null }"
+        errorLine2="                                         ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/search/SearchScreen.kt"
+            line="177"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="FlowOperatorInvokedInComposition"
+        message="Flow operator functions should not be invoked within composition"
+        errorLine1="    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }"
+        errorLine2="                                          ~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/search/SearchScreen.kt"
+            line="179"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="LocalContextResourcesRead"
+        message="Reading Resources using LocalContext.current.resources is not configuration-aware and may return stale values if the Configuration changes"
+        errorLine1="    val resources = LocalContext.current.resources"
+        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/i18n/AppLocale.android.kt"
+            line="38"
+            column="21"/>
+    </issue>
+
+    <issue
+        id="ModifierFactoryExtensionFunction"
+        message="Modifier factory functions should be extensions on Modifier"
+        errorLine1="private fun rememberSharedAlbumArtModifier("
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/shell/AppExpandedPlayer.kt"
+            line="669"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ModifierFactoryExtensionFunction"
+        message="Modifier factory functions should be extensions on Modifier"
+        errorLine1="private fun rememberSharedAlbumArtModifier("
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/shell/AppFloatingPlayer.kt"
+            line="240"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/core/ui/component/AdaptiveDialogBottomSheet.kt"
+            line="75"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier) {"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/shell/alternative_track/AlternativeTrackContent.kt"
+            line="80"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/core/ui/theming/AppIcon.kt"
+            line="59"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/core/ui/component/cards/AvatarCard.kt"
+            line="51"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/core/ui/component/cards/AvatarListTile.kt"
+            line="18"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier) {"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/core/ui/component/FeaturedCarousel.kt"
+            line="303"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/home/HomeScreen.kt"
+            line="405"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier) {"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/settings/JamSettingsScreen.kt"
+            line="69"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/library/LibraryMediaCollection.kt"
+            line="41"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be named modifier"
+        errorLine1="    actionModifier: Modifier,"
+        errorLine2="    ~~~~~~~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/library/LibraryScreen.kt"
+            line="334"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="private fun TooltipIconButton(icon: ImageVector, label: String, onClick: () -> Unit, iconSize: Dp = 20.dp, modifier: Modifier = Modifier) {"
+        errorLine2="                                                                                                           ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/diagnostics/logs/LogViewerScreen.kt"
+            line="334"
+            column="108"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/lyrics/LyricsScreen.kt"
+            line="88"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/core/ui/component/cards/PlayableCard.kt"
+            line="86"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/core/ui/component/cards/PlayableListTile.kt"
+            line="62"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/shell/player_queue/PlayerQueueContent.kt"
+            line="107"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier) {"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/plugin/PluginScreen.kt"
+            line="200"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/search/SearchScreen.kt"
+            line="1107"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/settings/components/SettingsCardItem.kt"
+            line="42"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Optional Modifier parameter should have a default value of `Modifier`"
+        errorLine1="private fun ThemeLogo(card: ThemeCardUi, modifier: Modifier = Modifier.fillMaxSize()) {"
+        errorLine2="                                         ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/settings/sections/ThemesPanel.kt"
+            line="265"
+            column="42"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/core/ui/component/TrackList.kt"
+            line="203"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ExportedService"
+        message="Exported service does not require permission"
+        errorLine1="        &lt;service"
+        errorLine2="         ~~~~~~~">
+        <location
+            file="src/androidMain/AndroidManifest.xml"
+            line="63"
+            column="10"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 28"
+        errorLine1="        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="156"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="Unnecessary; `SDK_INT` is always >= 28"
+        errorLine1="        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="183"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="ObsoleteSdkInt"
+        message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 28. Merge all the resources in this folder into `mipmap-anydpi`.">
+        <location
+            file="src/androidMain/res/mipmap-anydpi-v26"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateCreation"
+        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
+        errorLine1="    var selectedIndex by rememberSaveable { mutableStateOf(0) }"
+        errorLine2="                                            ~~~~~~~~~~~~~~">
+        <location
+            file="src/commonMain/kotlin/org/spotube/spotube/modules/settings/SettingsSidebarLayout.kt"
+            line="182"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.now_playing` appears to be unused"
+        errorLine1="    &lt;string name=&quot;now_playing&quot;>Now Playing&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/res/values/strings.xml"
+            line="20"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.car_connect_hint` appears to be unused"
+        errorLine1="    &lt;string name=&quot;car_connect_hint&quot;>Play music from your phone to start listening in the car&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/res/values/strings.xml"
+            line="21"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/androidMain/res/mipmap-hdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/androidMain/res/mipmap-mdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Bitmap.scale` instead?"
+        errorLine1="            Bitmap.createScaledBitmap("
+        errorLine2="            ^">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/modules/library/local_tracks/media/AndroidCoverThumbnail.kt"
+            line="42"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="                            setArtworkUri(android.net.Uri.parse(coverURL))"
+        errorLine2="                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/AudioPlayer.android.kt"
+            line="436"
+            column="43"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val handle = context.contentResolver.openFileDescriptor(Uri.parse(location), &quot;r&quot;)"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/audioplayer/analysis/MeasureAudio.android.kt"
+            line="36"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="                    .setArtworkUri(track.album?.thumbnails?.firstOrNull()?.url?.let { Uri.parse(it) })"
+        errorLine2="                                                                                      ~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/media/MediaBrowseHelper.kt"
+            line="191"
+            column="87"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="                    .setArtworkUri(album.thumbnails.firstOrNull()?.url?.let { Uri.parse(it) })"
+        errorLine2="                                                                              ~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/media/MediaBrowseHelper.kt"
+            line="580"
+            column="79"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="                    .setArtworkUri(playlist.thumbnails.firstOrNull()?.url?.let { Uri.parse(it) })"
+        errorLine2="                                                                                 ~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/media/MediaBrowseHelper.kt"
+            line="597"
+            column="82"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="                    .setArtworkUri(track.album?.thumbnails?.firstOrNull()?.url?.let { Uri.parse(it) })"
+        errorLine2="                                                                                      ~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/media/MediaBrowseHelper.kt"
+            line="615"
+            column="87"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="                    .setArtworkUri(artist.thumbnails.firstOrNull()?.url?.let { Uri.parse(it) })"
+        errorLine2="                                                                               ~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/media/MediaBrowseHelper.kt"
+            line="630"
+            column="80"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val uri = Uri.parse(raw)"
+        errorLine2="              ~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/modules/downloads/MediaLibrary.android.kt"
+            line="51"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="        return writeToDocumentTree(context, Uri.parse(targetFolder), sourceFile, filename, mimeType)"
+        errorLine2="                                            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/modules/downloads/MediaLibrary.android.kt"
+            line="64"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val target = Uri.parse(file.playbackPath)"
+        errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/modules/library/local_tracks/media/MusicWritePermission.android.kt"
+            line="35"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val playbackUri = Uri.parse(file.playbackPath)"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/modules/library/local_tracks/media/MusicWritePermission.android.kt"
+            line="65"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val originalDocument = listOf(playbackUri, Uri.parse(file.path)).firstOrNull {"
+        errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/modules/library/local_tracks/media/MusicWritePermission.android.kt"
+            line="66"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="        val selected = Uri.parse(documentUri)"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/modules/library/local_tracks/media/MusicWritePermission.android.kt"
+            line="73"
+            column="24"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {"
+        errorLine2="                                            ~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/Platform.android.kt"
+            line="35"
+            column="45"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `Bitmap.get` instead?"
+        errorLine1="            bitmap.getPixel(x, y)"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/core/zipline/plugin_apis/newpipe_yt/ThumbnailDHash.android.kt"
+            line="27"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val document = Uri.parse(uri)"
+        errorLine2="                   ~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/modules/library/local_tracks/media/TrackBrowserPlatform.android.kt"
+            line="29"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val uri = Uri.parse(path)"
+        errorLine2="              ~~~~~~~~~~~~~~~">
+        <location
+            file="src/androidMain/kotlin/org/spotube/spotube/modules/library/local_tracks/media/TrackBrowserPlatform.android.kt"
+            line="102"
+            column="15"/>
+    </issue>
+
+</issues>
