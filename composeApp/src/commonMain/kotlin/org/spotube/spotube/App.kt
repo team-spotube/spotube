@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -220,17 +219,11 @@ fun App(
         }
     }
 
-    // Remote control may already be on without the permission it needs now, e.g. after updating to
-    // Android 17 or from a version that didn't ask for it.
     val remoteControlService: RemoteControlService = koinInject()
     val requestLocalNetworkPermission =
         rememberLocalNetworkPermissionRequester(onAnswered = remoteControlService::retryAdvertising)
-    // Saved so that rotating the screen doesn't ask again right after a denial.
-    var checkedLocalNetworkPermission by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (checkedLocalNetworkPermission) return@LaunchedEffect
-        checkedLocalNetworkPermission = true
-        if (settingsRepository.getCurrentSettings().allowRemoteControl) requestLocalNetworkPermission()
+        if (remoteControlService.shouldRequestPermissionAtLaunch()) requestLocalNetworkPermission()
     }
 
     // The app always renders the shell + NavDisplay; onboarding is just the start destination.
