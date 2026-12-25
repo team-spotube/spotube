@@ -144,6 +144,8 @@ cryptography-provider-optimal = { module = "dev.whyoleg.cryptography:cryptograph
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-exoplayer-dash = { module = "androidx.media3:media3-exoplayer-dash", version.ref = "media3" }
+media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 
 [plugins]

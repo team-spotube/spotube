@@ -19,7 +19,7 @@ package org.spotube.spotube.core.server
 
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.paths.Paths
-import org.spotube.spotube.modules.settings.SettingsRepository
+import org.spotube.spotube.modules.settings.UserSettingsSource
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HeadersBuilder
@@ -55,7 +55,7 @@ data class CacheEntry(
 
 class CacheManager(
     private val paths: Paths,
-    private val settingsRepository: SettingsRepository) {
+    private val settingsRepository: UserSettingsSource) {
     private val fileSystem: FileSystem = FileSystem.SYSTEM
     private val cacheMutex: Mutex = Mutex()
     private val json: Json = Json { ignoreUnknownKeys = true }

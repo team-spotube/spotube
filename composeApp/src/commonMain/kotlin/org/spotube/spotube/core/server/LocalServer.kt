@@ -29,6 +29,7 @@ import io.ktor.server.application.install
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.head
 import io.ktor.server.routing.routing
@@ -205,25 +206,38 @@ class LocalServer(
                 call.respondText("ok")
             }
 
-            head("/stream/{trackId}") {
-                streamProxy.handleStreamRequest(call, HttpMethod.Head)
-            }
-
-            get("/stream/{trackId}") {
-                streamProxy.handleStreamRequest(call, HttpMethod.Get)
-            }
-
-            get("/manifest/{trackId}") {
-                streamProxy.handleManifestRequest(call)
-            }
-
-            get("/segment/{trackId}") {
-                streamProxy.handleSegmentRequest(call)
-            }
+            streamProxyRoutes(streamProxy)
 
             webSocket("/control") {
                 remoteControlHandler.handleConnection(this)
             }
         }
+    }
+}
+
+/** Everything the players request. */
+internal fun Route.streamProxyRoutes(streamProxy: StreamProxy) {
+    head("/stream/{trackId}") {
+        streamProxy.handleStreamRequest(call, HttpMethod.Head)
+    }
+
+    get("/stream/{trackId}") {
+        streamProxy.handleStreamRequest(call, HttpMethod.Get)
+    }
+
+    get("/manifest/{trackId}") {
+        streamProxy.handleManifestRequest(call)
+    }
+
+    get("/protocol/{trackId}") {
+        streamProxy.handleProtocolRequest(call)
+    }
+
+    get("/dash/{trackId}/{url...}") {
+        streamProxy.handleDashRequest(call)
+    }
+
+    get("/segment/{trackId}") {
+        streamProxy.handleSegmentRequest(call)
     }
 }
