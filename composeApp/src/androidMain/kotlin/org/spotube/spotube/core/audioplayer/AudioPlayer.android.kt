@@ -399,6 +399,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     private fun syncPlayWhenReady(playWhenReady: Boolean) {
         val state = when {
+            // Also while it loads or after it failed: "buffering" means the user is waiting for
+            // sound, and playback recovery starts a track that fails in that state.
+            !playWhenReady && exoPlayer.mediaItemCount > 0 -> PlayerState.PAUSED
             exoPlayer.playbackState == Player.STATE_IDLE -> PlayerState.IDLE
             exoPlayer.playbackState == Player.STATE_BUFFERING -> PlayerState.BUFFERING
             playWhenReady -> PlayerState.PLAYING
