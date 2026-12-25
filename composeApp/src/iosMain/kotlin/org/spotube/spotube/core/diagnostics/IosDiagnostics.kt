@@ -55,6 +55,8 @@ import kotlin.experimental.ExperimentalNativeApi
 object IosDiagnostics {
     private var installed = false
     private var foreground = false
+    // MetricKit only holds its subscribers weakly
+    private var crashSubscriber: CrashDiagnosticsSubscriber? = null
 
     /** Main thread only. Later calls do nothing. */
     fun install() {
@@ -65,8 +67,7 @@ object IosDiagnostics {
         recordKotlinExceptions()
         recordNSExceptions()
         trackLifecycle()
-        // Only holds the subscriber weakly
-        runCatching { MXMetricManager.sharedManager.addSubscriber(CrashDiagnosticsSubscriber) }
+        runCatching { crashSubscriber = CrashDiagnosticsSubscriber().also { MXMetricManager.sharedManager.addSubscriber(it) } }
     }
 
     /** Logs must not reach iCloud or a computer on their own. The folder's mark covers everything in it. */
@@ -135,8 +136,11 @@ private fun onUncaughtNSException(exception: NSException?) {
     previousNSExceptionHandler?.invoke(exception)
 }
 
-/** Native crashes can only be seen by the system, which hands them over on a later launch. */
-private object CrashDiagnosticsSubscriber : NSObject(), MXMetricManagerSubscriberProtocol {
+/**
+ * Native crashes can only be seen by the system, which hands them over on a later launch. A class: Kotlin/Native can't
+ * generate an `object` that extends an Objective-C class.
+ */
+private class CrashDiagnosticsSubscriber : NSObject(), MXMetricManagerSubscriberProtocol {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private class Delivered(val crash: MetricKitCrash, val beginMs: Long, val endMs: Long)
