@@ -25,6 +25,7 @@ All types of contributions are encouraged and valued. See the [Table of Contents
       - [Before Submitting an Enhancement](#before-submitting-an-enhancement)
       - [How Do I Submit a Good Enhancement Suggestion?](#how-do-i-submit-a-good-enhancement-suggestion)
     - [Your First Code Contribution](#your-first-code-contribution)
+      - [Pull Request Guidelines](#pull-request-guidelines)
     - [Submit Translations](#submit-translations)
 
 ## Code of Conduct
@@ -146,9 +147,29 @@ Do the following:
 
 #### Pull Request Guidelines
 
-- **Target `dev`:** All pull requests must target the `dev` branch (not `master`).
-- **Keep PRs focused and reviewable:** Aim to keep code changes under **~2,000 LOC** (±200 LOC). If you are building a large feature, please split it into smaller, stacked PRs so reviews stay fast and thorough. Translation PRs (`values-*/strings.xml`) have a much higher limit and lockfiles/generated files are excluded.
-- **Verify your work:** Please build and run Spotube (and/or the relevant test suite) and fill out the **How was this tested?** section in the PR template. If you use AI/LLM tools, you are responsible for reviewing, understanding, and testing every line you submit.
+We welcome all contributions and want reviews to be fast, friendly, and smooth for everyone. Automated checks in `.github/workflows/pr-check.yml` and `.github/workflows/ci.yml` verify the following on every PR:
+
+- **Target `dev`:** All pull requests must target the `dev` branch (not `master`). If you accidentally opened a PR against `master`, click **Edit** next to the PR title and change the base branch to `dev`.
+- **Keep PRs focused and reviewable (~2,000 LOC limit):**
+  - Aim to keep code changes under **2,000 LOC** (with a +200 LOC grace window up to 2,200 LOC).
+  - Huge PRs are difficult to review thoroughly and prone to merge conflicts. If you are building a large feature, split it into smaller, focused PRs — you can stack them from your fork by opening PR #1 against `dev`, branching PR #2 off PR #1 (noting `Depends on #1` in the description), and rebasing PR #2 onto `dev` once #1 merges.
+  - **Translations** (`composeApp/src/commonMain/composeResources/values-*/strings.xml`) are excluded from the code LOC count and have a separate **15,000 LOC** limit.
+  - **Lockfiles, generated schemas/baselines, and binary assets** are excluded from the LOC count.
+- **Verify your work before submitting:**
+  - Please build and run Spotube (and/or run the relevant test suite) and fill out the **How was this tested?** section and checklist in the PR template. Screenshots or short recordings are appreciated for UI changes.
+  - If you use AI/LLM tools to help write code, you are still responsible for personally reviewing, understanding, and testing every line you submit. Blind or unverified PRs will not be merged.
+- **Formatting and linting:**
+  - Kotlin code is strictly formatted with Spotless/ktlint (`.editorconfig`) and linted with Detekt (`config/detekt/detekt.yml`) and Android Lint (`:composeApp:lintStableDebug`). Run `./gradlew spotlessApply` to auto-format and `./gradlew detekt spotlessCheck` to verify.
+  - Rust code under `composeApp/src/commonMain/rust/` is checked with `rustfmt --edition 2024 --check`, `cargo clippy --all-targets`, and `cargo test --lib`.
+- **Do not modify protected/release files in feature or fix PRs:**
+  - **Licenses & headers:** Do not edit `LICENSE`, `.github/agpl_header.txt`, `PRIVACY_POLICY.md`, `CODE_OF_CONDUCT.md`, `.github/FUNDING.yml`, or remove existing AGPL/copyright headers from source files.
+  - **Versions & changelogs:** Do not bump app/module versions (`version`, `betaNumber`, `buildNumber`, `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`) or edit `CHANGELOG.md` / `cliff.toml` — these are handled automatically during releases.
+  - **Trust lists & project identity:** Do not modify official/verified plugin owner lists (`GitHubPluginRepo.kt`), donation/support URLs (`Support.kt`), bundle/repository metadata, or `DEFAULT_JAM_SERVER_URL`.
+  - **CI & packaging:** Changes to `.github/workflows/**` or `packaging/**` require prior coordination with maintainers.
+- **Binary file limits:**
+  - Do not commit compiled binaries, native libraries, archives, packages, or keystores (`.exe`, `.dll`, `.so`, `.jar`, `.apk`, `.zip`, `.smplug`, `.jks`, `.pem`, etc.).
+  - Allowed media/font assets (images, icons, fonts, small test audio) are capped at **500 KB per file**, **2 MB total per PR**, and **10 files per PR**. Please compress images (e.g. WebP/optimized PNG) before committing.
+- **Exceptions:** If a legitimate change genuinely needs an exception (e.g. a refactor that cannot be split or a CI fix), explain why in the PR description — maintainers can apply `large-pr-approved`, `protected-files-approved`, `binary-files-approved`, or `target-branch-approved`.
 
 
 ### Submit Translations
