@@ -126,6 +126,9 @@ internal class SegmentCache(
         var filler: Job? = null
         var failures = 0
         var closed = false
+            private set
+        /** Readers of the files outside of the lock: responses to the player and the joining. */
+        private var readers = 0
 
         fun resource(url: String) = resources.getOrPut(url) {
             fileSystem.createDirectories(dir)
@@ -143,6 +146,8 @@ internal class SegmentCache(
                 val until = resource.endOf(last)
                 resource.received.lastOrNull { it.start < (until ?: Long.MAX_VALUE) && it.end!! > last.offset }
                     ?.takeIf { until != null && until - it.end!! <= MAX_UNREQUESTED_TAIL }
+                    // Players look for an index at the end of a file before they play it.
+                    ?.takeIf { !plan.wholeFile || it.end!! - it.start >= until!! / MIN_PLAYED_END }
             }
             val left = latest !== this
             if (left && end == null) return null
@@ -165,18 +170,37 @@ internal class SegmentCache(
         fun close() {
             closed = true
             filler?.cancel()
+            if (readers == 0) delete()
+        }
+
+        /** Keeps the files until [release], even if the session is closed. Call with [lock] held. */
+        fun retain() {
+            readers++
+        }
+
+        suspend fun release() = withContext(NonCancellable) {
+            lock.withLock { if (--readers == 0 && closed) delete() }
+        }
+
+        private fun delete() {
             resources.values.forEach { runCatching { it.file.close() } }
             runCatching { fileSystem.deleteRecursively(dir) }
         }
     }
 
     /** One response on its way: from the player's request or the background download. */
-    inner class Capture internal constructor(private val session: Any, private val resource: Any, start: Long, end: Long?) {
+    inner class Capture internal constructor(
+        private val session: Any,
+        private val resource: Any,
+        start: Long,
+        end: Long?,
+        private val background: Boolean) {
         internal var position = start
             private set
         internal var end = end
             private set
         private var active = false
+        private var received = 0L
 
         /** Must be called with the response's headers before its bytes. */
         suspend fun begin(status: Int, contentRange: String?, contentLength: Long?, contentType: String?) = guarded {
@@ -204,6 +228,7 @@ internal class SegmentCache(
                 resource.file.write(position, bytes, 0, count)
                 resource.add(position, position + count)
                 position += count
+                received += count
             }
         }
 
@@ -214,7 +239,10 @@ internal class SegmentCache(
                 resource.inFlight -= this@Capture
                 if (active && complete && resource.total == null && end == null) resource.total = position
                 active = false
-                advance(session as Session)
+                session as Session
+                // One that brings nothing would be asked for forever.
+                if (background && (!complete || received == 0L)) session.failures++
+                advance(session)
             }
         }
 
@@ -229,9 +257,10 @@ internal class SegmentCache(
         }
     }
 
-    /** Bytes of a request that are all here already. */
+    /** Bytes of a request that are all here already. Must be [release]d. */
     class Stored internal constructor(
-        private val file: FileHandle, val start: Long, val end: Long, val total: Long, val contentType: String?) {
+        private val file: FileHandle, val start: Long, val end: Long, val total: Long, val contentType: String?,
+        val release: suspend () -> Unit) {
         /** Reads at [position] into [buffer]; -1 at the end. */
         fun read(position: Long, buffer: ByteArray): Int =
             if (position >= end) -1 else file.read(position, buffer, 0, minOf(buffer.size.toLong(), end - position).toInt())
@@ -295,9 +324,10 @@ internal class SegmentCache(
             val total = resource.total
             val until = if (total == null) null else minOf(end ?: total, total)
             val result = if (until != null && start < until && resource.received.any { it.start <= start && it.end!! >= until }) {
-                Request.Hit(Stored(resource.file, start, until, total!!, resource.contentType))
+                Request.Hit(Stored(resource.file, start, until, total!!, resource.contentType, session::release)
+                    .also { session.retain() })
             } else {
-                Request.Miss(Capture(session, resource, start, end).also { resource.inFlight += it })
+                Request.Miss(Capture(session, resource, start, end, background = false).also { resource.inFlight += it })
             }
             if (previous != null && previous !== session) advance(previous)
             advance(session)
@@ -314,7 +344,24 @@ internal class SegmentCache(
         if (session.closed || plan in session.stored) return
         if (session.isComplete(plan)) {
             session.stored += plan
-            scope.launch { save(session, plan) }
+            fun stored(part: MediaPart): StoredPart {
+                val resource = session.resources.getValue(part.url)
+                return StoredPart(resource.file, part.offset, resource.endOf(part)!! - part.offset, part.durationMs)
+            }
+            val init = plan.init?.let(::stored)
+            val segments = plan.segments.map(::stored)
+            val type = if (plan.wholeFile) session.resources.getValue(plan.segments.single().url).contentType else null
+            session.retain()
+            scope.launch {
+                try {
+                    save(session.track) { output ->
+                        if (plan.wholeFile) copyWhole(segments.single(), output) ?: type ?: "application/octet-stream"
+                        else joinSegments(init, segments, output)
+                    }
+                } finally {
+                    session.release()
+                }
+            }
         } else if (session.filler?.isActive != true && session.nextGap() != null) {
             session.filler = scope.launch { fill(session) }
         }
@@ -327,10 +374,11 @@ internal class SegmentCache(
                 // Ends the job inside the lock, so a gap that opens now starts a new one.
                 val gap = session.nextGap() ?: return session.run { filler = null }
                 val resource = session.resource(gap.first)
-                Triple(gap.first, gap.second, Capture(session, resource, gap.second.start, gap.second.end).also { resource.inFlight += it })
+                val capture = Capture(session, resource, gap.second.start, gap.second.end, background = true)
+                resource.inFlight += capture
+                Triple(gap.first, gap.second, capture)
             }
             var complete = false
-            val before = capture.position
             try {
                 logger.d { "Fetching a skipped part of ${session.track.id}: $span" }
                 download(url, span, capture)
@@ -340,33 +388,18 @@ internal class SegmentCache(
             } catch (e: Exception) {
                 logger.d { "Could not fetch a skipped part of ${session.track.id}: ${e.message}" }
             } finally {
-                // One that brings nothing would be asked for forever.
-                if (!complete || capture.position == before) session.failures++
                 capture.finish(complete)
             }
         }
     }
 
-    private suspend fun save(session: Session, plan: SegmentPlan) {
+    private suspend fun save(track: MetadataTrack, write: (FileHandle) -> String) {
         try {
-            store(session.track) { output ->
-                fun stored(part: MediaPart): StoredPart {
-                    val resource = session.resources.getValue(part.url)
-                    return StoredPart(resource.file, part.offset, resource.endOf(part)!! - part.offset, part.durationMs)
-                }
-                if (plan.wholeFile) {
-                    val part = stored(plan.segments.single())
-                    copyWhole(part, output)
-                        ?: session.resources.getValue(plan.segments.single().url).contentType
-                        ?: "application/octet-stream"
-                } else {
-                    joinSegments(plan.init?.let(::stored), plan.segments.map(::stored), output)
-                }
-            }
+            store(track, write)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.w(e) { "Could not cache ${session.track.id}" }
+            logger.w(e) { "Could not cache ${track.id}" }
         }
     }
 
@@ -389,6 +422,8 @@ internal class SegmentCache(
         const val MAX_SESSIONS = 3
         const val MAX_FAILURES = 3
         const val MAX_UNREQUESTED_TAIL = 64L * 1024
+        /** The end of a single file has been played, not just looked at, from this fraction (1/n) of it. */
+        const val MIN_PLAYED_END = 10
         val RANGE = Regex("""bytes=(\d+)-(\d*)""")
         val CONTENT_RANGE = Regex("""bytes (\d+)-(\d+)/(\d+|\*)""")
     }

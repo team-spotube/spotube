@@ -326,7 +326,11 @@ internal class StreamProxy(
             null
         }
         if (request is SegmentCache.Request.Hit) {
-            respondWithStored(call, request.stored)
+            try {
+                respondWithStored(call, request.stored)
+            } finally {
+                request.stored.release()
+            }
             return
         }
         val capture = (request as? SegmentCache.Request.Miss)?.capture

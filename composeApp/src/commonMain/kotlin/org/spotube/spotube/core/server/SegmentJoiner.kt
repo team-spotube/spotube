@@ -310,7 +310,8 @@ private fun ByteArray.element(at: Int, limit: Int): Element {
     var size = this[sizeAt].toLong() and (0xFFL shr sizeWidth)
     for (i in 1 until sizeWidth) size = (size shl 8) or (this[sizeAt + i].toLong() and 0xFF)
     val dataStart = sizeAt + sizeWidth
-    return Element(id, at, dataStart, if (size > limit - dataStart) limit else dataStart + size.toInt())
+    val unknown = size == (1L shl (7 * sizeWidth)) - 1
+    return Element(id, at, dataStart, if (unknown || size > limit - dataStart) limit else dataStart + size.toInt())
 }
 
 private fun ByteArray.uint(element: Element): Long {

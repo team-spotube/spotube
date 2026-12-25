@@ -2,10 +2,18 @@ package org.spotube.spotube.core.server
 
 import co.touchlab.kermit.Logger
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
+import okio.use
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.URI
@@ -17,8 +25,10 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** What the proxy downloads and stores while a "player" (this test) reads segmented tracks from it. */
 class SegmentCacheTest {
@@ -164,5 +174,81 @@ class SegmentCacheTest {
         assertContentEquals(whole, get("/stream/whole"))
         assertContentEquals(whole.copyOfRange(5, 11), get(path, "5-10"))
         assertEquals(4, requests.size)
+    }
+
+    @Test
+    fun `looking for an index at the end of a file does not count as playing it`() {
+        open("whole")
+        val path = "/dash/whole/http/127.0.0.1:${upstream.address.port}/whole"
+        get(path, "290000-299999")
+        get(path, "0-9999")
+        open("b")
+        play("b", "init")
+        settle()
+        assertEquals(listOf("whole 290000-299999", "whole 0-9999", "b/init"), requests.toList())
+    }
+
+    /** Four one-part tracks: registering the last ones pushes out the first. */
+    private fun track(id: String) = MetadataTrack(
+        id = id, title = id, durationMs = 1, trackNumber = 1, discNumber = 1, artists = emptyList(), album = null,
+        thumbnails = null, explicit = false, popularity = 0, isrcCode = null, externalUri = null)
+    private suspend fun SegmentCache.fetch(id: String) {
+        register(track(id), listOf(SegmentPlan(null, listOf(MediaPart(id)), wholeFile = true)))
+        val capture = assertIs<SegmentCache.Request.Miss>(request(id, id, null)).capture
+        capture.begin(200, null, 4, null)
+        capture.write(id.toByteArray().copyOf(4), 4)
+        capture.finish(complete = true)
+    }
+
+    @Test
+    fun `files stay until those reading them are done`() = runBlocking {
+        val root = File(folder, "direct")
+        val storing = CompletableDeferred<Unit>()
+        val evicted = CompletableDeferred<Unit>()
+        val stored = CompletableDeferred<ByteArray>()
+        val cache = SegmentCache(FileSystem.SYSTEM, { root.toOkioPath() }, this, { _, _, _ -> }, { track, write ->
+            if (track.id == "one") {
+                storing.complete(Unit)
+                evicted.await()
+                val out = File(folder, "out")
+                FileSystem.SYSTEM.openReadWrite(out.toOkioPath()).use(write)
+                stored.complete(out.readBytes())
+            }
+        })
+        cache.fetch("one")
+        storing.await()
+        val hit = assertIs<SegmentCache.Request.Hit>(cache.request("one", "one", null)).stored
+        for (id in listOf("two", "tri", "four")) cache.fetch(id)
+        assertNull(cache.request("one", "one", null), "pushed out")
+
+        val buffer = ByteArray(4)
+        assertEquals(4, hit.read(0, buffer))
+        assertEquals("one\u0000", buffer.decodeToString())
+        evicted.complete(Unit)
+        assertEquals("one\u0000", stored.await().decodeToString())
+        assertTrue(File(root, "0").exists())
+        hit.release()
+        withTimeout(5_000) { while (File(root, "0").exists()) delay(10) }
+    }
+
+    @Test
+    fun `webm with a short unknown size is joined whole`() {
+        fun element(id: Long, data: ByteArray, size: ByteArray = byteArrayOf(0x40, data.size.toByte())) =
+            id.toString(16).chunked(2).map { it.toInt(16).toByte() }.toByteArray() + size + data
+        val tracks = element(0x1654AE6B, element(0xAE, element(0xD7, byteArrayOf(3))))
+        val init = element(0x1A45DFA3, ByteArray(4)) +
+            element(0x18538067, element(0xEC, ByteArray(200)) + element(0x1549A966, ByteArray(0)) + tracks, size = byteArrayOf(-1))
+        val cluster = element(0x1F43B675, element(0xE7, byteArrayOf(0)) + ByteArray(20) { 0x55 })
+        fun handle(name: String, data: ByteArray = ByteArray(0)) =
+            FileSystem.SYSTEM.openReadWrite(File(folder, name).apply { writeBytes(data) }.toOkioPath())
+        val output = handle("joined")
+        val type = joinSegments(
+            StoredPart(handle("init", init), 0, init.size.toLong(), 0),
+            listOf(StoredPart(handle("s1", cluster), 0, cluster.size.toLong(), 1000)), output)
+        output.close()
+        assertEquals("audio/webm", type)
+        val joined = File(folder, "joined").readBytes().toList()
+        assertTrue(joined.windowed(4).contains(listOf<Byte>(0xAE.toByte(), 0x40, 4, 0xD7.toByte())), "tracks are missing")
+        assertEquals(cluster.toList(), joined.takeLast(cluster.size))
     }
 }
