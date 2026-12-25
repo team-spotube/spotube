@@ -231,7 +231,77 @@ internal class StreamProxy(
         proxySegment(call, segmentUrl, trackId)
     }
 
+    /**
+     * Downloads a track into the music cache before it is played, so it can be measured in time.
+     * The body only shows progress; closing the connection stops the download.
+     */
+    suspend fun handlePrefetchRequest(call: ApplicationCall) {
+        val trackId = call.parameters["trackId"]?.trim().orEmpty()
+        if (trackId.isBlank() || !isCachingEnabled() || cacheManager.findCachedEntry(trackId) != null) {
+            call.respond(HttpStatusCode.NoContent)
+            return
+        }
+        val streamInfo = streamingUrlRepository.resolveStreamInfo(trackId)
+        if (streamInfo == null) {
+            call.respond(HttpStatusCode.NotFound, "Unable to resolve stream for track $trackId")
+            return
+        }
+        if (streamInfo.protocol == StreamProtocol.PROGRESSIVE) {
+            redirectToStream(call, trackId)
+            return
+        }
+        val manifest = loadManifest(call, streamInfo, trackId) ?: return
+        call.respond(object : OutgoingContent.WriteChannelContent() {
+            override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                try {
+                    prefetch(channel)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.d { "Prefetch of $trackId ended early: ${e.message}" }
+                }
+            }
+
+            private suspend fun prefetch(channel: io.ktor.utils.io.ByteWriteChannel) {
+                if (manifest.protocol == StreamProtocol.HLS) {
+                    val playlist = parseHlsPlaylist(manifest.text) { resolveHlsUrl(manifest.url, it) }
+                    // Players fetch the playlist they choose themselves; here that is up to us.
+                    (playlist as? HlsPlaylist.Master)?.best?.let { url ->
+                        val response = httpClient.request(url)
+                        if (response.status.value in 200..299) cacheHlsPlaylist(response.bodyAsText(), url, trackId)
+                    }
+                }
+                segmentCache.prefetch(trackId) {
+                    channel.writeFully(byteArrayOf('.'.code.toByte()))
+                    channel.flush()
+                }
+            }
+        })
+    }
+
+    private class LoadedManifest(val protocol: StreamProtocol, val url: String, val text: String, val rewritten: String)
+
     private suspend fun proxyManifest(call: ApplicationCall, streamInfo: StreamInfo, trackId: String) {
+        val manifest = loadManifest(call, streamInfo, trackId) ?: return
+        val body = manifest.rewritten.encodeToByteArray()
+        val type = when (manifest.protocol) {
+            StreamProtocol.HLS -> ContentType("application", "vnd.apple.mpegurl")
+            StreamProtocol.DASH -> ContentType("application", "dash+xml")
+            else -> ContentType.Application.OctetStream
+        }
+        call.respond(object : OutgoingContent.WriteChannelContent() {
+            override val status: HttpStatusCode = HttpStatusCode.OK
+            override val contentType: ContentType = type
+            override val contentLength: Long = body.size.toLong()
+
+            override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                channel.writeFully(body)
+            }
+        })
+    }
+
+    /** Fetches a manifest and announces it to [segmentCache]. Null if [call] was answered instead. */
+    private suspend fun loadManifest(call: ApplicationCall, streamInfo: StreamInfo, trackId: String): LoadedManifest? {
         var info = streamInfo
         var response = fetchManifest(call, info, trackId)
         if (response == null || response.status.value >= 400) {
@@ -240,7 +310,7 @@ internal class StreamProxy(
             val refreshed = streamingUrlRepository.resolveStreamInfo(trackId, forceRefresh = true)
             if (refreshed?.protocol == StreamProtocol.PROGRESSIVE) {
                 redirectToStream(call, trackId)
-                return
+                return null
             }
             if (refreshed != null && refreshed.url != info.url) {
                 info = refreshed
@@ -250,7 +320,7 @@ internal class StreamProxy(
         if (response == null || response.status.value >= 400) {
             logger.w { "Manifest request failed for track $trackId with status ${response?.status?.value}" }
             call.respond(HttpStatusCode.BadGateway, "Failed to fetch manifest")
-            return
+            return null
         }
 
         val protocol = info.protocol
@@ -270,22 +340,7 @@ internal class StreamProxy(
             StreamProtocol.DASH -> cacheDashManifest(rewrittenManifest, serverUrl, trackId)
             else -> {}
         }
-
-        val contentType = when (protocol) {
-            StreamProtocol.HLS -> ContentType("application", "vnd.apple.mpegurl")
-            StreamProtocol.DASH -> ContentType("application", "dash+xml")
-            else -> ContentType.Application.OctetStream
-        }
-
-        call.respond(object : OutgoingContent.WriteChannelContent() {
-            override val status: HttpStatusCode = HttpStatusCode.OK
-            override val contentType: ContentType = contentType
-            override val contentLength: Long = rewrittenManifest.encodeToByteArray().size.toLong()
-
-            override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
-                channel.writeFully(rewrittenManifest.encodeToByteArray())
-            }
-        })
+        return LoadedManifest(protocol, manifestUrl, manifestText, rewrittenManifest)
     }
 
     private suspend fun redirectToStream(call: ApplicationCall, trackId: String) {
@@ -394,7 +449,12 @@ internal class StreamProxy(
     }
 
     /** Part of a track the player jumped over, for [segmentCache]. */
-    private suspend fun downloadPart(url: String, span: ByteSpan, into: SegmentCache.Capture) {
+    private suspend fun downloadPart(
+        url: String,
+        span: ByteSpan,
+        into: SegmentCache.Capture,
+        onProgress: suspend () -> Unit
+    ) {
         httpClient.prepareRequest(url) {
             method = HttpMethod.Get
             if (span.start > 0 || span.end != null) {
@@ -403,7 +463,10 @@ internal class StreamProxy(
         }.execute { response ->
             if (response.status.value !in 200..299) throw IOException("Status ${response.status.value}")
             into.begin(response)
-            response.bodyAsChannel().forEachChunk { buffer, count -> into.write(buffer, count) }
+            response.bodyAsChannel().forEachChunk { buffer, count ->
+                into.write(buffer, count)
+                onProgress()
+            }
         }
     }
 

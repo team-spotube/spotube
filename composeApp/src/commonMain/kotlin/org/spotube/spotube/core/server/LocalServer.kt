@@ -233,6 +233,10 @@ internal fun Route.streamProxyRoutes(streamProxy: StreamProxy) {
         streamProxy.handleProtocolRequest(call)
     }
 
+    get("/prefetch/{trackId}") {
+        streamProxy.handlePrefetchRequest(call)
+    }
+
     get("/dash/{trackId}/{url...}") {
         streamProxy.handleDashRequest(call)
     }

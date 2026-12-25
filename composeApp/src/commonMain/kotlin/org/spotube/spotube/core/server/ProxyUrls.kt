@@ -40,5 +40,9 @@ internal fun proxiedTrackId(url: String): String? {
     return runCatching { encoded.decodeURLPart() }.getOrDefault(encoded)
 }
 
+/** Requesting this downloads the track of a [proxyTrackUrl] into the music cache. Null for other urls. */
+internal fun proxyPrefetchUrl(url: String): String? =
+    proxiedTrackId(url)?.let { "${url.substringBefore("://")}://${url.substringAfter("://").substringBefore('/')}/prefetch/${encodeTrackId(it)}" }
+
 private val PROXY_TRACK_URL =
     Regex("""^http://(?:127\.0\.0\.1|localhost):\d+/(?:stream|manifest)/([^/?#]+)/?(?:[?#]|$)""")

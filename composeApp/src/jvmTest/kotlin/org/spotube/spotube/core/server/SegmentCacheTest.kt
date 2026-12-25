@@ -61,8 +61,13 @@ class SegmentCacheTest {
             createContext("/") { exchange ->
                 val name = exchange.requestURI.path.removePrefix("/")
                 val range = exchange.requestHeaders.getFirst("Range")
-                if (!name.endsWith(".mpd")) requests += name + range?.let { " ${it.removePrefix("bytes=")}" }.orEmpty()
+                if (!name.endsWith(".mpd") && !name.endsWith(".m3u8")) requests += name + range?.let { " ${it.removePrefix("bytes=")}" }.orEmpty()
+                if (name.startsWith("slow") && !name.endsWith(".mpd")) Thread.sleep(400)
                 val body = when {
+                    name == "hls.m3u8" -> "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nh/lo.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2\nh/hi.m3u8".toByteArray()
+                    name.endsWith(".m3u8") -> "#EXTM3U\n#EXT-X-MAP:URI=\"init\"\n#EXTINF:2,\ns1\n#EXTINF:2,\ns2\n#EXT-X-ENDLIST".toByteArray()
+                    name == "slow.mpd" -> mpd("""<BaseURL>slow/</BaseURL>
+                        <SegmentTemplate timescale="5" duration="1" initialization="init" media="s${'$'}Number${'$'}"/>""")
                     name == "whole.mpd" -> mpd("<BaseURL>whole</BaseURL>")
                     name.endsWith(".mpd") -> mpd("""<BaseURL>${name.first()}/</BaseURL>
                         <SegmentTemplate duration="2" initialization="init" media="s${'$'}Number${'$'}"/>""")
@@ -80,7 +85,8 @@ class SegmentCacheTest {
         }
         val base = "http://127.0.0.1:${upstream.address.port}"
         proxy = ProxyHarness(
-            listOf("a", "b", "whole").associateWith { "$base/$it.mpd" to StreamProtocol.DASH }, cacheFolder = folder.path)
+            listOf("a", "b", "whole", "slow").associateWith { "$base/$it.mpd" to StreamProtocol.DASH } +
+                ("hls" to ("$base/hls.m3u8" to StreamProtocol.HLS)), cacheFolder = folder.path)
     }
 
     @AfterTest
@@ -188,6 +194,49 @@ class SegmentCacheTest {
         assertEquals(listOf("whole 290000-299999", "whole 0-9999", "b/init"), requests.toList())
     }
 
+    @Test
+    fun `jumping to the last seconds of a single file and leaving still caches it`() {
+        open("whole")
+        val path = "/dash/whole/http/127.0.0.1:${upstream.address.port}/whole"
+        get(path, "0-9999")
+        get(path, "295000-299999")
+        open("b")
+        play("b", "init")
+        awaitCached("whole")
+        assertContentEquals(whole, get("/stream/whole"))
+    }
+
+    @Test
+    fun `the next track is cached before it plays`() {
+        get("/prefetch/a")
+        awaitCached("a")
+        assertEquals(listOf("a/init", "a/s1", "a/s2", "a/s3", "a/s4"), requests.toList())
+        requests.clear()
+        get("/prefetch/hls")
+        awaitCached("hls")
+        assertEquals(listOf("h/init", "h/s1", "h/s2"), requests.toList())
+        get("/prefetch/a")
+        assertEquals(3, requests.size, "cached already")
+    }
+
+    @Test
+    fun `playing uses what was prefetched and closing the connection stops a prefetch`() {
+        val connection = URI(proxy.baseUrl + "/prefetch/slow").toURL().openConnection() as java.net.HttpURLConnection
+        connection.setRequestProperty("Connection", "close")
+        val body = connection.inputStream
+        repeat(2) { body.read() }
+        connection.disconnect()
+        settle()
+        // The proxy notices after a few more writes; the track has 41 parts.
+        val prefetched = requests.toList()
+        settle()
+        assertEquals(prefetched, requests.toList(), "went on")
+        assertTrue(prefetched.size in 2..12, "stopped late: $prefetched")
+        open("slow")
+        play("slow", "init", "s1")
+        assertEquals(prefetched, requests.toList())
+    }
+
     /** Four one-part tracks: registering the last ones pushes out the first. */
     private fun track(id: String) = MetadataTrack(
         id = id, title = id, durationMs = 1, trackNumber = 1, discNumber = 1, artists = emptyList(), album = null,
@@ -206,7 +255,7 @@ class SegmentCacheTest {
         val storing = CompletableDeferred<Unit>()
         val evicted = CompletableDeferred<Unit>()
         val stored = CompletableDeferred<ByteArray>()
-        val cache = SegmentCache(FileSystem.SYSTEM, { root.toOkioPath() }, this, { _, _, _ -> }, { track, write ->
+        val cache = SegmentCache(FileSystem.SYSTEM, { root.toOkioPath() }, this, { _, _, _, _ -> }, { track, write ->
             if (track.id == "one") {
                 storing.complete(Unit)
                 evicted.await()

@@ -29,6 +29,9 @@ class HlsPlaylistTest {
             """#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g",URI="audio.m3u8"""", """#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",URI="s.m3u8"""",
             """#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="g"""", "video.m3u8"))
         assertEquals(setOf("http://h/audio.m3u8"), master.audio)
+        assertEquals("http://h/audio.m3u8", master.best)
+        assertEquals("http://h/hi", assertIs<HlsPlaylist.Master>(parse(
+            "#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=9,BANDWIDTH=1", "lo", "#EXT-X-STREAM-INF:BANDWIDTH=2", "hi")).best)
     }
 
     @Test
