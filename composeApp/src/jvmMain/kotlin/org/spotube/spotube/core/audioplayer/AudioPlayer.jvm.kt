@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.core.audioplayer.output.AudioOutput
 import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
@@ -420,6 +421,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun skipToNext() {
+        Breadcrumbs.playback("Skip to next")
         lock.withLock {
             if (disposed || currentPlaylist.isEmpty()) return
             val safeCurrent = currentIndex.coerceIn(0, currentPlaylist.lastIndex)
@@ -434,6 +436,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun skipToPrevious() {
+        Breadcrumbs.playback("Skip to previous")
         lock.withLock {
             if (disposed || currentPlaylist.isEmpty()) return
             val prevIndex = (currentIndex - 1).coerceAtLeast(0)

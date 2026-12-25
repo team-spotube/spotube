@@ -168,7 +168,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
         val opener = Opener(serverUrl, code, clientKey, displayName, deviceDigest)
         val welcome = runCatching { open(opener, create) }
             .onFailure { e ->
-                log.w(e) { "Failed to open jam room $code" }
+                log.w { "Failed to open jam room: ${describeWithout(code, e)}" }
                 _connectionError.value = e.message ?: getString(Res.string.jam_error_connection_failed)
             }
             .getOrElse { return Result.failure(it) }
@@ -194,7 +194,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                     if ((reopened.exceptionOrNull() as? JamRoomException)?.code == "room_not_found" &&
                         hostId != null && hostId == selfId
                     ) {
-                        log.i { "Jam room $code expired while offline; recreating it" }
+                        log.i { "Jam room expired while offline; recreating it" }
                         reopened = runCatching { open(opener, create = true) }
                     }
                     val error = reopened.exceptionOrNull()
@@ -270,7 +270,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
             val socketReader = scope.async { pump(socket) }
             reader = socketReader
             syncClock(socket)
-            log.i { "Joined jam room $code as ${welcome.you} (host=${welcome.host}, rtt=${clock.rttMs}ms)" }
+            log.i { "Joined jam room as ${welcome.you} (host=${welcome.host}, rtt=${clock.rttMs}ms)" }
             return welcome.toEvent() to socketReader
         } catch (e: Throwable) {
             runCatching { socket.close() }
@@ -379,6 +379,10 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
         return null
     }
 
+    /** The room code lets anyone join, and some engines put the address they failed to open in the message. */
+    private fun describeWithout(code: String, error: Throwable): String =
+        generateSequence(error) { it.cause }.take(5).joinToString(" <- ").replace(code, "<room>", ignoreCase = true)
+
     private suspend fun fail(code: String) {
         val message = refusalMessage(code)
         log.i { "Jam room closed by the server: $code" }
@@ -404,7 +408,8 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
         if (frame !is Frame.Text) return null
         val text = frame.readText()
         return runCatching { json.decodeFromString(ServerFrame.serializer(), text) }
-            .onFailure { log.w(it) { "Failed to decode jam frame: ${text.take(200)}" } }
+            // Frames, which the exception quotes, hold names and songs of the people in the room
+            .onFailure { log.w { "Failed to decode a jam frame of ${text.length} characters (${it::class.simpleName})" } }
             .getOrNull()
     }
 

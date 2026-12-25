@@ -56,6 +56,9 @@ import org.spotube.spotube.core.appimage.AppImageEnvironment
 import org.spotube.spotube.core.clipboard.DesktopClipboard
 import org.spotube.spotube.core.clipboard.DesktopClipboardManager
 import org.spotube.spotube.core.di.initKoin
+import org.spotube.spotube.core.diagnostics.DesktopDiagnostics
+import org.spotube.spotube.core.diagnostics.Diagnostics
+import org.spotube.spotube.core.diagnostics.RustLogBridge
 import org.spotube.spotube.core.i18n.AppLocaleProvider
 import org.spotube.spotube.core.newpipe.NewPipeDownloader
 import org.spotube.spotube.core.paths.Paths
@@ -166,35 +169,42 @@ private fun runOnWorkerThread(name: String, block: () -> Unit) {
     failure?.let { throw it }
 }
 
+/**
+ * Koin eager singletons and library initializers may touch COM on the calling thread. In the native image the main
+ * thread also creates the Tao window, whose OleInitialize needs a single-threaded apartment and panics with
+ * RPC_E_CHANGED_MODE, so on Windows they run elsewhere. COM doesn't exist on macOS/Linux, where [block] stays on the
+ * main thread.
+ */
+private fun runOffWindowsMainThread(name: String, block: () -> Unit) {
+    if (getPlatform().type == PlatformType.Windows) runOnWorkerThread(name, block) else block()
+}
+
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 fun main(args: Array<String>) {
     // Sets compose.application.resources.dir and library paths in the native image before Koin
     // initializes the audio player, so it can't wait for nucleusApplication() (which calls this
     // again, harmlessly).
     GraalVmInitializer.initialize()
+    // As early as the data directory can be looked up, so that startup crashes are recorded
+    runOffWindowsMainThread("spotube-diagnostics") { Diagnostics.install() }
+    DesktopDiagnostics.installHandlers()
     // Must be set before Nucleus creates the first Skia context (and before anything can touch
     // SkikoProperties, which reads the property once). Querying Tao screen geometry needs the
     // native library paths initialized above.
     applyDesktopGpuCacheDefault()
     AppImageEnvironment.apply()
+    // Loads native code on another thread, so not before the environment variables above are set
+    RustLogBridge.start()
     FileKit.init(appId = "org.spotube.spotube")
     val initApp = {
         initKoin()
         NewPipeDownloader.init(KoinPathsProvider.paths)
     }
-    // Koin eager singletons and library initializers may touch COM on the calling thread. In the
-    // native image the main thread also creates the Tao window, whose OleInitialize needs a
-    // single-threaded apartment and panics with RPC_E_CHANGED_MODE, so on Windows Koin's eager
-    // singletons are created elsewhere. COM doesn't exist on macOS/Linux, where this stays on the
-    // main thread as before.
-    if (getPlatform().type == PlatformType.Windows) {
-        runOnWorkerThread("spotube-init", initApp)
-    } else {
-        initApp()
-    }
+    runOffWindowsMainThread("spotube-init", initApp)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     nucleusApplication(args) {
+        DesktopDiagnostics.onUiStarted()
         val windowStateRepository = remember { KoinServicesProvider.windowStateRepository }
         // Needed before the window is created, so the one-time read at startup is blocking
         val restored = remember { restoreWindowState(runBlocking { windowStateRepository.load() }) }

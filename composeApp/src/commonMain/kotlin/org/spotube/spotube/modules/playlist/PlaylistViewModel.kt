@@ -37,6 +37,7 @@ import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
+import org.spotube.spotube.modules.shell.SnackbarMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -129,7 +130,7 @@ class PlaylistViewModel(
     private val _exportSaveRequests = Channel<PendingPlaylistExportFile>(Channel.BUFFERED)
     val exportSaveRequests = _exportSaveRequests.receiveAsFlow()
 
-    private val _toastMessages = Channel<String>(Channel.BUFFERED)
+    private val _toastMessages = Channel<SnackbarMessage>(Channel.BUFFERED)
     val toastMessages = _toastMessages.receiveAsFlow()
 
     private var pendingExportContent: String? = null
@@ -423,7 +424,7 @@ class PlaylistViewModel(
                 }
             }.onFailure { e ->
                 logger.e(e) { "Failed to remove track from playlist" }
-                _toastMessages.send(getString(Res.string.playlist_remove_track_failed))
+                _toastMessages.send(SnackbarMessage(getString(Res.string.playlist_remove_track_failed), isError = true))
             }
         }
     }
@@ -497,7 +498,7 @@ class PlaylistViewModel(
                 throw e
             } catch (e: Exception) {
                 logger.e(e) { "Failed to prepare online playlist export" }
-                _toastMessages.trySend(getString(Res.string.playlist_transfer_export_failed))
+                _toastMessages.trySend(SnackbarMessage(getString(Res.string.playlist_transfer_export_failed), isError = true))
             } finally {
                 _isExporting.value = false
             }
@@ -511,10 +512,10 @@ class PlaylistViewModel(
         viewModelScope.launch {
             val saved = runCatching { playlistTransferService.writeExportFile(file, payload) }.isSuccess
             _toastMessages.trySend(
-                getString(
+                SnackbarMessage(getString(
                     if (saved) Res.string.playlist_transfer_export_success
                     else Res.string.playlist_transfer_export_failed
-                )
+                ), isError = !saved)
             )
         }
     }

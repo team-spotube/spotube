@@ -44,6 +44,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.MediaItem
 import org.spotube.spotube.core.audioplayer.PlayerState
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.network.connectivity.NetworkMonitor
 import org.spotube.spotube.core.network.connectivity.NetworkStatus
 import kotlin.time.Duration
@@ -433,6 +434,7 @@ class PlaybackRecoveryService(
     }
 
     private fun enterFailedState(pending: PendingRecovery, lastError: Throwable?) {
+        Breadcrumbs.playback("Gave up on track", "track" to pending.trackId, "error" to lastError?.let { it::class.simpleName })
         _state.value = PlaybackRecoveryState.Failed(
             trackTitle = pending.mediaItem.title,
             message = lastError?.message,

@@ -50,6 +50,7 @@ import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 import org.spotube.spotube.core.audioplayer.crossfade.crossfadeInGain
 import org.spotube.spotube.core.audioplayer.crossfade.crossfadeOutGain
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.media.PlaybackService
 import kotlinx.coroutines.CoroutineScope
@@ -656,12 +657,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun skipToNext() {
+        Breadcrumbs.playback("Skip to next")
         withContext(Dispatchers.Main) {
             exoPlayer.seekToNextMediaItem()
         }
     }
 
     actual override suspend fun skipToPrevious() {
+        Breadcrumbs.playback("Skip to previous")
         withContext(Dispatchers.Main) {
             exoPlayer.seekToPreviousMediaItem()
         }

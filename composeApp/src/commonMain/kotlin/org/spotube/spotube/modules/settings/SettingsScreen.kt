@@ -48,6 +48,7 @@ import spotube.composeapp.generated.resources.*
 import org.spotube.spotube.modules.settings.sections.appearanceSection
 import org.spotube.spotube.modules.settings.sections.cacheSection
 import org.spotube.spotube.modules.settings.sections.desktopSection
+import org.spotube.spotube.modules.settings.sections.developersSection
 import org.spotube.spotube.modules.settings.sections.downloadsSection
 import org.spotube.spotube.modules.settings.sections.jamSection
 import org.spotube.spotube.modules.settings.sections.languageRegionSection
@@ -171,6 +172,8 @@ private fun CompactSettingsContent(
                     settings = settings,
                     settingsViewModel = settingsViewModel)
             }
+            // Must stay reachable when the settings fail to load
+            developersSection(navigationCommands = navigatorCommands)
         }
     }
 }

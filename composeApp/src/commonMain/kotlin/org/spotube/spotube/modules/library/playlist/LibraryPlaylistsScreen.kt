@@ -34,6 +34,8 @@ import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkExportD
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkImportDialog
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistImportDialog
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
+import org.spotube.spotube.modules.diagnostics.report.IssueReportController
+import org.spotube.spotube.modules.shell.show
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -53,6 +55,7 @@ fun LibraryPlaylistsScreen(
     val bulkImportDialogState by viewModel.bulkImportDialogState.collectAsStateWithLifecycle()
     val bulkExportDialogState by viewModel.bulkExportDialogState.collectAsStateWithLifecycle()
     val snackbarHostState = LocalAppSnackbarHostState.current
+    val issueReports: IssueReportController = koinInject()
     val importPicker = rememberFilePickerLauncher(
         type = FileKitType.File(extensions = listOf("m3u8", "m3u", "jspf", "json", "csv")),
         mode = FileKitMode.Multiple()
@@ -70,7 +73,7 @@ fun LibraryPlaylistsScreen(
     }
     LaunchedEffect(viewModel, snackbarHostState) {
         viewModel.toastMessages.collect { message ->
-            snackbarHostState?.showSnackbar(message)
+            snackbarHostState?.show(message, issueReports)
         }
     }
     val data = state as? LibraryPlaylistsState.Data

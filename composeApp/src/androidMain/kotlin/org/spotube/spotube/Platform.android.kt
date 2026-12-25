@@ -37,3 +37,6 @@ actual fun openUrlInBrowser(url: String) {
     }
     context.startActivity(intent)
 }
+
+/** Starting the activity throws if there is no browser. */
+actual suspend fun tryOpenUrlInBrowser(url: String): Boolean = runCatching { openUrlInBrowser(url) }.isSuccess

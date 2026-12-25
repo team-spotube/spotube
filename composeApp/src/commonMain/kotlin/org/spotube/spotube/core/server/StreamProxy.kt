@@ -142,7 +142,7 @@ internal class StreamProxy(
         logger.i {
             "[Req] resolved stream for $trackId in ${resolveStart.elapsedNow()}: " +
                 "protocol=${streamInfo?.protocol} codec=${streamInfo?.codec} container=${streamInfo?.container} " +
-                "url=${streamInfo?.url?.take(120)}"
+                streamInfo?.url?.let(::urlSummary).orEmpty()
         }
         if (streamInfo == null) {
             logger.w { "Unable to resolve stream for track $trackId" }
@@ -352,7 +352,7 @@ internal class StreamProxy(
     }
 
     private suspend fun fetchManifest(call: ApplicationCall, info: StreamInfo, trackId: String): HttpResponse? {
-        logger.d { "Proxying manifest for track $trackId (${info.protocol}): ${info.url}" }
+        logger.d { "Proxying manifest for track $trackId (${info.protocol}): ${urlSummary(info.url)}" }
         return runCatching {
             httpClient.request(info.url) {
                 method = HttpMethod.Get
@@ -631,7 +631,8 @@ internal class StreamProxy(
                     logger.i {
                         "[Req] upstream headers for $trackId after ${upstreamStart.elapsedNow()}: " +
                             "status=${response.status} version=${response.version} " +
-                            "headers=${response.headers.entries().joinToString { "${it.key}=${it.value}" }}"
+                            "type=${response.headers[HttpHeaders.ContentType]} length=${response.headers[HttpHeaders.ContentLength]} " +
+                            "range=${response.headers[HttpHeaders.ContentRange]}"
                     }
                     if (response.status.value < 400) {
                         respondWithUpstream(call, response, trackId, requestMethod)

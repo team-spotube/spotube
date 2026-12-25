@@ -99,13 +99,13 @@ class RemoteControlHandler(
                         allowedRemoteDevices = (settings.allowedRemoteDevices + deviceId).distinct()
                     )
                 )
-                logger.i { "Device $deviceId added to always-allowed devices" }
+                logger.i { "Device added to always-allowed devices" }
             }
         }
 
         // Send connected message
         session.send(Frame.Text(json.encodeToString(RemoteControlEvent.serializer(), RemoteControlEvent.Connected)))
-        logger.i { "Remote control connection established from $deviceName ($deviceId)" }
+        logger.i { "Remote control connection established" }
 
         // Broadcast initial player state so the controller shows current track info
         broadcastState(session)
@@ -153,7 +153,7 @@ class RemoteControlHandler(
         for (frame in session.incoming) {
             if (frame is Frame.Text) {
                 val text = frame.readText()
-                logger.d { "Received command: $text" }
+                logger.d { "Received a command of ${text.length} characters" }
                 try {
                     val envelope = json.decodeFromString(CommandEnvelope.serializer(), text)
                     handleCommand(session, envelope)

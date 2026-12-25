@@ -47,6 +47,8 @@ import org.spotube.spotube.core.navigation.toEntries
 import org.spotube.spotube.core.remote.RemoteControlService
 import org.spotube.spotube.core.ui.component.LocalSharedTransitionScope
 import org.spotube.spotube.core.ui.theming.SpotubeTheme
+import org.spotube.spotube.modules.diagnostics.report.CrashPromptViewModel
+import org.spotube.spotube.modules.diagnostics.report.DiagnosticsHost
 import org.spotube.spotube.modules.library.LibraryTab
 import org.spotube.spotube.modules.settings.SettingsRepository
 import org.spotube.spotube.modules.settings.UserSettings
@@ -81,6 +83,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlin.time.Clock
 import org.koin.compose.koinInject
 import org.koin.compose.navigation3.koinEntryProvider
+import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.jetbrains.compose.resources.StringResource
 import spotube.composeapp.generated.resources.Res
@@ -185,6 +188,11 @@ fun App(
     val showOnboarding by welcomeRepository.shouldShowOnboarding.collectAsStateWithLifecycle()
     val pluginTutorialController: PluginTutorialController = koinInject()
 
+    // Only one launch dialog at a time: the crash prompt goes first, the others wait for it
+    val crashPromptViewModel: CrashPromptViewModel = koinViewModel()
+    val crashPromptState by crashPromptViewModel.uiState.collectAsStateWithLifecycle()
+    val showLaunchDialogs = !crashPromptState.holdsLaunchDialogs
+
     var showSupportDialog by remember { mutableStateOf(false) }
     var supportDialogIsReminder by remember { mutableStateOf(false) }
 
@@ -281,7 +289,7 @@ fun App(
                 }
                 content()
                 PluginTutorialOverlay(pluginTutorialController)
-                availableAppUpdate?.let { update ->
+                availableAppUpdate?.takeIf { showLaunchDialogs }?.let { update ->
                     AppUpdateDialog(
                         update = update,
                         onDismiss = appUpdateService::dismissUpdate,
@@ -291,21 +299,21 @@ fun App(
                             appUpdateService.dismissUpdate()
                         })
                 }
-                availablePluginUpdate?.let { update ->
+                availablePluginUpdate?.takeIf { showLaunchDialogs }?.let { update ->
                     PluginUpdateDialog(
                         update = update,
                         onDismiss = pluginUpdateService::dismissUpdate,
                         onIgnore = pluginUpdateService::ignoreUpdate,
                         onUpdate = pluginUpdateService::installUpdate)
                 }
-                availableThemeUpdate?.let { update ->
+                availableThemeUpdate?.takeIf { showLaunchDialogs }?.let { update ->
                     ThemeUpdateDialog(
                         update = update,
                         onDismiss = themeUpdateService::dismissPrompt,
                         onIgnore = themeUpdateService::ignorePrompt,
                         onUpdate = themeUpdateService::installPrompt)
                 }
-                pluginPermissionReview?.let { review ->
+                pluginPermissionReview?.takeIf { showLaunchDialogs }?.let { review ->
                     PluginPermissionDialog(
                         pluginInfo = review.pending.entry,
                         title = review.pending.title,
@@ -319,9 +327,10 @@ fun App(
                         onDismiss = pluginUpdateService::dismissPermissionReview)
                 }
                 SupportDialog(
-                    visible = showSupportDialog,
+                    visible = showSupportDialog && showLaunchDialogs,
                     onDismissRequest = { showSupportDialog = false },
                     isReminder = supportDialogIsReminder)
+                DiagnosticsHost(crashPromptViewModel)
             }
         }
     }

@@ -19,6 +19,7 @@ package org.spotube.spotube.core.zipline.plugin_apis.lrclib
 
 import org.koin.core.component.inject
 import org.koin.core.component.KoinComponent
+import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.network.HttpJson
 import org.spotube.spotube.core.network.HttpClientFactory
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAPI
@@ -29,7 +30,6 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
-import io.ktor.client.plugins.logging.SIMPLE
 import io.ktor.client.request.get
 import io.ktor.client.request.accept
 import io.ktor.client.statement.bodyAsText
@@ -51,12 +51,15 @@ data class LRCLibResponse(
     val syncedLyrics: String?)
 
 class RealLRCLibLyricsAPI : LyricsAPI, KoinComponent {
+    private val log by injectLogger<RealLRCLibLyricsAPI>()
     private val httpClientFactory: HttpClientFactory by inject()
     private val httpClient by lazy {
         httpClientFactory.create {
             install(Logging) {
-                level = LogLevel.ALL
-                logger = Logger.SIMPLE
+                level = LogLevel.INFO
+                logger = object : Logger {
+                    override fun log(message: String) = log.d { message }
+                }
             }
             defaultRequest {
                 url("https://lrclib.net/api/get")

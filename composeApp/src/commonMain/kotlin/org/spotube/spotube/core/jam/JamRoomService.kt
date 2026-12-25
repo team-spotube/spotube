@@ -18,6 +18,7 @@
 package org.spotube.spotube.core.jam
 
 import co.touchlab.kermit.Logger
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.Thumbnail
@@ -251,9 +252,11 @@ class JamRoomService(
 
         val welcome = result.getOrElse {
             inRoom = false
+            noteJamFailure("Could not create Jam", it)
             return Result.failure(it)
         }
         start(code, welcome)
+        Breadcrumbs.action("Created Jam")
         return Result.success(code)
     }
 
@@ -272,13 +275,19 @@ class JamRoomService(
             deviceDigest = jamDeviceDigest(normalized))
             .getOrElse {
                 inRoom = false
+                noteJamFailure("Could not join Jam", it)
                 return Result.failure(it)
             }
         start(normalized, welcome)
+        Breadcrumbs.action("Joined Jam", "participants" to welcome.participants.size)
         return Result.success(Unit)
     }
 
+    private fun noteJamFailure(event: String, error: Throwable) = Breadcrumbs.action(event,
+        "reason" to ((error as? JamRoomException)?.code ?: error::class.simpleName))
+
     suspend fun leaveRoom() {
+        if (inRoom) Breadcrumbs.action("Left Jam")
         leaving = true
         jamClient.disconnect()
         reset()
@@ -388,6 +397,7 @@ class JamRoomService(
             is JamRoomEvent.Command -> if (_role.value == JamRole.Host) applyCommand(event.command, event.from)
             is JamRoomEvent.Closed -> {
                 log.i { "Left jam room: ${event.code}" }
+                Breadcrumbs.action("Jam closed", "reason" to event.code)
                 reset()
                 _connectionError.value = event.message
             }

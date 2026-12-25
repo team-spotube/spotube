@@ -115,6 +115,13 @@ class Database(val paths: Paths) {
         )
     }
 
+    /** Which crash reports and unexpected exits the user has already dealt with (`DiagnosticsRepository`). */
+    val diagnosticsDataStore: DataStore<Preferences> by lazy {
+        PreferenceDataStoreFactory.createWithPath(
+            produceFile = { "${paths.getApplicationDataDirPath()}/spotube_diagnostics.preferences_pb".toPath() }
+        )
+    }
+
     /**
      * DataStore reads a whole preferences file into the heap. Earlier builds stored full-size
      * embedded covers as JSON number arrays in the queue and local media stores, growing them to

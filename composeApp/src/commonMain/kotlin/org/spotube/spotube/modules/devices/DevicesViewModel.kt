@@ -171,7 +171,7 @@ class DevicesViewModel(
         discoveryJob = viewModelScope.launch {
             try {
                 discoveryService.discover().collect { event ->
-                    logger.d { "Discovery event: $event" }
+                    logger.d { "Discovery event: ${event::class.simpleName}" }
                     when (event) {
                         is DiscoveryState.Discovered -> {
                             // Don't hold up the rest of the events while this device resolves.
@@ -264,13 +264,13 @@ class DevicesViewModel(
             return
         }
         if (isSelf(device)) {
-            logger.w { "Refusing to connect to self: ${device.name}" }
+            logger.w { "Refusing to connect to self" }
             return
         }
 
         _connectingToDevice.value = device
         _error.value = null
-        logger.i { "Connecting to device ${device.name} at ${device.host}:${device.port}" }
+        logger.i { "Connecting to a device on port ${device.port}" }
 
         viewModelScope.launch {
             try {

@@ -139,6 +139,7 @@ val generateAppBuildInfo by tasks.registering(Copy::class) {
         mapOf(
             "appVersion" to appVersionName,
             "appBuildNumber" to appBuildNumber,
+            "isNightly" to isNightly,
             "repositoryUrl" to appRepositoryUrl,
             "releasesApiUrl" to releasesApiUrl,
         )
@@ -147,6 +148,7 @@ val generateAppBuildInfo by tasks.registering(Copy::class) {
         mapOf(
             "appVersion" to appVersionName,
             "appBuildNumber" to appBuildNumber,
+            "isNightly" to isNightly,
             "repositoryUrl" to appRepositoryUrl,
             "releasesApiUrl" to releasesApiUrl,
         )
