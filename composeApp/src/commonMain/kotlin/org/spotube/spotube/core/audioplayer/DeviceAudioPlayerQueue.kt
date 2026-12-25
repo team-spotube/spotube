@@ -24,6 +24,7 @@ import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaCacheRepository
 import org.spotube.spotube.modules.plugin.PluginProvider
 import org.spotube.spotube.modules.settings.SettingsProvider
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -83,7 +84,8 @@ class DeviceAudioPlayerQueue(
     /** The batch being loaded; swapped atomically so that there is only ever one. */
     private val pagerJob = MutableStateFlow<Job?>(null)
 
-    private val persistTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    // Replayed: a request made before the collector runs at launch must not be lost.
+    private val persistTrigger = MutableSharedFlow<Unit>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val persistMutex = Mutex()
     private val queueMutationMutex = Mutex()
     @Volatile
@@ -685,9 +687,9 @@ class DeviceAudioPlayerQueue(
     }
 
     private suspend fun restorePersistedState() {
-        val epoch = queueMutationMutex.withLock { userMutationEpoch }
+        // Any change since launch wins, also one made before this got to run.
         val state = queueMutationMutex.withLock {
-            if (userMutationEpoch != epoch) return
+            if (userMutationEpoch > 0L) return
             repository.getPersistedState()
         } ?: run {
             logger.d { "No persisted state found" }
@@ -701,7 +703,7 @@ class DeviceAudioPlayerQueue(
             resolveMediaItems(withLocalCovers(state.entries))
         }
         queueMutationMutex.withLock {
-            if (userMutationEpoch != epoch) {
+            if (userMutationEpoch > 0L) {
                 logger.i { "Skipping persisted state restore: queue was changed before it completed" }
                 return
             }
