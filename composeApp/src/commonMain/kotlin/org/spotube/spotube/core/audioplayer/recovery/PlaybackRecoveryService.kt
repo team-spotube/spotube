@@ -79,7 +79,8 @@ class PlaybackRecoveryService(
     private var lastActiveItem: MediaItem? = null
     private var lastActiveIndex: Int = -1
     private var lastGoodPosition: Duration = Duration.ZERO
-    private var userPausedOrStopped: Boolean = false
+    /** True until something plays: a queue restored at launch must not be started by recovery. */
+    private var userPausedOrStopped: Boolean = true
     private var pendingRecovery: PendingRecovery? = null
     private var recoveryJob: Job? = null
     private var failedWatcherJob: Job? = null
