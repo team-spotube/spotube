@@ -228,6 +228,12 @@ class DevicesViewModel(
         }
     }
 
+    /** For when the local-network permission changes: a discovery already running keeps its old access. */
+    fun restartDiscovery() {
+        stopDiscovery()
+        startDiscovery()
+    }
+
     fun stopDiscovery() {
         discoveryJob?.cancel()
         discoveryJob = null

@@ -28,12 +28,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.NavDisplay
 import org.spotube.spotube.core.DebugConfig
+import org.spotube.spotube.core.discovery.rememberLocalNetworkPermissionRequester
 import org.spotube.spotube.core.i18n.AppLocaleProvider
 import org.spotube.spotube.core.navigation.Navigator
 import org.spotube.spotube.core.navigation.Routes
@@ -43,6 +45,7 @@ import org.spotube.spotube.core.navigation.navPredictivePopTransitionSpec
 import org.spotube.spotube.core.navigation.navPushTransitionSpec
 import org.spotube.spotube.core.navigation.rememberNavigationState
 import org.spotube.spotube.core.navigation.toEntries
+import org.spotube.spotube.core.remote.RemoteControlService
 import org.spotube.spotube.core.ui.component.LocalSharedTransitionScope
 import org.spotube.spotube.core.ui.theming.SpotubeTheme
 import org.spotube.spotube.modules.library.LibraryTab
@@ -215,6 +218,19 @@ fun App(
             settingsRepository.updateSettings(
                 current.copy(lastSupportReminderEpochMs = now))
         }
+    }
+
+    // Remote control may already be on without the permission it needs now, e.g. after updating to
+    // Android 17 or from a version that didn't ask for it.
+    val remoteControlService: RemoteControlService = koinInject()
+    val requestLocalNetworkPermission =
+        rememberLocalNetworkPermissionRequester(onAnswered = remoteControlService::retryAdvertising)
+    // Saved so that rotating the screen doesn't ask again right after a denial.
+    var checkedLocalNetworkPermission by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (checkedLocalNetworkPermission) return@LaunchedEffect
+        checkedLocalNetworkPermission = true
+        if (settingsRepository.getCurrentSettings().allowRemoteControl) requestLocalNetworkPermission()
     }
 
     // The app always renders the shell + NavDisplay; onboarding is just the start destination.

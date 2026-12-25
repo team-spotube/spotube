@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.spotube.PlatformType
 import org.spotube.spotube.getPlatform
 import org.spotube.spotube.core.discovery.rememberLocalNetworkPermissionRequester
+import org.spotube.spotube.core.remote.RemoteControlService
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.modules.blacklist.BlacklistContent
 import org.spotube.spotube.modules.plugin.PluginScreenContent
@@ -160,7 +161,9 @@ private fun SettingsPane(
     onClose: () -> Unit) {
     val navigatorCommands: NavigationCommands = koinInject()
     val settingsState by settingsViewModel.settingsState.collectAsStateWithLifecycle()
-    val requestLocalNetworkPermission = rememberLocalNetworkPermissionRequester()
+    val remoteControlService: RemoteControlService = koinInject()
+    val requestLocalNetworkPermission =
+        rememberLocalNetworkPermissionRequester(onAnswered = remoteControlService::retryAdvertising)
     val contentPadding = remember { PaddingValues(top = 16.dp, bottom = 24.dp) }
 
     val platformType = remember { getPlatform().type }
