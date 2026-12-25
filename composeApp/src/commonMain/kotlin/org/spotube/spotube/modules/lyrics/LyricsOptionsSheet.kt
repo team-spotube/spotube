@@ -18,6 +18,7 @@
 package org.spotube.spotube.modules.lyrics
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +30,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.composeunstyled.Text
@@ -37,9 +41,12 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.core.ui.component.CanvasVideoSupported
 import org.spotube.spotube.modules.settings.LYRICS_OFFSET_RANGE
+import org.spotube.spotube.modules.settings.LyricsCanvasMode
 import org.spotube.spotube.modules.settings.LYRICS_SIZE_RANGE
 import org.spotube.spotube.modules.settings.LyricsSettings
 import org.spotube.spotube.modules.settings.components.SwitchSettingCard
@@ -47,6 +54,11 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.lyrics_option_background
 import spotube.composeapp.generated.resources.lyrics_option_background_desc
 import spotube.composeapp.generated.resources.lyrics_option_bg_vocals
+import spotube.composeapp.generated.resources.lyrics_option_canvas
+import spotube.composeapp.generated.resources.lyrics_option_canvas_background
+import spotube.composeapp.generated.resources.lyrics_option_canvas_cover
+import spotube.composeapp.generated.resources.lyrics_option_canvas_desc
+import spotube.composeapp.generated.resources.lyrics_option_canvas_off
 import spotube.composeapp.generated.resources.lyrics_option_bg_vocals_desc
 import spotube.composeapp.generated.resources.lyrics_option_blur
 import spotube.composeapp.generated.resources.lyrics_option_blur_desc
@@ -68,6 +80,14 @@ import spotube.composeapp.generated.resources.lyrics_option_size_value
 import spotube.composeapp.generated.resources.lyrics_option_springs
 import spotube.composeapp.generated.resources.lyrics_option_springs_desc
 import spotube.composeapp.generated.resources.lyrics_options_title
+import spotube.composeapp.generated.resources.lyrics_option_locked
+import spotube.composeapp.generated.resources.lyrics_plugin_failed
+import spotube.composeapp.generated.resources.lyrics_plugin_install
+import spotube.composeapp.generated.resources.lyrics_plugin_installing
+import spotube.composeapp.generated.resources.lyrics_plugin_promo_desc
+import spotube.composeapp.generated.resources.lyrics_plugin_promo_title
+import spotube.composeapp.generated.resources.lyrics_plugin_use
+import spotube.composeapp.generated.resources.lyrics_plugin_use_desc
 
 private const val SIZE_STEP = 10
 private const val OFFSET_STEP = 100
@@ -76,6 +96,11 @@ private const val OFFSET_STEP = 100
 @Composable
 fun LyricsOptionsSheet(
     settings: LyricsSettings,
+    spicyPlugin: SpicyPluginState = SpicyPluginState.ACTIVE,
+    pluginInstalling: Boolean = false,
+    pluginInstallFailed: Boolean = false,
+    onInstallPlugin: () -> Unit = {},
+    onUsePlugin: () -> Unit = {},
     onDismiss: () -> Unit,
     onSizeChange: (Int) -> Unit,
     onBlurChange: (Boolean) -> Unit,
@@ -97,6 +122,10 @@ fun LyricsOptionsSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val locked = spicyPlugin != SpicyPluginState.ACTIVE
+            if (locked) {
+                PluginPromo(spicyPlugin, pluginInstalling, pluginInstallFailed, onInstallPlugin, onUsePlugin)
+            }
             Stepper(
                 label = stringResource(Res.string.lyrics_option_size),
                 value = stringResource(Res.string.lyrics_option_size_value, settings.sizePercent),
@@ -114,17 +143,22 @@ fun LyricsOptionsSheet(
             Toggle(Res.string.lyrics_option_background, Res.string.lyrics_option_background_desc, settings.dynamicBackground) {
                 onOptionsChange { copy(dynamicBackground = it) }
             }
-            Toggle(Res.string.lyrics_option_glow, Res.string.lyrics_option_glow_desc, settings.glow) {
+            if (CanvasVideoSupported) {
+                Locked(locked) {
+                    CanvasModePicker(settings.canvasMode) { mode -> onOptionsChange { copy(canvasMode = mode) } }
+                }
+            }
+            Toggle(Res.string.lyrics_option_glow, Res.string.lyrics_option_glow_desc, settings.glow, locked = locked) {
                 onOptionsChange { copy(glow = it) }
             }
-            Toggle(Res.string.lyrics_option_letters, Res.string.lyrics_option_letters_desc, settings.letterEmphasis) {
+            Toggle(Res.string.lyrics_option_letters, Res.string.lyrics_option_letters_desc, settings.letterEmphasis, locked = locked) {
                 onOptionsChange { copy(letterEmphasis = it) }
             }
             Toggle(Res.string.lyrics_option_springs, Res.string.lyrics_option_springs_desc, settings.springAnimations) {
                 onOptionsChange { copy(springAnimations = it) }
             }
-            Toggle(Res.string.lyrics_option_blur, Res.string.lyrics_option_blur_desc, settings.blurInactiveLines, onBlurChange)
-            Toggle(Res.string.lyrics_option_bg_vocals, Res.string.lyrics_option_bg_vocals_desc, settings.showBackgroundVocals) {
+            Toggle(Res.string.lyrics_option_blur, Res.string.lyrics_option_blur_desc, settings.blurInactiveLines, onChange = onBlurChange)
+            Toggle(Res.string.lyrics_option_bg_vocals, Res.string.lyrics_option_bg_vocals_desc, settings.showBackgroundVocals, locked = locked) {
                 onOptionsChange { copy(showBackgroundVocals = it) }
             }
             Toggle(Res.string.lyrics_option_dots, Res.string.lyrics_option_dots_desc, settings.interludeDots) {
@@ -137,21 +171,122 @@ fun LyricsOptionsSheet(
                 Res.string.lyrics_option_romanization,
                 Res.string.lyrics_option_romanization_desc,
                 settings.showRomanization,
-                onRomanizationChange
+                locked = locked,
+                onChange = onRomanizationChange
             )
 
         }
     }
 }
 
+/** Off / Background / Cover, as three buttons in a row; the chosen one is highlighted. */
 @Composable
-private fun Toggle(title: StringResource, subtitle: StringResource, checked: Boolean, onChange: (Boolean) -> Unit) {
-    SwitchSettingCard(
-        title = stringResource(title),
-        subtitle = stringResource(subtitle),
-        checked = checked,
-        onCheckedChange = onChange
-    )
+private fun CanvasModePicker(selected: LyricsCanvasMode, onSelect: (LyricsCanvasMode) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(stringResource(Res.string.lyrics_option_canvas), style = AppTheme.typography.bodyLarge)
+        Text(
+            stringResource(Res.string.lyrics_option_canvas_desc),
+            style = AppTheme.typography.bodySmall,
+            color = MillenniumTheme.colors.muted
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((mode, label) in listOf(
+                LyricsCanvasMode.OFF to Res.string.lyrics_option_canvas_off,
+                LyricsCanvasMode.BACKGROUND to Res.string.lyrics_option_canvas_background,
+                LyricsCanvasMode.COVER to Res.string.lyrics_option_canvas_cover,
+            )) {
+                MillenniumButton(
+                    onClick = { onSelect(mode) },
+                    modifier = Modifier.weight(1f),
+                    style = if (mode == selected) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary
+                ) { Text(stringResource(label), maxLines = 1, textAlign = TextAlign.Center) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Toggle(
+    title: StringResource,
+    subtitle: StringResource,
+    checked: Boolean,
+    locked: Boolean = false,
+    onChange: (Boolean) -> Unit
+) {
+    Locked(locked) {
+        SwitchSettingCard(
+            title = stringResource(title),
+            subtitle = if (locked) stringResource(Res.string.lyrics_option_locked) else stringResource(subtitle),
+            checked = checked && !locked,
+            onCheckedChange = onChange
+        )
+    }
+}
+
+/** Dims [content] and swallows taps while [locked]: options that only work with the Spicy Lyrics plugin. */
+@Composable
+private fun Locked(locked: Boolean, content: @Composable () -> Unit) {
+    if (!locked) {
+        content()
+        return
+    }
+    Box(Modifier.alpha(0.5f)) {
+        content()
+        Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
+    }
+}
+
+/** One short note for all locked options: what unlocks them, and the way to get there. */
+@Composable
+private fun PluginPromo(
+    state: SpicyPluginState,
+    installing: Boolean,
+    failed: Boolean,
+    onInstall: () -> Unit,
+    onUse: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(stringResource(Res.string.lyrics_plugin_promo_title), style = AppTheme.typography.bodyLarge)
+        Text(
+            stringResource(
+                if (state == SpicyPluginState.MISSING) Res.string.lyrics_plugin_promo_desc
+                else Res.string.lyrics_plugin_use_desc
+            ),
+            style = AppTheme.typography.bodySmall,
+            color = MillenniumTheme.colors.muted
+        )
+        if (failed) {
+            Text(
+                stringResource(Res.string.lyrics_plugin_failed),
+                style = AppTheme.typography.bodySmall,
+                color = MillenniumTheme.colors.muted
+            )
+        }
+        MillenniumButton(
+            onClick = if (state == SpicyPluginState.MISSING) onInstall else onUse,
+            modifier = Modifier.fillMaxWidth(),
+            style = MillenniumButtonStyle.Primary,
+            enabled = !installing
+        ) {
+            Text(
+                stringResource(
+                    when {
+                        installing -> Res.string.lyrics_plugin_installing
+                        state == SpicyPluginState.MISSING -> Res.string.lyrics_plugin_install
+                        else -> Res.string.lyrics_plugin_use
+                    }
+                ),
+                maxLines = 1,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
 }
 
 /** Label on its own line, controls below it, so narrow screens never squeeze the label. */
@@ -183,7 +318,7 @@ private fun Stepper(
             )
             MillenniumButton(onClick = onPlus, style = MillenniumButtonStyle.Secondary) { Text("+") }
             Spacer(Modifier.weight(1f))
-            MillenniumButton(onClick = onReset, style = MillenniumButtonStyle.Quiet) {
+            MillenniumButton(onClick = onReset, style = MillenniumButtonStyle.Secondary) {
                 Text(stringResource(Res.string.lyrics_option_reset), maxLines = 1)
             }
         }

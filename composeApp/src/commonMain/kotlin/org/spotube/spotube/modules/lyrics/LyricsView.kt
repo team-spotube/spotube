@@ -130,9 +130,24 @@ private const val BG_LIT_ALPHA = 0.6f
 private const val BG_DIM_ALPHA = 0.3f
 private const val RESUME_AUTO_SCROLL_MS = 750L
 /** A difference to the reported position beyond this is taken at once (seek, stall). */
-private const val CLOCK_SNAP_MS = 1_000.0
-/** Share of the remaining difference to the reported position made up each frame. */
-private const val CLOCK_PULL = 0.08
+internal const val CLOCK_SNAP_MS = 600.0
+/** Time constant (ms) with which the clock drifts towards the reported position. */
+internal const val CLOCK_PULL_MS = 120.0
+/** Longest frame gap trusted as real elapsed time; beyond it the app itself stalled. */
+internal const val CLOCK_MAX_FRAME_MS = 500.0
+
+/**
+ * One step of the lyrics clock: [shown] advanced by the frame gap [dtMs] at [speed], then drawn
+ * towards [reported]. The pull depends on the frame gap, not on the frame count, so a slow
+ * machine drifts at the same rate as a fast one; and the gap is not clipped to a few frames, since
+ * a clock that lags real time on slow frames ends in a big jump (several words at once).
+ */
+internal fun stepLyricsClock(shown: Double, dtMs: Double, speed: Float, reported: Double): Double {
+    val predicted = shown + dtMs.coerceIn(0.0, CLOCK_MAX_FRAME_MS) * speed
+    val error = reported - predicted
+    if (kotlin.math.abs(error) > CLOCK_SNAP_MS) return reported
+    return predicted + error * (1.0 - kotlin.math.exp(-dtMs.coerceIn(0.0, CLOCK_MAX_FRAME_MS) / CLOCK_PULL_MS))
+}
 
 private val LineEasing = CubicBezierEasing(0.61f, 1f, 0.88f, 1f)
 
@@ -167,6 +182,11 @@ fun LyricsView(
     attribution: LyricsAttribution?,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Small text and a short lead-in, for the preview card in the player: lines are wrapped in
+     * a narrow, low box there, and the full-size type cut them off so they could not be read.
+     */
+    compact: Boolean = false,
 ) {
     val hasSynced = remember(lines) { lines.any { it is LyricsViewLine.Timed } }
     val time = rememberLyricsTime(clock, enabled = hasSynced)
@@ -207,13 +227,17 @@ fun LyricsView(
     }
 
     BoxWithConstraints(modifier) {
-        val styles = remember(maxWidth, settings.sizePercent, textColor, density) {
-            val base = (maxWidth * 0.07f).coerceIn(30.dp, 56.dp) * (settings.sizePercent / 100f)
+        val styles = remember(maxWidth, settings.sizePercent, textColor, density, compact) {
+            val base = if (compact) {
+                (maxWidth * 0.06f).coerceIn(18.dp, 26.dp) * (settings.sizePercent / 100f)
+            } else {
+                (maxWidth * 0.07f).coerceIn(30.dp, 56.dp) * (settings.sizePercent / 100f)
+            }
             val fontSize = with(density) { base.toSp() }
             lyricsTextStyles(fontSize, textColor, with(density) { base.toPx() }, base)
         }
         val fadeEdge = maxHeight * 0.14f
-        val topPadding = if (hasSynced) maxHeight * 0.3f else fadeEdge
+        val topPadding = if (hasSynced) maxHeight * (if (compact) 0.08f else 0.3f) else fadeEdge
         val bottomPadding = if (hasSynced) maxHeight * 0.6f else maxOf(48.dp, fadeEdge)
         val effects = remember(settings) {
             LyricsEffects(
@@ -273,7 +297,7 @@ fun LyricsView(
                             time = time,
                             styles = styles,
                             color = textColor,
-                            blurDp = if (settings.blurInactiveLines && !live && !userScrolling) lineBlurDp(distance) else 0f,
+                            blurDp = if (settings.blurInactiveLines && !compact && !live && !userScrolling) lineBlurDp(distance) else 0f,
                             showRomanized = settings.showRomanization,
                             effects = effects,
                             onClick = {
@@ -337,7 +361,7 @@ private fun lyricsTextStyles(fontSize: TextUnit, color: Color, emPx: Float, base
  *
  * Each player report gives a new anchor, and reports jitter by a few hundred milliseconds. Jumping
  * to every anchor would make the highlight stutter and step back, so the time runs on at playback
- * speed and only drifts towards the reported position; a difference of over a second (a seek, a
+ * speed and only drifts towards the reported position; a difference of over half a second (a seek, a
  * stall) is taken at once. While paused (or when [enabled] is false for plain lyrics) it does not
  * spin frames. The anchors are collected here, not in a composable, so they never cause a recomposition.
  */
@@ -367,12 +391,9 @@ private fun rememberLyricsTime(clock: StateFlow<LyricsClockAnchor>, enabled: Boo
                 continue
             }
             val frame = withFrameNanos { it }
-            val dtMs = if (lastFrame < 0) 0.0 else ((frame - lastFrame) / 1_000_000.0).coerceIn(0.0, 100.0)
+            val dtMs = if (lastFrame < 0) 0.0 else (frame - lastFrame) / 1_000_000.0
             lastFrame = frame
-            val reported = latest.nowMs().toDouble()
-            val predicted = shown + dtMs * latest.speed
-            val error = reported - predicted
-            shown = if (kotlin.math.abs(error) > CLOCK_SNAP_MS) reported else predicted + error * CLOCK_PULL
+            shown = stepLyricsClock(shown, dtMs, latest.speed, latest.nowMs().toDouble())
             time.longValue = shown.toLong()
         }
     }

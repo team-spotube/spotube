@@ -146,6 +146,7 @@ data class UserSettings(
  * @property showBackgroundVocals show background vocals under the lead line.
  * @property interludeDots show the three dots during instrumental gaps.
  * @property centerAligned center the lines instead of starting them at the left (duets keep sides).
+ * @property canvasMode where to show the track's canvas video when the lyrics source has one.
  */
 @Serializable
 data class LyricsSettings(
@@ -159,7 +160,21 @@ data class LyricsSettings(
     val springAnimations: Boolean = true,
     val showBackgroundVocals: Boolean = true,
     val interludeDots: Boolean = true,
-    val centerAligned: Boolean = false)
+    val centerAligned: Boolean = false,
+    val canvasMode: LyricsCanvasMode = LyricsCanvasMode.OFF)
+
+/** Where the lyrics view shows a track's canvas video. */
+@Serializable
+enum class LyricsCanvasMode {
+    /** Never; the cover art is used as before. */
+    OFF,
+
+    /** Full-bleed behind the lyrics, in place of the blurred cover. */
+    BACKGROUND,
+
+    /** In place of the cover art, as in Spotify. */
+    COVER
+}
 
 val LYRICS_SIZE_RANGE = 60..200
 val LYRICS_OFFSET_RANGE = -3_000..3_000

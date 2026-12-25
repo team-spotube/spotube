@@ -25,7 +25,9 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.modules.plugin.PluginAbility
 import org.spotube.spotube.modules.plugin.PluginManager
+import kotlinx.coroutines.CancellationException
 import org.spotube.spotube.modules.settings.LYRICS_OFFSET_RANGE
 import org.spotube.spotube.modules.settings.LYRICS_SIZE_RANGE
 import org.spotube.spotube.modules.settings.LyricsSettings
@@ -37,7 +39,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -76,6 +77,14 @@ data class LyricsUiState(
     val hasWordTiming: Boolean = false,
     val songwriters: List<String> = emptyList(),
     val attribution: LyricsAttribution? = null,
+    /** Canvas video of the current track (https only), shown according to [settings]. */
+    val canvasUrl: String? = null,
+    /** Whether the options that need the Spicy Lyrics plugin are usable. */
+    val spicyPlugin: SpicyPluginState = SpicyPluginState.ACTIVE,
+    val pluginInstalling: Boolean = false,
+    val pluginInstallFailed: Boolean = false,
+    /** The prompt of an install started from the lyrics options, for the user to confirm. */
+    val pendingPlugin: PluginManager.PendingPlugin? = null,
     val settings: LyricsSettings = LyricsSettings(),
 )
 
@@ -85,6 +94,7 @@ private data class LoadedLyrics(
     val hasWordTiming: Boolean = false,
     val songwriters: List<String> = emptyList(),
     val attribution: LyricsAttribution? = null,
+    val canvasUrl: String? = null,
     val isLoading: Boolean = false,
     val error: String? = null,
 )
@@ -132,12 +142,30 @@ class LyricsViewModel(
     ) { lines, position -> LyricsCursor(lyricsFocusIndex(lines, position), lyricsActiveIndices(lines, position)) }
         .distinctUntilChanged()
 
+    private val installRequested = MutableStateFlow(false)
+    private val installing = MutableStateFlow(false)
+    private val installFailed = MutableStateFlow(false)
+
+    private data class PluginUi(
+        val spicy: SpicyPluginState = SpicyPluginState.ACTIVE,
+        val installing: Boolean = false,
+        val failed: Boolean = false,
+        val pending: PluginManager.PendingPlugin? = null,
+    )
+
+    private val pluginUi = combine(
+        pluginManager.state, pluginManager.pendingPlugin, installRequested, installing, installFailed
+    ) { state, pending, requested, busy, failed ->
+        PluginUi(spicyPluginState(state), busy, failed, pending.takeIf { requested })
+    }.distinctUntilChanged()
+
     val uiState: StateFlow<LyricsUiState> = combine(
         loaded,
         header,
         lyricsSettings,
-        cursor
-    ) { lyrics, head, settings, cursor ->
+        cursor,
+        pluginUi
+    ) { lyrics, head, settings, cursor, plugin ->
         LyricsUiState(
             lines = lyrics.lines,
             isSynced = lyrics.isSynced,
@@ -151,11 +179,57 @@ class LyricsViewModel(
             hasWordTiming = lyrics.hasWordTiming,
             songwriters = lyrics.songwriters,
             attribution = lyrics.attribution,
+            canvasUrl = lyrics.canvasUrl,
+            spicyPlugin = plugin.spicy,
+            pluginInstalling = plugin.installing,
+            pluginInstallFailed = plugin.failed,
+            pendingPlugin = plugin.pending,
             settings = settings
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricsUiState())
 
     private var currentTrackId: String? = null
+
+    /** Downloads the Spicy Lyrics plugin; the user then confirms it in the usual install prompt. */
+    fun installSpicyPlugin() {
+        if (installing.value) return
+        viewModelScope.launch {
+            installing.value = true
+            installFailed.value = false
+            installRequested.value = true
+            try {
+                pluginManager.addPluginFromURL(SPICY_PLUGIN_URL)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                installFailed.value = true
+                installRequested.value = false
+            } finally {
+                installing.value = false
+            }
+        }
+    }
+
+    /** Installs the prompted plugin and, since the user asked for it here, uses it for lyrics. */
+    fun confirmPluginInstall() {
+        val task = pluginManager.confirmInstall() ?: return
+        viewModelScope.launch {
+            task.join()
+            installRequested.value = false
+            activateSpicyPlugin()
+        }
+    }
+
+    fun dismissPluginInstall() {
+        pluginManager.dismissInstall()
+        installRequested.value = false
+    }
+
+    /** Makes the installed Spicy Lyrics plugin the lyrics source. */
+    fun activateSpicyPlugin() {
+        val plugin = installedSpicyPlugin(pluginManager.state.value) ?: return
+        pluginManager.setSelectedPlugin(PluginAbility.LYRICS, plugin)
+    }
 
     /** Applies a change to the lyrics preferences (the toggles of the options sheet). */
     fun updateLyricsOptions(transform: LyricsSettings.() -> LyricsSettings) = updateLyricsSettings(transform)
@@ -185,7 +259,10 @@ class LyricsViewModel(
             val entry = audioPlayerQueue.currentQueueEntryFlow.value ?: return@launch
             val track = when (entry) {
                 is QueueEntry.StreamingTrack -> entry.track
-                is QueueEntry.LocalTrack -> return@launch
+                is QueueEntry.LocalTrack -> {
+                    showNoLyricsForLocalTrack(entry)
+                    return@launch
+                }
             }
 
             if (!forceReload && currentTrackId == track.id && loaded.value.lines.isNotEmpty()) {
@@ -193,7 +270,9 @@ class LyricsViewModel(
             }
 
             currentTrackId = track.id
-            loaded.update { it.copy(isLoading = true, error = null) }
+            // Start from nothing: the previous track's lines must not stay around (and show in the
+            // player's preview card) while this one loads or if loading it fails.
+            loaded.value = LoadedLyrics(isLoading = true)
             try {
                 val plugin = pluginManager.selectedLyricsPlugin.value
                 if (plugin == null) {
@@ -215,16 +294,42 @@ class LyricsViewModel(
                     hasWordTiming = lyrics?.hasWordTiming == true,
                     songwriters = lyrics?.songwriters.orEmpty(),
                     attribution = lyrics?.attribution,
+                    canvasUrl = safeCanvasUrl(lyrics?.canvasUrl),
                 )
             } catch (e: Exception) {
-                loaded.update { it.copy(isLoading = false, error = e.message) }
+                co.touchlab.kermit.Logger.withTag("Lyrics").e(e) { "Lyrics lookup failed for ${track.id} (durationMs=${track.durationMs})" }
+                // A newer track started meanwhile: its state is not ours to overwrite.
+                if (currentTrackId == track.id) loaded.value = LoadedLyrics(error = e.message)
             }
         }
+    }
+
+    /**
+     * Local files have no lyrics lookup. Drop whatever the previous streaming track left behind,
+     * so its lyrics are never shown (or seeked) under a file that is playing now, and ignore an
+     * answer still on its way for that previous track.
+     */
+    private fun showNoLyricsForLocalTrack(entry: QueueEntry.LocalTrack) {
+        currentTrackId = "local:${entry.url}"
+        header.value = TrackHeader(
+            title = entry.name,
+            artists = entry.artists.joinToString(", ")
+        )
+        loaded.value = LoadedLyrics()
     }
 
     init {
         viewModelScope.launch {
             audioPlayerQueue.currentQueueEntryFlow.collect { entry ->
+                if (entry is QueueEntry.LocalTrack) {
+                    showNoLyricsForLocalTrack(entry)
+                    return@collect
+                }
+                if (entry == null) {
+                    currentTrackId = null
+                    loaded.value = LoadedLyrics()
+                    return@collect
+                }
                 val trackId = when (entry) {
                     is QueueEntry.StreamingTrack -> entry.track.id
                     else -> null
