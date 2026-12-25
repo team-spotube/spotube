@@ -356,14 +356,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             serviceScope.launch {
                 try {
                     handlePlaybackRequest(mediaItems, startIndex, startPositionMs)
-                    val currentItems = buildCurrentMediaItemList()
-                    future.set(
-                        MediaSession.MediaItemsWithStartPosition(
-                            currentItems,
-                            startIndex,
-                            startPositionMs
-                        )
-                    )
+                    future.set(buildCurrentMediaItemsWithStartPosition(startIndex, startPositionMs))
                 } catch (e: Exception) {
                     Log.e(TAG, "onSetMediaItems failed", e)
                     future.setException(e)
@@ -380,14 +373,8 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             val future = SettableFuture.create<List<Media3MediaItem>>()
             serviceScope.launch {
                 try {
-                    val entries = mutableListOf<QueueEntry>()
-                    for (item in mediaItems) {
-                        val track = mediaBrowseHelper.resolveTrackById(
-                            item.mediaId.removePrefix("${MediaBrowseHelper.MEDIA_ID_TRACK}:")
-                        )
-                        if (track != null) {
-                            entries.add(QueueEntry.StreamingTrack(track = track, url = ""))
-                        }
+                    val entries = mediaItems.mapNotNull { item ->
+                        mediaBrowseHelper.resolveQueueEntry(item.mediaId)
                     }
                     if (entries.isNotEmpty()) {
                         audioPlayerQueue.addAllToQueue(entries)
@@ -407,50 +394,41 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         startIndex: Int,
         startPositionMs: Long
     ) {
-        val firstItem = mediaItems.firstOrNull()
-        if (firstItem != null) {
-            val mediaId = firstItem.mediaId
-            when {
-                mediaId.startsWith("${MediaBrowseHelper.MEDIA_ID_PLAYLIST}:") -> {
-                    val playlistId = mediaId.removePrefix("${MediaBrowseHelper.MEDIA_ID_PLAYLIST}:")
-                    val helper: org.spotube.spotube.core.playback.CollectionPlaybackHelper by inject()
-                    helper.playPlaylist(playlistId)
-                    return
-                }
-
-                mediaId.startsWith("${MediaBrowseHelper.MEDIA_ID_ALBUM}:") -> {
-                    val albumId = mediaId.removePrefix("${MediaBrowseHelper.MEDIA_ID_ALBUM}:")
-                    val helper: org.spotube.spotube.core.playback.CollectionPlaybackHelper by inject()
-                    helper.playAlbum(albumId)
-                    return
-                }
-
-                mediaId == MediaBrowseHelper.MEDIA_ID_SAVED_TRACKS -> {
-                    val helper: org.spotube.spotube.core.playback.CollectionPlaybackHelper by inject()
-                    helper.playSavedTracks()
-                    return
-                }
-
-                mediaId.startsWith("${MediaBrowseHelper.MEDIA_ID_ARTIST_TRACKS}:") -> {
-                    mediaBrowseHelper.resolveAndPlayFromMediaId(mediaId)
-                    return
-                }
+        if (mediaItems.size == 1) {
+            val mediaId = mediaItems.first().mediaId
+            if (mediaBrowseHelper.resolveAndPlayFromMediaId(mediaId)) {
+                return
             }
         }
 
-        val entries = mutableListOf<QueueEntry>()
-        for (item in mediaItems) {
-            val track = mediaBrowseHelper.resolveTrackById(
-                item.mediaId.removePrefix("${MediaBrowseHelper.MEDIA_ID_TRACK}:")
-            )
-            if (track != null) {
-                entries.add(QueueEntry.StreamingTrack(track = track, url = ""))
-            }
+        val entries = mediaItems.mapNotNull { item ->
+            mediaBrowseHelper.resolveQueueEntry(item.mediaId)
         }
         if (entries.isNotEmpty()) {
-            audioPlayerQueue.load(entries, autoPlay = true, startPosition = startIndex)
+            val safeIndex = startIndex.coerceIn(0, entries.lastIndex)
+            audioPlayerQueue.load(entries, autoPlay = true, startPosition = safeIndex)
         }
     }
+
+    private suspend fun buildCurrentMediaItemsWithStartPosition(
+        fallbackStartIndex: Int,
+        startPositionMs: Long
+    ): MediaSession.MediaItemsWithStartPosition =
+        withContext(Dispatchers.Main) {
+            val count = audioPlayer.player.mediaItemCount
+            val items = buildList(count) {
+                for (i in 0 until count) {
+                    add(audioPlayer.player.getMediaItemAt(i))
+                }
+            }
+            val currentIndex = audioPlayer.player.currentMediaItemIndex
+            val resolvedIndex = when {
+                currentIndex in 0 until count -> currentIndex
+                count > 0 -> fallbackStartIndex.coerceIn(0, count - 1)
+                else -> 0
+            }
+            MediaSession.MediaItemsWithStartPosition(items, resolvedIndex, startPositionMs)
+        }
 
     private suspend fun buildCurrentMediaItemList(): List<Media3MediaItem> =
         withContext(Dispatchers.Main) {
