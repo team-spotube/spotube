@@ -42,8 +42,10 @@ class AlbumRepository(
     val plugin
         get() = pluginManager.selectedMetadataPlugin.value
 
-    private val albumInfoCache = Cache.Builder<String, Pair<MetadataAlbum.Detailed, Boolean>>().build()
-    private val albumTracksCache = Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataTrack>>().build()
+    private val albumInfoCache = Cache.Builder<String, Pair<MetadataAlbum.Detailed, Boolean>>()
+        .maximumCacheSize(64).build()
+    private val albumTracksCache = Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataTrack>>()
+        .maximumCacheSize(64).build()
 
     init {
         scope.launch {

@@ -34,7 +34,12 @@ data class Cookie(
     val expiresAt: Long? = null,
     val secure: Boolean = false,
     val httpOnly: Boolean = false
-)
+) {
+    /** Without the value, so that printing cookies doesn't put a login into the log. */
+    override fun toString(): String =
+        "Cookie(name=$name, value=<redacted>, domain=$domain, path=$path, expiresAt=$expiresAt, secure=$secure, httpOnly=$httpOnly)"
+}
+
 /**
  * Every call works only on the WebView this plugin opened. Reading cookies and running scripts
  * are limited to the plugin's declared `cookieDomains`; see [getCookies] and [evaluateJavaScript].
@@ -69,6 +74,8 @@ interface WebViewAPI: ZiplineService {
     fun urlChangeFlow(): Flow<String>
     fun webviewCreatedFlow(): Flow<Unit>
     fun postMessagesFlow(): Flow<String>
+    /** Emits when the WebView opened by this plugin is closed (by the user or [exitWebView]). */
+    fun webviewClosedFlow(): Flow<Unit>
     /** Closes the WebView if this plugin opened it; otherwise does nothing. */
     fun exitWebView()
 }

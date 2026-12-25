@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.shape.CircleShape
 
@@ -101,13 +103,15 @@ fun DevicesScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val settings by settingsViewModel.settingsState.collectAsStateWithLifecycle()
-    val requestLocalNetworkPermission = rememberLocalNetworkPermissionRequester()
+    val requestLocalNetworkPermission = rememberLocalNetworkPermissionRequester(
+        onAnswered = viewModel::restartDiscovery,
+        onNotNeeded = viewModel::startDiscovery)
     val shellBottomInset = LocalAppShellBottomInset.current
 
     DisposableEffect(Unit) {
-        // Android 16+ needs NEARBY_WIFI_DEVICES granted at runtime before mDNS works.
+        // Discovery starts once this is settled: without the permission, Android 17+ shows its own
+        // device picker, which would cover the permission dialog.
         requestLocalNetworkPermission()
-        viewModel.startDiscovery()
         onDispose {
             // The remote connection itself outlives this screen; only discovery stops.
             viewModel.stopDiscovery()
@@ -143,10 +147,13 @@ fun DevicesScreen(
                 .fillMaxWidth(),
             contentAlignment = Alignment.TopCenter
         ) {
+            val devicesListState = rememberLazyListState()
             LazyColumn(
+                state = devicesListState,
                 modifier = Modifier
                     .widthIn(max = ContentMaxWidth)
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    .verticalScrollbar(devicesListState),
                 contentPadding = PaddingValues(
                     start = 8.dp,
                     end = 8.dp,

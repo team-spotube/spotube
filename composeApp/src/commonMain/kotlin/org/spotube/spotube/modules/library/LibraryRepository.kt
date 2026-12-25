@@ -47,11 +47,11 @@ class LibraryRepository(
         get() = pluginManager.selectedMetadataPlugin.value
 
     private val playlistCache =
-        Cache.Builder<PaginationStrategy, PaginationResult<MetadataPlaylist>>().build()
+        Cache.Builder<PaginationStrategy, PaginationResult<MetadataPlaylist>>().maximumCacheSize(64).build()
     private val albumCache =
-        Cache.Builder<PaginationStrategy, PaginationResult<MetadataAlbum.Detailed>>().build()
+        Cache.Builder<PaginationStrategy, PaginationResult<MetadataAlbum.Detailed>>().maximumCacheSize(64).build()
     private val artistCache =
-        Cache.Builder<PaginationStrategy, PaginationResult<MetadataArtist.Detailed>>().build()
+        Cache.Builder<PaginationStrategy, PaginationResult<MetadataArtist.Detailed>>().maximumCacheSize(64).build()
 
     private val savedPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
     val savedPlaylistIdsFlow: StateFlow<Set<String>> = savedPlaylistIds.asStateFlow()
@@ -349,6 +349,17 @@ class LibraryRepository(
             pluginManager.withScope {
                 plugin.use {
                     metadataPlaylistAPI.addTracksToPlaylist(playlistId, trackIds)
+                }
+            }
+            playlistCache.invalidateAll()
+        }
+    }
+
+    suspend fun removeTracksFromPlaylist(playlistId: String, trackIds: List<String>) {
+        authPlugin?.let { plugin ->
+            pluginManager.withScope {
+                plugin.use {
+                    metadataPlaylistAPI.removeTracksFromPlaylist(playlistId, trackIds)
                 }
             }
             playlistCache.invalidateAll()

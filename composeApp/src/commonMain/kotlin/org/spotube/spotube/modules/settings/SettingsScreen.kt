@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,13 +39,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.spotube.PlatformType
 import org.spotube.spotube.getPlatform
 import org.spotube.spotube.core.discovery.rememberLocalNetworkPermissionRequester
+import org.spotube.spotube.core.remote.RemoteControlService
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import spotube.composeapp.generated.resources.*
 import org.spotube.spotube.modules.settings.sections.appearanceSection
 import org.spotube.spotube.modules.settings.sections.cacheSection
 import org.spotube.spotube.modules.settings.sections.desktopSection
+import org.spotube.spotube.modules.settings.sections.developersSection
 import org.spotube.spotube.modules.settings.sections.downloadsSection
 import org.spotube.spotube.modules.settings.sections.jamSection
 import org.spotube.spotube.modules.settings.sections.languageRegionSection
@@ -86,7 +90,9 @@ private fun CompactSettingsScreen(settingsViewModel: SettingsViewModel) {
     val navigatorCommands = koinInject<NavigationCommands>()
     val settingsState by settingsViewModel.settingsState.collectAsStateWithLifecycle()
     val shellBottomInset = LocalAppShellBottomInset.current
-    val requestLocalNetworkPermission = rememberLocalNetworkPermissionRequester()
+    val remoteControlService: RemoteControlService = koinInject()
+    val requestLocalNetworkPermission =
+        rememberLocalNetworkPermissionRequester(onAnswered = remoteControlService::retryAdvertising)
     val contentPadding = remember(shellBottomInset) {
         PaddingValues(top = 16.dp, bottom = 16.dp + shellBottomInset)
     }
@@ -121,11 +127,14 @@ private fun CompactSettingsContent(
             platformType == PlatformType.Linux ||
             platformType == PlatformType.MacOS
 
+    val listState = rememberLazyListState()
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .widthIn(max = 1280.dp)
-                .align(Alignment.TopCenter),
+                .align(Alignment.TopCenter)
+                .verticalScrollbar(listState),
             contentPadding = contentPadding) {
             pluginsSection(
                 navigatorCommands = navigatorCommands)
@@ -163,6 +172,8 @@ private fun CompactSettingsContent(
                     settings = settings,
                     settingsViewModel = settingsViewModel)
             }
+            // Must stay reachable when the settings fail to load
+            developersSection(navigationCommands = navigatorCommands)
         }
     }
 }

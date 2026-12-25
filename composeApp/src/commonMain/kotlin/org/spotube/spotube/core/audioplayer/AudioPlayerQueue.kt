@@ -17,21 +17,43 @@
 
 package org.spotube.spotube.core.audioplayer
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.spotube.spotube.core.playback.LazyQueuePager
+import org.spotube.spotube.core.playback.LazyQueueProgress
 
 interface AudioPlayerQueue {
 	val queueFlow: StateFlow<List<QueueEntry>>
 	val currentQueueEntryFlow: StateFlow<QueueEntry?>
 	val currentCollectionEntryFlow: StateFlow<QueueCollectionEntry?>
 	val collectionHistoryFlow: StateFlow<List<QueueCollectionEntry>>
+	val lazyQueueProgressFlow: StateFlow<LazyQueueProgress?>
+		get() = MutableStateFlow(null)
 
 	suspend fun load(
 		entries: List<QueueEntry>,
 		autoPlay: Boolean = true,
 		startPosition: Int = 0,
 		collectionEntry: QueueCollectionEntry? = null)
+	suspend fun loadLazy(
+		entries: List<QueueEntry>,
+		autoPlay: Boolean = true,
+		startPosition: Int = 0,
+		collectionEntry: QueueCollectionEntry? = null,
+		pager: LazyQueuePager? = null
+	) {
+		load(entries, autoPlay, startPosition, collectionEntry)
+	}
+	fun requestMoreIfNeeded(visibleLastIndex: Int) = Unit
 	suspend fun addToQueue(entry: QueueEntry)
 	suspend fun addAllToQueue(entries: List<QueueEntry>, collectionEntry: QueueCollectionEntry? = null)
+	suspend fun addAllToQueueLazy(
+		entries: List<QueueEntry>,
+		collectionEntry: QueueCollectionEntry? = null,
+		pager: LazyQueuePager? = null
+	) {
+		addAllToQueue(entries, collectionEntry)
+	}
 	suspend fun addAllAfterCurrent(entries: List<QueueEntry>)
 	suspend fun removeFromQueue(entry: QueueEntry)
 	suspend fun removeFromQueueByMediaUrl(mediaUrl: String)

@@ -29,9 +29,51 @@ plugins {
     alias(libs.plugins.androidKotlinMultiplatformLibrary) apply false
     alias(libs.plugins.zipline.gradle.plugin) apply false
     alias(libs.plugins.spotubeGradle) apply false
-    alias(libs.plugins.vlcjBundler) apply false
     alias(libs.plugins.uniffi) apply false
     alias(libs.plugins.cargo) apply false
     alias(libs.plugins.mokkery) apply false
     alias(libs.plugins.neucleusFramework) apply false
+    alias(libs.plugins.spotless)
+    alias(libs.plugins.detekt)
+}
+
+val ktlintVersion = libs.versions.ktlint.get()
+val spotlessRatchet = providers.gradleProperty("spotlessRatchetFrom").orNull
+
+spotless {
+    if (!spotlessRatchet.isNullOrBlank()) {
+        ratchetFrom(spotlessRatchet)
+    }
+    kotlin {
+        target(
+            "composeApp/src/**/*.kt",
+            "plugin_interfaces/src/**/*.kt",
+            "js_plugin_example/src/**/*.kt",
+            "buildSrc/src/**/*.kt",
+        )
+        targetExclude(
+            "**/build/**",
+            "**/GeneratedThemeProps.kt",
+        )
+        ktlint(ktlintVersion).setEditorConfigPath(rootProject.file(".editorconfig"))
+        suppressLintsFor {
+            step = "ktlint"
+            shortCode = "standard:package-name"
+        }
+    }
+}
+
+detekt {
+    buildUponDefaultConfig.set(true)
+    allRules.set(false)
+    parallel.set(true)
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    baseline.set(rootProject.file("config/detekt/baseline.xml"))
+    source.setFrom(
+        files(
+            "composeApp/src",
+            "plugin_interfaces/src",
+            "js_plugin_example/src",
+        )
+    )
 }

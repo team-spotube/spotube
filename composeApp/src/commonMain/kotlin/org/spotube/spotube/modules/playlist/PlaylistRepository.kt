@@ -43,8 +43,10 @@ class PlaylistRepository(
     val plugin
         get() = pluginManager.selectedMetadataPlugin.value
 
-    private val playlistInfoCache = Cache.Builder<String, Pair<MetadataPlaylist, Boolean>>().build()
-    private val playlistTracksCache = Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataTrack>>().build()
+    private val playlistInfoCache = Cache.Builder<String, Pair<MetadataPlaylist, Boolean>>()
+        .maximumCacheSize(64).build()
+    private val playlistTracksCache = Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataTrack>>()
+        .maximumCacheSize(64).build()
 
     init {
         scope.launch {

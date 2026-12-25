@@ -19,17 +19,26 @@ package org.spotube.spotube.core.di
 
 import org.spotube.spotube.core.audioplayer.AudioPlayer
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.network.connectivity.IosNetworkMonitor
+import org.spotube.spotube.core.network.connectivity.NetworkMonitor
 import org.spotube.spotube.core.paths.Paths
 import org.spotube.spotube.core.share.IosShareService
 import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.webview.WebViewController
 import org.spotube.spotube.modules.library.local_tracks.media.IosLocalMediaDiscoveryService
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaDiscoveryService
+import org.koin.core.module.dsl.createdAtStart
+import org.koin.core.module.dsl.onClose
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.withOptions
 import org.koin.dsl.module
 
 actual val platformModules = module {
     singleOf(::Paths)
+    single<NetworkMonitor> { IosNetworkMonitor() } withOptions {
+        createdAtStart()
+        onClose { it?.dispose() }
+    }
     singleOf(::WebViewController)
     single<AudioPlayerInterface> { AudioPlayer(Unit) }
     single<LocalMediaDiscoveryService> { IosLocalMediaDiscoveryService() }

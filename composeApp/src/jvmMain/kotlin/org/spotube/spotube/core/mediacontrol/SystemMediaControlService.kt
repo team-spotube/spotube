@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.core.mediacontrol
 
+import org.spotube.spotube.core.audioplayer.AudioPlayer
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.MediaItem
 import org.spotube.spotube.core.audioplayer.PlayerState
@@ -69,6 +70,8 @@ class SystemMediaControlService(
             MediaControlEvent.Toggle -> scope.launch {
                 if (audioPlayer.playerStateFlow.value == PlayerState.PLAYING) {
                     audioPlayer.pause()
+                } else if ((audioPlayer as? AudioPlayer)?.wasOutputRecentlyDisconnected(OUTPUT_DISCONNECT_TOGGLE_GUARD_MS) == true) {
+                    logger.i { "Ignoring MPRIS Toggle-to-play shortly after audio output disconnect" }
                 } else {
                     audioPlayer.play()
                 }
@@ -140,5 +143,9 @@ class SystemMediaControlService(
             MediaControlService.detach()
         }
         scope.cancel()
+    }
+
+    private companion object {
+        private const val OUTPUT_DISCONNECT_TOGGLE_GUARD_MS = 3_000L
     }
 }

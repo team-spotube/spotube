@@ -17,9 +17,13 @@
 
 package org.spotube.spotube
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
 import platform.UIKit.UIDevice
+import kotlin.coroutines.resume
 
 class IOSPlatform: Platform {
     override val name: String = UIDevice.currentDevice.systemName() + " " + UIDevice.currentDevice.systemVersion
@@ -31,4 +35,13 @@ actual fun getPlatform(): Platform = IOSPlatform()
 actual fun openUrlInBrowser(url: String) {
     val nsUrl = NSURL.URLWithString(url) ?: return
     UIApplication.sharedApplication.openURL(nsUrl)
+}
+
+actual suspend fun tryOpenUrlInBrowser(url: String): Boolean = withContext(Dispatchers.Main) {
+    val nsUrl = NSURL.URLWithString(url) ?: return@withContext false
+    suspendCancellableCoroutine { continuation ->
+        UIApplication.sharedApplication.openURL(nsUrl, options = emptyMap<Any?, Any?>()) { opened ->
+            if (continuation.isActive) continuation.resume(opened)
+        }
+    }
 }

@@ -69,13 +69,13 @@ class AlternativeTracksRepository(
         if (trimmed.isEmpty()) return emptyList()
         val audioPlugin = pluginManager.selectedAudioPlugin.value
         if (audioPlugin == null) {
-            logger.w { "No audio plugin selected while searching alternatives for '$trimmed'" }
+            logger.w { "No audio plugin selected while searching alternatives" }
             return emptyList()
         }
         val direct = runCatching {
             audioPlugin.use { audioAPI.search(trimmed) }
         }.getOrElse { throwable ->
-            logger.d(throwable) { "Audio plugin search() unavailable or failed for '$trimmed', falling back" }
+            logger.d(throwable) { "Audio plugin search() unavailable or failed, falling back" }
             emptyList()
         }
         if (direct.isNotEmpty()) return direct
@@ -92,7 +92,7 @@ class AlternativeTracksRepository(
         return runCatching {
             audioPlugin.use { audioAPI.getStreamsByTrack(synthetic) }
         }.getOrElse { throwable ->
-            logger.w(throwable) { "Fallback alternative search failed for '$trimmed'" }
+            logger.w(throwable) { "Fallback alternative search failed" }
             emptyList()
         }
     }

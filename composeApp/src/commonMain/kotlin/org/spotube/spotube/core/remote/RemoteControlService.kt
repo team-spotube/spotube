@@ -68,6 +68,8 @@ class RemoteControlService(
     private var registerJob: Job? = null
     private var cleanupJob: Job? = null
 
+    private var launchPermissionChecked = false
+
     init {
         // Ensure a stable device id exists and is persisted up front, so discovery
         // can reliably filter out this device's own advertisement.
@@ -124,6 +126,20 @@ class RemoteControlService(
         }
     }
 
+    /**
+     * Whether to ask for the local-network permission now that the app has opened. Remote control may
+     * already be on without the permission it needs, e.g. after updating to Android 17 or from a
+     * version that didn't ask for it.
+     *
+     * True at most once per app process, so recreating the UI (e.g. rotating the screen) doesn't ask
+     * again right after a denial. Call from the main thread.
+     */
+    suspend fun shouldRequestPermissionAtLaunch(): Boolean {
+        if (launchPermissionChecked) return false
+        launchPermissionChecked = true
+        return settingsRepository.getCurrentSettings().allowRemoteControl
+    }
+
     private suspend fun registerLoop(name: String, port: Int) {
         val deviceId = resolveDeviceId()
         _localDeviceId.value = deviceId
@@ -143,7 +159,7 @@ class RemoteControlService(
                 service.register(timeoutInMs = REGISTER_TIMEOUT_MS)
                 pendingService = null
                 advertisedService = service
-                log.i { "Advertising remote control service '$serviceName' on port $port (attempt $attempt)" }
+                log.i { "Advertising remote control service on port $port (attempt $attempt)" }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

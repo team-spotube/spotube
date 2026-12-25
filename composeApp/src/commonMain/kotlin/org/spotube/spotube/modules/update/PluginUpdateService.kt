@@ -151,7 +151,10 @@ class PluginUpdateService(
         _availableUpdate.value = null
         scope.launch {
             runCatching {
-                when (val result = pluginManager.updatePluginFromURL(update.info.directDownloadUrl)) {
+                when (val result = pluginManager.updatePluginFromURL(
+                    expectedPluginId = update.pluginId,
+                    url = update.info.directDownloadUrl,
+                )) {
                     PluginManager.UpdateResult.Installed -> Unit
                     is PluginManager.UpdateResult.NeedsPermissionReview ->
                         _permissionReview.value = PluginPermissionReview(
@@ -173,7 +176,11 @@ class PluginUpdateService(
         _permissionReview.value = installing
         scope.launch {
             runCatching {
-                pluginManager.addPluginFromByteArray(bytes = bytes, allowReplacingInstalled = true)
+                pluginManager.addPluginFromByteArray(
+                    bytes = bytes,
+                    allowReplacingInstalled = true,
+                    expectedPluginId = review.pending.entry.id,
+                )
             }.onSuccess {
                 _permissionReview.compareAndSet(installing, null)
             }.onFailure { e ->
@@ -193,7 +200,7 @@ class PluginUpdateService(
     }
 
     private fun logoPathFor(pluginId: String): Path? =
-        (pluginManager.pluginsDirPath / pluginId / "logo.png").takeIf { FileSystem.SYSTEM.exists(it) }
+        pluginManager.logoPathFor(pluginId)
 
     fun dismissUpdate() {
         _availableUpdate.value = null

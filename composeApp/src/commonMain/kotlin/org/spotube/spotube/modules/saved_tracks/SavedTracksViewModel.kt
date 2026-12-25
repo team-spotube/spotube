@@ -55,7 +55,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.core.component.KoinComponent
@@ -110,13 +109,6 @@ class SavedTracksViewModel(
     val playbackUiState: StateFlow<CollectionPlaybackUiState> = remotePlaybackController
         .collectionPlaybackUiState(RemoteCollectionType.SavedTracks, SAVED_TRACKS_COLLECTION_ID)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CollectionPlaybackUiState())
-    val savedTrackIdsFlow: StateFlow<Set<String>>
-        get() = repository.savedTracksIdsFlow
-
-    // Tracks whose save/remove request is still in flight.
-    private val _pendingSavedTrackIds = MutableStateFlow<Set<String>>(emptySet())
-    val pendingSavedTrackIds: StateFlow<Set<String>> = _pendingSavedTrackIds.asStateFlow()
-
     private val _currentUserId = MutableStateFlow<String?>(null)
     val currentUserId: StateFlow<String?> = _currentUserId.asStateFlow()
 
@@ -195,8 +187,10 @@ class SavedTracksViewModel(
                 _state.value = currentState.toLoadingMore()
                 runCatching {
                     val result = repository.getSavedTracks(currentState.nextPagination)
+                    val existingIds = currentState.tracks.mapTo(HashSet()) { it.id }
+                    val newItems = result?.items.orEmpty().filter { it.id !in existingIds }
                     _state.value = SavedTracksScreenState.Data.Loaded(
-                        tracks = currentState.tracks + (result?.items ?: emptyList()),
+                        tracks = currentState.tracks + newItems,
                         nextPagination = result?.nextPagination,
                         totalCount = currentState.totalCount)
                 }.onFailure { e ->
@@ -208,27 +202,45 @@ class SavedTracksViewModel(
     }
 
     fun playSavedTracks() {
-        remotePlaybackController.requestCollectionPlay(RemoteCollectionType.SavedTracks, SAVED_TRACKS_COLLECTION_ID, "Saved Tracks")
+        viewModelScope.launch {
+            remotePlaybackController.requestCollectionPlay(
+                RemoteCollectionType.SavedTracks,
+                SAVED_TRACKS_COLLECTION_ID,
+                getString(Res.string.saved_tracks_title),
+            )
+        }
     }
 
     fun shufflePlaySavedTracks() {
-        remotePlaybackController.requestCollectionPlay(
-            RemoteCollectionType.SavedTracks,
-            SAVED_TRACKS_COLLECTION_ID,
-            "Saved Tracks",
-            shuffle = true)
+        viewModelScope.launch {
+            remotePlaybackController.requestCollectionPlay(
+                RemoteCollectionType.SavedTracks,
+                SAVED_TRACKS_COLLECTION_ID,
+                getString(Res.string.saved_tracks_title),
+                shuffle = true,
+            )
+        }
     }
 
     fun addSavedTracksToQueue() {
-        remotePlaybackController.requestCollectionAddToQueue(RemoteCollectionType.SavedTracks, SAVED_TRACKS_COLLECTION_ID, "Saved Tracks")
+        viewModelScope.launch {
+            remotePlaybackController.requestCollectionAddToQueue(
+                RemoteCollectionType.SavedTracks,
+                SAVED_TRACKS_COLLECTION_ID,
+                getString(Res.string.saved_tracks_title),
+            )
+        }
     }
 
     fun playSavedTracksFromTrack(track: MetadataTrack) {
-        remotePlaybackController.requestCollectionPlay(
-            type = RemoteCollectionType.SavedTracks,
-            id = SAVED_TRACKS_COLLECTION_ID,
-            title = "Saved Tracks",
-            startTrack = track)
+        viewModelScope.launch {
+            remotePlaybackController.requestCollectionPlay(
+                type = RemoteCollectionType.SavedTracks,
+                id = SAVED_TRACKS_COLLECTION_ID,
+                title = getString(Res.string.saved_tracks_title),
+                startTrack = track,
+            )
+        }
     }
 
     fun refresh() {
@@ -284,6 +296,7 @@ class SavedTracksViewModel(
                     _tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
+                is TrackOptionsAction.RemoveFromPlaylist -> {}
             }
         }
     }
@@ -342,11 +355,15 @@ class SavedTracksViewModel(
     }
 
     fun addTracksToQueue(tracks: List<MetadataTrack>) {
-        remotePlaybackController.requestTracksAddToQueue(tracks, "Saved Tracks")
+        viewModelScope.launch {
+            remotePlaybackController.requestTracksAddToQueue(tracks, getString(Res.string.saved_tracks_title))
+        }
     }
 
     fun playTracksNext(tracks: List<MetadataTrack>) {
-        remotePlaybackController.requestTracksPlayNext(tracks, "Saved Tracks")
+        viewModelScope.launch {
+            remotePlaybackController.requestTracksPlayNext(tracks, getString(Res.string.saved_tracks_title))
+        }
     }
 
     suspend fun isSavedTracks(trackIds: List<String>): List<Boolean> {
@@ -359,23 +376,6 @@ class SavedTracksViewModel(
 
     suspend fun removeSavedTracks(trackIds: List<String>) {
         repository.removeSavedTracks(trackIds)
-    }
-
-    fun toggleSavedTrack(trackId: String, isSaved: Boolean) {
-        if (trackId in _pendingSavedTrackIds.value) return
-        _pendingSavedTrackIds.update { it + trackId }
-        viewModelScope.launch {
-            runCatching {
-                if (isSaved) {
-                    repository.removeSavedTracks(listOf(trackId))
-                } else {
-                    repository.saveTracks(listOf(trackId))
-                }
-            }.onFailure { e ->
-                logger.e(e) { "Failed to toggle saved track" }
-            }
-            _pendingSavedTrackIds.update { it - trackId }
-        }
     }
 
     private fun MetadataTrack.matchesTrack(other: MetadataTrack): Boolean {

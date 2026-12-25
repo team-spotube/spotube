@@ -35,6 +35,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+private const val RECENT_BROWSE_PAGES = 64L
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeScreenRepository(
     private val pluginManager: PluginManager
@@ -48,10 +50,10 @@ class HomeScreenRepository(
     private val genresCache = Cache.Builder<String, List<MetadataBrowseGenre>>().build()
     private val browseItemCache =
         Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataBrowseSection>>()
-            .build()
+            .maximumCacheSize(RECENT_BROWSE_PAGES).build()
     private val sublistItemCache =
         Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataBrowseItem>>()
-            .build()
+            .maximumCacheSize(RECENT_BROWSE_PAGES).build()
 
     init {
         scope.launch {

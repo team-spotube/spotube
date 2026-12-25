@@ -34,6 +34,7 @@ import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
 import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
+import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxShare
 import org.jetbrains.compose.resources.stringResource
@@ -70,7 +71,7 @@ fun AlbumCard(
         title = album.title,
         subtitle = album.description
             ?: "${album.albumType} • ${album.artists.joinToString { it.name }}",
-        imageURL = album.thumbnails.firstOrNull()?.url,
+        imageModel = album.thumbnails.asArtworkModel(),
         isPlaying = currentCollectionEntry?.id == album.id,
         onClick = {
             navigationCommands.navigateTo(Routes.Album(album.id))

@@ -1,0 +1,531 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:AssetValidators.kt:w &lt; 1 || h &lt; 1 || w &gt; ThemeLimits.MAX_IMAGE_SIDE || h &gt; ThemeLimits.MAX_IMAGE_SIDE</ID>
+    <ID>ComplexCondition:CrossfadeService.kt:CrossfadeService$current == null || next == null || nextIndex == null || current.url == handledUrl</ID>
+    <ID>ComplexCondition:CrossfadeService.kt:CrossfadeService$current == null || nextIndex == null || current.url == skippedUrl || !canCrossfade(duration, fade)</ID>
+    <ID>ComplexCondition:CrossfadeTest.kt:CrossfadeTest.SimTail$playingSince == null &amp;&amp; item != null &amp;&amp; now() &gt;= openAt &amp;&amp; !released</ID>
+    <ID>ComplexCondition:DeviceAudioPlayerQueue.kt:DeviceAudioPlayerQueue$atEnd &amp;&amp; loopState != LoopState.ALL &amp;&amp; loopState != LoopState.ONE &amp;&amp; activePager?.hasMore != true</ID>
+    <ID>ComplexCondition:DeviceAudioPlayerQueue.kt:DeviceAudioPlayerQueue$cause == null &amp;&amp; (!fetchFailed || activePager !== usedPager) &amp;&amp; isLookaheadLow()</ID>
+    <ID>ComplexCondition:GitHubClient.kt:GitHubClient$(fresh &amp;&amp; !force) || (force &amp;&amp; forceTooSoon)</ID>
+    <ID>ComplexCondition:IconRoles.kt:i &gt; 0 &amp;&amp; (c.isUpperCase() || digitStart) &amp;&amp; last() != '-'</ID>
+    <ID>ComplexCondition:IosNetworkMonitor.kt:IosNetworkMonitor$satisfied &amp;&amp; prevSatisfied != null &amp;&amp; (!prevSatisfied || signature != prevSignature)</ID>
+    <ID>ComplexCondition:JamRoomService.kt:JamRoomService$_role.value == JamRole.Guest &amp;&amp; !leaving &amp;&amp; roomPlaying != null &amp;&amp; playing != roomPlaying</ID>
+    <ID>ComplexCondition:JamRoomService.kt:JamRoomService$previous.isNotEmpty() &amp;&amp; items.size &gt; previous.size &amp;&amp; items.take(previous.size) == previous &amp;&amp; current != null</ID>
+    <ID>ComplexCondition:LikedTracksCard.kt:isHovered || touchInput || isPlaying || playLoading || addToQueueLoading</ID>
+    <ID>ComplexCondition:LocalMediaFoldersViewModel.kt:trimmed.length &gt;= 3 &amp;&amp; trimmed[0].isLetter() &amp;&amp; trimmed[1] == ':' &amp;&amp; trimmed.substring(2).all { it == '/' || it == '\\' }</ID>
+    <ID>ComplexCondition:LogFormat.kt:LogFormat$line.length &lt; TIMESTAMP_LENGTH + 5 || line[10] != 'T' || line[TIMESTAMP_LENGTH - 1] != 'Z' || line[TIMESTAMP_LENGTH] != ' ' || !line.startsWith(" [", TIMESTAMP_LENGTH + 2)</ID>
+    <ID>ComplexCondition:LyricsView.kt:hasSynced &amp;&amp; !autoScroll &amp;&amp; !focusVisible &amp;&amp; focusIndex in lines.indices</ID>
+    <ID>ComplexCondition:MusicBrowserViewModel.kt:LibraryLocalTracksViewModel$location.root == location.folder &amp;&amp; !location.folder.exists() &amp;&amp; (rootLabel == Res.string.library_browser_private_data || rootLabel == Res.string.library_browser_private_cache)</ID>
+    <ID>ComplexCondition:MusicBrowserViewModel.kt:LibraryLocalTracksViewModel$title.isBlank() || (number.isNotEmpty() &amp;&amp; trackNumber == null) || (disc.isNotEmpty() &amp;&amp; discNumber == null)</ID>
+    <ID>ComplexCondition:NormalizationService.kt:NormalizationService$!fromDb.isFinite() || !toDb.isFinite() || abs(toDb - fromDb) &lt;= RAMP_IMMEDIATE_THRESHOLD_DB || audioPlayer.playerStateFlow.value != PlayerState.PLAYING || tooCloseToEnd</ID>
+    <ID>ComplexCondition:NormalizationService.kt:NormalizationService$transitionActive &amp;&amp; duration &gt; RAMP_END_GUARD * 2 &amp;&amp; duration &gt; Duration.ZERO &amp;&amp; remaining &lt; RAMP_END_GUARD</ID>
+    <ID>ComplexCondition:PlaybackRecoveryService.kt:PlaybackRecoveryService$position &gt; Duration.ZERO &amp;&amp; !isApplyingRecovery &amp;&amp; recoveryJob?.isActive != true &amp;&amp; failedWatcherJob?.isActive != true</ID>
+    <ID>ComplexCondition:PlayerQueueContentViewModel.kt:PlayerQueueContentViewModel$from == to || from &lt; 0 || to &lt; 0 || from &gt;= buffer.size || to &gt;= buffer.size</ID>
+    <ID>ComplexCondition:PlaylistTransferFormats.kt:PlaylistTransferCodec$value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }</ID>
+    <ID>ComplexCondition:PluginScreen.kt:(!onboarding || data.onboardingDiscover) &amp;&amp; (onboarding || data.discover.isLoading || data.discover.repos.isNotEmpty() || data.discover.error != null)</ID>
+    <ID>ComplexCondition:PluginScreen.kt:onboarding &amp;&amp; data.discover.hasMore &amp;&amp; !data.discover.isLoading &amp;&amp; !data.discover.isLoadingMore &amp;&amp; data.discover.error == null</ID>
+    <ID>ComplexCondition:PluginScreen.kt:onboarding &amp;&amp; data.discover.isInitialLoaded &amp;&amp; !data.discover.isLoading &amp;&amp; data.discover.repos.isEmpty() &amp;&amp; data.discover.error == null</ID>
+    <ID>ComplexCondition:RealNewPipeAudioAPI.kt:RealNewPipeAudioAPI$fromIsrcSearch &amp;&amp; !isTitleMatch &amp;&amp; isUploaderMatch &amp;&amp; durationDiff &lt;= 10_000 &amp;&amp; !hasVersionMismatch</ID>
+    <ID>ComplexCondition:SavedTracksRepository.kt:SavedTracksRepository$tracks.nextPagination == null &amp;&amp; paginationStrategy is PaginationStrategy.Offset &amp;&amp; tracks.items.size &gt;= paginationStrategy.limit &amp;&amp; paginationStrategy.offset + tracks.items.size &lt; tracks.totalCount</ID>
+    <ID>ComplexCondition:SearchScreen.kt:totalItems &gt; 0 &amp;&amp; lastVisible &gt;= totalItems - 6 &amp;&amp; hasNextPage &amp;&amp; !isLoading</ID>
+    <ID>ComplexCondition:SegmentCache.kt:SegmentCache$until != null &amp;&amp; start &lt; until &amp;&amp; resource.received.any { it.start &lt;= start &amp;&amp; it.end!! &gt;= until }</ID>
+    <ID>ComplexCondition:SegmentCache.kt:SegmentCache.Capture$active &amp;&amp; complete &amp;&amp; resource.total == null &amp;&amp; end == null</ID>
+    <ID>ComplexCondition:StreamProxy.kt:StreamProxy.&lt;no name provided&gt;$streamComplete &amp;&amp; cacheWritable &amp;&amp; (expectedLength == null || expectedLength == totalBytes)</ID>
+    <ID>ComplexCondition:ThemeDocument.kt:raw.length &gt; 300 || raw.any { it.isWhitespace() || it.code &lt; 0x20 || it.code == 0x7F }</ID>
+    <ID>ComplexCondition:ThemeEvaluator.kt:ThemeEvaluator$cx == null || cy == null || r == null || stops == null</ID>
+    <ID>ComplexCondition:ThemeEvaluator.kt:ThemeEvaluator$s.length &gt; 2 &amp;&amp; s.startsWith("{") &amp;&amp; s.endsWith("}") &amp;&amp; s.indexOf('{', 1) &lt; 0</ID>
+    <ID>ComplexCondition:ThemeEvaluator.kt:ThemeEvaluator$v == null || lo == null || hi == null || lo &gt; hi</ID>
+    <ID>ComplexCondition:ThemePackage.kt:segments.any { it.isEmpty() || it.startsWith(".") || it.startsWith(" ") || it.endsWith(" ") || it.endsWith(".") }</ID>
+    <ID>ComplexCondition:TrackList.kt:shouldLoadMore.value &amp;&amp; hasMore &amp;&amp; !isLoading &amp;&amp; !isLoadingNextPage</ID>
+    <ID>ComplexCondition:TrackList.kt:showEmptyMessage &amp;&amp; !isLoading &amp;&amp; visibleTracks.isEmpty() &amp;&amp; error == null</ID>
+    <ID>ComplexCondition:main.kt:placement == WindowPlacement.Floating &amp;&amp; size.isSpecified &amp;&amp; size.width &gt; 0.dp &amp;&amp; size.height &gt; 0.dp</ID>
+    <ID>CyclomaticComplexMethod:AppShortcuts.kt:AppShortcuts$fun perform</ID>
+    <ID>CyclomaticComplexMethod:AppShortcuts.kt:fun resolveShortcut: ShortcutAction?</ID>
+    <ID>CyclomaticComplexMethod:AssetValidators.kt:internal fun validateFont: String?</ID>
+    <ID>CyclomaticComplexMethod:AssetValidators.kt:internal fun validatePng: String?</ID>
+    <ID>CyclomaticComplexMethod:CollectionPlaybackHelper.kt:CollectionPlaybackHelper$private suspend fun playPaginatedCollection</ID>
+    <ID>CyclomaticComplexMethod:CrossfadeService.kt:CrossfadeService$private suspend fun crossfade: Boolean</ID>
+    <ID>CyclomaticComplexMethod:CrossfadeService.kt:CrossfadeService$private suspend fun runFade</ID>
+    <ID>CyclomaticComplexMethod:DashManifest.kt:internal fun rewriteDashManifest: String</ID>
+    <ID>CyclomaticComplexMethod:DeviceAudioPlayerQueue.kt:DeviceAudioPlayerQueue$private fun scheduleNextLazyBatch</ID>
+    <ID>CyclomaticComplexMethod:DeviceAudioPlayerQueue.kt:DeviceAudioPlayerQueue$private suspend fun handleQueueCompletion</ID>
+    <ID>CyclomaticComplexMethod:DownloadManager.kt:DownloadManager$private suspend fun executeDownload</ID>
+    <ID>CyclomaticComplexMethod:FloatingScrollbar.kt:private fun Modifier.floatingScrollbar: Modifier</ID>
+    <ID>CyclomaticComplexMethod:GitHubClient.kt:GitHubClient$private suspend fun fetch: GitHubResponse</ID>
+    <ID>CyclomaticComplexMethod:LogRedactor.kt:LogRedactor$private fun findValue: Pair&lt;Int, Int&gt;</ID>
+    <ID>CyclomaticComplexMethod:MusicBrowserIndex.kt:internal fun buildMusicBrowserIndex: MusicBrowserIndex</ID>
+    <ID>CyclomaticComplexMethod:MusicWritePermission.android.kt:internal actual suspend fun saveMusicFileTags: MusicWriteRequest?</ID>
+    <ID>CyclomaticComplexMethod:PlaybackRecoveryService.kt:PlaybackRecoveryService$private suspend fun attemptResume: ResumeResult</ID>
+    <ID>CyclomaticComplexMethod:PlaybackRecoveryService.kt:PlaybackRecoveryService$private suspend fun runRecoveryLoop</ID>
+    <ID>CyclomaticComplexMethod:PlaylistTransferService.kt:PlaylistTransferService$private suspend fun matchOnlineTrack: MetadataTrack?</ID>
+    <ID>CyclomaticComplexMethod:PluginManager.kt:PluginManager$suspend fun addPluginFromByteArray</ID>
+    <ID>CyclomaticComplexMethod:RealNewPipeAudioAPI.kt:RealNewPipeAudioAPI$override suspend fun getStreamsByTrack: List&lt;AudioSource&gt;</ID>
+    <ID>CyclomaticComplexMethod:RealNewPipeAudioAPI.kt:RealNewPipeAudioAPI$private fun transformVideo: AudioSource.Basic</ID>
+    <ID>CyclomaticComplexMethod:RemoteControlHandler.kt:RemoteControlHandler$private suspend fun handleCommand</ID>
+    <ID>CyclomaticComplexMethod:RemotePlaybackController.kt:RemotePlaybackController$private suspend fun executeLocallyNow</ID>
+    <ID>CyclomaticComplexMethod:SegmentCache.kt:SegmentCache$suspend fun request: Request?</ID>
+    <ID>CyclomaticComplexMethod:SegmentCache.kt:SegmentCache.Session$fun nextGap: Pair&lt;String, ByteSpan&gt;?</ID>
+    <ID>CyclomaticComplexMethod:SegmentCache.kt:internal fun parseHlsPlaylist: HlsPlaylist</ID>
+    <ID>CyclomaticComplexMethod:SegmentCacheTest.kt:SegmentCacheTest$@BeforeTest fun setup</ID>
+    <ID>CyclomaticComplexMethod:StreamingUrlRepository.kt:StreamingUrlRepository$suspend fun resolveStreamInfo: StreamInfo?</ID>
+    <ID>CyclomaticComplexMethod:ThemeAssets.kt:internal fun buildThemeAssets: ThemeAssets</ID>
+    <ID>CyclomaticComplexMethod:ThemeCompiler.kt:PropReader$@Suppress("UNCHECKED_CAST") fun textStyle: TextStyle</ID>
+    <ID>CyclomaticComplexMethod:ThemeCompiler.kt:PropReader$fun padding: PaddingValues</ID>
+    <ID>CyclomaticComplexMethod:ThemeDocument.kt:internal fun parseVarDecls: Map&lt;String, ThemeVarDecl&gt;</ID>
+    <ID>CyclomaticComplexMethod:ThemeEvaluator.kt:ThemeEvaluator$private fun call: Any?</ID>
+    <ID>CyclomaticComplexMethod:ThemePackage.kt:fun readThemeArchive: ThemePackage</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:DashManifest.kt:val (closing, prefix, name, attributes, selfClosing, text) = match.destructured</ID>
+    <ID>EmptyClassBlock:ThemeDocument.kt:ThemeDocument${ }</ID>
+    <ID>EmptyFunctionBlock:AudioPlayer.android.kt:AudioPlayer.ExoTailPlayer${}</ID>
+    <ID>EmptyFunctionBlock:BrowserPolyfills.android.kt:{ }</ID>
+    <ID>EmptyFunctionBlock:BrowserPolyfills.ios.kt:{ }</ID>
+    <ID>EmptyFunctionBlock:BrowserPolyfills.jvm.kt:{ }</ID>
+    <ID>EmptyFunctionBlock:Initializer.android.kt:{ }</ID>
+    <ID>EmptyFunctionBlock:Initializer.ios.kt:{ }</ID>
+    <ID>EmptyFunctionBlock:Initializer.jvm.kt:{ }</ID>
+    <ID>EmptyKotlinFile:BlacklistViewModek.kt:org.spotube.spotube.modules.blacklist.BlacklistViewModek.kt</ID>
+    <ID>EnumNaming:CryptoAPI.kt:ECCurves$brainpoolP256r1</ID>
+    <ID>EnumNaming:CryptoAPI.kt:ECCurves$brainpoolP384r1</ID>
+    <ID>EnumNaming:CryptoAPI.kt:ECCurves$brainpoolP512r1</ID>
+    <ID>EnumNaming:CryptoAPI.kt:ECCurves$secp256k1</ID>
+    <ID>ExplicitItLambdaMultipleParameters:AudioPlayer.android.kt:AudioPlayer${ i, it -&gt; urlIndexMap[it.url] = i }</ID>
+    <ID>ForbiddenComment:RealLRCLibLyricsAPI.kt:RealLRCLibLyricsAPI$// TODO: Add the actual version of Spotube instead of hardcoding it</ID>
+    <ID>ForbiddenComment:RealSystemInformationAPI.kt:RealSystemInformationAPI$// TODO: Implement locale retrieval</ID>
+    <ID>ForbiddenComment:UserCard.kt:// TODO: Route to user details screen.</ID>
+    <ID>FunctionNaming:MainViewController.kt:fun MainViewController</ID>
+    <ID>LargeClass:DeviceAudioPlayerQueue.kt:DeviceAudioPlayerQueue : AudioPlayerQueueKoinComponent</ID>
+    <ID>LargeClass:JamRoomService.kt:JamRoomService</ID>
+    <ID>LargeClass:PlaybackRecoveryService.kt:PlaybackRecoveryService</ID>
+    <ID>LargeClass:PluginManager.kt:PluginManager : KoinComponentPluginProviderAudioPluginSourceScrobblePluginSource</ID>
+    <ID>LargeClass:StreamProxy.kt:StreamProxy : KoinComponent</ID>
+    <ID>LongMethod:AndroidLocalMediaDiscoveryService.kt:AndroidLocalMediaDiscoveryService$private suspend fun discoverFoldersBlocking: List&lt;LocalMediaFolder&gt;</ID>
+    <ID>LongMethod:DownloadManager.kt:DownloadManager$private suspend fun executeDownload</ID>
+    <ID>LongMethod:DownloadsSection.kt:internal fun LazyListScope.downloadsSection</ID>
+    <ID>LongMethod:FloatingScrollbar.kt:private fun Modifier.floatingScrollbar: Modifier</ID>
+    <ID>LongMethod:GeneratedThemeProps.kt:internal fun ThemeCompiler.compileAllComponents: MillenniumThemeComponents</ID>
+    <ID>LongMethod:JamLayoutTest.kt:JamLayoutTest$@OptIn(ExperimentalComposeUiApi::class) @Test fun renderRoomControlsAtNarrowAndWideSizes</ID>
+    <ID>LongMethod:PlaybackSection.kt:internal fun LazyListScope.playbackSection</ID>
+    <ID>LongMethod:RealNewPipeAudioAPI.kt:RealNewPipeAudioAPI$override suspend fun getStreamsByTrack: List&lt;AudioSource&gt;</ID>
+    <ID>LongMethod:RemoteControlHandler.kt:RemoteControlHandler$private suspend fun handleCommand</ID>
+    <ID>MatchingDeclarationName:App.kt:NavigationItem</ID>
+    <ID>MatchingDeclarationName:CoreAPIModels.kt:PluginUpdateInfo</ID>
+    <ID>MatchingDeclarationName:CoverflowGeometry.kt:Geometry</ID>
+    <ID>MatchingDeclarationName:IssueReport.kt:IssueDescription</ID>
+    <ID>MatchingDeclarationName:LocalMediaPermission.kt:LocalMediaPermissionState</ID>
+    <ID>MatchingDeclarationName:LocalPlaylistModels.kt:LocalPlaylist</ID>
+    <ID>MatchingDeclarationName:MeasureAudio.kt:MeasuredAudio</ID>
+    <ID>MatchingDeclarationName:MetadataPlaylistModels.kt:MetadataPlaylist</ID>
+    <ID>MatchingDeclarationName:MetadataTrackModels.kt:MetadataTrack</ID>
+    <ID>MatchingDeclarationName:MetadataUserModels.kt:MetadataUser</ID>
+    <ID>MatchingDeclarationName:NavigationModule.kt:Routes : NavKey</ID>
+    <ID>MatchingDeclarationName:Platform.android.kt:AndroidPlatform : Platform</ID>
+    <ID>MatchingDeclarationName:Platform.ios.kt:IOSPlatform : Platform</ID>
+    <ID>MatchingDeclarationName:Platform.jvm.kt:JVMPlatform : Platform</ID>
+    <ID>MatchingDeclarationName:PlatformWebView.kt:WebViewController : KoinComponent</ID>
+    <ID>MatchingDeclarationName:PlatformWebviewScreen.kt:PostMessageHandler : IJsMessageHandler</ID>
+    <ID>MatchingDeclarationName:PlaylistFormSheet.kt:PlaylistFormData</ID>
+    <ID>MatchingDeclarationName:ScrobbleModels.kt:ScrobbleTrack</ID>
+    <ID>MatchingDeclarationName:SegmentJoiner.kt:StoredPart</ID>
+    <ID>MatchingDeclarationName:ServerBinder.kt:BoundServer</ID>
+    <ID>MatchingDeclarationName:Support.kt:DonationOption</ID>
+    <ID>MatchingDeclarationName:WelcomeModels.kt:WelcomeUiState</ID>
+    <ID>MatchingDeclarationName:main.kt:KoinPathsProvider : KoinComponent</ID>
+    <ID>NestedBlockDepth:LocalMediaFoldersEditorTest.kt:LocalMediaFoldersEditorTest$@OptIn(ExperimentalComposeUiApi::class) @Test fun renderDialogAtCompactAndWideSizes</ID>
+    <ID>NestedBlockDepth:RemoteControlClient.kt:RemoteControlClient$private suspend fun receiveLoop</ID>
+    <ID>NewLineAtEndOfFile:AudioAPI.kt:org.spotube.plugin_interfaces.plugin_apis.audio.AudioAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:AudioModels.kt:org.spotube.plugin_interfaces.plugin_apis.audio.AudioModels.kt</ID>
+    <ID>NewLineAtEndOfFile:AudioPlayerQueueRepository.kt:org.spotube.spotube.core.audioplayer.AudioPlayerQueueRepository.kt</ID>
+    <ID>NewLineAtEndOfFile:BrowserPolyfills.android.kt:org.spotube.plugin_interfaces.core.browser_apis.BrowserPolyfills.android.kt</ID>
+    <ID>NewLineAtEndOfFile:BrowserPolyfills.ios.kt:org.spotube.plugin_interfaces.core.browser_apis.BrowserPolyfills.ios.kt</ID>
+    <ID>NewLineAtEndOfFile:BrowserPolyfills.js.kt:org.spotube.plugin_interfaces.core.browser_apis.BrowserPolyfills.js.kt</ID>
+    <ID>NewLineAtEndOfFile:BrowserPolyfills.jvm.kt:org.spotube.plugin_interfaces.core.browser_apis.BrowserPolyfills.jvm.kt</ID>
+    <ID>NewLineAtEndOfFile:BrowserPolyfills.kt:org.spotube.plugin_interfaces.core.browser_apis.BrowserPolyfills.kt</ID>
+    <ID>NewLineAtEndOfFile:BuiltInPluginService.kt:org.spotube.spotube.core.zipline.BuiltInPluginService.kt</ID>
+    <ID>NewLineAtEndOfFile:CaseConverterExt.kt:org.spotube.spotube.core.extras.CaseConverterExt.kt</ID>
+    <ID>NewLineAtEndOfFile:CommonModels.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.common.CommonModels.kt</ID>
+    <ID>NewLineAtEndOfFile:CoreAPI.kt:org.spotube.plugin_interfaces.plugin_apis.core.CoreAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:CoreAPIModels.kt:org.spotube.plugin_interfaces.plugin_apis.core.CoreAPIModels.kt</ID>
+    <ID>NewLineAtEndOfFile:CryptoAPI.kt:org.spotube.plugin_interfaces.host_apis.CryptoAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:CustomServer.kt:org.spotube.spotube.resources.iconsax.CustomServer.kt</ID>
+    <ID>NewLineAtEndOfFile:DES.kt:org.spotube.spotube.core.zipline.host_apis.additionals.DES.kt</ID>
+    <ID>NewLineAtEndOfFile:DeviceDiscoveryService.kt:org.spotube.spotube.core.discovery.DeviceDiscoveryService.kt</ID>
+    <ID>NewLineAtEndOfFile:EnrichKoin.kt:org.spotube.spotube.core.di.EnrichKoin.kt</ID>
+    <ID>NewLineAtEndOfFile:ExternalUriHandler.kt:org.spotube.spotube.core.deeplink.ExternalUriHandler.kt</ID>
+    <ID>NewLineAtEndOfFile:FastTextEncodingPolyfill.kt:org.spotube.plugin_interfaces.core.browser_apis.FastTextEncodingPolyfill.kt</ID>
+    <ID>NewLineAtEndOfFile:FileSystemHTTPClient.kt:org.spotube.spotube.core.zipline.FileSystemHTTPClient.kt</ID>
+    <ID>NewLineAtEndOfFile:HttpClientAPI.kt:org.spotube.plugin_interfaces.host_apis.HttpClientAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:ISRCModels.kt:org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt.ISRCModels.kt</ID>
+    <ID>NewLineAtEndOfFile:Initializer.android.kt:org.spotube.plugin_interfaces.core.Initializer.android.kt</ID>
+    <ID>NewLineAtEndOfFile:Initializer.ios.kt:org.spotube.plugin_interfaces.core.Initializer.ios.kt</ID>
+    <ID>NewLineAtEndOfFile:Initializer.js.kt:org.spotube.plugin_interfaces.core.Initializer.js.kt</ID>
+    <ID>NewLineAtEndOfFile:Initializer.jvm.kt:org.spotube.plugin_interfaces.core.Initializer.jvm.kt</ID>
+    <ID>NewLineAtEndOfFile:Initializer.kt:org.spotube.plugin_interfaces.core.Initializer.kt</ID>
+    <ID>NewLineAtEndOfFile:JamProtocol.kt:org.spotube.spotube.core.jam.JamProtocol.kt</ID>
+    <ID>NewLineAtEndOfFile:JamRoomCode.kt:org.spotube.spotube.core.jam.JamRoomCode.kt</ID>
+    <ID>NewLineAtEndOfFile:LocalApplication.kt:org.spotube.spotube.core.ui.component.LocalApplication.kt</ID>
+    <ID>NewLineAtEndOfFile:LocalNetworkPermission.android.kt:org.spotube.spotube.core.discovery.LocalNetworkPermission.android.kt</ID>
+    <ID>NewLineAtEndOfFile:LocalNetworkPermission.ios.kt:org.spotube.spotube.core.discovery.LocalNetworkPermission.ios.kt</ID>
+    <ID>NewLineAtEndOfFile:LocalNetworkPermission.jvm.kt:org.spotube.spotube.core.discovery.LocalNetworkPermission.jvm.kt</ID>
+    <ID>NewLineAtEndOfFile:LocalNetworkPermission.kt:org.spotube.spotube.core.discovery.LocalNetworkPermission.kt</ID>
+    <ID>NewLineAtEndOfFile:LocalWindow.kt:org.spotube.spotube.core.ui.component.LocalWindow.kt</ID>
+    <ID>NewLineAtEndOfFile:Logger.android.kt:org.spotube.plugin_interfaces.extras.logger.Logger.android.kt</ID>
+    <ID>NewLineAtEndOfFile:Logger.ios.kt:org.spotube.plugin_interfaces.extras.logger.Logger.ios.kt</ID>
+    <ID>NewLineAtEndOfFile:Logger.js.kt:org.spotube.plugin_interfaces.extras.logger.Logger.js.kt</ID>
+    <ID>NewLineAtEndOfFile:Logger.jvm.kt:org.spotube.plugin_interfaces.extras.logger.Logger.jvm.kt</ID>
+    <ID>NewLineAtEndOfFile:Logger.kt:org.spotube.plugin_interfaces.extras.logger.Logger.kt</ID>
+    <ID>NewLineAtEndOfFile:LyricsAPI.kt:org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:MainActivity.kt:org.spotube.spotube.MainActivity.kt</ID>
+    <ID>NewLineAtEndOfFile:MainViewController.kt:org.spotube.spotube.MainViewController.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataAlbumAPI.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbumAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataAlbumModels.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbumModels.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataArtistAPI.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtistAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataArtistModels.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtistModels.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataBrowseAPI.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataBrowseModels.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseModels.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataPlaylistAPI.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylistAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataPlaylistModels.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylistModels.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataSearchAPI.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSearchAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataSearchModels.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSearchModels.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataTrackAPI.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrackAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataTrackModels.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrackModels.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataUserAPI.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUserAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:MetadataUserModels.kt:org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUserModels.kt</ID>
+    <ID>NewLineAtEndOfFile:MyApplication.kt:org.spotube.spotube.MyApplication.kt</ID>
+    <ID>NewLineAtEndOfFile:NavigationCommands.kt:org.spotube.spotube.core.navigation.NavigationCommands.kt</ID>
+    <ID>NewLineAtEndOfFile:NewPipeService.ios.kt:org.spotube.spotube.core.newpipe.NewPipeService.ios.kt</ID>
+    <ID>NewLineAtEndOfFile:NewPipeService.kt:org.spotube.spotube.core.newpipe.NewPipeService.kt</ID>
+    <ID>NewLineAtEndOfFile:Paths.android.kt:org.spotube.spotube.core.paths.Paths.android.kt</ID>
+    <ID>NewLineAtEndOfFile:Paths.ios.kt:org.spotube.spotube.core.paths.Paths.ios.kt</ID>
+    <ID>NewLineAtEndOfFile:Paths.jvm.kt:org.spotube.spotube.core.paths.Paths.jvm.kt</ID>
+    <ID>NewLineAtEndOfFile:Paths.kt:org.spotube.spotube.core.paths.Paths.kt</ID>
+    <ID>NewLineAtEndOfFile:PersistedStorageAPI.kt:org.spotube.plugin_interfaces.host_apis.PersistedStorageAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:Platform.jvm.kt:org.spotube.spotube.Platform.jvm.kt</ID>
+    <ID>NewLineAtEndOfFile:Platform.kt:org.spotube.spotube.Platform.kt</ID>
+    <ID>NewLineAtEndOfFile:PlatformWebView.kt:org.spotube.spotube.core.webview.PlatformWebView.kt</ID>
+    <ID>NewLineAtEndOfFile:PlayerTimeFormat.kt:org.spotube.spotube.modules.shell.PlayerTimeFormat.kt</ID>
+    <ID>NewLineAtEndOfFile:PluginModels.kt:org.spotube.spotube.modules.plugin.PluginModels.kt</ID>
+    <ID>NewLineAtEndOfFile:PluginService.kt:org.spotube.spotube.core.zipline.PluginService.kt</ID>
+    <ID>NewLineAtEndOfFile:RealAudioAPI.kt:org.spotube.js_plugin_example.plugin_apis.audio.RealAudioAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RealCoreAPI.kt:org.spotube.js_plugin_example.plugin_apis.core.RealCoreAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RealCoreAPI.kt:org.spotube.spotube.core.zipline.plugin_apis.common.RealCoreAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RealCryptoAPI.kt:org.spotube.spotube.core.zipline.host_apis.RealCryptoAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RealLyricsAPI.kt:org.spotube.js_plugin_example.plugin_apis.lyrics.RealLyricsAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RealMetadataUserAPI.kt:org.spotube.js_plugin_example.plugin_apis.metadata.RealMetadataUserAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RealNewPipeAudioAPI.kt:org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt.RealNewPipeAudioAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RealPersistedStorageAPI.kt:org.spotube.spotube.core.zipline.host_apis.RealPersistedStorageAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RealScrobbleAPI.kt:org.spotube.js_plugin_example.plugin_apis.scrobble.RealScrobbleAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RealSystemInformationAPI.kt:org.spotube.spotube.core.zipline.host_apis.RealSystemInformationAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:RemoteControlService.kt:org.spotube.spotube.core.remote.RemoteControlService.kt</ID>
+    <ID>NewLineAtEndOfFile:ScrobbleAPI.kt:org.spotube.plugin_interfaces.plugin_apis.scrobble.ScrobbleAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:ScrobbleModels.kt:org.spotube.plugin_interfaces.plugin_apis.scrobble.ScrobbleModels.kt</ID>
+    <ID>NewLineAtEndOfFile:SettingsConstants.kt:org.spotube.spotube.modules.settings.SettingsConstants.kt</ID>
+    <ID>NewLineAtEndOfFile:Shimmer.kt:org.spotube.spotube.core.ui.misc.Shimmer.kt</ID>
+    <ID>NewLineAtEndOfFile:SystemInformationAPI.kt:org.spotube.plugin_interfaces.host_apis.SystemInformationAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:VerticalScrollbar.jvm.kt:org.spotube.spotube.core.ui.component.VerticalScrollbar.jvm.kt</ID>
+    <ID>NewLineAtEndOfFile:VerticalScrollbar.mobile.kt:org.spotube.spotube.core.ui.component.VerticalScrollbar.mobile.kt</ID>
+    <ID>NewLineAtEndOfFile:WebViewAPI.kt:org.spotube.plugin_interfaces.host_apis.WebViewAPI.kt</ID>
+    <ID>NewLineAtEndOfFile:WebViewScreen.kt:org.spotube.spotube.modules.webview.WebViewScreen.kt</ID>
+    <ID>NewLineAtEndOfFile:ZiplinePluginService.kt:org.spotube.spotube.core.zipline.ZiplinePluginService.kt</ID>
+    <ID>NewLineAtEndOfFile:js.kt:org.spotube.js_plugin_example.js.kt</ID>
+    <ID>PackageNaming:AlternativeTrackContent.kt:package org.spotube.spotube.modules.shell.alternative_track</ID>
+    <ID>PackageNaming:AlternativeTrackContentViewModel.kt:package org.spotube.spotube.modules.shell.alternative_track</ID>
+    <ID>PackageNaming:AlternativeTrackSheet.kt:package org.spotube.spotube.modules.shell.alternative_track</ID>
+    <ID>PackageNaming:AndroidCoverThumbnail.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:AndroidLocalMediaDiscoveryService.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:AudioAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.audio</ID>
+    <ID>PackageNaming:AudioModels.kt:package org.spotube.plugin_interfaces.plugin_apis.audio</ID>
+    <ID>PackageNaming:AudioQualitySerializationTest.kt:package org.spotube.plugin_interfaces.plugin_apis.audio</ID>
+    <ID>PackageNaming:BrowserPolyfills.android.kt:package org.spotube.plugin_interfaces.core.browser_apis</ID>
+    <ID>PackageNaming:BrowserPolyfills.ios.kt:package org.spotube.plugin_interfaces.core.browser_apis</ID>
+    <ID>PackageNaming:BrowserPolyfills.js.kt:package org.spotube.plugin_interfaces.core.browser_apis</ID>
+    <ID>PackageNaming:BrowserPolyfills.jvm.kt:package org.spotube.plugin_interfaces.core.browser_apis</ID>
+    <ID>PackageNaming:BrowserPolyfills.kt:package org.spotube.plugin_interfaces.core.browser_apis</ID>
+    <ID>PackageNaming:CommonModels.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.common</ID>
+    <ID>PackageNaming:CoreAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.core</ID>
+    <ID>PackageNaming:CoreAPIModels.kt:package org.spotube.plugin_interfaces.plugin_apis.core</ID>
+    <ID>PackageNaming:CoverThumbnailTest.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:CryptoAPI.kt:package org.spotube.plugin_interfaces.host_apis</ID>
+    <ID>PackageNaming:DES.kt:package org.spotube.spotube.core.zipline.host_apis.additionals</ID>
+    <ID>PackageNaming:DESTest.kt:package org.spotube.spotube.core.zipline.host_apis.additionals</ID>
+    <ID>PackageNaming:FakeMetadataStore.kt:package org.spotube.js_plugin_example.plugin_apis.metadata</ID>
+    <ID>PackageNaming:FastTextEncodingPolyfill.kt:package org.spotube.plugin_interfaces.core.browser_apis</ID>
+    <ID>PackageNaming:HeadersBuilder.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:HttpClientAPI.kt:package org.spotube.plugin_interfaces.host_apis</ID>
+    <ID>PackageNaming:HttpRequestBuilder.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:ISRCModels.kt:package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt</ID>
+    <ID>PackageNaming:ISRCProviders.kt:package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt</ID>
+    <ID>PackageNaming:Initializer.android.kt:package org.spotube.plugin_interfaces.core</ID>
+    <ID>PackageNaming:Initializer.ios.kt:package org.spotube.plugin_interfaces.core</ID>
+    <ID>PackageNaming:Initializer.js.kt:package org.spotube.plugin_interfaces.core</ID>
+    <ID>PackageNaming:Initializer.jvm.kt:package org.spotube.plugin_interfaces.core</ID>
+    <ID>PackageNaming:Initializer.kt:package org.spotube.plugin_interfaces.core</ID>
+    <ID>PackageNaming:InsufficientPermissionException.kt:package org.spotube.plugin_interfaces.host_apis</ID>
+    <ID>PackageNaming:InsufficientPermissionExceptionTest.kt:package org.spotube.plugin_interfaces.host_apis</ID>
+    <ID>PackageNaming:Interceptor.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:IosLocalMediaDiscoveryService.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:JvmLocalMediaDiscoveryService.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LibraryLocalTracksScreen.kt:package org.spotube.spotube.modules.library.local_tracks</ID>
+    <ID>PackageNaming:LibraryLocalTracksViewModel.kt:package org.spotube.spotube.modules.library.local_tracks</ID>
+    <ID>PackageNaming:LocalFolderScreen.kt:package org.spotube.spotube.modules.library.local_tracks</ID>
+    <ID>PackageNaming:LocalFolderViewModel.kt:package org.spotube.spotube.modules.library.local_tracks</ID>
+    <ID>PackageNaming:LocalMediaCacheRepository.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalMediaCacheSerializationTest.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalMediaDiscoveryService.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalMediaFoldersConfig.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalMediaLibraryCoordinator.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalMediaModels.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalMediaPermission.android.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalMediaPermission.ios.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalMediaPermission.jvm.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalMediaPermission.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:LocalTrackTags.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:Logger.android.kt:package org.spotube.plugin_interfaces.extras.logger</ID>
+    <ID>PackageNaming:Logger.ios.kt:package org.spotube.plugin_interfaces.extras.logger</ID>
+    <ID>PackageNaming:Logger.js.kt:package org.spotube.plugin_interfaces.extras.logger</ID>
+    <ID>PackageNaming:Logger.jvm.kt:package org.spotube.plugin_interfaces.extras.logger</ID>
+    <ID>PackageNaming:Logger.kt:package org.spotube.plugin_interfaces.extras.logger</ID>
+    <ID>PackageNaming:LrcParser.kt:package org.spotube.plugin_interfaces.plugin_apis.lyrics</ID>
+    <ID>PackageNaming:LrcParserTest.kt:package org.spotube.plugin_interfaces.plugin_apis.lyrics</ID>
+    <ID>PackageNaming:LyricsAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.lyrics</ID>
+    <ID>PackageNaming:LyricsModels.kt:package org.spotube.plugin_interfaces.plugin_apis.lyrics</ID>
+    <ID>PackageNaming:MetadataAlbumAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.album</ID>
+    <ID>PackageNaming:MetadataAlbumModels.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.album</ID>
+    <ID>PackageNaming:MetadataArtistAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.artist</ID>
+    <ID>PackageNaming:MetadataArtistModels.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.artist</ID>
+    <ID>PackageNaming:MetadataBrowseAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.browse</ID>
+    <ID>PackageNaming:MetadataBrowseModels.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.browse</ID>
+    <ID>PackageNaming:MetadataPlaylistAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.playlist</ID>
+    <ID>PackageNaming:MetadataPlaylistModels.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.playlist</ID>
+    <ID>PackageNaming:MetadataSearchAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.search</ID>
+    <ID>PackageNaming:MetadataSearchModels.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.search</ID>
+    <ID>PackageNaming:MetadataTrackAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.track</ID>
+    <ID>PackageNaming:MetadataTrackModels.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.track</ID>
+    <ID>PackageNaming:MetadataUserAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.user</ID>
+    <ID>PackageNaming:MetadataUserModels.kt:package org.spotube.plugin_interfaces.plugin_apis.metadata.user</ID>
+    <ID>PackageNaming:MusicBrowserContent.kt:package org.spotube.spotube.modules.library.local_tracks</ID>
+    <ID>PackageNaming:MusicBrowserIndex.kt:package org.spotube.spotube.modules.library.local_tracks</ID>
+    <ID>PackageNaming:MusicBrowserViewModel.kt:package org.spotube.spotube.modules.library.local_tracks</ID>
+    <ID>PackageNaming:MusicFileBrowser.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:MusicFileBrowserTest.kt:package org.spotube.spotube.modules.library.local_tracks</ID>
+    <ID>PackageNaming:MusicWritePermission.android.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:MusicWritePermission.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:NewPipeAPI.kt:package org.spotube.plugin_interfaces.host_apis</ID>
+    <ID>PackageNaming:NoopLocalMediaDiscoveryService.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:PersistedStorageAPI.kt:package org.spotube.plugin_interfaces.host_apis</ID>
+    <ID>PackageNaming:PlayerQueueContent.kt:package org.spotube.spotube.modules.shell.player_queue</ID>
+    <ID>PackageNaming:PlayerQueueContentViewModel.kt:package org.spotube.spotube.modules.shell.player_queue</ID>
+    <ID>PackageNaming:QueueSheet.kt:package org.spotube.spotube.modules.shell.player_queue</ID>
+    <ID>PackageNaming:RealAudioAPI.kt:package org.spotube.js_plugin_example.plugin_apis.audio</ID>
+    <ID>PackageNaming:RealCoreAPI.kt:package org.spotube.js_plugin_example.plugin_apis.core</ID>
+    <ID>PackageNaming:RealCoreAPI.kt:package org.spotube.spotube.core.zipline.plugin_apis.common</ID>
+    <ID>PackageNaming:RealCryptoAPI.kt:package org.spotube.spotube.core.zipline.host_apis</ID>
+    <ID>PackageNaming:RealHttpClientAPI.kt:package org.spotube.spotube.core.zipline.host_apis</ID>
+    <ID>PackageNaming:RealHttpClientAPITest.kt:package org.spotube.spotube.core.zipline.host_apis</ID>
+    <ID>PackageNaming:RealLRCLibLyricsAPI.kt:package org.spotube.spotube.core.zipline.plugin_apis.lrclib</ID>
+    <ID>PackageNaming:RealLyricsAPI.kt:package org.spotube.js_plugin_example.plugin_apis.lyrics</ID>
+    <ID>PackageNaming:RealMetadataAlbumAPI.kt:package org.spotube.js_plugin_example.plugin_apis.metadata</ID>
+    <ID>PackageNaming:RealMetadataArtistAPI.kt:package org.spotube.js_plugin_example.plugin_apis.metadata</ID>
+    <ID>PackageNaming:RealMetadataBrowseAPI.kt:package org.spotube.js_plugin_example.plugin_apis.metadata</ID>
+    <ID>PackageNaming:RealMetadataPlaylistAPI.kt:package org.spotube.js_plugin_example.plugin_apis.metadata</ID>
+    <ID>PackageNaming:RealMetadataSearchAPI.kt:package org.spotube.js_plugin_example.plugin_apis.metadata</ID>
+    <ID>PackageNaming:RealMetadataTrackAPI.kt:package org.spotube.js_plugin_example.plugin_apis.metadata</ID>
+    <ID>PackageNaming:RealMetadataUserAPI.kt:package org.spotube.js_plugin_example.plugin_apis.metadata</ID>
+    <ID>PackageNaming:RealNewPipeAPI.kt:package org.spotube.spotube.core.zipline.host_apis</ID>
+    <ID>PackageNaming:RealNewPipeAudioAPI.kt:package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt</ID>
+    <ID>PackageNaming:RealPersistedStorageAPI.kt:package org.spotube.spotube.core.zipline.host_apis</ID>
+    <ID>PackageNaming:RealScrobbleAPI.kt:package org.spotube.js_plugin_example.plugin_apis.scrobble</ID>
+    <ID>PackageNaming:RealSystemInformationAPI.kt:package org.spotube.spotube.core.zipline.host_apis</ID>
+    <ID>PackageNaming:RealWebSocketAPI.kt:package org.spotube.spotube.core.zipline.host_apis</ID>
+    <ID>PackageNaming:RealWebSocketAPITest.kt:package org.spotube.spotube.core.zipline.host_apis</ID>
+    <ID>PackageNaming:RealWebViewAPI.kt:package org.spotube.spotube.core.zipline.host_apis</ID>
+    <ID>PackageNaming:SavedTracksRepository.kt:package org.spotube.spotube.modules.saved_tracks</ID>
+    <ID>PackageNaming:SavedTracksScreen.kt:package org.spotube.spotube.modules.saved_tracks</ID>
+    <ID>PackageNaming:SavedTracksViewModel.kt:package org.spotube.spotube.modules.saved_tracks</ID>
+    <ID>PackageNaming:ScrobbleAPI.kt:package org.spotube.plugin_interfaces.plugin_apis.scrobble</ID>
+    <ID>PackageNaming:ScrobbleModels.kt:package org.spotube.plugin_interfaces.plugin_apis.scrobble</ID>
+    <ID>PackageNaming:Serializers.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:SpotrClient.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:SpotrClientConfig.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:SpotrHttpResponse.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:SpotrWebSocketClient.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:SpotrWebSocketSession.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:SpotrWebSocketTest.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:SystemInformationAPI.kt:package org.spotube.plugin_interfaces.host_apis</ID>
+    <ID>PackageNaming:ThumbnailDHash.android.kt:package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt</ID>
+    <ID>PackageNaming:ThumbnailDHash.ios.kt:package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt</ID>
+    <ID>PackageNaming:ThumbnailDHash.jvm.kt:package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt</ID>
+    <ID>PackageNaming:ThumbnailDHash.kt:package org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt</ID>
+    <ID>PackageNaming:TrackBrowserPlatform.android.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:TrackBrowserPlatform.ios.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:TrackBrowserPlatform.jvm.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:TrackCover.ios.kt:package org.spotube.spotube.modules.library.local_tracks.media</ID>
+    <ID>PackageNaming:URLBuilder.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:UserAgents.kt:package org.spotube.spotube.core.tools.user_agents</ID>
+    <ID>PackageNaming:WebSocketAPI.kt:package org.spotube.plugin_interfaces.host_apis</ID>
+    <ID>PackageNaming:WebSocketRequestBuilder.kt:package org.spotube.plugin_interfaces.extras.spotor</ID>
+    <ID>PackageNaming:WebViewAPI.kt:package org.spotube.plugin_interfaces.host_apis</ID>
+    <ID>PackageNaming:js.kt:package org.spotube.js_plugin_example</ID>
+    <ID>StringShouldBeRawString:AppComponentsTest.kt:AppComponentsTest$",\"defaults\":{\"shape\":99,\"borderWidth\":7}"</ID>
+    <ID>StringShouldBeRawString:AppComponentsTest.kt:AppComponentsTest$"\"button\":{\"base\":{\"shape\":4}}"</ID>
+    <ID>StringShouldBeRawString:AppComponentsTest.kt:AppComponentsTest$"\"card\":{\"base\":{\"shape\":2}}"</ID>
+    <ID>StringShouldBeRawString:AppComponentsTest.kt:AppComponentsTest$"\"mediaCard\":{\"variants\":{\"root\":{\"base\":{\"widht\":1,\"shadowElevation\":\"big\"}}}}"</ID>
+    <ID>StringShouldBeRawString:CookieDomainPolicy.kt:CookieDomainPolicy$"(function () { var denied = " + pageCheckFunction() + "();" + "return denied === null ? \"" + SCRIPT_ALLOWED_MARKER + "\" : \"" + SCRIPT_DENIED_MARKER + "\" + denied; })()"</ID>
+    <ID>StringShouldBeRawString:CookieDomainPolicy.kt:CookieDomainPolicy$"if (" + pageCheckFunction() + "() !== null) { throw \"" + SCRIPT_DENIED + "\"; }\n" + script</ID>
+    <ID>StringShouldBeRawString:CookieDomainPolicy.kt:CookieDomainPolicy$"if (protocol === \"http:\" || protocol === \"https:\") {"</ID>
+    <ID>StringShouldBeRawString:DesktopDiagnosticsTest.kt:DesktopDiagnosticsTest$"ID=fedora\nPRETTY_NAME=\"Fedora Linux 44\"\n"</ID>
+    <ID>StringShouldBeRawString:IssueReportTest.kt:IssueReportTest$"E: x\n\tat 1\n\tat 2\n\tat 3"</ID>
+    <ID>StringShouldBeRawString:IssueReportTest.kt:IssueReportTest$"java.lang.Error: boom\n\tat a.B.c(D.kt:1)\n\n"</ID>
+    <ID>StringShouldBeRawString:IssueUrl.kt:IssueUrlBuilder$"&lt;details&gt;\n&lt;summary&gt;Logs&lt;/summary&gt;\n\n```\n"</ID>
+    <ID>StringShouldBeRawString:IssueUrlTest.kt:IssueUrlTest$"&lt;details&gt;\n&lt;summary&gt;Logs&lt;/summary&gt;\n\n```\nCrash signature: 1234abcd\n\nE: x\n at a.b\n\nl1\nl2\n```\n&lt;/details&gt;"</ID>
+    <ID>StringShouldBeRawString:IssueUrlTest.kt:IssueUrlTest$"Crash signature: 1234abcd\n\njava.lang.IllegalStateException: boom\n at org.spotube.Foo1.bar" in issue.logs</ID>
+    <ID>StringShouldBeRawString:IssueUrlTest.kt:IssueUrlTest$"look:\n```\nerror\n```"</ID>
+    <ID>StringShouldBeRawString:LogFormatTest.kt:LogFormatTest$" | orphan\n" + good + "\u0000\u0000\uFFFD\n2023-11-14T99:99:99.000Z I [T] bad date\n" + good.dropLast(12) + "\n2023-11-1"</ID>
+    <ID>StringShouldBeRawString:LogFormatTest.kt:LogFormatTest$"java.lang.RuntimeException: outer\n\tat org.spotube.spotube.Outer.run(O.kt:1)\n" + "\tSuppressed: X\n\t\tat org.spotube.spotube.Noise.x(N.kt:1)\n" + "Caused by: java.io.IOException: inner\n\tat okio.Foo.read(F.kt:2)\n\t... 3 more"</ID>
+    <ID>StringShouldBeRawString:LogRedactorTest.kt:LogRedactorTest$"Missing token:\n\tat a.B.c(D.kt:1)\n\t... 3 more"</ID>
+    <ID>StringShouldBeRawString:LogRedactorTest.kt:LogRedactorTest$"\"Cookie\": &lt;redacted&gt;,\n\"Accept\": 1"</ID>
+    <ID>StringShouldBeRawString:LogRedactorTest.kt:LogRedactorTest$"\"Cookie\": [\n \"a=secretval; b=]secret2\"\n ],\n\"Accept\": 1"</ID>
+    <ID>StringShouldBeRawString:LogRedactorTest.kt:LogRedactorTest$"\"token\":\""</ID>
+    <ID>StringShouldBeRawString:LogRedactorTest.kt:LogRedactorTest$"cookies: \n SID=abc\n foo=secretval\nnext"</ID>
+    <ID>StringShouldBeRawString:LogRedactorTest.kt:LogRedactorTest$"{\n \"name\": \"sp_dc\",\n \"value\": \"AQBsecret\"\n}"</ID>
+    <ID>StringShouldBeRawString:LogRedactorTest.kt:LogRedactorTest$"{\n \"token\": {\n \"value\": \"deep\""</ID>
+    <ID>StringShouldBeRawString:LogViewerGalleryTest.kt:LogViewerGalleryTest$"java.io.IOException: HTTP 403 Forbidden\n\tat org.spotube.spotube.core.server.StreamProxy.fetch(StreamProxy.kt:210)\n" + "\tat org.spotube.spotube.core.server.StreamProxy.serve(StreamProxy.kt:98)"</ID>
+    <ID>StringShouldBeRawString:LyricsTimelineTest.kt:LyricsTimelineTest$"\nFirst line\nSecond line\n\n\nThird line\n שלום \n"</ID>
+    <ID>StringShouldBeRawString:LyricsViewGalleryTest.kt:LyricsViewGalleryTest$"First verse line one\nFirst verse line two\n\nChorus line one\nChorus line two"</ID>
+    <ID>StringShouldBeRawString:PlaylistTransferFormats.kt:PlaylistTransferCodec$"[\\\\/:*?\"&lt;&gt;|]+"</ID>
+    <ID>StringShouldBeRawString:PlaylistTransferFormats.kt:PlaylistTransferCodec$"\"${value.replace("\"", "\"\"")}\""</ID>
+    <ID>StringShouldBeRawString:PlaylistTransferFormatsTest.kt:PlaylistTransferFormatsTest$"\uFEFFTrack URI,Track Name,Artist Name(s),Album Name,Track Duration (ms),ISRC\r\n" + "spotify:track:123,Starboy,\"The Weeknd, Daft Punk\",Starboy,230453,USUG11600976\r\n"</ID>
+    <ID>StringShouldBeRawString:SafeZipTest.kt:SafeZipTest$"a\\..\\..\\escaped.txt"</ID>
+    <ID>StringShouldBeRawString:SegmentCacheTest.kt:SegmentCacheTest$"#EXTM3U\n#EXT-X-MAP:URI=\"init\"\n#EXTINF:2,\ns1\n#EXTINF:2,\ns2\n#EXT-X-ENDLIST"</ID>
+    <ID>StringShouldBeRawString:SegmentCacheTest.kt:SegmentCacheTest$"#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"g\",URI=\"old/x.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"g\"\nv.m3u8"</ID>
+    <ID>StringShouldBeRawString:SegmentCacheTest.kt:SegmentCacheTest$"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nh/lo.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2\nh/hi.m3u8"</ID>
+    <ID>StringShouldBeRawString:ThemeAssets.kt:problems += "assets.icons.$name: needs \"glyph\" + \"font\", or \"image\""</ID>
+    <ID>StringShouldBeRawString:ThemeCompiler.kt:PropReader$"\"primary\", \"secondary\", \"quiet\" or \"danger\""</ID>
+    <ID>StringShouldBeRawString:ThemeCompiler.kt:PropReader$"a colour or a gradient: [\"linear\"|\"radial\"|\"sweep\"|\"gradient\"|\"gel\", ...]"</ID>
+    <ID>StringShouldBeRawString:ThemeCompiler.kt:PropReader$"a radius, \"pill\", \"rect\" or four corner radii"</ID>
+    <ID>StringShouldBeRawString:ThemeDocument.kt:problems += "\"schema\" must be a semantic version such as \"${SchemaVersion.Current}\""</ID>
+    <ID>StringShouldBeRawString:ThemeDocument.kt:problems += "parameters.$name: a parameter needs a \"default\" (derived \"value\" is only for vars)"</ID>
+    <ID>StringShouldBeRawString:ThemeEngineTest.kt:ThemeEngineTest$"\"parameters\":{\"glass\""</ID>
+    <ID>StringShouldBeRawString:ThemeEngineTest.kt:ThemeEngineTest$"\"vars\":{\"glass\""</ID>
+    <ID>StringShouldBeRawString:ThemePackageSecurityTest.kt:ThemePackageSecurityTest$"\"t$depth\":1}},\"components\":{\"card\":{\"base\":{\"borderWidth\":\"{tokens.n.t0}\"}}}}"</ID>
+    <ID>StringShouldBeRawString:ThemePackageSecurityTest.kt:ThemePackageSecurityTest$"\"t$i\":[\"add\",\"{tokens.n.t${i + 1}}\",\"{tokens.n.t${i + 1}}\"],"</ID>
+    <ID>SwallowedException:BlacklistRepository.kt:BlacklistRepository$e: Exception</ID>
+    <ID>SwallowedException:DiscordRpcService.kt:DiscordRpcService$e: Exception</ID>
+    <ID>SwallowedException:NewPipeDownloader.kt:PersistentCookieJar$e: Exception</ID>
+    <ID>SwallowedException:PluginManager.kt:PluginManager$e: Exception</ID>
+    <ID>SwallowedException:RealLRCLibLyricsAPI.kt:RealLRCLibLyricsAPI$e: Exception</ID>
+    <ID>SwallowedException:SafeZip.kt:e: Exception</ID>
+    <ID>SwallowedException:StreamingUrlRepository.kt:StreamingUrlRepository$e: CancellationException</ID>
+    <ID>SwallowedException:ThemeCompiler.kt:e: ThemeBudgetExceeded</ID>
+    <ID>SwallowedException:ThemePackage.kt:e: Exception</ID>
+    <ID>SwallowedException:ThemePackageRepository.kt:ThemePackageRepository$e: Exception</ID>
+    <ID>SwallowedException:ThemeStoreViewModel.kt:ThemeStoreViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AddTracksToPlaylistViewModel.kt:AddTracksToPlaylistViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AndroidLocalMediaDiscoveryService.kt:AndroidLocalMediaDiscoveryService$t: Exception</ID>
+    <ID>TooGenericExceptionCaught:AndroidShareService.kt:AndroidShareService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AppUpdateService.kt:AppUpdateService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AudioPlayer.android.kt:AudioPlayer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AudioPlayer.jvm.kt:AudioPlayer$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:BlacklistRepository.kt:BlacklistRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CrossfadeService.kt:CrossfadeService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DeviceAudioPlayerQueue.kt:DeviceAudioPlayerQueue$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DevicesViewModel.kt:DevicesViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DiagnosticsRecorder.kt:DiagnosticsRecorder$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:DiagnosticsRepository.kt:DiagnosticsRepository$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:DiscordRpcService.kt:DiscordRpcService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DownloadManager.kt:DownloadManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:EqualizerService.kt:EqualizerService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FileSystemHTTPClient.kt:FileSystemHTTPClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GitHubClient.kt:GitHubClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ISRCProviders.kt:ISRCProviders$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:IssueReportViewModel.kt:IssueReportViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:JamRoomClient.kt:JamRoomClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:JamRoomClient.kt:JamRoomClient$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:JvmLocalMediaDiscoveryService.kt:JvmLocalMediaDiscoveryService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LibraryPlaylistsViewModel.kt:LibraryPlaylistsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LocalMediaLibraryCoordinator.kt:LocalMediaLibraryCoordinator$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LogViewerViewModel.kt:LogViewerViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LyricsViewModel.kt:LyricsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MediaLibrary.android.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MetadataAuthViewModel.kt:MetadataAuthViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MusicFileBrowser.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MusicWritePermission.android.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NetworkBreadcrumbs.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:NewPipeDownloader.kt:PersistentCookieJar$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PlatformWebView.kt:WebViewController$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PlaybackRecoveryService.kt:PlaybackRecoveryService$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:PlaybackService.kt:PlaybackService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PlaybackService.kt:PlaybackService.LibrarySessionCallback$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PlaylistTransferService.kt:PlaylistTransferService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PlaylistViewModel.kt:PlaylistViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PluginManager.kt:PluginManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PluginUpdateService.kt:PluginUpdateService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PluginViewModel.kt:PluginViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ProtocolAwareMediaSource.kt:ProtocolAwareMediaSource$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PublicSuffixListRepository.kt:PublicSuffixListRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RealLRCLibLyricsAPI.kt:RealLRCLibLyricsAPI$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RealNewPipeAudioAPI.kt:RealNewPipeAudioAPI$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RealWebSocketAPI.kt:RealWebSocketAPI$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:RealWebSocketAPI.kt:RealWebSocketSessionAPI$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:RemoteControlClient.kt:RemoteControlClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RemoteControlHandler.kt:RemoteControlHandler$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RemoteControlService.kt:RemoteControlService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RemotePlaybackController.kt:RemotePlaybackController$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RustLogBridge.kt:RustLogBridge$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:SafeZip.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SavedTracksRepository.kt:SavedTracksRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ScrobbleManager.kt:ScrobbleManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SegmentCache.kt:SegmentCache$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SegmentCache.kt:SegmentCache.Capture$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ServerBinder.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:StreamProxy.kt:StreamProxy.&lt;no name provided&gt;$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:StreamProxy.kt:StreamProxy.&lt;no name provided&gt;$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:StreamProxy.kt:StreamProxy.&lt;no name provided&gt;$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:StreamingUrlRepository.kt:StreamingUrlRepository$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ThemeDocument.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ThemePackage.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ThemePackageRepository.kt:ThemePackageRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ThemeStoreViewModel.kt:ThemeStoreViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ThemeUpdateService.kt:ThemeUpdateService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TrackAnalysisService.kt:TrackAnalysisService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TrackAnalysisService.kt:TrackAnalysisService$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:TrackPreloader.kt:TrackPreloader$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:UserAgents.kt:UserAgents$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:VolumePersistenceService.kt:VolumePersistenceService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ZiplinePluginService.kt:ZiplinePluginService$e: Exception</ID>
+    <ID>TooGenericExceptionThrown:PluginManager.kt:PluginManager$throw Exception(getString(Res.string.plugin_error_install_failed, e.message.orEmpty()), e)</ID>
+    <ID>TooGenericExceptionThrown:PluginManager.kt:PluginManager$throw Exception(getString(Res.string.plugin_error_read_failed, e.message.orEmpty()), e)</ID>
+    <ID>TooGenericExceptionThrown:StreamResolutionOptimizationTest.kt:StreamResolutionOptimizationTest$throw RuntimeException("503")</ID>
+    <ID>TopLevelPropertyNaming:AudioAPI.kt:const val AudioAPI_SERVICE_NAME = "AudioAPI"</ID>
+    <ID>TopLevelPropertyNaming:CoreAPI.kt:const val CoreAPI_SERVICE_NAME = "CoreAPI"</ID>
+    <ID>TopLevelPropertyNaming:CryptoAPI.kt:const val CryptoAPI_SERVICE_NAME = "Crypto"</ID>
+    <ID>TopLevelPropertyNaming:HttpClientAPI.kt:const val HttpClientAPI_SERVICE_NAME = "HttpClient"</ID>
+    <ID>TopLevelPropertyNaming:Initializer.kt:const val Initializer_SERVICE_NAME = "Initializer"</ID>
+    <ID>TopLevelPropertyNaming:LocalCollectionScreen.kt:private const val LocalTrackCardBottom = "local_tracks_bottom"</ID>
+    <ID>TopLevelPropertyNaming:LocalCollectionScreen.kt:private const val LocalTrackCardPrefix = "local_track:"</ID>
+    <ID>TopLevelPropertyNaming:LocalCollectionScreen.kt:private const val LocalTrackCardTop = "local_tracks_top"</ID>
+    <ID>TopLevelPropertyNaming:LyricsAPI.kt:const val LyricsAPI_SERVICE_NAME = "LyricsAPI"</ID>
+    <ID>TopLevelPropertyNaming:MetadataAlbumAPI.kt:const val MetadataAlbumAPI_SERVICE_NAME = "MetadataAlbumAPI"</ID>
+    <ID>TopLevelPropertyNaming:MetadataArtistAPI.kt:const val MetadataArtistAPI_SERVICE_NAME = "MetadataArtistAPI"</ID>
+    <ID>TopLevelPropertyNaming:MetadataBrowseAPI.kt:const val MetadataBrowseAPI_SERVICE_NAME = "MetadataBrowseAPI"</ID>
+    <ID>TopLevelPropertyNaming:MetadataPlaylistAPI.kt:const val MetadataPlaylistAPI_SERVICE_NAME = "MetadataPlaylistAPI"</ID>
+    <ID>TopLevelPropertyNaming:MetadataSearchAPI.kt:const val MetadataSearchAPI_SERVICE_NAME = "MetadataSearchAPI"</ID>
+    <ID>TopLevelPropertyNaming:MetadataTrackAPI.kt:const val MetadataTrackAPI_SERVICE_NAME = "MetadataTrackAPI"</ID>
+    <ID>TopLevelPropertyNaming:MetadataUserAPI.kt:const val MetadataUserAPI_SERVICE_NAME = "MetadataUserAPI"</ID>
+    <ID>TopLevelPropertyNaming:NewPipeAPI.kt:const val NewPipeAPI_SERVICE_NAME = "NewPipeAPI"</ID>
+    <ID>TopLevelPropertyNaming:PersistedStorageAPI.kt:const val PersistedStorageAPI_SERVICE_NAME = "PersistedStorageAPI"</ID>
+    <ID>TopLevelPropertyNaming:ScrobbleAPI.kt:const val ScrobbleAPI_SERVICE_NAME = "ScrobbleAPI"</ID>
+    <ID>TopLevelPropertyNaming:Support.kt:/** Minimum time between two automatic support reminders. */ const val SupportReminderIntervalMillis: Long = 7L * 24 * 60 * 60 * 1000</ID>
+    <ID>TopLevelPropertyNaming:SystemInformationAPI.kt:const val SystemInformationAPI_SERVICE_NAME = "SystemInformationAPI"</ID>
+    <ID>TopLevelPropertyNaming:TrackList.kt:private const val ShimmerRowCount = 6</ID>
+    <ID>TopLevelPropertyNaming:TrackList.kt:private const val TrackCardBottomKey = "track-card-bottom"</ID>
+    <ID>TopLevelPropertyNaming:TrackList.kt:private const val TrackCardFooterKey = "track-card-footer"</ID>
+    <ID>TopLevelPropertyNaming:TrackList.kt:private const val TrackCardRowKeyPrefix = "track-card-row:"</ID>
+    <ID>TopLevelPropertyNaming:TrackList.kt:private const val TrackCardTopKey = "track-card-top"</ID>
+    <ID>TopLevelPropertyNaming:WebSocketAPI.kt:const val WebSocketAPI_SERVICE_NAME = "WebSocketAPI"</ID>
+    <ID>TopLevelPropertyNaming:WebViewAPI.kt:const val WebViewAPI_SERVICE_NAME = "WebViewAPI"</ID>
+    <ID>VariableNaming:CacheSection.kt:val error_cache_range = stringResource(Res.string.settings_error_cache_size_range)</ID>
+    <ID>VariableNaming:CacheSection.kt:val error_whole_number = stringResource(Res.string.settings_error_whole_number)</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,25 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json,md}]
+indent_size = 2
+
+[*.{kt,kts}]
+ktlint_code_style = ktlint_official
+max_line_length = 140
+# Compose functions are PascalCase by convention
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# Allow wildcard imports where Compose / DSLs commonly use them
+ktlint_standard_no-wildcard-imports = disabled
+# Avoid churn on long Compose parameter lists / chains
+ktlint_standard_max-line-length = disabled
+ktlint_standard_function-expression-body = disabled
+# Existing package names use underscores (e.g. plugin_interfaces, plugin_apis, local_tracks)
+ktlint_standard_package-name = disabled

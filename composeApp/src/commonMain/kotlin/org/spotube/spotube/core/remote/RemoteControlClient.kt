@@ -126,7 +126,7 @@ class RemoteControlClient(httpClientFactory: HttpClientFactory) {
                 when (frame) {
                     is Frame.Text -> {
                         val text = frame.readText()
-                        logger.d { "Received frame: $text" }
+                        logger.d { "Received a frame of ${text.length} characters" }
                         try {
                             val event = json.decodeFromString(RemoteControlEvent.serializer(), text)
                             logger.d { "Parsed event: $event" }
@@ -155,7 +155,8 @@ class RemoteControlClient(httpClientFactory: HttpClientFactory) {
                                 }
                             }
                         } catch (e: Exception) {
-                            logger.w(e) { "Failed to parse message: $text" }
+                            // The exception quotes the message
+                            logger.w { "Failed to parse a message of ${text.length} characters (${e::class.simpleName})" }
                         }
                     }
                     else -> {}

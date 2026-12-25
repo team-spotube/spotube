@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 
@@ -193,8 +195,10 @@ private fun PlaylistPickerContent(
             Text(stringResource(Res.string.library_add_to_playlist_empty))
         }
     } else {
+        val pickerListState = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            state = pickerListState,
+            modifier = Modifier.fillMaxWidth().verticalScrollbar(pickerListState),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             itemsWithUniqueKeys(playlists, id = { it.id }) { playlist ->
                 PlaylistPickerRow(

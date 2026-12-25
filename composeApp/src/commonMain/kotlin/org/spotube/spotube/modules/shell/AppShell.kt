@@ -78,14 +78,10 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.composeunstyled.Sheet
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.UnstyledBottomSheet
 import com.composeunstyled.rememberBottomSheetState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.NavigationState
 import org.spotube.spotube.core.navigation.Navigator
@@ -110,6 +106,7 @@ import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.ui.theming.appBackground
 
 val LocalAppShellBottomInset = staticCompositionLocalOf { 0.dp }
+internal val LocalAppShellViewModel = staticCompositionLocalOf<AppShellViewModel?> { null }
 val LocalAppSnackbarHostState = staticCompositionLocalOf<MillenniumSnackbarHostState?> { null }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -192,6 +189,10 @@ fun AppShell(
         .fillMaxSize()
         .onPreviewKeyEvent { event ->
             when {
+                isLyricsOverlayVisible && event.key == Key.Escape && event.type == KeyEventType.KeyDown -> {
+                    viewModel.hideLyricsOverlay()
+                    true
+                }
                 textInputActive -> false
                 // Desktop delivers Space as a typed-character event; others as a key-down.
                 event.isTypedSpace() -> appShortcuts.onKeyEvent(event)
@@ -224,18 +225,15 @@ fun AppShell(
 
         CompositionLocalProvider(
             LocalAppShellBottomInset provides bottomOverlayInset,
+            LocalAppShellViewModel provides viewModel,
             LocalAppSnackbarHostState provides snackbarHostState
         ) {
             if (useSidebar) {
-                val hazeState = rememberHazeState()
-                val bgHazeState = rememberHazeState()
-
                 Box(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .appBackground()
-                            .hazeSource(state = bgHazeState) // <-- Put it here!
                     )
                     Column(modifier = Modifier.fillMaxSize()) {
                         Row(modifier = Modifier.weight(1f)) {
@@ -248,13 +246,12 @@ fun AppShell(
                                 vertical = true
                             )
                             Box(
-                                modifier = Modifier.weight(1f).fillMaxHeight().hazeSource(hazeState)
+                                modifier = Modifier.weight(1f).fillMaxHeight()
                             ) {
                                 content()
                             }
                         }
                         AppLargePlayer(
-                            hazeState = hazeState,
                             modifier = Modifier.fillMaxWidth(),
                             onQueue = queueViewModel::toggleQueueVisibility,
                             onAlternativeSource = alternativeViewModel::toggleAlternativeVisibility,
@@ -341,27 +338,35 @@ fun AppShell(
                     }
 
                     if (isLyricsOverlayVisible) {
-                        Dialog(
-                            onDismissRequest = { viewModel.hideLyricsOverlay() },
-                            properties = DialogProperties(
-                                usePlatformDefaultWidth = false,
-                                dismissOnBackPress = true,
-                                dismissOnClickOutside = true
-                            )
+                        // An in-window overlay (not a separate Dialog window) so the main window's
+                        // desktop window controls stay visible and clickable; LyricsScreen draws
+                        // its own ApplicationMainBar while onClose != null.
+                        Box(
+                            modifier = Modifier.fillMaxSize()
+                                .appBackground()
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent().changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize()
-                                    .appBackground()
-                            ) {
-                                LyricsScreen(
-                                    modifier = Modifier.fillMaxSize(),
-                                    onClose = { viewModel.hideLyricsOverlay() })
-                            }
+                            LyricsScreen(
+                                modifier = Modifier.fillMaxSize(),
+                                onClose = { viewModel.hideLyricsOverlay() })
                         }
                     }
                 }
             }
         }
+
+        // Slim connectivity/recovery strip, just above the bottom player (large or compact).
+        NetworkStatusBanner(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomOverlayInset)
+        )
 
         // Drawn last so it floats above the players/sheets, just above the
         // bottom overlay (large player or compact player + bottombar).

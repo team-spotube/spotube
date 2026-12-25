@@ -37,6 +37,7 @@ import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
+import org.spotube.spotube.modules.shell.SnackbarMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -64,6 +65,7 @@ import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.i18n.getString
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.playlist_remove_track_failed
 import spotube.composeapp.generated.resources.playlist_transfer_default_name
 import spotube.composeapp.generated.resources.playlist_transfer_export_failed
 import spotube.composeapp.generated.resources.playlist_transfer_export_success
@@ -128,7 +130,7 @@ class PlaylistViewModel(
     private val _exportSaveRequests = Channel<PendingPlaylistExportFile>(Channel.BUFFERED)
     val exportSaveRequests = _exportSaveRequests.receiveAsFlow()
 
-    private val _toastMessages = Channel<String>(Channel.BUFFERED)
+    private val _toastMessages = Channel<SnackbarMessage>(Channel.BUFFERED)
     val toastMessages = _toastMessages.receiveAsFlow()
 
     private var pendingExportContent: String? = null
@@ -382,8 +384,58 @@ class PlaylistViewModel(
                     _tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
+                is TrackOptionsAction.RemoveFromPlaylist -> {
+                    removeTrackFromPlaylist(track.id)
+                }
             }
         }
+    }
+
+    fun removeTrackFromPlaylist(trackId: String) {
+        val data = _state.value as? PlaylistScreenState.Data ?: return
+        val ownerId = data.playlist?.owner?.id
+        val userId = _currentUserId.value
+        if (userId == null || ownerId != userId) return
+        viewModelScope.launch {
+            runCatching {
+                libraryRepository.removeTracksFromPlaylist(playlistId, listOf(trackId))
+            }.onSuccess {
+                repository.invalidateCaches()
+                _state.update { state ->
+                    when (state) {
+                        is PlaylistScreenState.Data.Loaded -> {
+                            val remaining = state.tracks.filterNot { it.id == trackId }
+                            val removedCount = state.tracks.size - remaining.size
+                            state.copy(
+                                tracks = remaining,
+                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount)
+                            )
+                        }
+                        is PlaylistScreenState.Data.LoadingMore -> {
+                            val remaining = state.tracks.filterNot { it.id == trackId }
+                            val removedCount = state.tracks.size - remaining.size
+                            state.copy(
+                                tracks = remaining,
+                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount)
+                            )
+                        }
+                        else -> state
+                    }
+                }
+            }.onFailure { e ->
+                logger.e(e) { "Failed to remove track from playlist" }
+                _toastMessages.send(SnackbarMessage(getString(Res.string.playlist_remove_track_failed), isError = true))
+            }
+        }
+    }
+
+    private fun adjustOffsetPagination(
+        pagination: PaginationStrategy?,
+        removedCount: Int
+    ): PaginationStrategy? = when {
+        removedCount > 0 && pagination is PaginationStrategy.Offset && pagination.offset > 0 ->
+            pagination.copy(offset = (pagination.offset - removedCount).coerceAtLeast(0))
+        else -> pagination
     }
 
     fun addTracksToPlaylist(playlistId: String) {
@@ -446,7 +498,7 @@ class PlaylistViewModel(
                 throw e
             } catch (e: Exception) {
                 logger.e(e) { "Failed to prepare online playlist export" }
-                _toastMessages.trySend(getString(Res.string.playlist_transfer_export_failed))
+                _toastMessages.trySend(SnackbarMessage(getString(Res.string.playlist_transfer_export_failed), isError = true))
             } finally {
                 _isExporting.value = false
             }
@@ -460,10 +512,10 @@ class PlaylistViewModel(
         viewModelScope.launch {
             val saved = runCatching { playlistTransferService.writeExportFile(file, payload) }.isSuccess
             _toastMessages.trySend(
-                getString(
+                SnackbarMessage(getString(
                     if (saved) Res.string.playlist_transfer_export_success
                     else Res.string.playlist_transfer_export_failed
-                )
+                ), isError = !saved)
             )
         }
     }

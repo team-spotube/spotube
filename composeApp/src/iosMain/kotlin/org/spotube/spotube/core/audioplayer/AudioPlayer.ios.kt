@@ -38,6 +38,7 @@ import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
 import org.spotube.spotube.core.audioplayer.output.IosAudioOutputs
 import org.spotube.spotube.core.audioplayer.crossfade.libVlcVolumeFor
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.modules.settings.SettingsRepository
 import kotlin.time.Duration
@@ -370,10 +371,15 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun addMediaItem(mediaItem: MediaItem) {
+        addMediaItems(listOf(mediaItem))
+    }
+
+    actual override suspend fun addMediaItems(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         lock.withLock {
             if (disposed) return
-            originalPlaylist.add(mediaItem)
-            currentPlaylist.add(mediaItem)
+            originalPlaylist.addAll(mediaItems)
+            currentPlaylist.addAll(mediaItems)
             _playlist.tryEmit(currentPlaylist.toList())
             if (currentIndex == -1) {
                 currentIndex = 0
@@ -383,11 +389,16 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun insertMediaItemAtNextIndex(mediaItem: MediaItem) {
+        insertMediaItemsAtNextIndex(listOf(mediaItem))
+    }
+
+    actual override suspend fun insertMediaItemsAtNextIndex(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         lock.withLock {
             if (disposed) return
             val insertIndex = if (currentIndex >= 0) currentIndex + 1 else 0
-            originalPlaylist.add(insertIndex.coerceAtMost(originalPlaylist.size), mediaItem)
-            currentPlaylist.add(insertIndex, mediaItem)
+            originalPlaylist.addAll(insertIndex.coerceAtMost(originalPlaylist.size), mediaItems)
+            currentPlaylist.addAll(insertIndex, mediaItems)
             _playlist.tryEmit(currentPlaylist.toList())
             if (currentIndex == -1) {
                 currentIndex = 0
@@ -454,6 +465,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun skipToNext() {
+        Breadcrumbs.playback("Skip to next")
         lock.withLock {
             if (disposed || currentPlaylist.isEmpty()) return
             playIndexLocked((currentIndex + 1).coerceAtMost(currentPlaylist.lastIndex))
@@ -461,6 +473,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun skipToPrevious() {
+        Breadcrumbs.playback("Skip to previous")
         lock.withLock {
             if (disposed || currentPlaylist.isEmpty()) return
             playIndexLocked((currentIndex - 1).coerceAtLeast(0))

@@ -19,6 +19,7 @@ package org.spotube.spotube.core.audioplayer
 
 import android.content.Context
 import androidx.annotation.OptIn
+import co.touchlab.kermit.Logger
 import android.content.Intent
 import android.media.AudioAttributes as PlatformAudioAttributes
 import android.media.AudioFocusRequest
@@ -49,6 +50,7 @@ import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 import org.spotube.spotube.core.audioplayer.crossfade.crossfadeInGain
 import org.spotube.spotube.core.audioplayer.crossfade.crossfadeOutGain
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.media.PlaybackService
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +76,8 @@ import kotlin.time.Duration.Companion.seconds
 actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface {
 
     actual val context: Any = context
+
+    private val logger = Logger.withTag("AudioPlayer")
 
     private val appContext: Context = (context as Context).applicationContext
 
@@ -245,6 +249,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderersFactory)
+        .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(appContext))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -395,6 +400,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     private fun syncPlayWhenReady(playWhenReady: Boolean) {
         val state = when {
+            // Also while it loads or after it failed: "buffering" means the user is waiting for
+            // sound, and playback recovery starts a track that fails in that state.
+            !playWhenReady && exoPlayer.mediaItemCount > 0 -> PlayerState.PAUSED
             exoPlayer.playbackState == Player.STATE_IDLE -> PlayerState.IDLE
             exoPlayer.playbackState == Player.STATE_BUFFERING -> PlayerState.BUFFERING
             playWhenReady -> PlayerState.PLAYING
@@ -440,6 +448,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 isDucked = false
                 pausedByTransientFocusLoss = false
                 applyVolume()
+                if (exoPlayer.playbackState == Player.STATE_IDLE && exoPlayer.mediaItemCount > 0) {
+                    exoPlayer.prepare()
+                }
                 exoPlayer.play()
             }
         }
@@ -540,10 +551,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             _playlist.tryEmit(currentPlaylist.toList())
 
             if (playlist.isEmpty()) {
+                exoPlayer.stop()
+                exoPlayer.clearMediaItems()
+                abandonAudioFocus()
                 _playerState.tryEmit(PlayerState.IDLE)
                 _currentMediaItem.tryEmit(null)
                 _position.tryEmit(Duration.ZERO)
                 _duration.tryEmit(Duration.ZERO)
+                _bufferingPosition.tryEmit(Duration.ZERO)
                 return@withContext
             }
 
@@ -568,30 +583,43 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun addMediaItem(mediaItem: MediaItem) {
+        addMediaItems(listOf(mediaItem))
+    }
+
+    actual override suspend fun addMediaItems(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         withContext(Dispatchers.Main) {
-            currentPlaylist.add(mediaItem)
-            originalPlaylist.add(mediaItem)
-            urlIndexMap[mediaItem.url] = currentPlaylist.lastIndex
+            val startIdx = currentPlaylist.size
+            currentPlaylist.addAll(mediaItems)
+            originalPlaylist.addAll(mediaItems)
+            mediaItems.forEachIndexed { offset, item ->
+                urlIndexMap[item.url] = startIdx + offset
+            }
             _playlist.tryEmit(currentPlaylist.toList())
-            exoPlayer.addMediaItem(mediaItem.toExoMediaItem())
+            exoPlayer.addMediaItems(mediaItems.map { it.toExoMediaItem() })
         }
     }
 
     actual override suspend fun insertMediaItemAtNextIndex(mediaItem: MediaItem) {
+        insertMediaItemsAtNextIndex(listOf(mediaItem))
+    }
+
+    actual override suspend fun insertMediaItemsAtNextIndex(mediaItems: List<MediaItem>) {
+        if (mediaItems.isEmpty()) return
         withContext(Dispatchers.Main) {
             val currentIndex = exoPlayer.currentMediaItemIndex
             val insertIndex = (currentIndex + 1).coerceAtMost(currentPlaylist.size)
 
-            currentPlaylist.add(insertIndex, mediaItem)
+            currentPlaylist.addAll(insertIndex, mediaItems)
             val origCurrent = currentPlaylist.getOrNull(currentIndex)?.let { c -> originalPlaylist.indexOfFirst { it.url == c.url } } ?: -1
-            originalPlaylist.add((origCurrent + 1).coerceIn(0, originalPlaylist.size), mediaItem)
+            originalPlaylist.addAll((origCurrent + 1).coerceIn(0, originalPlaylist.size), mediaItems)
             urlIndexMap.clear()
             currentPlaylist.forEachIndexed { index, item ->
                 urlIndexMap[item.url] = index
             }
             _playlist.tryEmit(currentPlaylist.toList())
 
-            exoPlayer.addMediaItem(insertIndex, mediaItem.toExoMediaItem())
+            exoPlayer.addMediaItems(insertIndex, mediaItems.map { it.toExoMediaItem() })
         }
     }
 
@@ -629,12 +657,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun skipToNext() {
+        Breadcrumbs.playback("Skip to next")
         withContext(Dispatchers.Main) {
             exoPlayer.seekToNextMediaItem()
         }
     }
 
     actual override suspend fun skipToPrevious() {
+        Breadcrumbs.playback("Skip to previous")
         withContext(Dispatchers.Main) {
             exoPlayer.seekToPreviousMediaItem()
         }
@@ -644,6 +674,35 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         withContext(Dispatchers.Main) {
             if (index in currentPlaylist.indices) {
                 exoPlayer.seekToDefaultPosition(index)
+                if (exoPlayer.playbackState == Player.STATE_IDLE) {
+                    exoPlayer.prepare()
+                }
+            }
+        }
+    }
+
+    override suspend fun jumpTo(index: Int, autoPlay: Boolean) {
+        withContext(Dispatchers.Main) {
+            if (index !in currentPlaylist.indices) return@withContext
+            val needsRePrepare = exoPlayer.playbackState == Player.STATE_IDLE ||
+                (exoPlayer.playbackState == Player.STATE_BUFFERING && exoPlayer.currentMediaItemIndex == index)
+            if (needsRePrepare) {
+                if (exoPlayer.playbackState != Player.STATE_IDLE) {
+                    exoPlayer.stop()
+                }
+                exoPlayer.seekToDefaultPosition(index)
+                exoPlayer.prepare()
+            } else {
+                exoPlayer.seekToDefaultPosition(index)
+            }
+            if (autoPlay) {
+                ensureServiceStarted()
+                if (requestAudioFocus()) {
+                    isDucked = false
+                    pausedByTransientFocusLoss = false
+                    applyVolume()
+                    exoPlayer.play()
+                }
             }
         }
     }
@@ -722,9 +781,15 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
             // 1. Park the tail a little ahead of the main player and start it as the main player gets there.
             val parkMs = mainPositionMs() + TAIL_PARK_AHEAD_MS
-            if (!exoTail.parkAt(parkMs)) return false
+            if (!exoTail.parkAt(parkMs)) {
+                logger.w { "Crossfade hand-over aborted: tail failed to park at $parkMs ms" }
+                return false
+            }
             while (mainPositionMs() < parkMs - tailStartLatencyMs) {
-                if (!mainStillOn()) return false
+                if (!mainStillOn()) {
+                    logger.w { "Crossfade hand-over aborted: main player stopped or changed track while waiting to start tail" }
+                    return false
+                }
                 delay(FAST_SYNC_POLL)
             }
             tail.resume()
@@ -735,10 +800,16 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 }
                 true
             } == true
-            if (!started) return false
+            if (!started) {
+                logger.w { "Crossfade hand-over aborted: tail failed to start past $parkMs ms within $TAIL_START_TIMEOUT" }
+                return false
+            }
             // ExoPlayer's position settles once the audio output reports timestamps (~0.5 s after starting).
             delay(TAIL_SETTLE)
-            var offsetMs = measureOffset() ?: return false
+            var offsetMs = measureOffset() ?: run {
+                logger.w { "Crossfade hand-over aborted: failed to measure initial tail offset" }
+                return false
+            }
             // Started too early when ahead: next time, start it that much later.
             tailStartLatencyMs = (tailStartLatencyMs - offsetMs).coerceIn(0L, MAX_START_LATENCY_MS)
 
@@ -752,10 +823,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 exoTail.setSpeed(baseSpeed)
                 // Speed changes reach the output after the audio already queued.
                 delay(SPEED_SETTLE)
-                offsetMs = measureOffset() ?: return false
+                offsetMs = measureOffset() ?: run {
+                    logger.w { "Crossfade hand-over aborted: failed to measure tail offset after speed correction #$corrections" }
+                    return false
+                }
             }
             if (abs(offsetMs) > MAX_CROSSING_OFFSET_MS) {
-                Log.w("AudioPlayer", "Crossfade tail stayed $offsetMs ms off the main player, playing on without a crossfade")
+                logger.w { "Crossfade tail stayed $offsetMs ms off the main player (limit $MAX_CROSSING_OFFSET_MS ms), playing on without a crossfade" }
                 return false
             }
 
@@ -765,6 +839,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             // Too close to the end (a slow tail on a short fade): the track would end by itself
             // before the crossing, with the next track's fade-in already armed.
             if (mainCrossMs + CROSSFADE_HAND_OVER.inWholeMilliseconds + offsetMs.coerceAtLeast(0) >= end.inWholeMilliseconds) {
+                logger.w {
+                    "Crossfade hand-over aborted: crossing at $mainCrossMs ms (offset $offsetMs ms) too close to track end ${end.inWholeMilliseconds} ms"
+                }
                 return false
             }
             val mainCrossUs = mainCrossMs * 1000
@@ -797,7 +874,15 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 val position = mainPositionMs()
                 if (position >= doneMs) break
                 // Seeked back, or the tail died: the scheduled crossing will never come.
-                if (!mainStillOn() || position < scheduledAtMs - SEEK_BACK_TOLERANCE_MS || exoTail.isFinished()) return false
+                val stillOn = mainStillOn()
+                val tailFinished = exoTail.isFinished()
+                if (!stillOn || position < scheduledAtMs - SEEK_BACK_TOLERANCE_MS || tailFinished) {
+                    logger.w {
+                        "Crossfade hand-over aborted while waiting for crossing: mainStillOn=$stillOn, " +
+                            "position=$position ms, scheduledAt=$scheduledAtMs ms, tailFinished=$tailFinished"
+                    }
+                    return false
+                }
                 delay(OFFSET_SAMPLE_INTERVAL)
             }
             return true
@@ -833,6 +918,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     .setAudioProcessors(arrayOf(equalizer))
                     .build()
             })
+            .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(appContext))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -950,7 +1036,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         const val ALIGNED_MS = 4L
 
         /** Past this, the music would audibly jump at the crossing: no crossfade then. */
-        const val MAX_CROSSING_OFFSET_MS = 25L
+        const val MAX_CROSSING_OFFSET_MS = 40L
         const val MAX_SPEED_CORRECTIONS = 3
         const val SPEED_CORRECTION_MS = 1_000L
         const val MAX_SPEED_CHANGE = 0.15f

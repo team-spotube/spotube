@@ -27,6 +27,8 @@ import androidx.compose.ui.window.ComposeUIViewController
 import com.yushosei.newpipe.extractor.NewPipe
 import com.yushosei.newpipe.util.DefaultDownloaderImpl
 import org.spotube.spotube.core.di.initKoin
+import org.spotube.spotube.core.diagnostics.IosDiagnostics
+import org.spotube.spotube.core.diagnostics.RustLogBridge
 import org.spotube.spotube.core.webview.SafariUserAgent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,9 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 fun MainViewController() = ComposeUIViewController(configure = {
+    // Before anything else, so that startup crashes are recorded
+    IosDiagnostics.install()
+    RustLogBridge.start()
     initKoin()
     SafariUserAgent.prime()
 }) { InitNewPipe { App() } }

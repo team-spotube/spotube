@@ -30,6 +30,9 @@ expect fun getPlatform(): Platform
 
 expect fun openUrlInBrowser(url: String)
 
+/** Like [openUrlInBrowser], but waits to see whether something opened it. Never throws. */
+expect suspend fun tryOpenUrlInBrowser(url: String): Boolean
+
 fun Platform.isDesktop(): Boolean {
     return type == PlatformType.Windows ||
             type == PlatformType.Linux ||

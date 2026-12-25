@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -156,20 +158,24 @@ internal fun DownloadsContent(
                 stringResource(Res.string.downloads_empty),
                 Modifier.padding(bottom = inset)
             )
-            else LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(
-                    top = if (showHeader) 0.dp else 16.dp,
-                    bottom = inset + 16.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(state.items, key = { it.id }) { row ->
-                    DownloadListRow(
-                        row,
-                        { onCancel(row.id) },
-                        { onRetry(row.id) },
-                        { onRemove(row.id) })
+            else {
+                val downloadsListState = rememberLazyListState()
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth().verticalScrollbar(downloadsListState),
+                    state = downloadsListState,
+                    contentPadding = PaddingValues(
+                        top = if (showHeader) 0.dp else 16.dp,
+                        bottom = inset + 16.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(state.items, key = { it.id }) { row ->
+                        DownloadListRow(
+                            row,
+                            { onCancel(row.id) },
+                            { onRetry(row.id) },
+                            { onRemove(row.id) })
+                    }
                 }
             }
         }

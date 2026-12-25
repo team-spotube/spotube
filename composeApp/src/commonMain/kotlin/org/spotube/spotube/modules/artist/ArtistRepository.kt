@@ -44,14 +44,17 @@ class ArtistRepository(
     val plugin
         get() = pluginManager.selectedMetadataPlugin.value
 
-    private val overviewCache = Cache.Builder<String, MetadataArtistOverview>().build()
+    private val overviewCache = Cache.Builder<String, MetadataArtistOverview>().maximumCacheSize(64).build()
     private val albumsCache =
-        Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataAlbum.Detailed>>().build()
+        Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataAlbum.Detailed>>()
+            .maximumCacheSize(64).build()
     private val relatedArtistsCache =
-        Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataArtist.Basic>>().build()
+        Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataArtist.Basic>>()
+            .maximumCacheSize(64).build()
     private val featuredPlaylistsCache =
-        Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataPlaylist>>().build()
-    private val topTracksCache = Cache.Builder<String, List<MetadataTrack>>().build()
+        Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataPlaylist>>()
+            .maximumCacheSize(64).build()
+    private val topTracksCache = Cache.Builder<String, List<MetadataTrack>>().maximumCacheSize(64).build()
 
     init {
         scope.launch {

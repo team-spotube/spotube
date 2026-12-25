@@ -43,8 +43,6 @@ newpipeextractor = "v0.27.1"
 newpipeExtractorKmp = "1.3.0"
 nucleusNucleusApplication = "3.0.1"
 semver = "2.1.0"
-vlcj = "4.12.1"
-vlcjNative = "4.12.0"
 ziplineVersion = "1.28.0"
 ktor = "3.6.2"
 dnssdkt = "1.1.2"
@@ -60,11 +58,13 @@ androidx-datastore = "1.3.0"
 spotube-gradle = "0.3.0"
 cryptography = "0.6.0"
 reorderable = "3.1.0"
-vlcjBundler = "0.2.1"
 vanniktechMavenPublish = "0.37.0"
 uniffi = "0.3.7"
 mokkery = "3.6.0"
 jmustache = "1.16"
+spotless = "8.12.0"
+ktlint = "1.8.0"
+detekt = "2.0.0-alpha.7"
 
 [libraries]
 # buildSrc: renders the package manager manifests in packaging/
@@ -116,8 +116,6 @@ nucleus-nucleus-application = { module = "dev.nucleusframework:nucleus.nucleus-a
 nucleus-webview = { module = "dev.nucleusframework:nucleus.webview", version.ref = "nucleusNucleusApplication" }
 nucleus-tray = { module = "dev.nucleusframework:nucleus.tray", version.ref = "nucleusNucleusApplication" }
 semver = { module = "net.swiftzer.semver:semver", version.ref = "semver" }
-vlcj = { module = "uk.co.caprica:vlcj", version.ref = "vlcj" }
-vlcj-natives = { module = "uk.co.caprica:vlcj-natives", version.ref = "vlcjNative" }
 zipline-core = { module = "app.cash.zipline:zipline", version.ref = "ziplineVersion" }
 zipline-loader = { module = "app.cash.zipline:zipline-loader", version.ref = "ziplineVersion" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
@@ -126,8 +124,6 @@ ktor-client-logging = { module = "io.ktor:ktor-client-logging", version.ref = "k
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
-ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
-ktor-client-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
@@ -151,6 +147,8 @@ cryptography-provider-optimal = { module = "dev.whyoleg.cryptography:cryptograph
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-exoplayer-dash = { module = "androidx.media3:media3-exoplayer-dash", version.ref = "media3" }
+media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 
 [plugins]
@@ -165,9 +163,10 @@ jetbrainsKotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 androidKotlinMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 zipline-gradle-plugin = { id = "app.cash.zipline", version.ref = "ziplineVersion" }
 spotubeGradle = { id = "org.spotube.gradle-plugin", version.ref = "spotube-gradle" }
-vlcjBundler = { id = "org.spotube.vlcj-bundler", version.ref = "vlcjBundler" }
 uniffi = { id = "dev.gobley.uniffi", version.ref = "uniffi" }
 cargo = { id = "dev.gobley.cargo", version.ref = "uniffi" }
 mokkery = { id = "dev.mokkery", version.ref = "mokkery" }
 vanniktechMavenPublish = { id = "com.vanniktech.maven.publish", version.ref = "vanniktechMavenPublish" }
 neucleusFramework = { id = "dev.nucleusframework", version.ref = "nucleusNucleusApplication" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }

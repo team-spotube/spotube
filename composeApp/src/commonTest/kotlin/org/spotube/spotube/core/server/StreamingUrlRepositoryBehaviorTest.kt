@@ -489,12 +489,44 @@ class StreamingUrlRepositoryBehaviorTest {
         assertTrue(info1?.url != info2?.url)
     }
 
+    @Test
+    fun `stream URL cache evicts old tracks without losing recently used entries`() = runTest {
+        val h = Harness()
+        val plugin = h.selectPlugin("pluginA")
+        plugin.audioAPI.onGetStreamsByTrack = { t ->
+            listOf(streamedSource("src-${t.id}", listOf(stream("https://example.com/${t.id}.opus"))))
+        }
+
+        repeat(128) { h.repository.resolveStreamInfo(track("track-$it")) }
+        assertNotNull(h.repository.getCachedStreamUrlEntry("track-0"))
+
+        h.repository.resolveStreamInfo(track("new-track"))
+
+        assertNull(h.repository.getCachedStreamUrlEntry("track-1"))
+        assertNotNull(h.repository.getCachedStreamUrlEntry("track-0"))
+        assertNotNull(h.repository.getCachedStreamUrlEntry("new-track"))
+    }
+
     // ---------- alternatives cache ----------
 
     @Test
     fun `getCachedAlternatives returns null before anything is cached`() = runTest {
         val h = Harness()
         assertNull(h.repository.getCachedAlternatives("t1", "pluginA"))
+    }
+
+    @Test
+    fun `alternatives cache keeps recently read entries when it fills`() = runTest {
+        val h = Harness()
+        val alternatives = listOf(basicSource("alt-1"))
+        repeat(64) { h.repository.cacheAlternatives("track-$it", alternatives, "pluginA") }
+        assertEquals(alternatives, h.repository.getCachedAlternatives("track-0", "pluginA"))
+
+        h.repository.cacheAlternatives("new-track", alternatives, "pluginA")
+
+        assertNull(h.repository.getCachedAlternatives("track-1", "pluginA"))
+        assertEquals(alternatives, h.repository.getCachedAlternatives("track-0", "pluginA"))
+        assertEquals(alternatives, h.repository.getCachedAlternatives("new-track", "pluginA"))
     }
 
     @Test

@@ -59,6 +59,8 @@ import org.spotube.spotube.modules.library.playlist.PlaylistFormSheet
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistExportDialog
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
+import org.spotube.spotube.modules.diagnostics.report.IssueReportController
+import org.spotube.spotube.modules.shell.show
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
 import org.jetbrains.compose.resources.stringResource
@@ -89,6 +91,7 @@ fun PlaylistScreen(
     val showExportDialog by viewModel.showExportDialog.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
     val snackbarHostState = LocalAppSnackbarHostState.current
+    val issueReports: IssueReportController = koinInject()
     var showAddTracksDialog by remember { mutableStateOf(false) }
     val fileSaver = rememberFileSaverLauncher(
         dialogSettings = FileKitDialogSettings.createDefault(),
@@ -104,7 +107,7 @@ fun PlaylistScreen(
     }
     LaunchedEffect(viewModel, snackbarHostState) {
         viewModel.toastMessages.collect { message ->
-            snackbarHostState?.showSnackbar(message)
+            snackbarHostState?.show(message, issueReports)
         }
     }
 
@@ -189,7 +192,9 @@ fun PlaylistScreen(
         onArtistClick = { navigationCommands.navigateTo(Routes.Artist(it.id)) },
         onAlbumClick = { navigationCommands.navigateTo(Routes.Album(it.id)) },
         onTrackOptionsAction = viewModel::handleTrackOptionsAction,
-        trackOptionsState = trackOptionsContext::stateFor,
+        trackOptionsState = { track ->
+            trackOptionsContext.stateFor(track).copy(canRemoveFromPlaylist = isOwner)
+        },
         onBulkDownload = viewModel::downloadTracks,
         onBulkAddToQueue = viewModel::addTracksToQueue,
         onBulkPlayNext = viewModel::playTracksNext,

@@ -17,66 +17,70 @@
 
 package org.spotube.spotube.modules.lyrics
 
-
-import org.spotube.spotube.core.ui.theming.appPanelBrush
-import org.spotube.millennium.composables.MillenniumBarsLoader
-import org.spotube.spotube.core.ui.theming.AppIcon
-import org.spotube.millennium.composables.MillenniumIconButton
-import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import org.spotube.millennium.composables.MillenniumSegmentedButton
-import org.spotube.millennium.composables.MillenniumSegmentedButtonDefaults
-import org.spotube.millennium.composables.MillenniumSegmentedButtonRow
-import org.spotube.millennium.theme.MillenniumTheme
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import coil3.compose.AsyncImage
-import org.spotube.millennium.theme.millenniumSurface
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-
-import org.spotube.spotube.core.ui.theming.AppTheme
-
-import com.composeunstyled.Text
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
-import org.spotube.spotube.core.ui.component.ApplicationBackButton
-import org.spotube.spotube.resources.iconsax.Iconsax
-import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import coil3.compose.AsyncImage
+import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import org.spotube.millennium.composables.MillenniumBarsLoader
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.theme.MillenniumTheme
+import org.spotube.millennium.theme.millenniumSurface
+import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.core.ui.theming.appPanelBrush
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
+import org.spotube.spotube.resources.iconsax.IconsaxSetting2
 import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.common_unknown_error
-import spotube.composeapp.generated.resources.lyrics_mode_plain
-import spotube.composeapp.generated.resources.lyrics_mode_synced
-import spotube.composeapp.generated.resources.lyrics_no_plain
-import spotube.composeapp.generated.resources.lyrics_no_synced
 import spotube.composeapp.generated.resources.common_close
+import spotube.composeapp.generated.resources.common_unknown_error
+import spotube.composeapp.generated.resources.lyrics_no_lyrics
+import spotube.composeapp.generated.resources.lyrics_options
 
 @Composable
 fun LyricsScreen(
@@ -85,6 +89,25 @@ fun LyricsScreen(
     onClose: (() -> Unit)? = null) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = MillenniumTheme.colors
+    var showOptions by remember { mutableStateOf(false) }
+    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = backState,
+        isBackEnabled = onClose != null,
+        onBackCompleted = { onClose?.invoke() }
+    )
+
+    if (showOptions) {
+        LyricsOptionsSheet(
+            settings = uiState.settings,
+            onDismiss = { showOptions = false },
+            onSizeChange = viewModel::setSizePercent,
+            onBlurChange = viewModel::setBlurInactiveLines,
+            onRomanizationChange = viewModel::setShowRomanization,
+            onOffsetChange = viewModel::setOffsetMs,
+            onOptionsChange = viewModel::updateLyricsOptions
+        )
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -98,14 +121,17 @@ fun LyricsScreen(
             )
     ) {
         val isWide = maxWidth >= 840.dp
+        if (uiState.settings.dynamicBackground) {
+            CoverBackground(uiState.coverUrl, colors.background, Modifier.matchParentSize())
+        }
 
         Column(Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterStart) {
+            // Always draw the app bar: on desktop it carries the window controls, which must stay
+            // available over full-screen lyrics (including the compact in-window overlay).
+            ApplicationMainBar(
+                transparent = true,
+                backButton = onClose == null,
+                title = {
                     if (onClose != null) {
                         MillenniumIconButton(
                             onClick = onClose,
@@ -116,28 +142,20 @@ fun LyricsScreen(
                                 contentDescription = stringResource(Res.string.common_close)
                             )
                         }
-                    } else {
-                        ApplicationBackButton()
+                    }
+                },
+                actions = {
+                    MillenniumIconButton(
+                        onClick = { showOptions = true },
+                        style = MillenniumIconButtonStyle.Quiet
+                    ) {
+                        AppIcon(
+                            imageVector = Iconsax.IconsaxSetting2,
+                            contentDescription = stringResource(Res.string.lyrics_options)
+                        )
                     }
                 }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    MillenniumSegmentedButtonRow(Modifier.widthIn(max = 280.dp)) {
-                        MillenniumSegmentedButton(
-                            selected = uiState.mode == LyricType.SYNCED,
-                            onClick = { viewModel.setMode(LyricType.SYNCED) },
-                            shape = MillenniumSegmentedButtonDefaults.itemShape(0, 2),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(stringResource(Res.string.lyrics_mode_synced)) }
-                        MillenniumSegmentedButton(
-                            selected = uiState.mode == LyricType.STATIC,
-                            onClick = { viewModel.setMode(LyricType.STATIC) },
-                            shape = MillenniumSegmentedButtonDefaults.itemShape(1, 2),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(stringResource(Res.string.lyrics_mode_plain)) }
-                    }
-                }
-                Spacer(Modifier.width(48.dp))
-            }
+            )
 
             if (isWide) {
                 Row(
@@ -187,14 +205,26 @@ private fun ColumnScope.LyricsBody(uiState: LyricsUiState, viewModel: LyricsView
             )
         }
 
-        uiState.mode == LyricType.SYNCED -> SyncedLyricsContent(
-            syncedLyrics = uiState.syncedLyrics ?: emptyList(),
-            currentIndex = uiState.currentIndex,
-            onLineClick = viewModel::seekToLine
-        )
+        uiState.lines.isEmpty() -> CenteredMessage {
+            Text(
+                text = stringResource(Res.string.lyrics_no_lyrics),
+                style = AppTheme.typography.bodyLarge,
+                color = MillenniumTheme.colors.muted,
+                textAlign = TextAlign.Center
+            )
+        }
 
-        uiState.mode == LyricType.STATIC -> PlainLyricsContent(
-            plainLyrics = uiState.plainLyrics ?: ""
+        else -> LyricsView(
+            lines = uiState.lines,
+            focusIndex = uiState.focusIndex,
+            activeIndices = uiState.activeIndices,
+            // Collected inside the view, so position updates never recompose this screen.
+            clock = viewModel.clock,
+            settings = uiState.settings,
+            songwriters = uiState.songwriters,
+            attribution = uiState.attribution,
+            onSeek = viewModel::seekToMs,
+            modifier = Modifier.weight(1f).fillMaxWidth()
         )
     }
 }
@@ -291,58 +321,42 @@ private fun ColumnScope.CenteredMessage(content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/**
+ * The cover art, blurred and slowly turning, behind the lyrics view (as in Spicy Lyrics).
+ * Where the platform can't blur (Android before 12), it is only dimmed further.
+ */
 @Composable
-private fun ColumnScope.SyncedLyricsContent(
-    syncedLyrics: List<LyricsLine>,
-    currentIndex: Int,
-    onLineClick: (LyricsLine) -> Unit) {
-    if (syncedLyrics.isEmpty()) {
-        CenteredMessage {
-            Text(
-                text = stringResource(Res.string.lyrics_no_synced),
-                style = AppTheme.typography.bodyLarge,
-                color = MillenniumTheme.colors.muted,
-                textAlign = TextAlign.Center
-            )
-        }
-        return
-    }
-
-    SyncedLyricsList(
-        lines = syncedLyrics,
-        currentIndex = currentIndex,
-        onLineClick = onLineClick,
-        modifier = Modifier.weight(1f).fillMaxWidth()
+private fun CoverBackground(url: String, base: Color, modifier: Modifier = Modifier) {
+    if (url.isBlank()) return
+    val turn = rememberInfiniteTransition()
+    val angle by turn.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart)
     )
-}
-
-@Composable
-private fun ColumnScope.PlainLyricsContent(
-    plainLyrics: String) {
-    if (plainLyrics.isBlank()) {
-        CenteredMessage {
-            Text(
-                text = stringResource(Res.string.lyrics_no_plain),
-                style = AppTheme.typography.bodyLarge,
-                color = MillenniumTheme.colors.muted,
-                textAlign = TextAlign.Center
+    Box(modifier.clipToBounds()) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 2.4f
+                    scaleY = 2.4f
+                    rotationZ = angle
+                    val radius = 72.dp.toPx()
+                    renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                }
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to base.copy(alpha = 0.45f),
+                    0.5f to base.copy(alpha = 0.55f),
+                    1f to base.copy(alpha = 0.8f)
+                )
             )
-        }
-        return
-    }
-
-    LazyColumn(
-        modifier = Modifier.weight(1f).fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 20.dp)
-    ) {
-        item {
-            Text(
-                text = plainLyrics,
-                modifier = Modifier.fillMaxWidth(),
-                style = AppTheme.typography.titleMedium.copy(lineHeight = 34.sp),
-                color = MillenniumTheme.colors.text,
-                textAlign = TextAlign.Center
-            )
-        }
+        )
     }
 }

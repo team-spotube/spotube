@@ -74,7 +74,14 @@ class ThemePackageRepositoryTest {
 
         val reloaded = repo()
         assertEquals(listOf("alpha", "zeta"), reloaded.installed.value.map { it.id })
-        assertEquals("https://example.com/alpha", reloaded.installed.value.first().meta.repository)
+        val alpha = reloaded.installed.value.first()
+        assertEquals("https://example.com/alpha", alpha.meta.repository)
+        assertEquals("alpha", reloaded.load(alpha)?.id)
+
+        // The catalog remains available after a file changes, but loading checks the archive again.
+        fs.write("$base/data/themes/alpha/theme.zip".toPath()) { write(theme("different")) }
+        assertEquals(listOf("alpha", "zeta"), reloaded.installed.value.map { it.id })
+        assertEquals(null, reloaded.load(alpha))
     }
 
     @Test
