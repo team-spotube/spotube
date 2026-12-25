@@ -19,6 +19,7 @@
 
 package org.spotube.spotube.core.audioplayer.recovery
 
+import org.spotube.spotube.core.server.proxiedTrackId
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -409,7 +410,7 @@ class PlaybackRecoveryService(
 
         return PendingRecovery(
             mediaItem = item,
-            trackId = extractTrackId(item.url),
+            trackId = proxiedTrackId(item.url),
             playlistIndex = index,
             resumePosition = resumePos,
         )
@@ -844,17 +845,5 @@ class PlaybackRecoveryService(
 
         internal fun isNetworkBackedUrl(url: String): Boolean =
             url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
-
-        internal fun extractTrackId(url: String): String? {
-            val clean = url.substringBefore('?').substringBefore('#')
-            for (prefix in listOf("/stream/", "/manifest/")) {
-                val idx = clean.indexOf(prefix)
-                if (idx >= 0) {
-                    val segment = clean.substring(idx + prefix.length).substringBefore('/')
-                    if (segment.isNotBlank()) return segment
-                }
-            }
-            return null
-        }
     }
 }
