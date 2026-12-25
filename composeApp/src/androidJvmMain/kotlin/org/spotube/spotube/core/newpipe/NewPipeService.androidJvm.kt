@@ -87,7 +87,7 @@ actual class NewPipeService {
                     "raw videoStreams=${extractor.videoStreams.size} videoOnlyStreams=${extractor.videoOnlyStreams.size}"
             }
 
-            val audioStreams = extractor.audioStreams
+            val directStreams = extractor.audioStreams
                 .mapNotNull { stream ->
                     val format = stream.format ?: return@mapNotNull null
                     // Non-URL content is an inline manifest, not something a player or downloader can fetch.
@@ -98,7 +98,13 @@ actual class NewPipeService {
                         container = normalizeContainer(format.suffix),
                         bitrate = stream.bitrate,
                         protocol = stream.deliveryMethod.toProtocol())
-                } + buildList {
+                }
+
+            // The manifests carry a hard-coded aac/mp4 128k label, so they outrank real streams in
+            // selection, yet YouTube can answer them with HTTP 403. Only offer them as a fallback
+            // when there is no direct audio stream.
+            val hasProgressive = directStreams.any { it.protocol == StreamProtocol.PROGRESSIVE }
+            val audioStreams = if (hasProgressive) directStreams else directStreams + buildList {
                 if (extractor.dashMpdUrl.isNotBlank()) add(
                     AudioStream.Lossy(
                         url = extractor.dashMpdUrl,
