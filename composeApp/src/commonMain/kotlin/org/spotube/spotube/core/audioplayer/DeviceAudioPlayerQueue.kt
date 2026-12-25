@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -77,8 +78,9 @@ class DeviceAudioPlayerQueue(
     private var activePager: LazyQueuePager? = null
     @Volatile
     private var activePagerGeneration: Long = 0L
-    @Volatile
-    private var pagerJob: Job? = null
+
+    /** The batch being loaded; swapped atomically so that there is only ever one. */
+    private val pagerJob = MutableStateFlow<Job?>(null)
 
     private val persistTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val persistMutex = Mutex()
@@ -245,14 +247,15 @@ class DeviceAudioPlayerQueue(
         if (!pager.hasMore) return
         val currentSize = audioPlayer.playlistFlow.value.size
         if (visibleLastIndex >= currentSize - LAZY_LOOKAHEAD_THRESHOLD) {
-            scheduleNextLazyBatch()
+            scheduleNextLazyBatch {
+                visibleLastIndex >= audioPlayer.playlistFlow.value.size - LAZY_LOOKAHEAD_THRESHOLD
+            }
         }
     }
 
     private fun detachActivePager() {
         activePagerGeneration++
-        pagerJob?.cancel()
-        pagerJob = null
+        pagerJob.getAndUpdate { null }?.cancel()
         activePager = null
         lazyQueueProgressState.value = null
     }
@@ -283,19 +286,34 @@ class DeviceAudioPlayerQueue(
         }
     }
 
-    private fun scheduleNextLazyBatch() {
+    private fun isLookaheadLow(): Boolean {
+        val playlist = audioPlayer.playlistFlow.value
+        val currentUrl = audioPlayer.currentMediaItemFlow.value?.url
+        val currentIndex = playlist.indexOfFirst { it.url == currentUrl }.coerceAtLeast(0)
+        return playlist.size - currentIndex - 1 <= LAZY_LOOKAHEAD_THRESHOLD
+    }
+
+    /**
+     * Loads the next batch unless one is being loaded. Callers may act on an outdated queue, so
+     * [isNeeded] is asked again right before loading.
+     */
+    private fun scheduleNextLazyBatch(isNeeded: () -> Boolean = ::isLookaheadLow) {
         val initialPager = activePager ?: return
-        if (!initialPager.hasMore) return
-        if (pagerJob?.isActive == true) return
+        if (!initialPager.hasMore || !isNeeded()) return
+        val previous = pagerJob.value
+        // Not isActive: that is false until a job is started.
+        if (previous?.isCompleted == false) return
         val generation = activePagerGeneration
+        var fetchFailed = false
+        var usedPager: LazyQueuePager? = null
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            var fetchFailed = false
             var completeQueue = false
             try {
                 val pager = pagerMutex.withLock {
                     if (generation != activePagerGeneration) return@launch
                     val current = activePager ?: return@launch
-                    if (!current.hasMore) return@launch
+                    if (!current.hasMore || !isNeeded()) return@launch
+                    usedPager = current
                     lazyQueueProgressState.update { it?.copy(isLoadingMore = true) }
                     current
                 }
@@ -322,7 +340,7 @@ class DeviceAudioPlayerQueue(
                         val playlist = audioPlayer.playlistFlow.value
                         val atEnd = audioPlayer.playerStateFlow.value == PlayerState.COMPLETED &&
                             current != null && playlist.lastOrNull()?.url == current.url
-                        if (fetchFailed && atEnd) {
+                        if (fetchFailed && atEnd && activePager === usedPager) {
                             // The tail collection failed exactly when we needed its next track:
                             // stop reporting more pages so endless playback can still run.
                             activePager = null
@@ -350,8 +368,18 @@ class DeviceAudioPlayerQueue(
                 if (completeQueue) handleQueueCompletion()
             }
         }
-        pagerJob = job
-        job.invokeOnCompletion { if (pagerJob === job) pagerJob = null }
+        if (!pagerJob.compareAndSet(previous, job)) {
+            job.cancel()
+            return
+        }
+        job.invokeOnCompletion { cause ->
+            pagerJob.compareAndSet(job, null)
+            // Requests made meanwhile were dropped. After a failure, wait for the next one unless
+            // more was added to the queue since.
+            if (cause == null && (!fetchFailed || activePager !== usedPager) && isLookaheadLow()) {
+                scheduleNextLazyBatch()
+            }
+        }
         job.start()
     }
 
@@ -405,9 +433,7 @@ class DeviceAudioPlayerQueue(
                 val chained = existingPager as? ChainedLazyQueuePager
                     ?: ChainedLazyQueuePager(listOf(existingPager)).also { activePager = it }
                 chained.enqueue(PreloadedLazyQueuePager(entries, pager))
-                // Re-schedule draining: the old job may have been wrapping up just as we chained.
-                pagerJob?.cancel()
-                pagerJob = null
+                // A batch being loaded goes on: cancelling it would lose the tracks it already took.
                 updateCollectionContext(collectionEntry)
                 true
             } else {
