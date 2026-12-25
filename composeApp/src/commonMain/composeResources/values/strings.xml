@@ -1458,7 +1458,7 @@
     </plurals>
 
     <!-- Network status & playback recovery -->
-    <string name="network_status_offline">You\'re offline</string>
+    <string name="network_status_offline">You're offline</string>
     <string name="network_status_waiting_to_resume">Offline — playback will resume when back online</string>
     <string name="network_status_reconnecting">Connection lost — reconnecting (%1$d/%2$d)…</string>
     <string name="network_status_playback_interrupted">Playback interrupted by a network error</string>

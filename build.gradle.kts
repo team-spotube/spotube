@@ -56,6 +56,10 @@ spotless {
             "**/GeneratedThemeProps.kt",
         )
         ktlint(ktlintVersion).setEditorConfigPath(rootProject.file(".editorconfig"))
+        suppressLintsFor {
+            step = "ktlint"
+            shortCode = "standard:package-name"
+        }
     }
 }
 

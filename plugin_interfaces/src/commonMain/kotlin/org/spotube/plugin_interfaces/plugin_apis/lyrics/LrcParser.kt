@@ -34,9 +34,9 @@ package org.spotube.plugin_interfaces.plugin_apis.lyrics
  * word, or stays null).
  */
 object LrcParser {
-    private val lineStamp = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
+    private val lineStamp = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]""")
     private val wordStamp = Regex("""<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""")
-    private val offsetTag = Regex("""^\[offset:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
+    private val offsetTag = Regex("""^\[offset:\s*([+-]?\d+)\s*\]""", RegexOption.IGNORE_CASE)
     private val voicePrefix = Regex("""^\s*(v\d{1,2})\s*:\s*""", RegexOption.IGNORE_CASE)
 
     /** Parses [lrc]; returns an empty list when it has no timed line. */

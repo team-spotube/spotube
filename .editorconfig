@@ -21,3 +21,5 @@ ktlint_standard_no-wildcard-imports = disabled
 # Avoid churn on long Compose parameter lists / chains
 ktlint_standard_max-line-length = disabled
 ktlint_standard_function-expression-body = disabled
+# Existing package names use underscores (e.g. plugin_interfaces, plugin_apis, local_tracks)
+ktlint_standard_package-name = disabled
