@@ -20,18 +20,18 @@ package org.spotube.spotube.modules.library.local
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaTrack
 
 /**
- * An album synthesized from the local media index: every indexed track whose lofty `album`
- * tag matches (case-insensitive, trimmed) belongs to the same group. The cover is the first
- * track in alphabetical order that has embedded art.
+ * An album synthesized from the local media index: every indexed track whose `album` and
+ * `album artist` tags match (case-insensitive, trimmed) belongs to the same group. The cover is
+ * the first track in album order that has art.
  */
 data class LocalMediaAlbum(
-    /** Normalized album name (trimmed + lowercase); also used as its navigation id. */
+    /** Normalized album artist and album name (trimmed + lowercase); also used as its navigation id. */
     val key: String,
     /** The name as it first appeared in a track's metadata. */
     val name: String,
-    /** Album tracks, alphabetically ordered by track name. */
+    /** Album tracks, ordered by disc and track number, then by track name. */
     val tracks: List<LocalMediaTrack>,
-    /** Cover of the first (alphabetically) track with embedded art, if any. */
+    /** Cover of the first track (in album order) with art, if any. */
     val coverBytes: ByteArray?) {
 
     val trackCount: Int get() = tracks.size
@@ -72,22 +72,26 @@ data class LocalMediaArtist(
 
 private fun normalizeGroupKey(name: String): String = name.trim().lowercase()
 
+private const val ALBUM_KEY_SEPARATOR = "\u001F"
+
 /**
- * Groups [tracks] into albums by their album tag. Tracks without a usable album name are
- * skipped. The cover of an album is the art of whichever track comes first alphabetically
- * among the ones that have embedded art (most albums have the same art everywhere, this just
+ * Groups [tracks] into albums by their album artist and album tags. Tracks without a usable
+ * album name are skipped. The cover of an album is the art of whichever track comes first in
+ * album order among the ones that have art (most albums have the same art everywhere, this just
  * makes the pick deterministic when they don't).
  */
 fun buildLocalAlbums(tracks: List<LocalMediaTrack>): List<LocalMediaAlbum> {
     val byName = LinkedHashMap<String, Pair<String, MutableList<LocalMediaTrack>>>()
     tracks.forEach { track ->
         val displayName = track.album?.trim()?.takeIf { it.isNotBlank() } ?: return@forEach
-        val key = normalizeGroupKey(displayName)
+        val albumArtist = track.albumArtist?.trim()?.takeIf { it.isNotBlank() }
+        val key = normalizeGroupKey(listOfNotNull(albumArtist, displayName).joinToString(ALBUM_KEY_SEPARATOR))
         byName.getOrPut(key) { displayName to mutableListOf() }.second.add(track)
     }
     return byName.map { (key, pair) ->
         val (displayName, groupTracks) = pair
-        val sorted = groupTracks.sortedBy { it.name.trim().lowercase() }
+        val sorted = groupTracks.sortedWith(
+            compareBy<LocalMediaTrack>({ it.discNumber ?: 0 }, { it.trackNumber ?: Int.MAX_VALUE }, { it.name.trim().lowercase() }))
         LocalMediaAlbum(
             key = key,
             name = displayName,

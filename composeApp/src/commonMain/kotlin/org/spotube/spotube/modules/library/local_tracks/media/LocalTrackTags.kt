@@ -39,11 +39,13 @@ internal data class LocalTrackTags(
     val track: Int? = null,
     val disc: Int? = null,
     val cover: ByteArray? = null,
-    val year: Int? = null
+    val year: Int? = null,
+    val albumArtist: String = ""
 ) {
     fun toTrack(path: String) = LocalMediaTrack(
         path, title, artists.split(';').map(String::trim).filter(String::isNotBlank),
-        durationMs, album.takeIf(String::isNotBlank), cover
+        durationMs, album.takeIf(String::isNotBlank), cover,
+        albumArtist = albumArtist.takeIf(String::isNotBlank), trackNumber = track, discNumber = disc
     )
 }
 
@@ -81,7 +83,7 @@ internal fun readLocalTrackTags(folder: PlatformFile, file: PlatformFile): Local
 }
 
 internal fun AudioMetadata.toLocalTrackTags() = LocalTrackTags(title.orEmpty(), artists.joinToString("; "), album.orEmpty(),
-    durationMs, trackNumber?.toInt(), discNumber?.toInt(), coverBytes)
+    durationMs, trackNumber?.toInt(), discNumber?.toInt(), coverBytes, albumArtist = albumArtist.orEmpty())
 
 internal expect fun readPlatformTrackTags(path: String): LocalTrackTags?
 internal expect fun encodeTrackCover(bytes: ByteArray): ByteArray?

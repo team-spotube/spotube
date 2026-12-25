@@ -71,7 +71,10 @@ data class LocalMediaTrack(
     /** Filesystem location for browsing and file actions, even if playback uses a MediaStore URI. */
     val browserPath: String? = null,
     /** Alternate references to the same file, populated by the collection projection. */
-    val aliases: Set<String> = emptySet()) {
+    val aliases: Set<String> = emptySet(),
+    val albumArtist: String? = null,
+    val trackNumber: Int? = null,
+    val discNumber: Int? = null) {
     internal val referencePaths: Set<String> get() = aliases + listOfNotNull(path, browserPath)
 }
 
