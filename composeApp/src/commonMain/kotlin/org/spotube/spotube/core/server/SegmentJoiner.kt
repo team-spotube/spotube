@@ -212,7 +212,7 @@ private fun joinWebm(init: StoredPart, segments: List<StoredPart>, output: FileH
     val trackData = tracks ?: throw IOException("No tracks in the init segment")
     var trackNumber = 1L
     trackData.forEachElement(0, trackData.size) { entry ->
-        trackData.forEachElement(entry.dataStart, entry.end) { if (it.id == TRACK_NUMBER) trackNumber = trackData.uint(it) }
+        if (entry.id == TRACK_ENTRY) trackData.forEachElement(entry.dataStart, entry.end) { if (it.id == TRACK_NUMBER) trackNumber = trackData.uint(it) }
     }
 
     var scale = 1_000_000L // ns per tick
@@ -220,7 +220,8 @@ private fun joinWebm(init: StoredPart, segments: List<StoredPart>, output: FileH
     info?.let { data ->
         data.forEachElement(0, data.size) { element ->
             if (element.id == TIMESTAMP_SCALE) scale = data.uint(element).coerceAtLeast(1)
-            if (element.id != DURATION) newInfo.write(data, element.start, element.end - element.start)
+            // The checksum is of the old contents.
+            if (element.id != DURATION && element.id != CRC_32) newInfo.write(data, element.start, element.end - element.start)
         }
     }
     val ticks = segments.sumOf { it.durationMs } * 1_000_000.0 / scale
@@ -368,8 +369,10 @@ private const val EBML = 0x1A45DFA3L
 private const val SEGMENT = 0x18538067L
 private const val INFO = 0x1549A966L
 private const val TIMESTAMP_SCALE = 0x2AD7B1L
+private const val CRC_32 = 0xBFL
 private const val DURATION = 0x4489L
 private const val TRACKS = 0x1654AE6BL
+private const val TRACK_ENTRY = 0xAEL
 private const val TRACK_NUMBER = 0xD7L
 private const val CLUSTER = 0x1F43B675L
 private const val CLUSTER_TIMESTAMP = 0xE7L

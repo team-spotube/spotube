@@ -25,6 +25,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -65,6 +66,13 @@ class SegmentCacheTest {
                 if (name.startsWith("slow") && !name.endsWith(".mpd")) Thread.sleep(400)
                 val body = when {
                     name == "hls.m3u8" -> "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nh/lo.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2\nh/hi.m3u8".toByteArray()
+                    name == "moved.m3u8" -> "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"g\",URI=\"old/x.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"g\"\nv.m3u8".toByteArray()
+                    name == "old/x.m3u8" -> {
+                        exchange.responseHeaders.add("Location", "/new/dir/x.m3u8")
+                        exchange.sendResponseHeaders(302, -1)
+                        exchange.close()
+                        return@createContext
+                    }
                     name.endsWith(".m3u8") -> "#EXTM3U\n#EXT-X-MAP:URI=\"init\"\n#EXTINF:2,\ns1\n#EXTINF:2,\ns2\n#EXT-X-ENDLIST".toByteArray()
                     name == "slow.mpd" -> mpd("""<BaseURL>slow/</BaseURL>
                         <SegmentTemplate timescale="5" duration="1" initialization="init" media="s${'$'}Number${'$'}"/>""")
@@ -86,7 +94,7 @@ class SegmentCacheTest {
         val base = "http://127.0.0.1:${upstream.address.port}"
         proxy = ProxyHarness(
             listOf("a", "b", "whole", "slow").associateWith { "$base/$it.mpd" to StreamProtocol.DASH } +
-                ("hls" to ("$base/hls.m3u8" to StreamProtocol.HLS)), cacheFolder = folder.path)
+                listOf("hls", "moved").associateWith { "$base/$it.m3u8" to StreamProtocol.HLS }, cacheFolder = folder.path)
     }
 
     @AfterTest
@@ -237,6 +245,26 @@ class SegmentCacheTest {
         assertEquals(prefetched, requests.toList())
     }
 
+    @Test
+    fun `segments of a redirected playlist are found where it moved to`() {
+        // As a player goes: the master, its audio playlist, and what that lists.
+        val urls = Regex("""http://127\.0\.0\.1:\d+(/segment/[^"\s]+)""")
+        fun links(playlist: ByteArray) = urls.findAll(playlist.decodeToString()).map { it.groupValues[1] }.toList()
+        links(get(links(open("moved")).first())).forEach { get(it) }
+        awaitCached("moved")
+        val expected = listOf("new/dir/init", "new/dir/s1", "new/dir/s2")
+        assertEquals(expected, requests.toList())
+
+        requests.clear()
+        val other = ProxyHarness(
+            mapOf("moved" to ("http://127.0.0.1:${upstream.address.port}/moved.m3u8" to StreamProtocol.HLS)),
+            cacheFolder = File(folder, "other").path)
+        other.use {
+            URI("${it.baseUrl}/prefetch/moved").toURL().readBytes()
+            assertEquals(expected, requests.toList())
+        }
+    }
+
     /** Four one-part tracks: registering the last ones pushes out the first. */
     private fun track(id: String) = MetadataTrack(
         id = id, title = id, durationMs = 1, trackNumber = 1, discNumber = 1, artists = emptyList(), album = null,
@@ -284,9 +312,9 @@ class SegmentCacheTest {
     fun `webm with a short unknown size is joined whole`() {
         fun element(id: Long, data: ByteArray, size: ByteArray = byteArrayOf(0x40, data.size.toByte())) =
             id.toString(16).chunked(2).map { it.toInt(16).toByte() }.toByteArray() + size + data
-        val tracks = element(0x1654AE6B, element(0xAE, element(0xD7, byteArrayOf(3))))
+        val tracks = element(0x1654AE6B, element(0xBF, ByteArray(4)) + element(0xEC, ByteArray(6)) + element(0xAE, element(0xD7, byteArrayOf(3))))
         val init = element(0x1A45DFA3, ByteArray(4)) +
-            element(0x18538067, element(0xEC, ByteArray(200)) + element(0x1549A966, ByteArray(0)) + tracks, size = byteArrayOf(-1))
+            element(0x18538067, element(0xEC, ByteArray(200)) + element(0x1549A966, element(0xBF, byteArrayOf(9, 8, 7, 6))) + tracks, size = byteArrayOf(-1))
         val cluster = element(0x1F43B675, element(0xE7, byteArrayOf(0)) + ByteArray(20) { 0x55 })
         fun handle(name: String, data: ByteArray = ByteArray(0)) =
             FileSystem.SYSTEM.openReadWrite(File(folder, name).apply { writeBytes(data) }.toOkioPath())
@@ -298,6 +326,7 @@ class SegmentCacheTest {
         assertEquals("audio/webm", type)
         val joined = File(folder, "joined").readBytes().toList()
         assertTrue(joined.windowed(4).contains(listOf<Byte>(0xAE.toByte(), 0x40, 4, 0xD7.toByte())), "tracks are missing")
+        assertFalse(joined.windowed(4).contains(listOf<Byte>(9, 8, 7, 6)), "stale checksum")
         assertEquals(cluster.toList(), joined.takeLast(cluster.size))
     }
 }

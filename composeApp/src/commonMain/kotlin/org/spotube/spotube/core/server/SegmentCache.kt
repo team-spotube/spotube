@@ -474,6 +474,12 @@ internal sealed interface HlsPlaylist {
     data object Unsupported : HlsPlaylist
 }
 
+private fun isVideoOnly(codecs: String): Boolean {
+    fun has(vararg names: String) = names.any { codecs.contains(it, ignoreCase = true) }
+    return has("avc", "hvc", "hev", "vp8", "vp9", "av01", "mp4v") &&
+        !has("mp4a", "ac-3", "ec-3", "opus", "vorbis", "flac", "mp3", "aac")
+}
+
 internal fun parseHlsPlaylist(text: String, resolve: (String) -> String): HlsPlaylist {
     val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
     fun attribute(line: String, name: String) =
@@ -484,8 +490,12 @@ internal fun parseHlsPlaylist(text: String, resolve: (String) -> String): HlsPla
             .mapNotNull { line ->
                 attribute(line, "URI")?.takeIf { it.isNotBlank() }?.let { attribute(line, "GROUP-ID") to resolve(it) }
             }
+        // Same choice as the desktop engine's.
         val best = lines.withIndex()
-            .filter { it.value.startsWith("#EXT-X-STREAM-INF:") }
+            .filter { (_, line) ->
+                line.startsWith("#EXT-X-STREAM-INF:") &&
+                    (!isVideoOnly(attribute(line, "CODECS").orEmpty()) || audio.any { it.first == attribute(line, "AUDIO") })
+            }
             .maxByOrNull { attribute(it.value, "BANDWIDTH")?.toLongOrNull() ?: 0 }
         val group = best?.let { attribute(it.value, "AUDIO") }
         return HlsPlaylist.Master(

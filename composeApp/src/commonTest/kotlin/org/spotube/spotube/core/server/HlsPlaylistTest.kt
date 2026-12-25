@@ -35,6 +35,17 @@ class HlsPlaylistTest {
     }
 
     @Test
+    fun `variants without audio are never the best`() {
+        fun best(vararg lines: String) = assertIs<HlsPlaylist.Master>(parse(*lines)).best
+        val sound = arrayOf("""#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS="mp4a.40.2"""", "sound")
+        assertEquals("http://h/sound", best(*sound, """#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS="avc1.64001f"""", "video"))
+        assertEquals("http://h/both", best(*sound, """#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS="avc1.64001f,mp4a.40.2"""", "both"))
+        assertEquals("http://h/a", best(*sound, """#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g",URI="a"""",
+            """#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS="avc1.64001f",AUDIO="g"""", "video"))
+        assertEquals(null, best("""#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS="avc1.64001f"""", "video"))
+    }
+
+    @Test
     fun `live encrypted and discontinuous playlists are left alone`() {
         val segment = arrayOf("#EXTINF:1,", "a")
         for (playlist in listOf(

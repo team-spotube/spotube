@@ -268,7 +268,9 @@ internal class StreamProxy(
                     // Players fetch the playlist they choose themselves; here that is up to us.
                     (playlist as? HlsPlaylist.Master)?.best?.let { url ->
                         val response = httpClient.request(url)
-                        if (response.status.value in 200..299) cacheHlsPlaylist(response.bodyAsText(), url, trackId)
+                        if (response.status.value in 200..299) {
+                            cacheHlsPlaylist(response.bodyAsText(), url, response.request.url.toString(), trackId)
+                        }
                     }
                 }
                 segmentCache.prefetch(trackId) {
@@ -336,7 +338,7 @@ internal class StreamProxy(
         }
 
         when (protocol) {
-            StreamProtocol.HLS -> cacheHlsPlaylist(manifestText, manifestUrl, trackId)
+            StreamProtocol.HLS -> cacheHlsPlaylist(manifestText, manifestUrl, manifestUrl, trackId)
             StreamProtocol.DASH -> cacheDashManifest(rewrittenManifest, serverUrl, trackId)
             else -> {}
         }
@@ -505,9 +507,10 @@ internal class StreamProxy(
         segmentCache.register(track, plans)
     }
 
-    private suspend fun cacheHlsPlaylist(playlist: String, url: String, trackId: String) {
+    /** [url] is how the master playlist refers to [playlist], [baseUrl] where it really came from. */
+    private suspend fun cacheHlsPlaylist(playlist: String, url: String, baseUrl: String, trackId: String) {
         val track = cacheableTrack(trackId) ?: return
-        segmentCache.registerPlaylist(track, url, parseHlsPlaylist(playlist) { resolveHlsUrl(url, it) })
+        segmentCache.registerPlaylist(track, url, parseHlsPlaylist(playlist) { resolveHlsUrl(baseUrl, it) })
     }
 
     private fun cacheableTrack(trackId: String): MetadataTrack? =
@@ -557,9 +560,11 @@ internal class StreamProxy(
             // Nested HLS playlists (master variants / audio renditions) arrive through /segment
             // too. Rewrite their relative URIs and tag URIs so the next requests stay proxied.
             val text = response.bodyAsText()
+            // Relative URLs resolve against where redirects ended up.
+            val playlistUrl = response.request.url.toString()
             val serverUrl = "http://$HOST:${activePort() ?: 8080}"
-            val rewritten = rewriteHlsManifest(text, segmentUrl, serverUrl, trackId)
-            cacheHlsPlaylist(text, segmentUrl, trackId)
+            val rewritten = rewriteHlsManifest(text, playlistUrl, serverUrl, trackId)
+            cacheHlsPlaylist(text, segmentUrl, playlistUrl, trackId)
             val bytes = rewritten.encodeToByteArray()
             call.respond(object : OutgoingContent.WriteChannelContent() {
                 override val status: HttpStatusCode = HttpStatusCode.OK
