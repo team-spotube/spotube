@@ -46,6 +46,30 @@ class DashManifestTest {
     }
 
     @Test
+    fun `root relative urls belong to the host of the enclosing base url`() {
+        val init = """<SegmentTemplate initialization="/i.mp4" media="//m/s"/>"""
+        val out = rewrite(
+            """<Period><BaseURL>http://one.example/x/</BaseURL><BaseURL>http://backup.example/</BaseURL>""" +
+                """<AdaptationSet a=">"><BaseURL>/audio/</BaseURL>$init</AdaptationSet>""" +
+                """<AdaptationSet><BaseURL>https://two.example/</BaseURL><Role/>$init</AdaptationSet></Period>""" +
+                """<Period>$init</Period>""")
+        assertContains(out, "<BaseURL>$root/http/one.example/audio/</BaseURL>")
+        assertEquals(
+            listOf("$root/http/one.example/i.mp4", "$root/https/two.example/i.mp4", "$root/https/cdn.example/i.mp4"),
+            Regex("""initialization="([^"]*)"""").findAll(out).map { it.groupValues[1] }.toList())
+        assertEquals(
+            listOf("$root/http/m/s", "$root/https/m/s", "$root/https/m/s"),
+            Regex("""media="([^"]*)"""").findAll(out).map { it.groupValues[1] }.toList())
+    }
+
+    @Test
+    fun `an ampersand in the manifest path stays valid xml`() {
+        val url = "https://cdn.example/r&b/m.mpd"
+        assertContains(rewrite("<BaseURL>audio/</BaseURL><Period/>", url), "/https/cdn.example/r&amp;b/audio/</BaseURL>")
+        assertContains(rewrite("<Period/>", url), "/https/cdn.example/r&amp;b/</BaseURL>")
+    }
+
+    @Test
     fun `namespaces and descriptors are left alone and comments are dropped`() {
         val out = rewriteDashManifest(
             """<m:MPD xmlns:m="urn:x"><!-- <BaseURL>http://old/</BaseURL> --><m:Period><m:Role schemeIdUri="http://dashif.org/x"/></m:Period></m:MPD>""",

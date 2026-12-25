@@ -383,14 +383,19 @@ fn list_segments(
     if resources.len() > MAX_HLS_SEGMENTS {
         return Err("DASH manifest has too many segments".into());
     }
-    let timescale = info.timescale()?;
+    let mut timescale = info.timescale()?;
     let count = resources.len();
     let durations = match info.timeline(period_ms)? {
         Some(timings) => timings.iter().map(|(_, d)| *d).collect(),
         None => {
             let duration = match (info.number("duration")?.filter(|v| *v > 0), period_ms) {
                 (Some(duration), _) => duration,
-                (None, Some(ms)) => ms_to_ticks(ms, timescale) / count as u64,
+                (None, Some(ms)) => {
+                    // Split evenly in ticks of 1/count ms: whole ticks of the declared timescale
+                    // (1 s by default) would round short segments down to nothing.
+                    timescale = 1000 * count as u64;
+                    ms
+                }
                 (None, None) => return Err("DASH manifest doesn't say how long the track is".into()),
             };
             vec![duration; count]
@@ -771,6 +776,17 @@ mod tests {
             segs[0].map.as_ref().unwrap().range,
             Some(ByteRange { offset: 0, length: 100 })
         );
+    }
+
+    #[test]
+    fn segment_list_without_durations_splits_the_period_evenly() {
+        let urls = r#"<SegmentURL media="s"/>"#.repeat(30);
+        let (segs, total) = segments(&aac(&format!(
+            r#"<Representation id="r"><SegmentList>{urls}</SegmentList></Representation>"#
+        )));
+        assert_eq!(total, 10_000);
+        assert_eq!(segs.iter().map(|s| s.duration_ms).sum::<u64>(), 10_000);
+        assert!(segs.iter().all(|s| (333..=334).contains(&s.duration_ms)));
     }
 
     #[test]

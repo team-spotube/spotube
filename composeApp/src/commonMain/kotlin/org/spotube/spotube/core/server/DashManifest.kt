@@ -30,42 +30,62 @@ package org.spotube.spotube.core.server
  * @param proxyRoot `http://127.0.0.1:<port>/dash/<trackId>`
  */
 internal fun rewriteDashManifest(manifest: String, manifestUrl: String, proxyRoot: String): String {
+    // Everything below is XML text, so what comes from outside the manifest is escaped once, here.
     val base = manifestUrl.substringBefore('#').substringBefore('?')
         .let { url -> if (url.substringAfter("://").contains('/')) url.substringBeforeLast('/') + "/" else "$url/" }
+        .escapeXml()
 
-    fun proxied(url: String, isTopLevelBase: Boolean): String {
-        val scheme = base.substringBefore("://")
-        val authority = base.substringAfter("://").substringBefore('/')
-        return when {
-            ABSOLUTE_URL.containsMatchIn(url) -> toDashProxyUrl(url, proxyRoot)
-            url.startsWith("//") -> toDashProxyUrl("$scheme:$url", proxyRoot)
-            url.startsWith("/") -> toDashProxyUrl("$scheme://$authority$url", proxyRoot)
-            // Relative to an enclosing BaseURL, which is proxied already; only the outermost one
-            // would resolve against the address the player fetched the manifest from.
-            isTopLevelBase -> toDashProxyUrl(base, proxyRoot) + url
-            else -> url
-        }
+    /** The absolute upstream form of [url], or null if it is relative to a path. */
+    fun absolute(url: String, origin: String): String? = when {
+        ABSOLUTE_URL.containsMatchIn(url) -> url
+        url.startsWith("//") -> "${origin.substringBefore("://")}:$url"
+        url.startsWith("/") -> origin + url
+        else -> null
     }
 
-    val text = manifest.withoutXmlComments()
-    val periodStart = PERIOD_TAG.find(text)?.range?.first ?: text.length
+    // Open elements, outermost first. Root-relative URLs belong to the host of the closest BaseURL.
+    val levels = ArrayDeque(listOf(Level(originOf(base))))
     var hasTopLevelBase = false
-    val rewritten = BASE_URL.replace(text) { match ->
-        val topLevel = match.range.first < periodStart
-        if (topLevel) hasTopLevelBase = true
-        match.groupValues[1] + proxied(match.groupValues[2].trim(), topLevel)
-    }.let { xml ->
-        URL_ATTRIBUTE.replace(xml) { match ->
-            val (name, quote, url) = match.destructured
-            "$name$quote${proxied(url.trim(), isTopLevelBase = false)}$quote"
+    val rewritten = TAG.replace(manifest.withoutXmlComments()) { match ->
+        val (closing, prefix, name, attributes, selfClosing, text) = match.destructured
+        if (closing.isNotEmpty()) {
+            if (levels.size > 1) levels.removeLast()
+            return@replace match.value
+        }
+        val level = levels.last()
+        if (selfClosing.isEmpty()) levels.addLast(Level(level.origin))
+        val url = text.trim()
+        if (name == "BaseURL" && selfClosing.isEmpty() && url.isNotEmpty()) {
+            // The document and MPD levels: only there would a relative URL resolve against the
+            // address the player fetched the manifest from. Deeper ones follow a proxied BaseURL.
+            val topLevel = levels.size <= 3
+            if (topLevel) hasTopLevelBase = true
+            val upstream = absolute(url, level.origin) ?: if (topLevel) base + url else null
+            // Further BaseURLs of a level are alternatives; players start with the first.
+            if (upstream != null && !level.hasBaseUrl) level.origin = originOf(upstream)
+            level.hasBaseUrl = true
+            "<$prefix$name$attributes>${upstream?.let { toDashProxyUrl(it, proxyRoot) } ?: url}"
+        } else {
+            val proxied = URL_ATTRIBUTE.replace(attributes) { attribute ->
+                val (start, quote, value) = attribute.destructured
+                val upstream = absolute(value.trim(), level.origin)
+                if (upstream == null) attribute.value else "$start$quote${toDashProxyUrl(upstream, proxyRoot)}$quote"
+            }
+            "<$prefix$name$proxied$selfClosing>$text"
         }
     }
     if (hasTopLevelBase) return rewritten
     return MPD_TAG.replaceFirstMatch(rewritten) { match ->
         val prefix = match.groupValues[1]
-        "${match.value}<${prefix}BaseURL>${toDashProxyUrl(base, proxyRoot).escapeXml()}</${prefix}BaseURL>"
+        "${match.value}<${prefix}BaseURL>${toDashProxyUrl(base, proxyRoot)}</${prefix}BaseURL>"
     }
 }
+
+private class Level(var origin: String, var hasBaseUrl: Boolean = false)
+
+/** `https://host:port` of an absolute URL. */
+private fun originOf(url: String): String =
+    url.substringBefore("://") + "://" + url.substringAfter("://").substringBefore('/').substringBefore('?')
 
 /** The upstream URL of a `/dash/<trackId>/<scheme>/<host>/...` request, or null if it isn't one. */
 internal fun parseDashProxyUri(uri: String): String? {
@@ -107,7 +127,7 @@ private fun String.escapeXml(): String = replace("&", "&amp;").replace("<", "&lt
 
 private val ABSOLUTE_URL = Regex("^https?://", RegexOption.IGNORE_CASE)
 private val MPD_TAG = Regex("""<((?:\w+:)?)MPD\b[^>]*>""")
-private val PERIOD_TAG = Regex("""<(?:\w+:)?Period\b""")
-private val BASE_URL = Regex("""(<(?:\w+:)?BaseURL\b[^>]*>)([^<]+)""")
+/** Closing slash, namespace prefix, name, attributes, self-closing slash and the text that follows. */
+private val TAG = Regex("""<(/?)((?:\w+:)?)([\w.-]+)((?:[^<>"'/]|"[^"]*"|'[^']*')*)(/?)>([^<]*)""")
 /** The attributes of SegmentTemplate, SegmentList and SegmentBase that hold URLs. */
 private val URL_ATTRIBUTE = Regex("""(\s(?:media|initialization|sourceURL|index|bitstreamSwitching)\s*=\s*)(["'])([^"']*)\2""")

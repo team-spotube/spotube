@@ -157,6 +157,33 @@ class ManifestPlaybackTest {
     }
 
     @Test
+    fun `a failed manifest whose track now resolves to a plain file redirects there`() {
+        val id = "a b?c#d/e"
+        val path = "a%20b%3Fc%23d%2Fe"
+        val audio = wav()
+        val streams = mutableMapOf<String, Pair<String, StreamProtocol>>()
+        val upstream = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            val base = "http://127.0.0.1:${address.port}"
+            streams[id] = "$base/expired.mpd" to StreamProtocol.DASH
+            createContext("/expired.mpd") { exchange ->
+                streams[id] = "$base/a.wav" to StreamProtocol.PROGRESSIVE
+                exchange.sendResponseHeaders(403, -1)
+                exchange.close()
+            }
+            createContext("/a.wav") { exchange ->
+                exchange.sendResponseHeaders(200, audio.size.toLong())
+                exchange.responseBody.use { it.write(audio) }
+            }
+            start()
+        }
+        ProxyHarness(streams).use { proxy ->
+            // Both redirects (stream to manifest, manifest to stream) must keep the id intact.
+            assertEquals(audio.size, URI("${proxy.baseUrl}/stream/$path").toURL().readBytes().size)
+        }
+        upstream.stop(0)
+    }
+
+    @Test
     fun `a manifest url of a track that became a plain file still plays`() {
         val upstream = upstream()
         ProxyHarness(mapOf("t1" to ("http://127.0.0.1:${upstream.address.port}/v/audio/s1?sig=a%2Fb&k=1" to StreamProtocol.PROGRESSIVE)))

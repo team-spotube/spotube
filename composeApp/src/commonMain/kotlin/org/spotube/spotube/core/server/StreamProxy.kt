@@ -143,7 +143,7 @@ internal class StreamProxy(
 
         if (streamInfo.protocol != StreamProtocol.PROGRESSIVE) {
             val port = activePort() ?: 8080
-            val manifestUrl = "http://$HOST:$port/manifest/${trackId}"
+            val manifestUrl = "http://$HOST:$port/manifest/${trackId.encodeURLPathPart()}"
             logger.d { "Redirecting $trackId to manifest URL: $manifestUrl" }
             call.response.headers.append(HttpHeaders.Location, manifestUrl)
             call.respond(HttpStatusCode.Found)
@@ -172,8 +172,7 @@ internal class StreamProxy(
             // The queue remembers a protocol from when the track was picked; another quality, plugin
             // or refreshed URL can resolve to a plain file since.
             logger.d { "Track $trackId is not a manifest stream; redirecting to /stream" }
-            call.response.headers.append(HttpHeaders.Location, "http://$HOST:${activePort() ?: 8080}/stream/$trackId")
-            call.respond(HttpStatusCode.Found)
+            redirectToStream(call, trackId)
             return
         }
 
@@ -230,7 +229,11 @@ internal class StreamProxy(
             // Same as for plain streams: a signed URL may have expired, so resolve it once more.
             streamingUrlRepository.invalidateCachedStreamUrl(trackId, info.url)
             val refreshed = streamingUrlRepository.resolveStreamInfo(trackId, forceRefresh = true)
-            if (refreshed != null && refreshed.protocol != StreamProtocol.PROGRESSIVE && refreshed.url != info.url) {
+            if (refreshed?.protocol == StreamProtocol.PROGRESSIVE) {
+                redirectToStream(call, trackId)
+                return
+            }
+            if (refreshed != null && refreshed.url != info.url) {
                 info = refreshed
                 response = fetchManifest(call, info, trackId)
             }
@@ -268,6 +271,12 @@ internal class StreamProxy(
                 channel.writeFully(rewrittenManifest.encodeToByteArray())
             }
         })
+    }
+
+    private suspend fun redirectToStream(call: ApplicationCall, trackId: String) {
+        val url = "http://$HOST:${activePort() ?: 8080}/stream/${trackId.encodeURLPathPart()}"
+        call.response.headers.append(HttpHeaders.Location, url)
+        call.respond(HttpStatusCode.Found)
     }
 
     private suspend fun fetchManifest(call: ApplicationCall, info: StreamInfo, trackId: String): HttpResponse? {
@@ -674,7 +683,7 @@ internal class StreamProxy(
                                 match.value
                             } else {
                                 val absolute = resolveHlsUrl(baseUrl, uri)
-                                "URI=\"${serverUrl}/segment/${trackId}?url=${encodeUrl(absolute)}\""
+                                "URI=\"${serverUrl}/segment/${trackId.encodeURLPathPart()}?url=${encodeUrl(absolute)}\""
                             }
                         }
                     } else {
@@ -683,7 +692,7 @@ internal class StreamProxy(
                 }
                 else -> {
                     val absolute = resolveHlsUrl(baseUrl, trimmed)
-                    "${serverUrl}/segment/${trackId}?url=${encodeUrl(absolute)}"
+                    "${serverUrl}/segment/${trackId.encodeURLPathPart()}?url=${encodeUrl(absolute)}"
                 }
             }
         }
