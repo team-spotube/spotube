@@ -28,21 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
-import org.spotube.spotube.core.audioplayer.QueueEntry
-import org.spotube.spotube.core.di.injectLogger
-import org.spotube.spotube.core.playback.CollectionPlaybackHelper
-import org.spotube.spotube.core.remote.CollectionPlaybackUiState
-import org.spotube.spotube.core.remote.RemoteCollectionType
-import org.spotube.spotube.core.remote.RemotePlaybackController
-import org.spotube.spotube.core.share.ShareService
-import org.spotube.spotube.core.ui.component.TrackOptionsAction
-import org.spotube.spotube.core.ui.component.TrackOptionsContext
-import org.spotube.spotube.modules.blacklist.BlacklistRepository
-import org.spotube.spotube.modules.downloads.DownloadManager
-import org.spotube.spotube.modules.library.LibraryRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,7 +43,22 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.core.component.KoinComponent
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.core.remote.CollectionPlaybackUiState
+import org.spotube.spotube.core.remote.RemoteCollectionType
+import org.spotube.spotube.core.remote.RemotePlaybackController
+import org.spotube.spotube.core.share.ShareService
+import org.spotube.spotube.core.ui.component.TrackOptionsAction
+import org.spotube.spotube.core.ui.component.TrackOptionsContext
+import org.spotube.spotube.modules.blacklist.BlacklistRepository
+import org.spotube.spotube.modules.downloads.DownloadManager
+import org.spotube.spotube.modules.library.LibraryRepository
 import spotube.composeapp.generated.resources.*
 
 const val SAVED_TRACKS_COLLECTION_ID = "saved_tracks"
@@ -74,20 +74,26 @@ sealed interface SavedTracksScreenState {
         data class Loaded(
             override val tracks: List<MetadataTrack> = emptyList(),
             override val nextPagination: PaginationStrategy? = null,
-            override val totalCount: Int = 0) : Data {
-            fun toLoadingMore(): LoadingMore = LoadingMore(
-                tracks = tracks,
-                nextPagination = nextPagination,
-                totalCount = totalCount)
+            override val totalCount: Int = 0,
+        ) : Data {
+            fun toLoadingMore(): LoadingMore =
+                LoadingMore(
+                    tracks = tracks,
+                    nextPagination = nextPagination,
+                    totalCount = totalCount,
+                )
         }
 
         data class LoadingMore(
             override val tracks: List<MetadataTrack> = emptyList(),
             override val nextPagination: PaginationStrategy? = null,
-            override val totalCount: Int = 0) : Data
+            override val totalCount: Int = 0,
+        ) : Data
     }
 
-    data class Error(val message: String) : SavedTracksScreenState
+    data class Error(
+        val message: String,
+    ) : SavedTracksScreenState
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -99,16 +105,19 @@ class SavedTracksViewModel(
     private val libraryRepository: LibraryRepository,
     private val shareService: ShareService,
     private val downloadManager: DownloadManager,
-    private val remotePlaybackController: RemotePlaybackController) : ViewModel(), KoinComponent {
+    private val remotePlaybackController: RemotePlaybackController,
+) : ViewModel(),
+    KoinComponent {
     private val logger by injectLogger<SavedTracksViewModel>()
 
-    private val _state = MutableStateFlow<SavedTracksScreenState>(SavedTracksScreenState.Loading)
-    val uiState: StateFlow<SavedTracksScreenState> = _state.asStateFlow()
+    private val _uiState = MutableStateFlow<SavedTracksScreenState>(SavedTracksScreenState.Loading)
+    val uiState: StateFlow<SavedTracksScreenState> = _uiState.asStateFlow()
 
     /** Loading flags for this screen's play / shuffle / add-to-queue buttons. */
-    val playbackUiState: StateFlow<CollectionPlaybackUiState> = remotePlaybackController
-        .collectionPlaybackUiState(RemoteCollectionType.SavedTracks, SAVED_TRACKS_COLLECTION_ID)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CollectionPlaybackUiState())
+    val playbackUiState: StateFlow<CollectionPlaybackUiState> =
+        remotePlaybackController
+            .collectionPlaybackUiState(RemoteCollectionType.SavedTracks, SAVED_TRACKS_COLLECTION_ID)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CollectionPlaybackUiState())
     private val _currentUserId = MutableStateFlow<String?>(null)
     val currentUserId: StateFlow<String?> = _currentUserId.asStateFlow()
 
@@ -118,24 +127,29 @@ class SavedTracksViewModel(
     private val _blacklistedArtistIds = MutableStateFlow<Set<String>>(emptySet())
     val blacklistedArtistIds: StateFlow<Set<String>> = _blacklistedArtistIds.asStateFlow()
 
-    private val _tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
+    private val tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
     private val _showAddToPlaylistPicker = MutableStateFlow(false)
     val showAddToPlaylistPicker: StateFlow<Boolean> = _showAddToPlaylistPicker.asStateFlow()
 
-    val trackOptionsContext: StateFlow<TrackOptionsContext> = combine(
-        audioPlayerQueue.queueFlow,
-        audioPlayerQueue.currentQueueEntryFlow,
-        _blacklistedTrackIds,
-        _blacklistedArtistIds) { queue, currentEntry, blacklistedTracks, blacklistedArtists ->
-        TrackOptionsContext(
-            currentTrackId = (currentEntry as? QueueEntry.StreamingTrack)?.track?.id,
-            queueTrackIds = queue.mapNotNull { entry ->
-                (entry as? QueueEntry.StreamingTrack)?.track?.id
-            }.toSet(),
-            blacklistedTrackIds = blacklistedTracks,
-            blacklistedArtistIds = blacklistedArtists,
-            forceFavorite = true)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TrackOptionsContext(forceFavorite = true))
+    val trackOptionsContext: StateFlow<TrackOptionsContext> =
+        combine(
+            audioPlayerQueue.queueFlow,
+            audioPlayerQueue.currentQueueEntryFlow,
+            _blacklistedTrackIds,
+            _blacklistedArtistIds,
+        ) { queue, currentEntry, blacklistedTracks, blacklistedArtists ->
+            TrackOptionsContext(
+                currentTrackId = (currentEntry as? QueueEntry.StreamingTrack)?.track?.id,
+                queueTrackIds =
+                    queue
+                        .mapNotNull { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.id
+                        }.toSet(),
+                blacklistedTrackIds = blacklistedTracks,
+                blacklistedArtistIds = blacklistedArtists,
+                forceFavorite = true,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TrackOptionsContext(forceFavorite = true))
 
     init {
         viewModelScope.launch {
@@ -144,7 +158,7 @@ class SavedTracksViewModel(
                     .filterNotNull()
                     .flatMapLatest { it.loggedInFlow }
                     .distinctUntilChanged(),
-                repository.libraryChanges
+                repository.libraryChanges,
             ) { _, _ -> }.collect {
                 loadInitialData()
                 loadCurrentUser()
@@ -170,32 +184,36 @@ class SavedTracksViewModel(
         runCatching {
             val tracksResult = repository.getSavedTracks()
             val totalCount = repository.getSavedTracksCount() ?: 0
-            _state.value = SavedTracksScreenState.Data.Loaded(
-                tracks = tracksResult?.items ?: emptyList(),
-                nextPagination = tracksResult?.nextPagination,
-                totalCount = totalCount)
+            _uiState.value =
+                SavedTracksScreenState.Data.Loaded(
+                    tracks = tracksResult?.items ?: emptyList(),
+                    nextPagination = tracksResult?.nextPagination,
+                    totalCount = totalCount,
+                )
         }.onFailure { e ->
             logger.e(e) { "Failed to load saved tracks" }
-            _state.value = SavedTracksScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+            _uiState.value = SavedTracksScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
         }
     }
 
     fun loadNextTracksPage() {
         viewModelScope.launch {
-            val currentState = _state.value
+            val currentState = _uiState.value
             if (currentState is SavedTracksScreenState.Data.Loaded && currentState.nextPagination != null) {
-                _state.value = currentState.toLoadingMore()
+                _uiState.value = currentState.toLoadingMore()
                 runCatching {
                     val result = repository.getSavedTracks(currentState.nextPagination)
                     val existingIds = currentState.tracks.mapTo(HashSet()) { it.id }
                     val newItems = result?.items.orEmpty().filter { it.id !in existingIds }
-                    _state.value = SavedTracksScreenState.Data.Loaded(
-                        tracks = currentState.tracks + newItems,
-                        nextPagination = result?.nextPagination,
-                        totalCount = currentState.totalCount)
+                    _uiState.value =
+                        SavedTracksScreenState.Data.Loaded(
+                            tracks = currentState.tracks + newItems,
+                            nextPagination = result?.nextPagination,
+                            totalCount = currentState.totalCount,
+                        )
                 }.onFailure { e ->
                     logger.e(e) { "Failed to load more tracks" }
-                    _state.value = SavedTracksScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+                    _uiState.value = SavedTracksScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
                 }
             }
         }
@@ -250,15 +268,22 @@ class SavedTracksViewModel(
         }
     }
 
-    fun handleTrackOptionsAction(track: MetadataTrack, action: TrackOptionsAction) {
+    fun handleTrackOptionsAction(
+        track: MetadataTrack,
+        action: TrackOptionsAction,
+    ) {
         viewModelScope.launch {
             when (action) {
-                is TrackOptionsAction.StartRadio -> {}
+                is TrackOptionsAction.StartRadio -> {
+                    remotePlaybackController.requestRadio(track)
+                }
+
                 is TrackOptionsAction.PlayNext -> {
                     val queue = audioPlayerQueue.getQueue()
-                    val existing = queue.find { entry ->
-                        (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-                    }
+                    val existing =
+                        queue.find { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
+                        }
                     if (existing != null) {
                         // Already in the local queue: move it to the next position
                         audioPlayerQueue.removeFromQueue(existing)
@@ -278,24 +303,34 @@ class SavedTracksViewModel(
 
                 is TrackOptionsAction.RemoveFromQueue -> {
                     val queue = audioPlayerQueue.getQueue()
-                    queue.find { entry ->
-                        (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-                    }?.let { audioPlayerQueue.removeFromQueue(it) }
+                    queue
+                        .find { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
+                        }?.let { audioPlayerQueue.removeFromQueue(it) }
                 }
 
                 is TrackOptionsAction.ToggleFavorite -> {}
-                is TrackOptionsAction.Download -> downloadManager.enqueue(track)
-                is TrackOptionsAction.ToggleBlacklist -> toggleTrackBlacklist(track)
+
+                is TrackOptionsAction.Download -> {
+                    downloadManager.enqueue(track)
+                }
+
+                is TrackOptionsAction.ToggleBlacklist -> {
+                    toggleTrackBlacklist(track)
+                }
+
                 is TrackOptionsAction.Share -> {
                     val uri = track.externalUri?.takeIf { it.isNotBlank() }
                     if (uri != null) {
                         shareService.share(uri, track.title)
                     }
                 }
+
                 is TrackOptionsAction.AddToPlaylist -> {
-                    _tracksToAddToPlaylist.value = listOf(track)
+                    tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
+
                 is TrackOptionsAction.RemoveFromPlaylist -> {}
             }
         }
@@ -306,7 +341,8 @@ class SavedTracksViewModel(
             runCatching {
                 libraryRepository.addTracksToPlaylist(
                     playlistId,
-                    _tracksToAddToPlaylist.value.map { it.id })
+                    tracksToAddToPlaylist.value.map { it.id },
+                )
             }.onFailure { e ->
                 logger.e(e) { "Failed to add tracks to playlist" }
             }.onSuccess {
@@ -316,7 +352,7 @@ class SavedTracksViewModel(
     }
 
     fun showAddToPlaylistPicker(tracks: List<MetadataTrack>) {
-        _tracksToAddToPlaylist.value = tracks
+        tracksToAddToPlaylist.value = tracks
         _showAddToPlaylistPicker.value = true
     }
 
@@ -325,12 +361,13 @@ class SavedTracksViewModel(
     }
 
     fun downloadTracks(tracks: List<MetadataTrack>) {
-        val data = _state.value as? SavedTracksScreenState.Data
+        val data = _uiState.value as? SavedTracksScreenState.Data
         if (data != null && tracks.size == data.tracks.size && data.nextPagination != null) {
             viewModelScope.launch {
-                val all = runCatching {
-                    playbackHelper.resolveCollectionTracks(RemoteCollectionType.SavedTracks, SAVED_TRACKS_COLLECTION_ID)
-                }.getOrDefault(tracks).ifEmpty { tracks }
+                val all =
+                    runCatching {
+                        playbackHelper.resolveCollectionTracks(RemoteCollectionType.SavedTracks, SAVED_TRACKS_COLLECTION_ID)
+                    }.getOrDefault(tracks).ifEmpty { tracks }
                 all.forEach { track -> downloadManager.enqueue(track) }
             }
         } else {
@@ -381,22 +418,29 @@ class SavedTracksViewModel(
     private fun MetadataTrack.matchesTrack(other: MetadataTrack): Boolean {
         if (id.isNotBlank() && other.id.isNotBlank()) return id == other.id
         return title == other.title &&
-                durationMs == other.durationMs &&
-                album?.id == other.album?.id &&
-                artists.map { it.id.ifBlank { it.name } } == other.artists.map { it.id.ifBlank { it.name } }
+            durationMs == other.durationMs &&
+            album?.id == other.album?.id &&
+            artists.map { it.id.ifBlank { it.name } } == other.artists.map { it.id.ifBlank { it.name } }
     }
 }
 
 sealed interface SavedState<out T> {
-    data class Success<T>(val data: T) : SavedState<T>
+    data class Success<T>(
+        val data: T,
+    ) : SavedState<T>
+
     data object Loading : SavedState<Nothing>
-    data class Error(val message: String) : SavedState<Nothing>
+
+    data class Error(
+        val message: String,
+    ) : SavedState<Nothing>
 }
 
 @Composable
 fun rememberIsSavedTracks(
     trackIds: List<String>,
-    repository: SavedTracksRepository = koinInject()): SavedState<List<Boolean>> {
+    repository: SavedTracksRepository = koinInject(),
+): SavedState<List<Boolean>> {
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<SavedState<List<Boolean>>>(SavedState.Loading) }
 

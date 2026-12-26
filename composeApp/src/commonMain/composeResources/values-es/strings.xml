@@ -627,6 +627,9 @@
     <string name="track_options_title">Opciones de la canción</string>
     <string name="track_options_add_to_jam">Añadir al Jam</string>
     <string name="track_options_start_radio">Iniciar radio</string>
+    <string name="radio_starting">Iniciando radio: %1$s</string>
+    <string name="radio_unavailable">No hay radio disponible para esta canción</string>
+    <string name="radio_start_failed">No se ha podido iniciar la radio</string>
     <string name="track_options_play_next">Reproducir a continuación</string>
     <string name="track_options_move_to_next">Mover a siguiente</string>
     <string name="track_options_remove_from_queue">Quitar de la cola</string>

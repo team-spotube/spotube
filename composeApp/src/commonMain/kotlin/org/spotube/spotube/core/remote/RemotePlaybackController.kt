@@ -18,16 +18,11 @@
 package org.spotube.spotube.core.remote
 
 import co.touchlab.kermit.Logger
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
-import org.spotube.spotube.core.audioplayer.QueueEntry
-import org.spotube.spotube.core.jam.JamRole
-import org.spotube.spotube.core.jam.JamRoomService
-import org.spotube.spotube.core.playback.CollectionPlaybackHelper
-import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,15 +31,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.i18n.getPluralString
 import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.core.jam.JamRole
+import org.spotube.spotube.core.jam.JamRoomService
+import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.modules.blacklist.BlacklistRepository
+import org.spotube.spotube.modules.plugin.PluginProvider
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.jam_queue_added_track
 import spotube.composeapp.generated.resources.jam_queue_added_tracks
+import spotube.composeapp.generated.resources.radio_start_failed
+import spotube.composeapp.generated.resources.radio_starting
+import spotube.composeapp.generated.resources.radio_unavailable
 
 enum class PlaybackDestinationAction {
     Play,
@@ -73,17 +81,20 @@ sealed interface PlaybackDestinationRequest {
         val type: RemoteCollectionType,
         val id: String,
         val startTrack: MetadataTrack? = null,
-        val shuffle: Boolean = false) : PlaybackDestinationRequest
+        val shuffle: Boolean = false,
+    ) : PlaybackDestinationRequest
 
     data class Track(
         override val title: String,
         override val action: PlaybackDestinationAction,
-        val track: MetadataTrack) : PlaybackDestinationRequest
+        val track: MetadataTrack,
+    ) : PlaybackDestinationRequest
 
     data class Tracks(
         override val title: String,
         override val action: PlaybackDestinationAction,
-        val tracks: List<MetadataTrack>) : PlaybackDestinationRequest
+        val tracks: List<MetadataTrack>,
+    ) : PlaybackDestinationRequest
 }
 
 /**
@@ -94,13 +105,15 @@ data class CollectionPlaybackKey(
     val type: RemoteCollectionType,
     val id: String,
     val action: PlaybackDestinationAction,
-    val shuffle: Boolean = false)
+    val shuffle: Boolean = false,
+)
 
 /** Loading flags for a collection screen's play / shuffle / add-to-queue buttons. */
 data class CollectionPlaybackUiState(
     val isPlayLoading: Boolean = false,
     val isShuffleLoading: Boolean = false,
-    val isAddToQueueLoading: Boolean = false)
+    val isAddToQueueLoading: Boolean = false,
+)
 
 /**
  * Routes playback actions (play / add to queue / play next) to either the local
@@ -109,10 +122,12 @@ data class CollectionPlaybackUiState(
  */
 class RemotePlaybackController(
     private val remoteControlClient: RemoteControlClient,
-    private val collectionPlaybackHelper: CollectionPlaybackHelper,
+    private val pluginProvider: PluginProvider,
     private val audioPlayerQueue: AudioPlayerQueue,
     private val blacklistRepository: BlacklistRepository,
-    private val jamRoomService: JamRoomService) : KoinComponent {
+    private val jamRoomService: JamRoomService,
+) : KoinComponent {
+    private val collectionPlaybackHelper: CollectionPlaybackHelper by inject()
     private val logger = Logger.withTag("RemotePlaybackController")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -127,13 +142,18 @@ class RemotePlaybackController(
     private val _busyCollections = MutableStateFlow<Set<CollectionPlaybackKey>>(emptySet())
     val busyCollections: StateFlow<Set<CollectionPlaybackKey>> = _busyCollections.asStateFlow()
 
-    fun collectionPlaybackUiState(type: RemoteCollectionType, id: String): Flow<CollectionPlaybackUiState> =
-        busyCollections.map { busy ->
-            CollectionPlaybackUiState(
-                isPlayLoading = CollectionPlaybackKey(type, id, PlaybackDestinationAction.Play) in busy,
-                isShuffleLoading = CollectionPlaybackKey(type, id, PlaybackDestinationAction.Play, shuffle = true) in busy,
-                isAddToQueueLoading = CollectionPlaybackKey(type, id, PlaybackDestinationAction.AddToQueue) in busy)
-        }.distinctUntilChanged()
+    fun collectionPlaybackUiState(
+        type: RemoteCollectionType,
+        id: String,
+    ): Flow<CollectionPlaybackUiState> =
+        busyCollections
+            .map { busy ->
+                CollectionPlaybackUiState(
+                    isPlayLoading = CollectionPlaybackKey(type, id, PlaybackDestinationAction.Play) in busy,
+                    isShuffleLoading = CollectionPlaybackKey(type, id, PlaybackDestinationAction.Play, shuffle = true) in busy,
+                    isAddToQueueLoading = CollectionPlaybackKey(type, id, PlaybackDestinationAction.AddToQueue) in busy,
+                )
+            }.distinctUntilChanged()
 
     fun isRemoteConnected(): Boolean {
         return remoteControlClient.connectionState.value is ConnectionState.Connected
@@ -146,15 +166,24 @@ class RemotePlaybackController(
         id: String,
         title: String,
         startTrack: MetadataTrack? = null,
-        shuffle: Boolean = false) {
+        shuffle: Boolean = false,
+    ) {
         request(PlaybackDestinationRequest.Collection(title, PlaybackDestinationAction.Play, type, id, startTrack, shuffle))
     }
 
-    fun requestCollectionAddToQueue(type: RemoteCollectionType, id: String, title: String) {
+    fun requestCollectionAddToQueue(
+        type: RemoteCollectionType,
+        id: String,
+        title: String,
+    ) {
         request(PlaybackDestinationRequest.Collection(title, PlaybackDestinationAction.AddToQueue, type, id))
     }
 
-    fun requestCollectionPlayNext(type: RemoteCollectionType, id: String, title: String) {
+    fun requestCollectionPlayNext(
+        type: RemoteCollectionType,
+        id: String,
+        title: String,
+    ) {
         request(PlaybackDestinationRequest.Collection(title, PlaybackDestinationAction.PlayNext, type, id))
     }
 
@@ -170,14 +199,63 @@ class RemotePlaybackController(
 
     // ---------- Bulk track actions ----------
 
-    fun requestTracksAddToQueue(tracks: List<MetadataTrack>, title: String) {
+    fun requestTracksAddToQueue(
+        tracks: List<MetadataTrack>,
+        title: String,
+    ) {
         if (tracks.isEmpty()) return
         request(PlaybackDestinationRequest.Tracks(title, PlaybackDestinationAction.AddToQueue, tracks))
     }
 
-    fun requestTracksPlayNext(tracks: List<MetadataTrack>, title: String) {
+    fun requestTracksPlayNext(
+        tracks: List<MetadataTrack>,
+        title: String,
+    ) {
         if (tracks.isEmpty()) return
         request(PlaybackDestinationRequest.Tracks(title, PlaybackDestinationAction.PlayNext, tracks))
+    }
+
+    // ---------- Radio ----------
+
+    private var radioJob: Job? = null
+
+    /**
+     * Replaces the queue with [track] followed by what the metadata plugin recommends for it. The
+     * queue isn't touched until those tracks have arrived, so a failure leaves it as it was.
+     */
+    fun requestRadio(track: MetadataTrack) {
+        radioJob?.cancel()
+        radioJob =
+            scope.launch {
+                _events.emit(getString(Res.string.radio_starting, track.title))
+                try {
+                    val tracks = (listOf(track) + recommendationsFor(track)).distinctBy { it.id }.filterNot { isTrackBlacklisted(it) }
+                    if (tracks.all { it.id == track.id }) {
+                        _events.emit(getString(Res.string.radio_unavailable))
+                        return@launch
+                    }
+                    _pendingRequest.first { it == null } // Don't swap the request of a picker that is open
+                    check(jamRoomService.role.value != JamRole.Guest) { "Jam guests follow the host's queue" }
+                    val radio = PlaybackDestinationRequest.Tracks(track.title, PlaybackDestinationAction.Play, tracks)
+                    if (isRemoteConnected()) _pendingRequest.value = radio else executeTracksLocallyNow(radio)
+                } catch (e: Exception) {
+                    ensureActive() // Cancelled: another radio was started
+                    logger.e(e) { "Failed to start the radio of ${track.title}" }
+                    _events.emit(getString(Res.string.radio_start_failed))
+                }
+            }
+    }
+
+    private suspend fun recommendationsFor(track: MetadataTrack): List<MetadataTrack> {
+        val plugin = checkNotNull(pluginProvider.selectedMetadataPlugin.value) { "No metadata plugin selected" }
+        val seeds = listOf(track.id)
+        return plugin.use {
+            // The Spotify plugin (as of 1.1.0) takes the limit as an offset into the 50 tracks of its radio and returns
+            // 25 from there, so asking for 50 returns nothing. Ask for its two halves then.
+            metadataTrackAPI.recommendationsBasedOnTracks(seeds, 50).ifEmpty {
+                listOf(0, 25).flatMap { metadataTrackAPI.recommendationsBasedOnTracks(seeds, it) }
+            }
+        }
     }
 
     // ---------- Picker resolution ----------
@@ -209,12 +287,19 @@ class RemotePlaybackController(
         scope.launch {
             try {
                 when (jamRoomService.role.value) {
-                    JamRole.Host -> audioPlayerQueue.addToQueue(
-                        QueueEntry.StreamingTrack(track = track, url = "", addedBy = jamRoomService.participantClientId)
-                    )
+                    JamRole.Host -> {
+                        audioPlayerQueue.addToQueue(
+                            QueueEntry.StreamingTrack(track = track, url = "", addedBy = jamRoomService.participantClientId),
+                        )
+                    }
 
-                    JamRole.Guest -> jamRoomService.suggestTrack(track)
-                    null -> return@launch
+                    JamRole.Guest -> {
+                        jamRoomService.suggestTrack(track)
+                    }
+
+                    null -> {
+                        return@launch
+                    }
                 }
                 _events.emit(getString(Res.string.jam_queue_added_track))
             } catch (e: Exception) {
@@ -232,17 +317,25 @@ class RemotePlaybackController(
         scope.launch {
             try {
                 when (jamRoomService.role.value) {
-                    JamRole.Host -> audioPlayerQueue.addAllToQueue(
-                        tracks.map { track ->
-                            QueueEntry.StreamingTrack(
-                                track = track,
-                                url = "",
-                                addedBy = jamRoomService.participantClientId)
-                        }
-                    )
+                    JamRole.Host -> {
+                        audioPlayerQueue.addAllToQueue(
+                            tracks.map { track ->
+                                QueueEntry.StreamingTrack(
+                                    track = track,
+                                    url = "",
+                                    addedBy = jamRoomService.participantClientId,
+                                )
+                            },
+                        )
+                    }
 
-                    JamRole.Guest -> jamRoomService.suggestPlaylist(tracks)
-                    null -> return@launch
+                    JamRole.Guest -> {
+                        jamRoomService.suggestPlaylist(tracks)
+                    }
+
+                    null -> {
+                        return@launch
+                    }
                 }
                 _events.emit(getPluralString(Res.plurals.jam_queue_added_tracks, tracks.size, tracks.size))
             } catch (e: Exception) {
@@ -263,9 +356,10 @@ class RemotePlaybackController(
 
     private fun executeLocally(request: PlaybackDestinationRequest) {
         // Starting from a specific track (a tap in a track list) isn't tied to a collection button.
-        val busyKey = (request as? PlaybackDestinationRequest.Collection)
-            ?.takeIf { it.startTrack == null }
-            ?.let { CollectionPlaybackKey(it.type, it.id, it.action, it.shuffle) }
+        val busyKey =
+            (request as? PlaybackDestinationRequest.Collection)
+                ?.takeIf { it.startTrack == null }
+                ?.let { CollectionPlaybackKey(it.type, it.id, it.action, it.shuffle) }
         if (busyKey != null && busyKey in _busyCollections.value) return
         busyKey?.let { key -> _busyCollections.update { it + key } }
         scope.launch {
@@ -284,55 +378,84 @@ class RemotePlaybackController(
             is PlaybackDestinationRequest.Collection -> {
                 val startTrack = request.startTrack
                 when (request.type) {
-                    RemoteCollectionType.Playlist -> when (request.action) {
-                        PlaybackDestinationAction.Play -> {
-                            if (startTrack != null) {
-                                collectionPlaybackHelper.playPlaylistFromTrack(request.id, startTrack)
-                            } else {
-                                collectionPlaybackHelper.playPlaylist(request.id, request.shuffle)
+                    RemoteCollectionType.Playlist -> {
+                        when (request.action) {
+                            PlaybackDestinationAction.Play -> {
+                                if (startTrack != null) {
+                                    collectionPlaybackHelper.playPlaylistFromTrack(request.id, startTrack)
+                                } else {
+                                    collectionPlaybackHelper.playPlaylist(request.id, request.shuffle)
+                                }
+                            }
+
+                            PlaybackDestinationAction.AddToQueue -> {
+                                collectionPlaybackHelper.addPlaylistToQueue(request.id)
+                            }
+
+                            PlaybackDestinationAction.PlayNext -> {
+                                collectionPlaybackHelper.playPlaylistNext(request.id)
                             }
                         }
-
-                        PlaybackDestinationAction.AddToQueue -> collectionPlaybackHelper.addPlaylistToQueue(request.id)
-                        PlaybackDestinationAction.PlayNext -> collectionPlaybackHelper.playPlaylistNext(request.id)
                     }
 
-                    RemoteCollectionType.Album -> when (request.action) {
-                        PlaybackDestinationAction.Play -> {
-                            if (startTrack != null) {
-                                collectionPlaybackHelper.playAlbumFromTrack(request.id, startTrack)
-                            } else {
-                                collectionPlaybackHelper.playAlbum(request.id, request.shuffle)
+                    RemoteCollectionType.Album -> {
+                        when (request.action) {
+                            PlaybackDestinationAction.Play -> {
+                                if (startTrack != null) {
+                                    collectionPlaybackHelper.playAlbumFromTrack(request.id, startTrack)
+                                } else {
+                                    collectionPlaybackHelper.playAlbum(request.id, request.shuffle)
+                                }
+                            }
+
+                            PlaybackDestinationAction.AddToQueue -> {
+                                collectionPlaybackHelper.addAlbumToQueue(request.id)
+                            }
+
+                            PlaybackDestinationAction.PlayNext -> {
+                                collectionPlaybackHelper.playAlbumNext(request.id)
                             }
                         }
-
-                        PlaybackDestinationAction.AddToQueue -> collectionPlaybackHelper.addAlbumToQueue(request.id)
-                        PlaybackDestinationAction.PlayNext -> collectionPlaybackHelper.playAlbumNext(request.id)
                     }
 
-                    RemoteCollectionType.ArtistTopTracks -> when (request.action) {
-                        PlaybackDestinationAction.Play -> {
-                            if (startTrack != null) {
-                                collectionPlaybackHelper.playArtistTopTracksFromTrack(request.id, startTrack)
-                            } else {
-                                collectionPlaybackHelper.playArtistTopTracks(request.id)
+                    RemoteCollectionType.ArtistTopTracks -> {
+                        when (request.action) {
+                            PlaybackDestinationAction.Play -> {
+                                if (startTrack != null) {
+                                    collectionPlaybackHelper.playArtistTopTracksFromTrack(request.id, startTrack)
+                                } else {
+                                    collectionPlaybackHelper.playArtistTopTracks(request.id)
+                                }
+                            }
+
+                            PlaybackDestinationAction.AddToQueue -> {
+                                collectionPlaybackHelper.addArtistTopTracksToQueue(request.id)
+                            }
+
+                            PlaybackDestinationAction.PlayNext -> {
+                                collectionPlaybackHelper.playArtistTopTracksNext(request.id)
                             }
                         }
-                        PlaybackDestinationAction.AddToQueue -> collectionPlaybackHelper.addArtistTopTracksToQueue(request.id)
-                        PlaybackDestinationAction.PlayNext -> collectionPlaybackHelper.playArtistTopTracksNext(request.id)
                     }
 
-                    RemoteCollectionType.SavedTracks -> when (request.action) {
-                        PlaybackDestinationAction.Play -> {
-                            if (startTrack != null) {
-                                collectionPlaybackHelper.playSavedTracksFromTrack(startTrack)
-                            } else {
-                                collectionPlaybackHelper.playSavedTracks(request.shuffle)
+                    RemoteCollectionType.SavedTracks -> {
+                        when (request.action) {
+                            PlaybackDestinationAction.Play -> {
+                                if (startTrack != null) {
+                                    collectionPlaybackHelper.playSavedTracksFromTrack(startTrack)
+                                } else {
+                                    collectionPlaybackHelper.playSavedTracks(request.shuffle)
+                                }
+                            }
+
+                            PlaybackDestinationAction.AddToQueue -> {
+                                collectionPlaybackHelper.addSavedTracksToQueue()
+                            }
+
+                            PlaybackDestinationAction.PlayNext -> {
+                                collectionPlaybackHelper.addSavedTracksToQueue()
                             }
                         }
-
-                        PlaybackDestinationAction.AddToQueue -> collectionPlaybackHelper.addSavedTracksToQueue()
-                        PlaybackDestinationAction.PlayNext -> collectionPlaybackHelper.addSavedTracksToQueue()
                     }
                 }
             }
@@ -341,11 +464,7 @@ class RemotePlaybackController(
                 val entry = QueueEntry.StreamingTrack(track = request.track, url = "")
                 when (request.action) {
                     PlaybackDestinationAction.Play -> {
-                        audioPlayerQueue.load(
-                            entries = listOf(entry),
-                            autoPlay = true,
-                            startPosition = 0,
-                            collectionEntry = null)
+                        audioPlayerQueue.load(entries = listOf(entry), autoPlay = true, startPosition = 0, collectionEntry = null)
                     }
 
                     PlaybackDestinationAction.AddToQueue -> {
@@ -354,35 +473,42 @@ class RemotePlaybackController(
 
                     PlaybackDestinationAction.PlayNext -> {
                         val queue = audioPlayerQueue.getQueue()
-                        queue.find { candidate ->
-                            (candidate as? QueueEntry.StreamingTrack)?.track?.matchesTrack(request.track) == true
-                        }?.let { audioPlayerQueue.removeFromQueue(it) }
+                        queue
+                            .find { candidate ->
+                                (candidate as? QueueEntry.StreamingTrack)?.track?.matchesTrack(request.track) == true
+                            }?.let { audioPlayerQueue.removeFromQueue(it) }
                         audioPlayerQueue.addAllAfterCurrent(listOf(entry))
                     }
                 }
             }
 
             is PlaybackDestinationRequest.Tracks -> {
-                val entries = request.tracks
-                    .filter { track -> !isTrackBlacklisted(track) }
-                    .map { track -> QueueEntry.StreamingTrack(track = track, url = "") }
-                when (request.action) {
-                    PlaybackDestinationAction.Play -> {
-                        audioPlayerQueue.load(
-                            entries = entries,
-                            autoPlay = true,
-                            startPosition = 0,
-                            collectionEntry = null)
-                    }
+                executeTracksLocallyNow(request)
+            }
+        }
+    }
 
-                    PlaybackDestinationAction.AddToQueue -> {
-                        audioPlayerQueue.addAllToQueue(entries)
-                    }
+    private suspend fun executeTracksLocallyNow(request: PlaybackDestinationRequest.Tracks) {
+        val entries =
+            request.tracks
+                .filter { track -> !isTrackBlacklisted(track) }
+                .map { track -> QueueEntry.StreamingTrack(track = track, url = "") }
+        when (request.action) {
+            PlaybackDestinationAction.Play -> {
+                audioPlayerQueue.load(
+                    entries = entries,
+                    autoPlay = true,
+                    startPosition = 0,
+                    collectionEntry = null,
+                )
+            }
 
-                    PlaybackDestinationAction.PlayNext -> {
-                        audioPlayerQueue.addAllAfterCurrent(entries)
-                    }
-                }
+            PlaybackDestinationAction.AddToQueue -> {
+                audioPlayerQueue.addAllToQueue(entries)
+            }
+
+            PlaybackDestinationAction.PlayNext -> {
+                audioPlayerQueue.addAllAfterCurrent(entries)
             }
         }
     }
@@ -390,33 +516,49 @@ class RemotePlaybackController(
     private fun executeOnRemote(request: PlaybackDestinationRequest) {
         scope.launch {
             try {
-                val command = when (request) {
-                    is PlaybackDestinationRequest.Collection -> {
-                        val source = when (request.type) {
-                            RemoteCollectionType.Playlist -> "spotube://playlist/${request.id}"
-                            RemoteCollectionType.Album -> "spotube://album/${request.id}"
-                            RemoteCollectionType.ArtistTopTracks -> "spotube://artist/${request.id}"
-                            RemoteCollectionType.SavedTracks -> "spotube://saved_tracks"
+                val command =
+                    when (request) {
+                        is PlaybackDestinationRequest.Collection -> {
+                            val source =
+                                when (request.type) {
+                                    RemoteCollectionType.Playlist -> "spotube://playlist/${request.id}"
+                                    RemoteCollectionType.Album -> "spotube://album/${request.id}"
+                                    RemoteCollectionType.ArtistTopTracks -> "spotube://artist/${request.id}"
+                                    RemoteCollectionType.SavedTracks -> "spotube://saved_tracks"
+                                }
+                            when (request.action) {
+                                PlaybackDestinationAction.Play -> RemoteControlCommand.Play(source, request.shuffle)
+                                PlaybackDestinationAction.AddToQueue -> RemoteControlCommand.AddToQueue(source)
+                                PlaybackDestinationAction.PlayNext -> RemoteControlCommand.PlayNext(source)
+                            }
                         }
-                        when (request.action) {
-                            PlaybackDestinationAction.Play -> RemoteControlCommand.Play(source, request.shuffle)
-                            PlaybackDestinationAction.AddToQueue -> RemoteControlCommand.AddToQueue(source)
-                            PlaybackDestinationAction.PlayNext -> RemoteControlCommand.PlayNext(source)
+
+                        is PlaybackDestinationRequest.Track -> {
+                            when (request.action) {
+                                PlaybackDestinationAction.Play -> RemoteControlCommand.PlayTrack(request.track)
+                                PlaybackDestinationAction.AddToQueue -> RemoteControlCommand.AddTrackToQueue(request.track)
+                                PlaybackDestinationAction.PlayNext -> RemoteControlCommand.PlayTrackNext(request.track)
+                            }
+                        }
+
+                        is PlaybackDestinationRequest.Tracks -> {
+                            when (request.action) {
+                                PlaybackDestinationAction.Play -> {
+                                    // There is no command to play a list: play the first track, then add the others
+                                    remoteControlClient.sendCommand(RemoteControlCommand.PlayTrack(request.tracks.first()))
+                                    RemoteControlCommand.AddTracksToQueue(request.tracks.drop(1))
+                                }
+
+                                PlaybackDestinationAction.AddToQueue -> {
+                                    RemoteControlCommand.AddTracksToQueue(request.tracks)
+                                }
+
+                                PlaybackDestinationAction.PlayNext -> {
+                                    RemoteControlCommand.PlayTracksNext(request.tracks)
+                                }
+                            }
                         }
                     }
-
-                    is PlaybackDestinationRequest.Track -> when (request.action) {
-                        PlaybackDestinationAction.Play -> RemoteControlCommand.PlayTrack(request.track)
-                        PlaybackDestinationAction.AddToQueue -> RemoteControlCommand.AddTrackToQueue(request.track)
-                        PlaybackDestinationAction.PlayNext -> RemoteControlCommand.PlayTrackNext(request.track)
-                    }
-
-                    is PlaybackDestinationRequest.Tracks -> when (request.action) {
-                        PlaybackDestinationAction.Play -> RemoteControlCommand.PlayTracksNext(request.tracks)
-                        PlaybackDestinationAction.AddToQueue -> RemoteControlCommand.AddTracksToQueue(request.tracks)
-                        PlaybackDestinationAction.PlayNext -> RemoteControlCommand.PlayTracksNext(request.tracks)
-                    }
-                }
                 remoteControlClient.sendCommand(command)
                 logger.i { "Sent remote ${request.action} for ${request.title}" }
             } catch (e: Exception) {
@@ -426,8 +568,8 @@ class RemotePlaybackController(
     }
 
     private suspend fun isTrackBlacklisted(track: MetadataTrack): Boolean {
-        val trackIds = blacklistRepository.getTracksSnapshot().map { it.id }.toSet()
-        val artistIds = blacklistRepository.getArtistsSnapshot().map { it.id }.toSet()
+        val trackIds = blacklistRepository.blacklistedTracks.first().mapTo(hashSetOf()) { it.id }
+        val artistIds = blacklistRepository.blacklistedArtists.first().mapTo(hashSetOf()) { it.id }
         return track.id in trackIds || track.artists.any { it.id in artistIds }
     }
 

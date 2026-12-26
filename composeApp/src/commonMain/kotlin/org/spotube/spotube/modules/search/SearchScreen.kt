@@ -17,8 +17,6 @@
 
 package org.spotube.spotube.modules.search
 
-
-import org.spotube.spotube.core.ui.theming.appBackground
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -82,7 +80,6 @@ import org.spotube.millennium.adaptive.WindowBreakpoints
 import org.spotube.millennium.composables.MillenniumAutocomplete
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumListTile
 import org.spotube.millennium.composables.MillenniumMarqueeProgress
 import org.spotube.millennium.composables.MillenniumText
@@ -115,7 +112,9 @@ import org.spotube.spotube.core.ui.component.dragScrollable
 import org.spotube.spotube.core.ui.component.horizontalScrollbar
 import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.SkeletonTree
+import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.spotube.getPlatform
 import org.spotube.spotube.isDesktop
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
@@ -174,9 +173,11 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     val navigationCommands: NavigationCommands = koinInject()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val jamRoomService: JamRoomService = koinInject()
-    val jamActive by jamRoomService.role.map { it != null }
+    val jamActive by jamRoomService.role
+        .map { it != null }
         .collectAsStateWithLifecycle(initialValue = false)
-    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }
+    val isJamGuest by jamRoomService.role
+        .map { it == JamRole.Guest }
         .collectAsStateWithLifecycle(initialValue = false)
     val selectedType = state.selectedSearchType
     val scope = rememberCoroutineScope()
@@ -186,10 +187,10 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
 
     val blacklistedTracks by blacklistRepository.blacklistedTracks.collectAsStateWithLifecycle(
-        emptyList()
+        emptyList(),
     )
     val blacklistedArtists by blacklistRepository.blacklistedArtists.collectAsStateWithLifecycle(
-        emptyList()
+        emptyList(),
     )
 
     val isExpanded =
@@ -215,20 +216,27 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                 entries = listOf(QueueEntry.StreamingTrack(track = track, url = "")),
                 autoPlay = true,
                 startPosition = 0,
-                collectionEntry = null
+                collectionEntry = null,
             )
         }
     }
 
-    fun handleTrackOptionsAction(track: MetadataTrack, action: TrackOptionsAction) {
+    fun handleTrackOptionsAction(
+        track: MetadataTrack,
+        action: TrackOptionsAction,
+    ) {
         scope.launch {
             when (action) {
-                is TrackOptionsAction.StartRadio -> {}
+                is TrackOptionsAction.StartRadio -> {
+                    remotePlaybackController.requestRadio(track)
+                }
+
                 is TrackOptionsAction.PlayNext -> {
                     val queue = audioPlayerQueue.getQueue()
-                    val existing = queue.find { entry ->
-                        (entry as? QueueEntry.StreamingTrack)?.track?.id == track.id
-                    }
+                    val existing =
+                        queue.find { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.id == track.id
+                        }
                     if (existing != null) {
                         // Already in the local queue: move it to the next position
                         audioPlayerQueue.removeFromQueue(existing)
@@ -236,9 +244,9 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                             listOf(
                                 QueueEntry.StreamingTrack(
                                     track = track,
-                                    url = ""
-                                )
-                            )
+                                    url = "",
+                                ),
+                            ),
                         )
                     } else {
                         remotePlaybackController.requestTrackPlayNext(track)
@@ -255,14 +263,24 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
 
                 is TrackOptionsAction.RemoveFromQueue -> {
                     val queue = audioPlayerQueue.getQueue()
-                    queue.find { entry ->
-                        (entry as? QueueEntry.StreamingTrack)?.track?.id == track.id
-                    }?.let { audioPlayerQueue.removeFromQueue(it) }
+                    queue
+                        .find { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.id == track.id
+                        }?.let { audioPlayerQueue.removeFromQueue(it) }
                 }
 
-                is TrackOptionsAction.ToggleFavorite -> viewModel.toggleTrackIsFavorite(track.id)
-                is TrackOptionsAction.Download -> downloadsViewModel.downloadTrack(track)
-                is TrackOptionsAction.ToggleBlacklist -> toggleTrackBlacklist(track)
+                is TrackOptionsAction.ToggleFavorite -> {
+                    viewModel.toggleTrackIsFavorite(track.id)
+                }
+
+                is TrackOptionsAction.Download -> {
+                    downloadsViewModel.downloadTrack(track)
+                }
+
+                is TrackOptionsAction.ToggleBlacklist -> {
+                    toggleTrackBlacklist(track)
+                }
+
                 is TrackOptionsAction.Share -> {
                     val uri = track.externalUri?.takeIf { it.isNotBlank() }
                     if (uri != null) {
@@ -274,6 +292,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                     tracksToAddToPlaylist = listOf(track)
                     showAddToPlaylistPicker = true
                 }
+
                 is TrackOptionsAction.RemoveFromPlaylist -> {}
             }
         }
@@ -283,14 +302,16 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
         val currentQueueEntry = audioPlayerQueue.currentQueueEntryFlow.value
         val currentTrackId = (currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
         val queue = audioPlayerQueue.queueFlow.value
-        val queueTrackIds = queue.mapNotNull { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.id
-        }.toSet()
+        val queueTrackIds =
+            queue
+                .mapNotNull { entry ->
+                    (entry as? QueueEntry.StreamingTrack)?.track?.id
+                }.toSet()
         return TrackOptionsState(
             isInQueue = queueTrackIds.contains(track.id),
             isCurrentlyPlaying = track.id == currentTrackId,
             isFavorite = savedTrackIds.contains(track.id),
-            isBlacklisted = isTrackBlacklisted(track)
+            isBlacklisted = isTrackBlacklisted(track),
         )
     }
 
@@ -299,14 +320,16 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
 
     fun getTrackOptionsStateReactive(track: MetadataTrack): TrackOptionsState {
         val currentTrackId = (currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
-        val queueTrackIds = queue.mapNotNull { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.id
-        }.toSet()
+        val queueTrackIds =
+            queue
+                .mapNotNull { entry ->
+                    (entry as? QueueEntry.StreamingTrack)?.track?.id
+                }.toSet()
         return TrackOptionsState(
             isInQueue = queueTrackIds.contains(track.id),
             isCurrentlyPlaying = track.id == currentTrackId,
             isFavorite = savedTrackIds.contains(track.id),
-            isBlacklisted = isTrackBlacklisted(track)
+            isBlacklisted = isTrackBlacklisted(track),
         )
     }
 
@@ -323,10 +346,11 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .appBackground()
-            .windowInsetsPadding(WindowInsets.statusBars)
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .appBackground()
+                .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         if (!isExpanded) {
             SearchBar(
@@ -346,12 +370,13 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
             ApplicationMainBar(backButton = false)
         }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 if (isExpanded) {
                     SearchBar(
@@ -365,7 +390,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                         onClearAllRecentSearches = {
                             viewModel.clearAllRecentSearches()
                             focusManager.clearFocus()
-                        }
+                        },
                     )
                 }
 
@@ -373,7 +398,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                     SearchTabs(
                         types = state.supportedSearchTypes,
                         selectedType = selectedType,
-                        onTabSelected = viewModel::onTabSelected
+                        onTabSelected = viewModel::onTabSelected,
                     )
                 }
             }
@@ -382,128 +407,138 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
             when {
                 state.isLoadingSearchTypes -> {
                     SearchLoadingIndicator(
-                        modifier = Modifier
-                            .fillMaxSize()
+                        modifier =
+                            Modifier
+                                .fillMaxSize(),
                     )
                 }
 
                 selectedType == null -> {
                     SearchMessage(
                         message = stringResource(Res.string.search_no_search_types),
-                        modifier = Modifier
-                            .fillMaxSize()
+                        modifier =
+                            Modifier
+                                .fillMaxSize(),
                     )
                 }
 
-                else -> searchTabStateHolder.SaveableStateProvider(selectedType) {
-                    when (selectedType) {
-                        MetadataSupportedSearchType.ALL -> {
-                            SearchAllTab(
-                                query = state.query,
-                                tracks = state.tracks,
-                                albums = state.albums,
-                                artists = state.artists,
-                                playlists = state.playlists,
-                                users = state.users,
-                                supportedSearchTypes = state.supportedSearchTypes,
-                                onSeeAll = viewModel::onTabSelected,
-                                onTrackClick = ::playSingleTrack,
-                                onTrackOptionsAction = ::handleTrackOptionsAction,
-                                onTrackOptionsState = ::getTrackOptionsStateReactive,
-                                onBulkDownload = { tracks -> downloadsViewModel.downloadTracks(tracks) },
-                                onBulkAddToQueue = ::bulkAddToQueue,
-                                onBulkPlayNext = ::bulkPlayNext,
-                                onBulkAddToPlaylist = { tracks ->
-                                    tracksToAddToPlaylist = tracks
-                                    showAddToPlaylistPicker = true
-                                },
-                                onBulkAddToJam = ::bulkAddToJam,
-                                isInJam = jamActive,
-                                isJamGuest = isJamGuest,
-                                onArtistClick = { artist ->
-                                    navigationCommands.navigateTo(Routes.Artist(artist.id))
-                                },
-                                onAlbumClick = { album ->
-                                    navigationCommands.navigateTo(Routes.Album(album.id))
-                                },
-                                onArtistsOverflowClick = { track ->
-                                    // No-op for now, could show a dialog with all artists
-                                },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                            )
-                        }
+                else -> {
+                    searchTabStateHolder.SaveableStateProvider(selectedType) {
+                        when (selectedType) {
+                            MetadataSupportedSearchType.ALL -> {
+                                SearchAllTab(
+                                    query = state.query,
+                                    tracks = state.tracks,
+                                    albums = state.albums,
+                                    artists = state.artists,
+                                    playlists = state.playlists,
+                                    users = state.users,
+                                    supportedSearchTypes = state.supportedSearchTypes,
+                                    onSeeAll = viewModel::onTabSelected,
+                                    onTrackClick = ::playSingleTrack,
+                                    onTrackOptionsAction = ::handleTrackOptionsAction,
+                                    onTrackOptionsState = ::getTrackOptionsStateReactive,
+                                    onBulkDownload = { tracks -> downloadsViewModel.downloadTracks(tracks) },
+                                    onBulkAddToQueue = ::bulkAddToQueue,
+                                    onBulkPlayNext = ::bulkPlayNext,
+                                    onBulkAddToPlaylist = { tracks ->
+                                        tracksToAddToPlaylist = tracks
+                                        showAddToPlaylistPicker = true
+                                    },
+                                    onBulkAddToJam = ::bulkAddToJam,
+                                    isInJam = jamActive,
+                                    isJamGuest = isJamGuest,
+                                    onArtistClick = { artist ->
+                                        navigationCommands.navigateTo(Routes.Artist(artist.id))
+                                    },
+                                    onAlbumClick = { album ->
+                                        navigationCommands.navigateTo(Routes.Album(album.id))
+                                    },
+                                    onArtistsOverflowClick = { track ->
+                                        // No-op for now, could show a dialog with all artists
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize(),
+                                )
+                            }
 
-                        MetadataSupportedSearchType.TRACK -> {
-                            SearchTracksTab(
-                                query = state.query,
-                                tracks = state.tracks,
-                                onLoadNextPage = viewModel::loadNextTracks,
-                                onTrackClick = ::playSingleTrack,
-                                onTrackOptionsAction = ::handleTrackOptionsAction,
-                                onTrackOptionsState = ::getTrackOptionsStateReactive,
-                                onBulkDownload = { tracks -> downloadsViewModel.downloadTracks(tracks) },
-                                onBulkAddToQueue = ::bulkAddToQueue,
-                                onBulkPlayNext = ::bulkPlayNext,
-                                onBulkAddToPlaylist = { tracks ->
-                                    tracksToAddToPlaylist = tracks
-                                    showAddToPlaylistPicker = true
-                                },
-                                onBulkAddToJam = ::bulkAddToJam,
-                                isInJam = jamActive,
-                                isJamGuest = isJamGuest,
-                                onArtistClick = { artist ->
-                                    navigationCommands.navigateTo(Routes.Artist(artist.id))
-                                },
-                                onAlbumClick = { album ->
-                                    navigationCommands.navigateTo(Routes.Album(album.id))
-                                },
-                                onArtistsOverflowClick = { track ->
-                                    // No-op for now, could show a dialog with all artists
-                                },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                            )
-                        }
+                            MetadataSupportedSearchType.TRACK -> {
+                                SearchTracksTab(
+                                    query = state.query,
+                                    tracks = state.tracks,
+                                    onLoadNextPage = viewModel::loadNextTracks,
+                                    onTrackClick = ::playSingleTrack,
+                                    onTrackOptionsAction = ::handleTrackOptionsAction,
+                                    onTrackOptionsState = ::getTrackOptionsStateReactive,
+                                    onBulkDownload = { tracks -> downloadsViewModel.downloadTracks(tracks) },
+                                    onBulkAddToQueue = ::bulkAddToQueue,
+                                    onBulkPlayNext = ::bulkPlayNext,
+                                    onBulkAddToPlaylist = { tracks ->
+                                        tracksToAddToPlaylist = tracks
+                                        showAddToPlaylistPicker = true
+                                    },
+                                    onBulkAddToJam = ::bulkAddToJam,
+                                    isInJam = jamActive,
+                                    isJamGuest = isJamGuest,
+                                    onArtistClick = { artist ->
+                                        navigationCommands.navigateTo(Routes.Artist(artist.id))
+                                    },
+                                    onAlbumClick = { album ->
+                                        navigationCommands.navigateTo(Routes.Album(album.id))
+                                    },
+                                    onArtistsOverflowClick = { track ->
+                                        // No-op for now, could show a dialog with all artists
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize(),
+                                )
+                            }
 
-                        MetadataSupportedSearchType.PLAYLIST -> {
-                            SearchPlaylistsTab(
-                                query = state.query,
-                                playlists = state.playlists,
-                                onLoadNextPage = viewModel::loadNextPlaylists,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                            )
-                        }
+                            MetadataSupportedSearchType.PLAYLIST -> {
+                                SearchPlaylistsTab(
+                                    query = state.query,
+                                    playlists = state.playlists,
+                                    onLoadNextPage = viewModel::loadNextPlaylists,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize(),
+                                )
+                            }
 
-                        MetadataSupportedSearchType.ALBUM -> {
-                            SearchAlbumsTab(
-                                query = state.query,
-                                albums = state.albums,
-                                onLoadNextPage = viewModel::loadNextAlbums,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                            )
-                        }
+                            MetadataSupportedSearchType.ALBUM -> {
+                                SearchAlbumsTab(
+                                    query = state.query,
+                                    albums = state.albums,
+                                    onLoadNextPage = viewModel::loadNextAlbums,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize(),
+                                )
+                            }
 
-                        MetadataSupportedSearchType.ARTIST -> {
-                            SearchArtistsTab(
-                                query = state.query,
-                                artists = state.artists,
-                                onLoadNextPage = viewModel::loadNextArtists,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                            )
-                        }
+                            MetadataSupportedSearchType.ARTIST -> {
+                                SearchArtistsTab(
+                                    query = state.query,
+                                    artists = state.artists,
+                                    onLoadNextPage = viewModel::loadNextArtists,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize(),
+                                )
+                            }
 
-                        MetadataSupportedSearchType.USER -> {
-                            SearchUsersTab(
-                                query = state.query,
-                                users = state.users,
-                                onLoadNextPage = viewModel::loadNextUsers,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                            )
+                            MetadataSupportedSearchType.USER -> {
+                                SearchUsersTab(
+                                    query = state.query,
+                                    users = state.users,
+                                    onLoadNextPage = viewModel::loadNextUsers,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 }
@@ -518,10 +553,11 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                 scope.launch {
                     libraryRepository.addTracksToPlaylist(
                         playlistId,
-                        tracksToAddToPlaylist.map { it.id }
+                        tracksToAddToPlaylist.map { it.id },
                     )
                 }
-            })
+            },
+        )
     }
 }
 
@@ -531,7 +567,7 @@ private fun SearchBar(
     onQueryChange: (String) -> Unit,
     recentSearchSuggestions: List<String>,
     onRecentSearchClick: (String) -> Unit,
-    onClearAllRecentSearches: () -> Unit
+    onClearAllRecentSearches: () -> Unit,
 ) {
     val hasRecentSearchSuggestions = recentSearchSuggestions.isNotEmpty()
     val searchState = rememberTextFieldState(query)
@@ -555,42 +591,44 @@ private fun SearchBar(
                 imageVector = Iconsax.InconsaxClock,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = AppTheme.colors.onSurfaceVariant
+                tint = AppTheme.colors.onSurfaceVariant,
             )
         },
         placeholder = stringResource(Res.string.search_placeholder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp),
-        menuHeader = if (hasRecentSearchSuggestions) {
-            {
-                MillenniumListTile(
-                    title = {
-                        MillenniumText(
-                            text = stringResource(Res.string.search_clear_history),
-                            color = AppTheme.colors.error,
-                            style = AppTheme.typography.bodyMedium
-                        )
-                    },
-                    leading = {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxTrash,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = AppTheme.colors.error
-                        )
-                    },
-                    onClick = onClearAllRecentSearches,
-                    minimumHeight = 36.dp,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    leadingSpacing = 8.dp,
-                    shape = AppTheme.shapes.small
-                )
-            }
-        } else {
-            null
-        }
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 8.dp),
+        menuHeader =
+            if (hasRecentSearchSuggestions) {
+                {
+                    MillenniumListTile(
+                        title = {
+                            MillenniumText(
+                                text = stringResource(Res.string.search_clear_history),
+                                color = AppTheme.colors.error,
+                                style = AppTheme.typography.bodyMedium,
+                            )
+                        },
+                        leading = {
+                            AppIcon(
+                                imageVector = Iconsax.IconsaxTrash,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = AppTheme.colors.error,
+                            )
+                        },
+                        onClick = onClearAllRecentSearches,
+                        minimumHeight = 36.dp,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        leadingSpacing = 8.dp,
+                        shape = AppTheme.shapes.small,
+                    )
+                }
+            } else {
+                null
+            },
     )
 }
 
@@ -598,24 +636,25 @@ private fun SearchBar(
 private fun SearchTabs(
     types: List<MetadataSupportedSearchType>,
     selectedType: MetadataSupportedSearchType?,
-    onTabSelected: (MetadataSupportedSearchType) -> Unit
+    onTabSelected: (MetadataSupportedSearchType) -> Unit,
 ) {
     val listState = rememberLazyListState()
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth().dragScrollable(listState),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(types) { type ->
             val isSelected = selectedType == type
             MillenniumButton(
                 onClick = { onTabSelected(type) },
-                style = if (isSelected) {
-                    MillenniumButtonStyle.Primary
-                } else {
-                    MillenniumButtonStyle.Secondary
-                }
+                style =
+                    if (isSelected) {
+                        MillenniumButtonStyle.Primary
+                    } else {
+                        MillenniumButtonStyle.Secondary
+                    },
             ) {
                 Text(type.tabTitle())
             }
@@ -646,7 +685,7 @@ private fun SearchAllTab(
     onArtistClick: (MetadataArtist.Basic) -> Unit,
     onAlbumClick: (MetadataAlbum.Detailed) -> Unit,
     onArtistsOverflowClick: (MetadataTrack) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     if (query.isBlank()) {
         SearchMessage(message = stringResource(Res.string.search_start_typing), modifier = modifier)
@@ -655,15 +694,16 @@ private fun SearchAllTab(
 
     val hasAnyContent =
         tracks.items.isNotEmpty() || playlists.items.isNotEmpty() || albums.items.isNotEmpty() ||
-                artists.items.isNotEmpty() || users.items.isNotEmpty()
+            artists.items.isNotEmpty() || users.items.isNotEmpty()
 
-    val hasAnyError = listOfNotNull(
-        tracks.error,
-        playlists.error,
-        albums.error,
-        artists.error,
-        users.error
-    ).firstOrNull()
+    val hasAnyError =
+        listOfNotNull(
+            tracks.error,
+            playlists.error,
+            albums.error,
+            artists.error,
+            users.error,
+        ).firstOrNull()
     val isLoadingAll =
         tracks.isLoading || playlists.isLoading || albums.isLoading || artists.isLoading || users.isLoading
 
@@ -671,7 +711,7 @@ private fun SearchAllTab(
         ErrorDisplay(
             errorMessage = hasAnyError,
             onRetry = { },
-            modifier = modifier
+            modifier = modifier,
         )
         return
     }
@@ -713,7 +753,7 @@ private fun SearchAllTab(
                     text = stringResource(Res.string.search_section_tracks),
                     style = AppTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
                 )
             }
             if (MetadataSupportedSearchType.TRACK in supportedSearchTypes) {
@@ -728,12 +768,13 @@ private fun SearchAllTab(
         footerContent = {
             Column(
                 modifier = Modifier.padding(top = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 if (MetadataSupportedSearchType.PLAYLIST in supportedSearchTypes && playlists.items.isNotEmpty()) {
                     SearchHorizontalSection(
                         title = stringResource(Res.string.library_tab_playlists),
-                        onSeeAll = { onSeeAll(MetadataSupportedSearchType.PLAYLIST) }) {
+                        onSeeAll = { onSeeAll(MetadataSupportedSearchType.PLAYLIST) },
+                    ) {
                         playlists.items.forEach { playlist ->
                             item(key = playlist.id) { PlaylistCard(playlist = playlist) }
                         }
@@ -743,7 +784,8 @@ private fun SearchAllTab(
                 if (MetadataSupportedSearchType.ALBUM in supportedSearchTypes && albums.items.isNotEmpty()) {
                     SearchHorizontalSection(
                         title = stringResource(Res.string.library_tab_albums),
-                        onSeeAll = { onSeeAll(MetadataSupportedSearchType.ALBUM) }) {
+                        onSeeAll = { onSeeAll(MetadataSupportedSearchType.ALBUM) },
+                    ) {
                         albums.items.forEach { album ->
                             item(key = album.id) { AlbumCard(album = album) }
                         }
@@ -753,7 +795,8 @@ private fun SearchAllTab(
                 if (MetadataSupportedSearchType.ARTIST in supportedSearchTypes && artists.items.isNotEmpty()) {
                     SearchHorizontalSection(
                         title = stringResource(Res.string.library_tab_artists),
-                        onSeeAll = { onSeeAll(MetadataSupportedSearchType.ARTIST) }) {
+                        onSeeAll = { onSeeAll(MetadataSupportedSearchType.ARTIST) },
+                    ) {
                         artists.items.forEach { artist ->
                             item(key = artist.id) { ArtistCard(artist = artist) }
                         }
@@ -763,14 +806,15 @@ private fun SearchAllTab(
                 if (MetadataSupportedSearchType.USER in supportedSearchTypes && users.items.isNotEmpty()) {
                     SearchHorizontalSection(
                         title = stringResource(Res.string.search_section_users),
-                        onSeeAll = { onSeeAll(MetadataSupportedSearchType.USER) }) {
+                        onSeeAll = { onSeeAll(MetadataSupportedSearchType.USER) },
+                    ) {
                         users.items.forEach { user ->
                             item(key = user.id) { UserCard(user = user) }
                         }
                     }
                 }
             }
-        }
+        },
     )
 }
 
@@ -792,7 +836,7 @@ private fun SearchTracksTab(
     onArtistClick: (MetadataArtist.Basic) -> Unit,
     onAlbumClick: (MetadataAlbum.Detailed) -> Unit,
     onArtistsOverflowClick: (MetadataTrack) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     if (query.isBlank()) {
         SearchMessage(message = stringResource(Res.string.search_start_typing_tracks), modifier = modifier)
@@ -825,7 +869,7 @@ private fun SearchTracksTab(
         onAlbumClick = onAlbumClick,
         onArtistsOverflowClick = onArtistsOverflowClick,
         simplified = true,
-        modifier = modifier
+        modifier = modifier,
     )
 }
 
@@ -834,7 +878,7 @@ private fun SearchAlbumsTab(
     query: String,
     albums: SearchPagedState<MetadataAlbum.Basic>,
     onLoadNextPage: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     SearchGridTab(
         query = query,
@@ -845,7 +889,7 @@ private fun SearchAlbumsTab(
         onLoadNextPage = onLoadNextPage,
         emptyMessage = stringResource(Res.string.search_no_albums),
         loadingMessage = stringResource(Res.string.search_loading_albums),
-        modifier = modifier
+        modifier = modifier,
     ) { album ->
         AlbumCard(album = album, modifier = Modifier.fillMaxWidth())
     }
@@ -856,7 +900,7 @@ private fun SearchArtistsTab(
     query: String,
     artists: SearchPagedState<MetadataArtist.Basic>,
     onLoadNextPage: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     SearchGridTab(
         query = query,
@@ -867,7 +911,7 @@ private fun SearchArtistsTab(
         onLoadNextPage = onLoadNextPage,
         emptyMessage = stringResource(Res.string.search_no_artists),
         loadingMessage = stringResource(Res.string.search_loading_artists),
-        modifier = modifier
+        modifier = modifier,
     ) { artist ->
         ArtistCard(artist = artist, modifier = Modifier.fillMaxWidth())
     }
@@ -878,7 +922,7 @@ private fun SearchPlaylistsTab(
     query: String,
     playlists: SearchPagedState<MetadataPlaylist>,
     onLoadNextPage: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     SearchGridTab(
         query = query,
@@ -889,7 +933,7 @@ private fun SearchPlaylistsTab(
         onLoadNextPage = onLoadNextPage,
         emptyMessage = stringResource(Res.string.search_no_playlists),
         loadingMessage = stringResource(Res.string.search_loading_playlists),
-        modifier = modifier
+        modifier = modifier,
     ) { playlist ->
         PlaylistCard(playlist = playlist, modifier = Modifier.fillMaxWidth())
     }
@@ -900,7 +944,7 @@ private fun SearchUsersTab(
     query: String,
     users: SearchPagedState<MetadataUser>,
     onLoadNextPage: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     SearchGridTab(
         query = query,
@@ -911,7 +955,7 @@ private fun SearchUsersTab(
         onLoadNextPage = onLoadNextPage,
         emptyMessage = stringResource(Res.string.search_no_users),
         loadingMessage = stringResource(Res.string.search_loading_users),
-        modifier = modifier
+        modifier = modifier,
     ) { user ->
         UserCard(user = user, modifier = Modifier.fillMaxWidth())
     }
@@ -929,7 +973,7 @@ private fun <T> SearchGridTab(
     emptyMessage: String,
     loadingMessage: String,
     modifier: Modifier = Modifier,
-    itemContent: @Composable (T) -> Unit
+    itemContent: @Composable (T) -> Unit,
 ) {
     if (query.isBlank()) {
         SearchMessage(message = stringResource(Res.string.search_start_typing), modifier = modifier)
@@ -944,8 +988,7 @@ private fun <T> SearchGridTab(
             .map { layoutInfo ->
                 val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
                 lastVisible to layoutInfo.totalItemsCount
-            }
-            .distinctUntilChanged()
+            }.distinctUntilChanged()
             .collect { (lastVisible, totalItems) ->
                 if (totalItems > 0 && lastVisible >= totalItems - 6 && hasNextPage && !isLoading) {
                     onLoadNextPage()
@@ -957,7 +1000,7 @@ private fun <T> SearchGridTab(
         isLoading && items.isEmpty() -> {
             SearchLoadingIndicator(
                 message = loadingMessage,
-                modifier = modifier
+                modifier = modifier,
             )
         }
 
@@ -965,7 +1008,7 @@ private fun <T> SearchGridTab(
             ErrorDisplay(
                 errorMessage = error,
                 onRetry = onLoadNextPage,
-                modifier = modifier
+                modifier = modifier,
             )
         }
 
@@ -980,7 +1023,7 @@ private fun <T> SearchGridTab(
                 modifier = modifier.verticalScrollbar(gridState).padding(horizontal = 12.dp),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + bottomInset),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(items) { item ->
                     itemContent(item)
@@ -992,7 +1035,7 @@ private fun <T> SearchGridTab(
                             PlayableCard(
                                 title = "Sample Title",
                                 subtitle = "Sample Subtitle",
-                                imageURL = "https://placehold.co/600x400"
+                                imageURL = "https://placehold.co/600x400",
                             )
                         }
                     }
@@ -1006,30 +1049,31 @@ private fun <T> SearchGridTab(
 private fun SearchHorizontalSection(
     title: String,
     onSeeAll: () -> Unit,
-    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = title,
                 style = AppTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
             )
 
             Text(
                 text = stringResource(Res.string.search_see_all),
                 style = AppTheme.typography.labelLarge,
                 color = AppTheme.colors.primary,
-                modifier = Modifier.clickable(onClick = onSeeAll)
+                modifier = Modifier.clickable(onClick = onSeeAll),
             )
         }
 
@@ -1039,7 +1083,7 @@ private fun SearchHorizontalSection(
             modifier = Modifier.dragScrollable(rowState),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            content = content
+            content = content,
         )
     }
 }
@@ -1048,94 +1092,102 @@ private fun SearchHorizontalSection(
 private fun SearchTrackRow(
     index: Int,
     track: MetadataTrack,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             text = (index + 1).toString(),
             style = AppTheme.typography.labelMedium,
             color = AppTheme.colors.onSurfaceVariant,
-            textAlign = TextAlign.End
+            textAlign = TextAlign.End,
         )
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = track.title,
                 style = AppTheme.typography.bodyLarge,
-                maxLines = 1
+                maxLines = 1,
             )
             Text(
                 text = track.artists.joinToString { it.name },
                 style = AppTheme.typography.bodySmall,
                 color = AppTheme.colors.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 1,
             )
         }
 
-        if (track.album != null) Text(
-            text = track.album!!.title,
-            style = AppTheme.typography.bodyMedium,
-            color = AppTheme.colors.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier.weight(1f)
-        )
+        if (track.album != null) {
+            Text(
+                text = track.album!!.title,
+                style = AppTheme.typography.bodyMedium,
+                color = AppTheme.colors.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
-private val WarmSearchMessages: List<StringResource> = listOf(
-    Res.string.search_warm_crates,
-    Res.string.search_warm_cosmos,
-    Res.string.search_warm_speakers,
-    Res.string.search_warm_vinyl,
-    Res.string.search_warm_music_gods,
-    Res.string.search_warm_antennas,
-    Res.string.search_warm_records
-)
+private val WarmSearchMessages: List<StringResource> =
+    listOf(
+        Res.string.search_warm_crates,
+        Res.string.search_warm_cosmos,
+        Res.string.search_warm_speakers,
+        Res.string.search_warm_vinyl,
+        Res.string.search_warm_music_gods,
+        Res.string.search_warm_antennas,
+        Res.string.search_warm_records,
+    )
 
 @Composable
 private fun SearchLoadingIndicator(
     message: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "search-loading")
     val rotation by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "icon-rotation"
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+        label = "icon-rotation",
     )
     val bounce by infiniteTransition.animateFloat(
         initialValue = -8f,
         targetValue = 8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "icon-bounce"
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(durationMillis = 800, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+        label = "icon-bounce",
     )
     val messageIndex by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = WarmSearchMessages.size.toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = WarmSearchMessages.size * 2000,
-                easing = LinearEasing
+        animationSpec =
+            infiniteRepeatable(
+                animation =
+                    tween(
+                        durationMillis = WarmSearchMessages.size * 2000,
+                        easing = LinearEasing,
+                    ),
+                repeatMode = RepeatMode.Restart,
             ),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "message-cycle"
+        label = "message-cycle",
     )
     val displayMessage =
         message ?: stringResource(WarmSearchMessages[messageIndex.toInt() % WarmSearchMessages.size])
@@ -1143,40 +1195,43 @@ private fun SearchLoadingIndicator(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Center,
     ) {
         Box(
             modifier = Modifier.size(64.dp),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             AppIcon(
                 imageVector = Iconsax.IconsaxSearchBroken,
                 contentDescription = stringResource(Res.string.search_searching),
                 tint = AppTheme.colors.primary,
-                modifier = Modifier
-                    .size(48.dp)
-                    .graphicsLayer {
-                        rotationZ = rotation
-                        translationY = bounce
-                    })
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .graphicsLayer {
+                            rotationZ = rotation
+                            translationY = bounce
+                        },
+            )
         }
         MillenniumMarqueeProgress(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 32.dp, vertical = 16.dp)
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp, vertical = 16.dp),
         )
         AnimatedContent(
             targetState = displayMessage,
             transitionSpec = {
                 fadeIn(tween(300)) togetherWith fadeOut(tween(300))
             },
-            label = "message-transition"
+            label = "message-transition",
         ) { msg ->
             Text(
                 text = msg,
                 color = AppTheme.colors.onSurfaceVariant,
                 style = AppTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -1186,18 +1241,18 @@ private fun SearchLoadingIndicator(
 private fun SearchMessage(
     message: String,
     modifier: Modifier = Modifier,
-    isError: Boolean = false
+    isError: Boolean = false,
 ) {
     Box(
         modifier = modifier,
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = message,
             color = if (isError) AppTheme.colors.error else AppTheme.colors.onSurfaceVariant,
             style = AppTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier.padding(16.dp),
         )
     }
 }
@@ -1205,24 +1260,26 @@ private fun SearchMessage(
 @Composable
 private fun SearchMessageInline(
     message: String,
-    isError: Boolean = false
+    isError: Boolean = false,
 ) {
     Text(
         text = message,
         color = if (isError) AppTheme.colors.error else AppTheme.colors.onSurfaceVariant,
         style = AppTheme.typography.bodyMedium,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
     )
 }
 
 @Composable
-private fun MetadataSupportedSearchType.tabTitle(): String = when (this) {
-    MetadataSupportedSearchType.ALL -> stringResource(Res.string.search_tab_all)
-    MetadataSupportedSearchType.TRACK -> stringResource(Res.string.search_section_tracks)
-    MetadataSupportedSearchType.PLAYLIST -> stringResource(Res.string.library_tab_playlists)
-    MetadataSupportedSearchType.ALBUM -> stringResource(Res.string.library_tab_albums)
-    MetadataSupportedSearchType.ARTIST -> stringResource(Res.string.library_tab_artists)
-    MetadataSupportedSearchType.USER -> stringResource(Res.string.search_section_users)
-}
+private fun MetadataSupportedSearchType.tabTitle(): String =
+    when (this) {
+        MetadataSupportedSearchType.ALL -> stringResource(Res.string.search_tab_all)
+        MetadataSupportedSearchType.TRACK -> stringResource(Res.string.search_section_tracks)
+        MetadataSupportedSearchType.PLAYLIST -> stringResource(Res.string.library_tab_playlists)
+        MetadataSupportedSearchType.ALBUM -> stringResource(Res.string.library_tab_albums)
+        MetadataSupportedSearchType.ARTIST -> stringResource(Res.string.library_tab_artists)
+        MetadataSupportedSearchType.USER -> stringResource(Res.string.search_section_users)
+    }

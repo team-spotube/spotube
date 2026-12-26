@@ -19,24 +19,6 @@ package org.spotube.spotube.modules.artist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
-import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
-import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
-import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
-import org.spotube.spotube.core.audioplayer.QueueEntry
-import org.spotube.spotube.core.di.injectLogger
-import org.spotube.spotube.core.remote.CollectionPlaybackUiState
-import org.spotube.spotube.core.remote.RemoteCollectionType
-import org.spotube.spotube.core.remote.RemotePlaybackController
-import org.spotube.spotube.core.share.ShareService
-import org.spotube.spotube.core.ui.component.TrackOptionsAction
-import org.spotube.spotube.core.ui.component.TrackOptionsContext
-import org.spotube.spotube.modules.blacklist.BlacklistRepository
-import org.spotube.spotube.modules.downloads.DownloadManager
-import org.spotube.spotube.modules.library.LibraryRepository
-import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -48,7 +30,25 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
+import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
+import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
+import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.core.remote.CollectionPlaybackUiState
+import org.spotube.spotube.core.remote.RemoteCollectionType
+import org.spotube.spotube.core.remote.RemotePlaybackController
+import org.spotube.spotube.core.share.ShareService
+import org.spotube.spotube.core.ui.component.TrackOptionsAction
+import org.spotube.spotube.core.ui.component.TrackOptionsContext
+import org.spotube.spotube.modules.blacklist.BlacklistRepository
+import org.spotube.spotube.modules.downloads.DownloadManager
+import org.spotube.spotube.modules.library.LibraryRepository
+import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import spotube.composeapp.generated.resources.*
 
 sealed interface ArtistScreenState {
@@ -64,9 +64,12 @@ sealed interface ArtistScreenState {
         val relatedArtistsNextPagination: PaginationStrategy?,
         val featuredPlaylists: List<MetadataPlaylist>,
         val featuredPlaylistsNextPagination: PaginationStrategy?,
-        val isSaving: Boolean = false) : ArtistScreenState
+        val isSaving: Boolean = false,
+    ) : ArtistScreenState
 
-    data class Error(val message: String) : ArtistScreenState
+    data class Error(
+        val message: String,
+    ) : ArtistScreenState
 }
 
 @OptIn(ExperimentalStdlibApi::class)
@@ -79,16 +82,19 @@ class ArtistViewModel(
     private val blacklistRepository: BlacklistRepository,
     private val shareService: ShareService,
     private val downloadManager: DownloadManager,
-    private val remotePlaybackController: RemotePlaybackController) : ViewModel(), KoinComponent {
+    private val remotePlaybackController: RemotePlaybackController,
+) : ViewModel(),
+    KoinComponent {
     private val logger by injectLogger<ArtistViewModel>()
 
     private val _state = MutableStateFlow<ArtistScreenState>(ArtistScreenState.Loading)
     val state: StateFlow<ArtistScreenState> = _state.asStateFlow()
 
     /** Loading flags for the top-tracks play / add-to-queue buttons. */
-    val playbackUiState: StateFlow<CollectionPlaybackUiState> = remotePlaybackController
-        .collectionPlaybackUiState(RemoteCollectionType.ArtistTopTracks, artistId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CollectionPlaybackUiState())
+    val playbackUiState: StateFlow<CollectionPlaybackUiState> =
+        remotePlaybackController
+            .collectionPlaybackUiState(RemoteCollectionType.ArtistTopTracks, artistId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CollectionPlaybackUiState())
 
     val savedArtistIds
         get() = libraryRepository.savedArtistIdsFlow
@@ -105,25 +111,30 @@ class ArtistViewModel(
     private val _blacklistedArtistIds = MutableStateFlow<Set<String>>(emptySet())
     val blacklistedArtistIds: StateFlow<Set<String>> = _blacklistedArtistIds.asStateFlow()
 
-    private val _tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
+    private val tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
     private val _showAddToPlaylistPicker = MutableStateFlow(false)
     val showAddToPlaylistPicker: StateFlow<Boolean> = _showAddToPlaylistPicker.asStateFlow()
 
-    val trackOptionsContext: StateFlow<TrackOptionsContext> = combine(
-        audioPlayerQueue.queueFlow,
-        audioPlayerQueue.currentQueueEntryFlow,
-        savedTracksRepository.savedTracksIdsFlow,
-        _blacklistedTrackIds,
-        _blacklistedArtistIds) { queue, currentEntry, savedIds, blacklistedTracks, blacklistedArtists ->
-        TrackOptionsContext(
-            currentTrackId = (currentEntry as? QueueEntry.StreamingTrack)?.track?.id,
-            queueTrackIds = queue.mapNotNull { entry ->
-                (entry as? QueueEntry.StreamingTrack)?.track?.id
-            }.toSet(),
-            savedTrackIds = savedIds,
-            blacklistedTrackIds = blacklistedTracks,
-            blacklistedArtistIds = blacklistedArtists)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TrackOptionsContext())
+    val trackOptionsContext: StateFlow<TrackOptionsContext> =
+        combine(
+            audioPlayerQueue.queueFlow,
+            audioPlayerQueue.currentQueueEntryFlow,
+            savedTracksRepository.savedTracksIdsFlow,
+            _blacklistedTrackIds,
+            _blacklistedArtistIds,
+        ) { queue, currentEntry, savedIds, blacklistedTracks, blacklistedArtists ->
+            TrackOptionsContext(
+                currentTrackId = (currentEntry as? QueueEntry.StreamingTrack)?.track?.id,
+                queueTrackIds =
+                    queue
+                        .mapNotNull { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.id
+                        }.toSet(),
+                savedTrackIds = savedIds,
+                blacklistedTrackIds = blacklistedTracks,
+                blacklistedArtistIds = blacklistedArtists,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TrackOptionsContext())
 
     init {
         viewModelScope.launch {
@@ -215,9 +226,11 @@ class ArtistViewModel(
                 repository.albums(artistId, pagination)
             }.onSuccess { result ->
                 if (result != null) {
-                    _state.value = currentState.copy(
-                        albums = currentState.albums + result.items,
-                        albumsNextPagination = result.nextPagination)
+                    _state.value =
+                        currentState.copy(
+                            albums = currentState.albums + result.items,
+                            albumsNextPagination = result.nextPagination,
+                        )
                 }
             }.onFailure { e ->
                 logger.e(e) { "Failed to load more albums" }
@@ -235,9 +248,11 @@ class ArtistViewModel(
                 repository.relatedArtists(artistId, pagination)
             }.onSuccess { result ->
                 if (result != null) {
-                    _state.value = currentState.copy(
-                        relatedArtists = currentState.relatedArtists + result.items,
-                        relatedArtistsNextPagination = result.nextPagination)
+                    _state.value =
+                        currentState.copy(
+                            relatedArtists = currentState.relatedArtists + result.items,
+                            relatedArtistsNextPagination = result.nextPagination,
+                        )
                 }
             }.onFailure { e ->
                 logger.e(e) { "Failed to load more related artists" }
@@ -255,9 +270,11 @@ class ArtistViewModel(
                 repository.featuredPlaylists(artistId, pagination)
             }.onSuccess { result ->
                 if (result != null) {
-                    _state.value = currentState.copy(
-                        featuredPlaylists = currentState.featuredPlaylists + result.items,
-                        featuredPlaylistsNextPagination = result.nextPagination)
+                    _state.value =
+                        currentState.copy(
+                            featuredPlaylists = currentState.featuredPlaylists + result.items,
+                            featuredPlaylistsNextPagination = result.nextPagination,
+                        )
                 }
             }.onFailure { e ->
                 logger.e(e) { "Failed to load more featured playlists" }
@@ -270,7 +287,8 @@ class ArtistViewModel(
         remotePlaybackController.requestCollectionAddToQueue(
             RemoteCollectionType.ArtistTopTracks,
             artistId,
-            artistName)
+            artistName,
+        )
     }
 
     fun playTopTracks() {
@@ -278,7 +296,8 @@ class ArtistViewModel(
         remotePlaybackController.requestCollectionPlay(
             RemoteCollectionType.ArtistTopTracks,
             artistId,
-            artistName)
+            artistName,
+        )
     }
 
     fun playTopTracksFromTrack(track: MetadataTrack) {
@@ -287,8 +306,10 @@ class ArtistViewModel(
             type = RemoteCollectionType.ArtistTopTracks,
             id = artistId,
             title = artistName,
-            startTrack = track)
+            startTrack = track,
+        )
     }
+
     fun addTracksToJam(tracks: List<MetadataTrack>) {
         remotePlaybackController.addTracksToJam(tracks)
     }
@@ -303,15 +324,22 @@ class ArtistViewModel(
         remotePlaybackController.requestTracksPlayNext(tracks, artistName)
     }
 
-    fun handleTrackOptionsAction(track: MetadataTrack, action: TrackOptionsAction) {
+    fun handleTrackOptionsAction(
+        track: MetadataTrack,
+        action: TrackOptionsAction,
+    ) {
         viewModelScope.launch {
             when (action) {
-                is TrackOptionsAction.StartRadio -> {}
+                is TrackOptionsAction.StartRadio -> {
+                    remotePlaybackController.requestRadio(track)
+                }
+
                 is TrackOptionsAction.PlayNext -> {
                     val queue = audioPlayerQueue.getQueue()
-                    val existing = queue.find { entry ->
-                        (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-                    }
+                    val existing =
+                        queue.find { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
+                        }
                     if (existing != null) {
                         // Already in the local queue: move it to the next position
                         audioPlayerQueue.removeFromQueue(existing)
@@ -320,6 +348,7 @@ class ArtistViewModel(
                         remotePlaybackController.requestTrackPlayNext(track)
                     }
                 }
+
                 is TrackOptionsAction.AddToQueue -> {
                     remotePlaybackController.requestTrackAddToQueue(track)
                 }
@@ -327,12 +356,15 @@ class ArtistViewModel(
                 is TrackOptionsAction.AddToJam -> {
                     remotePlaybackController.addTrackToJam(track)
                 }
+
                 is TrackOptionsAction.RemoveFromQueue -> {
                     val queue = audioPlayerQueue.getQueue()
-                    queue.find { entry ->
-                        (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-                    }?.let { audioPlayerQueue.removeFromQueue(it) }
+                    queue
+                        .find { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
+                        }?.let { audioPlayerQueue.removeFromQueue(it) }
                 }
+
                 is TrackOptionsAction.ToggleFavorite -> {
                     val savedIds = savedTrackIds.value
                     if (savedIds.contains(track.id)) {
@@ -341,18 +373,27 @@ class ArtistViewModel(
                         savedTracksRepository.saveTracks(listOf(track.id))
                     }
                 }
-                is TrackOptionsAction.Download -> downloadManager.enqueue(track)
-                is TrackOptionsAction.ToggleBlacklist -> toggleTrackBlacklist(track)
+
+                is TrackOptionsAction.Download -> {
+                    downloadManager.enqueue(track)
+                }
+
+                is TrackOptionsAction.ToggleBlacklist -> {
+                    toggleTrackBlacklist(track)
+                }
+
                 is TrackOptionsAction.Share -> {
                     val uri = track.externalUri?.takeIf { it.isNotBlank() }
                     if (uri != null) {
                         shareService.share(uri, track.title)
                     }
                 }
+
                 is TrackOptionsAction.AddToPlaylist -> {
-                    _tracksToAddToPlaylist.value = listOf(track)
+                    tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
+
                 is TrackOptionsAction.RemoveFromPlaylist -> {}
             }
         }
@@ -363,7 +404,8 @@ class ArtistViewModel(
             runCatching {
                 libraryRepository.addTracksToPlaylist(
                     playlistId,
-                    _tracksToAddToPlaylist.value.map { it.id })
+                    tracksToAddToPlaylist.value.map { it.id },
+                )
             }.onFailure { e ->
                 logger.e(e) { "Failed to add tracks to playlist" }
             }.onSuccess {
@@ -373,7 +415,7 @@ class ArtistViewModel(
     }
 
     fun showAddToPlaylistPicker(tracks: List<MetadataTrack>) {
-        _tracksToAddToPlaylist.value = tracks
+        tracksToAddToPlaylist.value = tracks
         _showAddToPlaylistPicker.value = true
     }
 
@@ -393,16 +435,18 @@ class ArtistViewModel(
             }.onSuccess { overview ->
                 if (overview != null) {
                     savedTracksRepository.isSavedTracks(overview.top10Tracks.map { it.id })
-                    _state.value = ArtistScreenState.Loaded(
-                        artist = overview.artist,
-                        isArtistSaved = libraryRepository.savedArtistIdsFlow.value.contains(artistId),
-                        topTracks = overview.top10Tracks,
-                        albums = overview.albums.items,
-                        albumsNextPagination = overview.albums.nextPagination,
-                        relatedArtists = overview.relatedArtists.items,
-                        relatedArtistsNextPagination = overview.relatedArtists.nextPagination,
-                        featuredPlaylists = overview.featuredPlaylists.items,
-                        featuredPlaylistsNextPagination = overview.featuredPlaylists.nextPagination)
+                    _state.value =
+                        ArtistScreenState.Loaded(
+                            artist = overview.artist,
+                            isArtistSaved = libraryRepository.savedArtistIdsFlow.value.contains(artistId),
+                            topTracks = overview.top10Tracks,
+                            albums = overview.albums.items,
+                            albumsNextPagination = overview.albums.nextPagination,
+                            relatedArtists = overview.relatedArtists.items,
+                            relatedArtistsNextPagination = overview.relatedArtists.nextPagination,
+                            featuredPlaylists = overview.featuredPlaylists.items,
+                            featuredPlaylistsNextPagination = overview.featuredPlaylists.nextPagination,
+                        )
                 } else {
                     _state.value = ArtistScreenState.Error(getString(Res.string.artist_error_load_failed))
                 }
@@ -416,18 +460,17 @@ class ArtistViewModel(
     private suspend fun resolveTopTrackEntries(): List<QueueEntry> {
         val currentState = _state.value
         if (currentState !is ArtistScreenState.Loaded) return emptyList()
-        
+
         val blacklistedTracks = blacklistRepository.getTracksSnapshot()
         val blacklistedArtists = blacklistRepository.getArtistsSnapshot()
         val blacklistedTrackIds = blacklistedTracks.map { it.id }.toSet()
         val blacklistedArtistIds = blacklistedArtists.map { it.id }.toSet()
-        
+
         return currentState.topTracks
             .filter { track ->
-                track.id !in blacklistedTrackIds && 
-                track.artists.none { it.id in blacklistedArtistIds }
-            }
-            .map { track ->
+                track.id !in blacklistedTrackIds &&
+                    track.artists.none { it.id in blacklistedArtistIds }
+            }.map { track ->
                 QueueEntry.StreamingTrack(track = track, url = "")
             }
     }
@@ -437,8 +480,8 @@ class ArtistViewModel(
             return id == other.id
         }
         return title == other.title &&
-                durationMs == other.durationMs &&
-                album?.id == other.album?.id &&
-                artists.map { it.id.ifBlank { it.name } } == other.artists.map { it.id.ifBlank { it.name } }
+            durationMs == other.durationMs &&
+            album?.id == other.album?.id &&
+            artists.map { it.id.ifBlank { it.name } } == other.artists.map { it.id.ifBlank { it.name } }
     }
 }

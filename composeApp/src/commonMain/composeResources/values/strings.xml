@@ -1146,6 +1146,9 @@
     <string name="track_options_title">Track options</string>
     <string name="track_options_add_to_jam">Add to Jam</string>
     <string name="track_options_start_radio">Start radio</string>
+    <string name="radio_starting">Starting radio: %1$s</string>
+    <string name="radio_unavailable">No radio available for this track</string>
+    <string name="radio_start_failed">Couldn't start the radio</string>
     <string name="track_options_play_next">Play next</string>
     <string name="track_options_move_to_next">Move to next</string>
     <string name="track_options_remove_from_queue">Remove from queue</string>
