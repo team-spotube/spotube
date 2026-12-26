@@ -305,7 +305,9 @@ class AlbumViewModel(
     ) {
         viewModelScope.launch {
             when (action) {
-                is TrackOptionsAction.StartRadio -> {}
+                is TrackOptionsAction.StartRadio -> {
+                    remotePlaybackController.requestRadio(track)
+                }
 
                 is TrackOptionsAction.PlayNext -> {
                     val queue = audioPlayerQueue.getQueue()

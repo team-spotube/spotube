@@ -20,7 +20,9 @@ package org.spotube.spotube.core.remote
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,10 +31,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
@@ -42,9 +46,13 @@ import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
+import org.spotube.spotube.modules.plugin.PluginProvider
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.jam_queue_added_track
 import spotube.composeapp.generated.resources.jam_queue_added_tracks
+import spotube.composeapp.generated.resources.radio_start_failed
+import spotube.composeapp.generated.resources.radio_starting
+import spotube.composeapp.generated.resources.radio_unavailable
 
 enum class PlaybackDestinationAction {
     Play,
@@ -114,11 +122,12 @@ data class CollectionPlaybackUiState(
  */
 class RemotePlaybackController(
     private val remoteControlClient: RemoteControlClient,
-    private val collectionPlaybackHelper: CollectionPlaybackHelper,
+    private val pluginProvider: PluginProvider,
     private val audioPlayerQueue: AudioPlayerQueue,
     private val blacklistRepository: BlacklistRepository,
     private val jamRoomService: JamRoomService,
 ) : KoinComponent {
+    private val collectionPlaybackHelper: CollectionPlaybackHelper by inject()
     private val logger = Logger.withTag("RemotePlaybackController")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -204,6 +213,49 @@ class RemotePlaybackController(
     ) {
         if (tracks.isEmpty()) return
         request(PlaybackDestinationRequest.Tracks(title, PlaybackDestinationAction.PlayNext, tracks))
+    }
+
+    // ---------- Radio ----------
+
+    private var radioJob: Job? = null
+
+    /**
+     * Replaces the queue with [track] followed by what the metadata plugin recommends for it. The
+     * queue isn't touched until those tracks have arrived, so a failure leaves it as it was.
+     */
+    fun requestRadio(track: MetadataTrack) {
+        radioJob?.cancel()
+        radioJob =
+            scope.launch {
+                _events.emit(getString(Res.string.radio_starting, track.title))
+                try {
+                    val tracks = (listOf(track) + recommendationsFor(track)).distinctBy { it.id }.filterNot { isTrackBlacklisted(it) }
+                    if (tracks.all { it.id == track.id }) {
+                        _events.emit(getString(Res.string.radio_unavailable))
+                        return@launch
+                    }
+                    _pendingRequest.first { it == null } // Don't swap the request of a picker that is open
+                    check(jamRoomService.role.value != JamRole.Guest) { "Jam guests follow the host's queue" }
+                    val radio = PlaybackDestinationRequest.Tracks(track.title, PlaybackDestinationAction.Play, tracks)
+                    if (isRemoteConnected()) _pendingRequest.value = radio else executeTracksLocallyNow(radio)
+                } catch (e: Exception) {
+                    ensureActive() // Cancelled: another radio was started
+                    logger.e(e) { "Failed to start the radio of ${track.title}" }
+                    _events.emit(getString(Res.string.radio_start_failed))
+                }
+            }
+    }
+
+    private suspend fun recommendationsFor(track: MetadataTrack): List<MetadataTrack> {
+        val plugin = checkNotNull(pluginProvider.selectedMetadataPlugin.value) { "No metadata plugin selected" }
+        val seeds = listOf(track.id)
+        return plugin.use {
+            // The Spotify plugin (as of 1.1.0) takes the limit as an offset into the 50 tracks of its radio and returns
+            // 25 from there, so asking for 50 returns nothing. Ask for its two halves then.
+            metadataTrackAPI.recommendationsBasedOnTracks(seeds, 50).ifEmpty {
+                listOf(0, 25).flatMap { metadataTrackAPI.recommendationsBasedOnTracks(seeds, it) }
+            }
+        }
     }
 
     // ---------- Picker resolution ----------
@@ -491,9 +543,19 @@ class RemotePlaybackController(
 
                         is PlaybackDestinationRequest.Tracks -> {
                             when (request.action) {
-                                PlaybackDestinationAction.Play -> RemoteControlCommand.PlayTracksNext(request.tracks)
-                                PlaybackDestinationAction.AddToQueue -> RemoteControlCommand.AddTracksToQueue(request.tracks)
-                                PlaybackDestinationAction.PlayNext -> RemoteControlCommand.PlayTracksNext(request.tracks)
+                                PlaybackDestinationAction.Play -> {
+                                    // There is no command to play a list: play the first track, then add the others
+                                    remoteControlClient.sendCommand(RemoteControlCommand.PlayTrack(request.tracks.first()))
+                                    RemoteControlCommand.AddTracksToQueue(request.tracks.drop(1))
+                                }
+
+                                PlaybackDestinationAction.AddToQueue -> {
+                                    RemoteControlCommand.AddTracksToQueue(request.tracks)
+                                }
+
+                                PlaybackDestinationAction.PlayNext -> {
+                                    RemoteControlCommand.PlayTracksNext(request.tracks)
+                                }
                             }
                         }
                     }
@@ -506,8 +568,8 @@ class RemotePlaybackController(
     }
 
     private suspend fun isTrackBlacklisted(track: MetadataTrack): Boolean {
-        val trackIds = blacklistRepository.getTracksSnapshot().map { it.id }.toSet()
-        val artistIds = blacklistRepository.getArtistsSnapshot().map { it.id }.toSet()
+        val trackIds = blacklistRepository.blacklistedTracks.first().mapTo(hashSetOf()) { it.id }
+        val artistIds = blacklistRepository.blacklistedArtists.first().mapTo(hashSetOf()) { it.id }
         return track.id in trackIds || track.artists.any { it.id in artistIds }
     }
 

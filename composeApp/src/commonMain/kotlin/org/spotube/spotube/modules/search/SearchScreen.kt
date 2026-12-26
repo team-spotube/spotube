@@ -227,7 +227,9 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     ) {
         scope.launch {
             when (action) {
-                is TrackOptionsAction.StartRadio -> {}
+                is TrackOptionsAction.StartRadio -> {
+                    remotePlaybackController.requestRadio(track)
+                }
 
                 is TrackOptionsAction.PlayNext -> {
                     val queue = audioPlayerQueue.getQueue()
