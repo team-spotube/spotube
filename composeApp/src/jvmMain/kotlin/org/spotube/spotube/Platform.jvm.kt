@@ -17,8 +17,11 @@
 
 package org.spotube.spotube
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.net.URI
+import java.util.concurrent.TimeUnit
 
 class JVMPlatform : Platform {
     override val name: String = "Java ${System.getProperty("java.version")}"
@@ -42,21 +45,32 @@ actual fun openUrlInBrowser(url: String) {
     // The app runs on a native (Tao) window, not an AWT frame, so java.awt.Desktop is not a
     // reliable way to hand a URL to the OS. Prefer the platform's own opener process and only
     // fall back to AWT when no opener is available on PATH.
-    if (openWithSystemOpener(url)) return
+    if (startSystemOpener(url) != null) return
     runCatching { Desktop.getDesktop().browse(URI(url)) }
 }
 
-private fun openWithSystemOpener(url: String): Boolean {
+actual suspend fun tryOpenUrlInBrowser(url: String): Boolean = withContext(Dispatchers.IO) {
+    val opener = startSystemOpener(url)
+    if (opener == null) runCatching { Desktop.getDesktop().browse(URI(url)) }.isSuccess else openerSucceeded(opener)
+}
+
+/** xdg-open and open fail within moments when nothing handles the link, but may run on as the browser itself. */
+internal fun openerSucceeded(opener: Process): Boolean {
+    // rundll32 has no meaningful exit code
+    if (getPlatform().type == PlatformType.Windows) return true
+    return !opener.waitFor(OPENER_TIMEOUT_SECONDS, TimeUnit.SECONDS) || opener.exitValue() == 0
+}
+
+private const val OPENER_TIMEOUT_SECONDS = 3L
+
+private fun startSystemOpener(url: String): Process? {
     val osName = System.getProperty("os.name").lowercase()
     val command = when {
         osName.contains("win") -> listOf("rundll32", "url.dll,FileProtocolHandler", url)
         osName.contains("mac") -> listOf("open", url)
         osName.contains("nux") || osName.contains("nix") || osName.contains("aix") ->
             listOf("xdg-open", url)
-        else -> return false
+        else -> return null
     }
-    return runCatching {
-        ProcessBuilder(command).start()
-        true
-    }.getOrDefault(false)
+    return runCatching { ProcessBuilder(command).start() }.getOrNull()
 }

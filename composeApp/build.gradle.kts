@@ -46,12 +46,12 @@ plugins {
 }
 
 val bundleId = "org.spotube.spotube"
-val version = "6.2.0"
+val version = "6.3.0"
 // Set to N to release <version>-beta.N (same app id, icons and name as stable); null for a plain stable release.
 // Installer metadata (packageVersion) must stay numeric, so it keeps using plain `version`.
 val betaNumber: Int? = null
 // Betas share the stable app id, so bump this for every beta: Android only updates to a higher versionCode.
-val buildNumber = 49
+val buildNumber = 50
 // Desktop icon channel; Android picks its icons via the stable/nightly product flavor. Use -Pnightly=true.
 val isNightly = providers.gradleProperty("nightly").map { it.toBoolean() }.getOrElse(false)
 val desktopIconDir = if (isNightly) "icons/nightly" else "icons/stable"
@@ -139,6 +139,7 @@ val generateAppBuildInfo by tasks.registering(Copy::class) {
         mapOf(
             "appVersion" to appVersionName,
             "appBuildNumber" to appBuildNumber,
+            "isNightly" to isNightly,
             "repositoryUrl" to appRepositoryUrl,
             "releasesApiUrl" to releasesApiUrl,
         )
@@ -147,6 +148,7 @@ val generateAppBuildInfo by tasks.registering(Copy::class) {
         mapOf(
             "appVersion" to appVersionName,
             "appBuildNumber" to appBuildNumber,
+            "isNightly" to isNightly,
             "repositoryUrl" to appRepositoryUrl,
             "releasesApiUrl" to releasesApiUrl,
         )
@@ -297,7 +299,6 @@ kotlin {
 
                 // Markdown renderer
                 implementation(libs.multiplatform.markdown.renderer)
-                implementation(libs.multiplatform.markdown.renderer.m3)
             }
         }
         commonTest.dependencies {
@@ -330,6 +331,8 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.android)
                 implementation(libs.media3.common)
                 implementation(libs.media3.exoplayer)
+                implementation(libs.media3.exoplayer.dash)
+                implementation(libs.media3.exoplayer.hls)
                 implementation(libs.media3.session)
             }
         }
@@ -431,6 +434,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
+    }
+
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        warningsAsErrors = false
+        checkDependencies = false
     }
 
 }

@@ -23,6 +23,7 @@ import org.spotube.spotube.modules.artist.ArtistScreen
 import org.spotube.spotube.modules.blacklist.BlacklistScreen
 import org.spotube.spotube.modules.devices.DevicesScreen
 import org.spotube.spotube.modules.devices.RemoteControlScreen
+import org.spotube.spotube.modules.diagnostics.logs.LogViewerScreen
 import org.spotube.spotube.modules.jam.JamScreen
 import org.spotube.spotube.modules.home.HomeScreen
 import org.spotube.spotube.modules.library.LibraryScreen
@@ -116,6 +117,10 @@ sealed interface Routes : NavKey {
 
     @Serializable
     data object ThemeSettings : Routes
+
+    /** [sessionId] is the launch to show, the running one if null. */
+    @Serializable
+    data class Logs(val sessionId: String? = null) : Routes
 
     @Serializable
     data object Welcome : Routes
@@ -253,6 +258,13 @@ val navigationModule = module {
     }
     navigation<Routes.ThemeSettings> {
         ThemeSettingsScreen()
+    }
+    navigation<Routes.Logs> { route ->
+        LogViewerScreen(
+            viewModel = koinViewModel(
+                key = route.sessionId,
+                parameters = { parametersOf(route) }
+            ))
     }
     navigation<Routes.Welcome> {
         WelcomeScreen(viewModel = koinViewModel())

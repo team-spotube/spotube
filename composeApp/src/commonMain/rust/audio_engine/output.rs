@@ -53,7 +53,7 @@ fn find_device(
 ) -> Result<(cpal::Device, Option<String>), String> {
     if let Some(wanted) = device_id {
         let Ok(devices) = host.output_devices() else {
-            return Err(format!("Cannot enumerate audio output devices: {wanted}"));
+            return Err("Cannot enumerate audio output devices".to_string());
         };
         for device in devices {
             let Ok(id) = device.id() else {
@@ -63,7 +63,7 @@ fn find_device(
                 return Ok((device, Some(id.id().to_string())));
             }
         }
-        return Err(format!("Audio output device not found: {wanted}"));
+        return Err("Audio output device not found".to_string());
     }
     let device = host
         .default_output_device()
@@ -223,8 +223,7 @@ where
     let channels = config.channels as usize;
     let error_shared = Arc::clone(&shared);
     let err_fn = move |err| {
-        eprintln!("[audio-engine] output stream error: {err}");
-        error_shared.report_stream_error(stream_id);
+        error_shared.report_stream_error(stream_id, err);
     };
     let stream = device
         .build_output_stream(

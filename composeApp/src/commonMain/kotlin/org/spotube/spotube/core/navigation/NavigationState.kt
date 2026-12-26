@@ -36,6 +36,7 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.savedstate.compose.serialization.serializers.MutableStateSerializer
 import androidx.savedstate.serialization.SavedStateConfiguration
 import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import kotlinx.serialization.PolymorphicSerializer
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
@@ -76,6 +77,7 @@ val serializersConfig = SavedStateConfiguration {
             subclass(Routes.RemoteControl::class, Routes.RemoteControl.serializer())
             subclass(Routes.JamSettings::class, Routes.JamSettings.serializer())
             subclass(Routes.ThemeSettings::class, Routes.ThemeSettings.serializer())
+            subclass(Routes.Logs::class, Routes.Logs.serializer())
         }
     }
 }
@@ -149,12 +151,20 @@ fun NavigationState.toEntries(
     val state = stacksInUse
         .flatMap { decoratedEntries[it] ?: emptyList() }
         .toMutableStateList()
-    logger.d { "Current entries: ${state.joinToString("->") { it.contentKey.toString() }}" }
+    logger.v { "Current entries: ${state.joinToString("->") { it.contentKey.toString() }}" }
     return state
 }
 
+/** "Playlist(playlistId=...)" -> "Playlist": arguments can be folder names. The class name itself is minified on Android. */
+internal fun routeName(route: NavKey): String = route.toString().substringBefore('(')
+
 class Navigator(val navigationState: NavigationState) : KoinComponent {
     val logger by injectLogger<Navigator>()
+
+    init {
+        noteScreen()
+    }
+
     fun navigate(route: NavKey) {
         if (route in TOP_LEVEL_ROUTES) {
             val targetStack = navigationState.backStacks[navigationState.topLevelRoute]
@@ -165,10 +175,10 @@ class Navigator(val navigationState: NavigationState) : KoinComponent {
                 }
             }
             navigationState.topLevelRoute = route
-            logger.d { "Navigating to top-level route: $route, cleared back stack: ${targetStack != null}" }
+            logger.v { "Navigating to top-level route: $route, cleared back stack: ${targetStack != null}" }
         } else {
-            logger.d { "Navigating to route: $route" }
-            logger.d {
+            logger.v { "Navigating to route: $route" }
+            logger.v {
                 "Back stack before navigation: ${
                     navigationState.backStacks[navigationState.topLevelRoute]?.joinToString(
                         "->"
@@ -180,6 +190,7 @@ class Navigator(val navigationState: NavigationState) : KoinComponent {
                 currentStack?.add(route)
             }
         }
+        noteScreen()
     }
 
     fun pop() {
@@ -191,5 +202,11 @@ class Navigator(val navigationState: NavigationState) : KoinComponent {
         } else {
             currentStack.removeLastOrNull()
         }
+        noteScreen()
+    }
+
+    private fun noteScreen() {
+        val current = navigationState.backStacks[navigationState.topLevelRoute]?.lastOrNull() ?: return
+        Breadcrumbs.screen(routeName(current))
     }
 }

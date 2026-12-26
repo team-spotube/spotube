@@ -262,6 +262,10 @@ pub(crate) struct Shared {
     next_stream_id: AtomicU64,
     failed_stream_id: AtomicU64,
     output_disconnect_count: AtomicU64,
+    /// From the stream's error callback, which may run on the audio thread, to the output thread,
+    /// which logs them.
+    stream_errors_tx: Sender<cpal::Error>,
+    stream_errors_rx: Receiver<cpal::Error>,
 }
 
 fn store_f32(atomic: &AtomicU32, value: f32) {
@@ -274,6 +278,7 @@ fn load_f32(atomic: &AtomicU32) -> f32 {
 
 impl Shared {
     fn new() -> Self {
+        let (stream_errors_tx, stream_errors_rx) = bounded(8);
         Self {
             mixer: Mutex::new(MixerState::new()),
             status: Mutex::new(EngineStatus {
@@ -297,6 +302,8 @@ impl Shared {
             next_stream_id: AtomicU64::new(1),
             failed_stream_id: AtomicU64::new(0),
             output_disconnect_count: AtomicU64::new(0),
+            stream_errors_tx,
+            stream_errors_rx,
         }
     }
 
@@ -316,7 +323,9 @@ impl Shared {
         self.next_stream_id.fetch_add(1, Ordering::SeqCst)
     }
 
-    pub(crate) fn report_stream_error(&self, stream_id: u64) {
+    /// Called on the audio thread by some backends: neither locks nor allocates.
+    pub(crate) fn report_stream_error(&self, stream_id: u64, error: cpal::Error) {
+        let _ = self.stream_errors_tx.try_send(error);
         if self.failed_stream_id.swap(stream_id, Ordering::AcqRel) != stream_id {
             self.output_disconnect_count.fetch_add(1, Ordering::Relaxed);
         }
@@ -324,6 +333,12 @@ impl Shared {
 
     pub(crate) fn has_stream_failed(&self, stream_id: u64) -> bool {
         self.failed_stream_id.load(Ordering::Acquire) == stream_id
+    }
+
+    fn log_stream_errors(&self) {
+        for error in self.stream_errors_rx.try_iter() {
+            engine_log!(Warn, "output stream error: {error}");
+        }
     }
 
     fn set_current_output(&self, id: Option<String>) {
@@ -502,6 +517,9 @@ fn extension_hint(url: &str) -> Option<String> {
     }
 }
 
+/// How far past the requested time a seek may land (packets last 20-120 ms).
+const SEEK_TOLERANCE_MS: u64 = 120;
+
 /// Starts a decoder thread. Returns whether the thread was spawned.
 fn spawn_decoder(
     shared: Arc<Shared>,
@@ -527,7 +545,7 @@ fn spawn_decoder(
             &cancel,
         ) {
             if !cancel.is_cancelled() {
-                eprintln!("[audio-engine] playback error ({}): {message}", if is_tail { "tail" } else { "main" });
+                engine_log!(Error, "playback error ({}): {message}", if is_tail { "tail" } else { "main" });
                 thread_shared.set_error(is_tail, generation, message);
                 if is_tail {
                     thread_shared.tail_playing.store(false, Ordering::Release);
@@ -540,7 +558,7 @@ fn spawn_decoder(
         Err(e) => {
             // Could not create the worker thread: surface it like a decode error (the dropped tx
             // alone would look like a normal track completion).
-            eprintln!("[audio-engine] cannot spawn decoder thread: {e}");
+            engine_log!(Error, "cannot spawn decoder thread: {e}");
             shared.set_error(is_tail, generation, format!("Cannot start decoder thread: {e}"));
             if is_tail {
                 shared.tail_playing.store(false, Ordering::Release);
@@ -626,6 +644,12 @@ fn run_decoder(
             if rate > 0 {
                 shared.set_duration(is_tail, generation, frames.saturating_mul(1000) / rate as u64);
             }
+        } else if let Some(ms) = {
+            // WebM only states the duration of the whole file.
+            let info = format.media_info();
+            info.time_base.zip(info.duration).and_then(|(tb, dur)| tb.calc_duration(dur))
+        } {
+            shared.set_duration(is_tail, generation, ms.as_millis() as u64);
         }
     }
 
@@ -636,28 +660,42 @@ fn run_decoder(
     // Seek to the requested start, or decode-and-discard when the source can't seek.
     let mut skip_ms = skip_ms;
     if start_ms > 0 && !start_handled {
-        let seek_target = SeekTo::Time {
-            time: Time::from_millis(start_ms as i64),
-            track_id: Some(track_id),
-        };
-        match format.seek(SeekMode::Accurate, seek_target) {
-            Ok(seeked) => {
-                let actual_ms = time_base
+        // A demuxer may land after the target, or find nothing there: symphonia skips to the next
+        // cluster in WebM files whose cues carry a relative position (ffmpeg's do). Audio before the
+        // landing point would be lost, so aim earlier until it lands at or before the target, and
+        // discard the rest.
+        let mut aim_ms = start_ms;
+        let mut step_ms = 2_000;
+        let landed_ms = loop {
+            let target = SeekTo::Time {
+                time: Time::from_millis(aim_ms as i64),
+                track_id: Some(track_id),
+            };
+            let landed = match format.seek(SeekMode::Accurate, target) {
+                Ok(seeked) => time_base
                     .and_then(|tb| tb.calc_time(seeked.actual_ts))
                     .map(|t| t.as_millis().max(0) as u64)
-                    .unwrap_or(start_ms);
-                if actual_ms < start_ms {
-                    skip_ms += start_ms - actual_ms;
-                }
-            }
-            // Seeking past the real end (metadata duration slightly longer than the file) is not
-            // a non-seekable stream: finish the deck immediately instead of decoding from byte 0.
-            Err(SymphoniaError::SeekError(SeekErrorKind::OutOfRange)) => return Ok(()),
-            Err(_) => {
+                    .unwrap_or(aim_ms),
+                Err(SymphoniaError::SeekError(SeekErrorKind::OutOfRange)) => u64::MAX,
                 // Non-seekable stream: decode from the beginning and drop what precedes start_ms.
-                skip_ms += start_ms;
+                Err(_) => break 0,
+            };
+            // Landing on the packet right after the target is as close as it gets.
+            if landed <= start_ms.saturating_add(SEEK_TOLERANCE_MS) || aim_ms == 0 {
+                break landed;
             }
+            if cancel.is_cancelled() {
+                return Ok(());
+            }
+            // The demuxer keeps the packet it stopped at, and would answer the next seek with it.
+            let _ = format.next_packet();
+            aim_ms = aim_ms.saturating_sub(step_ms);
+            step_ms *= 2;
+        };
+        if landed_ms == u64::MAX {
+            return Ok(());
         }
+        skip_ms += start_ms.saturating_sub(landed_ms);
     }
 
     // Track the discard in nanoseconds rather than whole milliseconds: truncating each packet's
@@ -792,6 +830,11 @@ enum OutputCmd {
     Shutdown,
 }
 
+/// For the log. Device ids can hold people's names and network addresses.
+fn output_label(id: Option<&str>) -> &'static str {
+    id.map_or("default", |id| output::output_kind(id, ""))
+}
+
 /// Opens and starts the stream for [device_id]. Keeps the previous stream until the new one is
 /// built; if a build fails on an exclusive device (or same-device reselect), releases the old
 /// stream and retries. Once a new stream is ready the old one is dropped before play so both
@@ -831,20 +874,20 @@ fn switch_output(
                             *current_id = fallback.device_id.clone();
                             shared.set_current_output(current_id.clone());
                             *stream = Some(fallback.stream);
-                            eprintln!(
-                                "[audio-engine] requested output failed ({requested_err}); using default {} ({} Hz)",
-                                current_id.as_deref().unwrap_or("default"),
+                            engine_log!(Warn,
+                                "requested output failed ({requested_err}); using default {} ({} Hz)",
+                                output_label(current_id.as_deref()),
                                 sample_rate
                             );
                             return Ok(sample_rate);
                         }
                         Err(start_err) => {
-                            eprintln!("[audio-engine] Cannot start fallback audio stream: {start_err}");
+                            engine_log!(Warn, "Cannot start fallback audio stream: {start_err}");
                         }
                     }
                 }
                 Err(fallback_err) => {
-                    eprintln!("[audio-engine] no fallback output available: {fallback_err}");
+                    engine_log!(Warn, "no fallback output available: {fallback_err}");
                 }
             }
             *current_id = None;
@@ -872,9 +915,9 @@ fn switch_output(
                 *current_id = fallback.device_id.clone();
                 shared.set_current_output(current_id.clone());
                 *stream = Some(fallback.stream);
-                eprintln!(
-                    "[audio-engine] cannot start requested output ({err}); using default {} ({} Hz)",
-                    current_id.as_deref().unwrap_or("default"),
+                engine_log!(Warn,
+                    "cannot start requested output ({err}); using default {} ({} Hz)",
+                    output_label(current_id.as_deref()),
                     fallback_rate
                 );
                 return Ok(fallback_rate);
@@ -887,9 +930,9 @@ fn switch_output(
     }
     *current_stream_id = new_stream_id;
     *current_id = built.device_id.clone();
-    eprintln!(
-        "[audio-engine] output stream ready: {} ({} Hz)",
-        current_id.as_deref().unwrap_or("default"),
+    engine_log!(Info,
+        "output stream ready: {} ({} Hz)",
+        output_label(current_id.as_deref()),
         sample_rate
     );
     shared.set_current_output(current_id.clone());
@@ -918,22 +961,22 @@ fn output_thread_main(
                 Ok(()) => {
                     current_id = built.device_id.clone();
                     current_stream_id = built.stream_id;
-                    eprintln!(
-                        "[audio-engine] output stream ready: {} ({} Hz)",
-                        current_id.as_deref().unwrap_or("default"),
+                    engine_log!(Info,
+                        "output stream ready: {} ({} Hz)",
+                        output_label(current_id.as_deref()),
                         sample_rate
                     );
                     shared.set_current_output(current_id.clone());
                     stream = Some(built.stream);
                 }
                 Err(err) => {
-                    eprintln!("[audio-engine] cannot start output stream ({err}); using silent clock");
+                    engine_log!(Warn, "cannot start output stream ({err}); using silent clock");
                     shared.set_current_output(None);
                 }
             }
         }
         Err(err) => {
-            eprintln!("[audio-engine] no audio output available ({err}); using silent clock");
+            engine_log!(Warn, "no audio output available ({err}); using silent clock");
             shared.set_output_sample_rate(DEFAULT_OUTPUT_RATE);
             shared.set_current_output(None);
         }
@@ -945,6 +988,7 @@ fn output_thread_main(
     let mut null_scratch = vec![0.0f32; 480 * 2];
     let mut last_reconnect = Instant::now() - Duration::from_secs(10);
     loop {
+        shared.log_stream_errors();
         if stream.is_some() {
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(OutputCmd::Select { device_id, reply }) => {
@@ -964,7 +1008,7 @@ fn output_thread_main(
                 Ok(OutputCmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {
                     if shared.has_stream_failed(current_stream_id) {
-                        eprintln!("[audio-engine] output stream error; dropping stream");
+                        engine_log!(Warn, "output stream error; dropping stream");
                         drop(stream.take());
                         current_id = None;
                         current_stream_id = 0;
@@ -1010,9 +1054,9 @@ fn output_thread_main(
                                 current_id = built.device_id.clone();
                                 current_stream_id = built.stream_id;
                                 shared.set_current_output(current_id.clone());
-                                eprintln!(
-                                    "[audio-engine] output stream recovered: {} ({} Hz)",
-                                    current_id.as_deref().unwrap_or("default"),
+                                engine_log!(Info,
+                                    "output stream recovered: {} ({} Hz)",
+                                    output_label(current_id.as_deref()),
                                     sample_rate
                                 );
                                 stream = Some(built.stream);
@@ -1548,6 +1592,130 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         assert!(heard_audio, "expected audible samples");
         assert!(position > 450.0 && position < 700.0, "position was {position}");
+    }
+
+    /// Decodes [url] from [start_ms] to the end; returns the reported duration and stereo samples.
+    fn decode_all(url: &str, protocol: &str, start_ms: u64) -> Result<(u64, Vec<f32>), String> {
+        let shared = Arc::new(Shared::new());
+        shared.main_generation.store(1, Ordering::SeqCst);
+        let (tx, rx) = bounded(8);
+        let decoder = {
+            let (shared, url, protocol) = (Arc::clone(&shared), url.to_string(), protocol.to_string());
+            thread::spawn(move || {
+                run_decoder(&shared, &url, &protocol, start_ms, false, 1, &tx, &CancelToken::new())
+            })
+        };
+        let samples = rx.iter().flat_map(|chunk| chunk.samples).collect();
+        decoder.join().unwrap()?;
+        let duration = shared.mixer.lock().main.duration_ms;
+        Ok((duration, samples))
+    }
+
+    /// Serves [files] by path (with byte ranges) until the test process ends. A file whose content
+    /// type is "redirect" sends the client to the path in its body.
+    fn serve(files: Vec<(&'static str, &'static str, Vec<u8>)>) -> String {
+        use std::io::{BufRead, BufReader};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let lines: Vec<String> = BufReader::new(stream.try_clone().unwrap())
+                    .lines()
+                    .map_while(Result::ok)
+                    .take_while(|line| !line.is_empty())
+                    .collect();
+                let path = lines[0].split(' ').nth(1).unwrap();
+                let range = lines.iter().find_map(|line| {
+                    let line = line.to_ascii_lowercase();
+                    let (first, last) = line.strip_prefix("range: bytes=")?.split_once('-')?;
+                    Some((first.parse::<usize>().ok()?, last.parse::<usize>().ok()))
+                });
+                let (head, body) = match files.iter().find(|(p, _, _)| *p == path) {
+                    None => ("404 Not Found\r\n".to_string(), Vec::new()),
+                    Some((_, "redirect", to)) => {
+                        (format!("302 Found\r\nLocation: {}\r\n", String::from_utf8_lossy(to)), Vec::new())
+                    }
+                    Some((_, mime, data)) => {
+                        let (first, last) = range.unwrap_or((0, None));
+                        let last = last.unwrap_or(data.len() - 1).min(data.len() - 1);
+                        let head = format!(
+                            "206 Partial Content\r\nContent-Type: {mime}\r\nContent-Range: bytes {first}-{last}/{}\r\n",
+                            data.len()
+                        );
+                        (head, data[first..=last].to_vec())
+                    }
+                };
+                let head = format!("HTTP/1.1 {head}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&body));
+            }
+        });
+        base
+    }
+
+    /// The queue says PROGRESSIVE for every track; the proxy then redirects `/stream` to a manifest.
+    #[test]
+    fn plays_and_seeks_a_dash_manifest_behind_a_progressive_url() {
+        let path = std::env::temp_dir().join(format!("spotube-engine-dash-{}.wav", std::process::id()));
+        write_wav(&path, 48_000, 48_000 * 3);
+        let wav = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        // One-second segments (192 000 bytes each) after the 44-byte header.
+        let mpd = r#"<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" mediaPresentationDuration="PT3S"><Period>
+            <AdaptationSet mimeType="audio/wav"><Representation id="1" bandwidth="1"><BaseURL>a.wav</BaseURL>
+            <SegmentList duration="1"><Initialization range="0-43"/><SegmentURL mediaRange="44-192043"/>
+            <SegmentURL mediaRange="192044-384043"/><SegmentURL mediaRange="384044-576043"/></SegmentList>
+            </Representation></AdaptationSet></Period></MPD>"#;
+        let base = serve(vec![
+            ("/stream/1", "redirect", b"/media/manifest".to_vec()),
+            ("/media/manifest", "application/dash+xml", mpd.as_bytes().to_vec()),
+            ("/media/a.wav", "audio/wav", wav),
+        ]);
+        let url = format!("{base}/stream/1");
+
+        let (duration, whole) = decode_all(&url, "PROGRESSIVE", 0).unwrap();
+        assert_eq!(duration, 3000);
+        assert_eq!(whole.len(), 48_000 * 3 * 2);
+        // A seek into the middle of the second segment continues exactly where it should.
+        let (_, tail) = decode_all(&url, "PROGRESSIVE", 1500).unwrap();
+        assert_eq!(tail[..], whole[48_000 * 3..]);
+    }
+
+    /// `MANIFEST_URLS="http://a/x.mpd http://b/y.m3u8" MANIFEST_SECONDS=30 cargo test real_manifests -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs MANIFEST_URLS"]
+    fn plays_real_manifests() {
+        let urls = std::env::var("MANIFEST_URLS").expect("MANIFEST_URLS");
+        let seconds: f64 = std::env::var("MANIFEST_SECONDS").expect("MANIFEST_SECONDS").parse().unwrap();
+        let cases = urls.split_whitespace().flat_map(|url| {
+            [0.0, 0.31, 0.5, 0.95].map(|part| (url.to_string(), (seconds * part * 1000.0) as u64))
+        });
+        let runs: Vec<_> = cases
+            .map(|(url, start)| {
+                thread::spawn(move || {
+                    let summary = decode_all(&url, "PROGRESSIVE", start).map(|(duration, samples)| {
+                        let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+                        (duration, samples.len() as f64 / 2.0 / 48_000.0, peak)
+                    });
+                    let expected = seconds - start as f64 / 1000.0;
+                    let ok = summary.as_ref().is_ok_and(|(duration, decoded, peak)| {
+                        (*duration as f64 / 1000.0 - seconds).abs() < 0.2
+                            && (decoded - expected).abs() < 0.2
+                            && *peak > 0.01
+                    });
+                    (ok, format!("{url} from {start} ms: {summary:?}"))
+                })
+            })
+            .collect();
+        let mut failures = Vec::new();
+        for run in runs {
+            let (ok, line) = run.join().unwrap();
+            println!("{} {line}", if ok { "ok  " } else { "FAIL" });
+            if !ok {
+                failures.push(line);
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
     }
 
     #[test]

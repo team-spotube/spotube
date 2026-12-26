@@ -64,12 +64,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.spotube.PlatformType
 import org.spotube.spotube.getPlatform
 import org.spotube.spotube.core.discovery.rememberLocalNetworkPermissionRequester
+import org.spotube.spotube.core.remote.RemoteControlService
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.modules.blacklist.BlacklistContent
 import org.spotube.spotube.modules.plugin.PluginScreenContent
 import org.spotube.spotube.modules.settings.sections.appearanceSection
 import org.spotube.spotube.modules.settings.sections.cacheSection
 import org.spotube.spotube.modules.settings.sections.desktopSection
+import org.spotube.spotube.modules.settings.sections.developersSection
 import org.spotube.spotube.modules.settings.sections.downloadsSection
 import org.spotube.spotube.modules.settings.sections.languageRegionSection
 import org.spotube.spotube.modules.settings.sections.playbackSection
@@ -90,6 +92,8 @@ import org.spotube.spotube.resources.iconsax.IconsaxInformation
 import org.spotube.spotube.resources.iconsax.IconsaxLanguageSquare
 import org.spotube.spotube.resources.iconsax.IconsaxMusicPlay
 import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.Terminal
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -102,6 +106,7 @@ import spotube.composeapp.generated.resources.settings_section_about
 import spotube.composeapp.generated.resources.settings_section_appearance
 import spotube.composeapp.generated.resources.settings_section_caching
 import spotube.composeapp.generated.resources.settings_section_desktop
+import spotube.composeapp.generated.resources.settings_section_developers
 import spotube.composeapp.generated.resources.settings_section_downloads
 import spotube.composeapp.generated.resources.settings_section_jam
 import spotube.composeapp.generated.resources.settings_section_language_region
@@ -130,6 +135,7 @@ internal enum class SettingsTab(
     Downloads(Res.string.settings_section_downloads, Iconsax.IconsaxDirectboxReceive),
     Desktop(Res.string.settings_section_desktop, Iconsax.IconsaxImportArrow2),
     Support(Res.string.settings_section_support, Iconsax.IconsaxHeart2),
+    Developers(Res.string.settings_section_developers, FeatherIcons.Terminal),
     About(Res.string.settings_section_about, Iconsax.IconsaxInformation),
 }
 
@@ -160,7 +166,9 @@ private fun SettingsPane(
     onClose: () -> Unit) {
     val navigatorCommands: NavigationCommands = koinInject()
     val settingsState by settingsViewModel.settingsState.collectAsStateWithLifecycle()
-    val requestLocalNetworkPermission = rememberLocalNetworkPermissionRequester()
+    val remoteControlService: RemoteControlService = koinInject()
+    val requestLocalNetworkPermission =
+        rememberLocalNetworkPermissionRequester(onAnswered = remoteControlService::retryAdvertising)
     val contentPadding = remember { PaddingValues(top = 16.dp, bottom = 24.dp) }
 
     val platformType = remember { getPlatform().type }
@@ -335,6 +343,9 @@ private fun SettingsTabContent(
                                     settings = settings,
                                     settingsViewModel = settingsViewModel,
                                     includeHeader = false)
+
+                            SettingsTab.Developers ->
+                                developersSection(navigatorCommands, includeHeader = false)
 
                             SettingsTab.About ->
                                 updatesSection(settings, settingsViewModel, includeHeader = false)

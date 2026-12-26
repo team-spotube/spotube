@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -88,6 +92,30 @@ import spotube.composeapp.generated.resources.cookie_regular
 import spotube.composeapp.generated.resources.settings_screen_title
 import spotube.composeapp.generated.resources.support_button_label
 import spotube.composeapp.generated.resources.shell_sidebar_toggle_content_description
+
+/**
+ * The scrolling part of the sidebar. Millennium draws its scrollbar even when there is nothing to
+ * scroll, so it is only asked for when [content] is taller than the room it has.
+ */
+@Composable
+internal fun ColumnScope.SidebarMenuArea(content: @Composable ColumnScope.() -> Unit) {
+    var availableHeight by remember { mutableIntStateOf(0) }
+    var contentHeight by remember { mutableIntStateOf(0) }
+    val padding = MillenniumTheme.sidebarTheme.content.resolve(MillenniumControlState.Default).contentPadding
+    val paddingHeight = with(LocalDensity.current) {
+        padding.calculateTopPadding().roundToPx() + padding.calculateBottomPadding().roundToPx()
+    }
+    val overflows = availableHeight > 0 && contentHeight + paddingHeight > availableHeight
+    MillenniumSidebarContent(
+        modifier = Modifier.onSizeChanged { availableHeight = it.height },
+        contentPadding = padding,
+        contentSpacing = 0.dp,
+        // null: the theme may still turn it off.
+        showScrollbar = if (overflows) null else false
+    ) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { contentHeight = it.height }, content = content)
+    }
+}
 
 @Composable
 fun AppSidebar(
@@ -138,9 +166,7 @@ fun AppSidebar(
                 }
             }
         }
-        MillenniumSidebarContent(
-            contentSpacing = 0.dp
-        ) {
+        SidebarMenuArea {
             sidebarTabs.forEach { entry ->
                 when (entry) {
                     is NavigationItem.Group<*> -> {

@@ -14,7 +14,6 @@ finish-args:
   - --filesystem=xdg-download
   - --filesystem=xdg-music:ro
   - --talk-name=org.kde.StatusNotifierWatcher
-  - --own-name=org.kde.StatusNotifierItem-2-1
   - --filesystem=xdg-run/discord-ipc-0
   - --filesystem=xdg-run/app/com.discordapp.Discord:create
   - --filesystem=xdg-run/app/dev.vencord.Vesktop:create
@@ -31,8 +30,8 @@ modules:
   - name: spotube
     buildsystem: simple
     build-commands:
+      - install -d ${FLATPAK_DEST}/lib ${FLATPAK_DEST}/bin ${FLATPAK_DEST}/share
       - cp -a app ${FLATPAK_DEST}/lib/spotube
-      - install -d ${FLATPAK_DEST}/bin
       - ln -s ../lib/spotube/spotube ${FLATPAK_DEST}/bin/spotube
       - cp -a share/. ${FLATPAK_DEST}/share/
     sources:

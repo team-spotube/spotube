@@ -98,6 +98,31 @@ class PlaybackRecoveryTest {
     }
 
     @Test
+    fun errorOfTrackThatWasNeverPlayedOrIsPausedDoesNotStartIt() = runTest {
+        for (state in listOf(PlayerState.IDLE, PlayerState.PAUSED)) {
+            val player = FakeRecoveryAudioPlayer()
+            val track = mediaItem(title = "Restored", url = "http://127.0.0.1:8080/stream/track-1")
+            player.setPlaylist(listOf(track))
+            player.setCurrentItem(track)
+            player.setPlayerState(state)
+            val service = PlaybackRecoveryService(
+                audioPlayer = player,
+                networkMonitor = FakeNetworkMonitor(NetworkStatus.Online),
+                invalidateStreamUrl = {},
+                scope = backgroundScope,
+            )
+            runCurrent()
+
+            player.emitError(RuntimeException("Connection refused"))
+            advanceTimeBy(60.seconds)
+            runCurrent()
+
+            assertTrue(player.jumpToCalls.isEmpty(), "started while $state")
+            assertEquals(PlaybackRecoveryState.Idle, service.state.value)
+        }
+    }
+
+    @Test
     fun transientErrorWhileOnlineRetriesWithBackoffAndSucceedsOnSecondAttempt() = runTest {
         val player = FakeRecoveryAudioPlayer()
         val network = FakeNetworkMonitor(NetworkStatus.Online)

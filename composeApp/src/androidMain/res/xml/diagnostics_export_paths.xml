@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The folder is ExportFolder.NAME in the cache directory. Never widen this: it is all other apps can be given. -->
+<paths>
+    <cache-path
+        name="diagnostics"
+        path="diagnostics_export/" />
+</paths>

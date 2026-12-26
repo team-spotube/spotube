@@ -17,7 +17,6 @@
 
 package org.spotube.spotube.modules.update
 
-import org.spotube.millennium.composables.MillenniumAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,15 +24,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import org.spotube.spotube.core.ui.theming.AppTheme
-import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.mikepenz.markdown.m3.Markdown
+import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
+import org.spotube.millennium.composables.MillenniumAlertDialog
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.spotube.core.ui.component.AppMarkdown
+import org.spotube.spotube.core.ui.theming.AppTheme
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.plugin_update_dialog_current_version
 import spotube.composeapp.generated.resources.plugin_update_dialog_no_notes
@@ -52,7 +52,8 @@ fun PluginUpdateDialog(
     update: AvailablePluginUpdate,
     onDismiss: () -> Unit,
     onIgnore: () -> Unit,
-    onUpdate: () -> Unit) {
+    onUpdate: () -> Unit,
+) {
     MillenniumAlertDialog(
         visible = true,
         onDismissRequest = onDismiss,
@@ -62,7 +63,9 @@ fun PluginUpdateDialog(
                 stringResource(
                     Res.string.plugin_update_dialog_title,
                     update.pluginName,
-                    update.info.latestVersion))
+                    update.info.latestVersion,
+                ),
+            )
         },
         description = {
             Text(stringResource(Res.string.plugin_update_dialog_current_version, update.currentVersion))
@@ -70,15 +73,17 @@ fun PluginUpdateDialog(
         content = {
             if (update.info.releaseNotes.isNotBlank()) {
                 SelectionContainer {
-                    Markdown(content = update.info.releaseNotes)
+                    AppMarkdown(content = update.info.releaseNotes)
                 }
             } else {
                 Text(stringResource(Res.string.plugin_update_dialog_no_notes))
             }
-        }) {
+        },
+    ) {
         MillenniumButton(
             onClick = onIgnore,
-            style = MillenniumButtonStyle.Secondary) {
+            style = MillenniumButtonStyle.Secondary,
+        ) {
             Text(stringResource(Res.string.update_action_ignore))
         }
         MillenniumButton(onClick = onUpdate) {

@@ -62,6 +62,9 @@ vanniktechMavenPublish = "0.37.0"
 uniffi = "0.3.7"
 mokkery = "3.6.0"
 jmustache = "1.16"
+spotless = "8.12.0"
+ktlint = "1.8.0"
+detekt = "2.0.0-alpha.7"
 
 [libraries]
 # buildSrc: renders the package manager manifests in packaging/
@@ -101,7 +104,6 @@ ktor-server-websockets = { module = "io.ktor:ktor-server-websockets", version.re
 ktor-client-websockets = { module = "io.ktor:ktor-client-websockets", version.ref = "ktor" }
 millennium = { module = "org.spotube.millennium:millennium", version.ref = "millennium" }
 multiplatform-markdown-renderer = { module = "com.mikepenz:multiplatform-markdown-renderer", version.ref = "multiplatformMarkdownRenderer" }
-multiplatform-markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "multiplatformMarkdownRenderer" }
 murmurhash = { module = "com.goncalossilva:murmurhash", version.ref = "murmurhash" }
 newpipe-extractor-kmp = { module = "io.github.yushosei:newpipe-extractor-kmp", version.ref = "newpipeExtractorKmp" }
 newpipeextractor = { module = "com.github.teamnewpipe:NewPipeExtractor", version.ref = "newpipeextractor" }
@@ -144,6 +146,8 @@ cryptography-provider-optimal = { module = "dev.whyoleg.cryptography:cryptograph
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-exoplayer-dash = { module = "androidx.media3:media3-exoplayer-dash", version.ref = "media3" }
+media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 
 [plugins]
@@ -163,3 +167,5 @@ cargo = { id = "dev.gobley.cargo", version.ref = "uniffi" }
 mokkery = { id = "dev.mokkery", version.ref = "mokkery" }
 vanniktechMavenPublish = { id = "com.vanniktech.maven.publish", version.ref = "vanniktechMavenPublish" }
 neucleusFramework = { id = "dev.nucleusframework", version.ref = "nucleusNucleusApplication" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }

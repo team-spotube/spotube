@@ -19,6 +19,7 @@
 
 package org.spotube.spotube.core.audioplayer.recovery
 
+import org.spotube.spotube.core.server.proxiedTrackId
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -43,6 +44,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.MediaItem
 import org.spotube.spotube.core.audioplayer.PlayerState
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.network.connectivity.NetworkMonitor
 import org.spotube.spotube.core.network.connectivity.NetworkStatus
 import kotlin.time.Duration
@@ -78,7 +80,8 @@ class PlaybackRecoveryService(
     private var lastActiveItem: MediaItem? = null
     private var lastActiveIndex: Int = -1
     private var lastGoodPosition: Duration = Duration.ZERO
-    private var userPausedOrStopped: Boolean = false
+    /** True until something plays: a queue restored at launch must not be started by recovery. */
+    private var userPausedOrStopped: Boolean = true
     private var pendingRecovery: PendingRecovery? = null
     private var recoveryJob: Job? = null
     private var failedWatcherJob: Job? = null
@@ -409,7 +412,7 @@ class PlaybackRecoveryService(
 
         return PendingRecovery(
             mediaItem = item,
-            trackId = extractTrackId(item.url),
+            trackId = proxiedTrackId(item.url),
             playlistIndex = index,
             resumePosition = resumePos,
         )
@@ -431,6 +434,7 @@ class PlaybackRecoveryService(
     }
 
     private fun enterFailedState(pending: PendingRecovery, lastError: Throwable?) {
+        Breadcrumbs.playback("Gave up on track", "track" to pending.trackId, "error" to lastError?.let { it::class.simpleName })
         _state.value = PlaybackRecoveryState.Failed(
             trackTitle = pending.mediaItem.title,
             message = lastError?.message,
@@ -844,17 +848,5 @@ class PlaybackRecoveryService(
 
         internal fun isNetworkBackedUrl(url: String): Boolean =
             url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
-
-        internal fun extractTrackId(url: String): String? {
-            val clean = url.substringBefore('?').substringBefore('#')
-            for (prefix in listOf("/stream/", "/manifest/")) {
-                val idx = clean.indexOf(prefix)
-                if (idx >= 0) {
-                    val segment = clean.substring(idx + prefix.length).substringBefore('/')
-                    if (segment.isNotBlank()) return segment
-                }
-            }
-            return null
-        }
     }
 }

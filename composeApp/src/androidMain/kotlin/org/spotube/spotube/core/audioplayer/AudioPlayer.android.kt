@@ -50,6 +50,7 @@ import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 import org.spotube.spotube.core.audioplayer.crossfade.crossfadeInGain
 import org.spotube.spotube.core.audioplayer.crossfade.crossfadeOutGain
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.media.PlaybackService
 import kotlinx.coroutines.CoroutineScope
@@ -248,6 +249,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderersFactory)
+        .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(appContext))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -398,6 +400,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     private fun syncPlayWhenReady(playWhenReady: Boolean) {
         val state = when {
+            // Also while it loads or after it failed: "buffering" means the user is waiting for
+            // sound, and playback recovery starts a track that fails in that state.
+            !playWhenReady && exoPlayer.mediaItemCount > 0 -> PlayerState.PAUSED
             exoPlayer.playbackState == Player.STATE_IDLE -> PlayerState.IDLE
             exoPlayer.playbackState == Player.STATE_BUFFERING -> PlayerState.BUFFERING
             playWhenReady -> PlayerState.PLAYING
@@ -652,12 +657,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     }
 
     actual override suspend fun skipToNext() {
+        Breadcrumbs.playback("Skip to next")
         withContext(Dispatchers.Main) {
             exoPlayer.seekToNextMediaItem()
         }
     }
 
     actual override suspend fun skipToPrevious() {
+        Breadcrumbs.playback("Skip to previous")
         withContext(Dispatchers.Main) {
             exoPlayer.seekToPreviousMediaItem()
         }
@@ -911,6 +918,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     .setAudioProcessors(arrayOf(equalizer))
                     .build()
             })
+            .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(appContext))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)

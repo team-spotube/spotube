@@ -24,6 +24,7 @@ import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.spotube.millennium.composables.MillenniumAlertDialog
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
@@ -43,6 +44,8 @@ import org.spotube.spotube.modules.library.playlist.PlaylistFormUiState
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistExportDialog
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
+import org.spotube.spotube.modules.diagnostics.report.IssueReportController
+import org.spotube.spotube.modules.shell.show
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
 import org.spotube.spotube.resources.iconsax.IconsaxMusic
@@ -71,6 +74,7 @@ fun LocalPlaylistScreen(
             val playlist = current.playlist
             val showExportDialog by viewModel.showExportDialog.collectAsStateWithLifecycle()
             val snackbarHostState = LocalAppSnackbarHostState.current
+            val issueReports: IssueReportController = koinInject()
             val fileSaver = rememberFileSaverLauncher(
                 dialogSettings = FileKitDialogSettings.createDefault(),
                 onResult = viewModel::onExportFileSelected
@@ -85,7 +89,7 @@ fun LocalPlaylistScreen(
             }
             LaunchedEffect(viewModel, snackbarHostState) {
                 viewModel.toastMessages.collect { message ->
-                    snackbarHostState?.showSnackbar(message)
+                    snackbarHostState?.show(message, issueReports)
                 }
             }
             LocalCollectionScreen(
