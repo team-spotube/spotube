@@ -412,12 +412,7 @@ class RemotePlaybackController(
                 val entry = QueueEntry.StreamingTrack(track = request.track, url = "")
                 when (request.action) {
                     PlaybackDestinationAction.Play -> {
-                        audioPlayerQueue.load(
-                            entries = listOf(entry),
-                            autoPlay = true,
-                            startPosition = 0,
-                            collectionEntry = null,
-                        )
+                        audioPlayerQueue.load(entries = listOf(entry), autoPlay = true, startPosition = 0, collectionEntry = null)
                     }
 
                     PlaybackDestinationAction.AddToQueue -> {
@@ -436,28 +431,32 @@ class RemotePlaybackController(
             }
 
             is PlaybackDestinationRequest.Tracks -> {
-                val entries =
-                    request.tracks
-                        .filter { track -> !isTrackBlacklisted(track) }
-                        .map { track -> QueueEntry.StreamingTrack(track = track, url = "") }
-                when (request.action) {
-                    PlaybackDestinationAction.Play -> {
-                        audioPlayerQueue.load(
-                            entries = entries,
-                            autoPlay = true,
-                            startPosition = 0,
-                            collectionEntry = null,
-                        )
-                    }
+                executeTracksLocallyNow(request)
+            }
+        }
+    }
 
-                    PlaybackDestinationAction.AddToQueue -> {
-                        audioPlayerQueue.addAllToQueue(entries)
-                    }
+    private suspend fun executeTracksLocallyNow(request: PlaybackDestinationRequest.Tracks) {
+        val entries =
+            request.tracks
+                .filter { track -> !isTrackBlacklisted(track) }
+                .map { track -> QueueEntry.StreamingTrack(track = track, url = "") }
+        when (request.action) {
+            PlaybackDestinationAction.Play -> {
+                audioPlayerQueue.load(
+                    entries = entries,
+                    autoPlay = true,
+                    startPosition = 0,
+                    collectionEntry = null,
+                )
+            }
 
-                    PlaybackDestinationAction.PlayNext -> {
-                        audioPlayerQueue.addAllAfterCurrent(entries)
-                    }
-                }
+            PlaybackDestinationAction.AddToQueue -> {
+                audioPlayerQueue.addAllToQueue(entries)
+            }
+
+            PlaybackDestinationAction.PlayNext -> {
+                audioPlayerQueue.addAllAfterCurrent(entries)
             }
         }
     }

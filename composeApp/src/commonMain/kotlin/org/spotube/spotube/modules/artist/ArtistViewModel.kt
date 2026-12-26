@@ -111,7 +111,7 @@ class ArtistViewModel(
     private val _blacklistedArtistIds = MutableStateFlow<Set<String>>(emptySet())
     val blacklistedArtistIds: StateFlow<Set<String>> = _blacklistedArtistIds.asStateFlow()
 
-    private val _tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
+    private val tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
     private val _showAddToPlaylistPicker = MutableStateFlow(false)
     val showAddToPlaylistPicker: StateFlow<Boolean> = _showAddToPlaylistPicker.asStateFlow()
 
@@ -388,7 +388,7 @@ class ArtistViewModel(
                 }
 
                 is TrackOptionsAction.AddToPlaylist -> {
-                    _tracksToAddToPlaylist.value = listOf(track)
+                    tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
 
@@ -402,7 +402,7 @@ class ArtistViewModel(
             runCatching {
                 libraryRepository.addTracksToPlaylist(
                     playlistId,
-                    _tracksToAddToPlaylist.value.map { it.id },
+                    tracksToAddToPlaylist.value.map { it.id },
                 )
             }.onFailure { e ->
                 logger.e(e) { "Failed to add tracks to playlist" }
@@ -413,7 +413,7 @@ class ArtistViewModel(
     }
 
     fun showAddToPlaylistPicker(tracks: List<MetadataTrack>) {
-        _tracksToAddToPlaylist.value = tracks
+        tracksToAddToPlaylist.value = tracks
         _showAddToPlaylistPicker.value = true
     }
 

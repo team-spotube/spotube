@@ -143,8 +143,8 @@ class PlaylistViewModel(
 
     private var pendingExportContent: String? = null
 
-    private val _state = MutableStateFlow<PlaylistScreenState>(PlaylistScreenState.Loading)
-    val uiState: StateFlow<PlaylistScreenState> = _state.asStateFlow()
+    private val _uiState = MutableStateFlow<PlaylistScreenState>(PlaylistScreenState.Loading)
+    val uiState: StateFlow<PlaylistScreenState> = _uiState.asStateFlow()
 
     /** Loading flags for this screen's play / shuffle / add-to-queue buttons. */
     val playbackUiState: StateFlow<CollectionPlaybackUiState> =
@@ -163,7 +163,7 @@ class PlaylistViewModel(
     private val _blacklistedArtistIds = MutableStateFlow<Set<String>>(emptySet())
     val blacklistedArtistIds: StateFlow<Set<String>> = _blacklistedArtistIds.asStateFlow()
 
-    private val _tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
+    private val tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
     private val _showAddToPlaylistPicker = MutableStateFlow(false)
     val showAddToPlaylistPicker: StateFlow<Boolean> = _showAddToPlaylistPicker.asStateFlow()
 
@@ -217,12 +217,12 @@ class PlaylistViewModel(
 
     private suspend fun loadInitialData() =
         runCatching {
-            _state.value = PlaylistScreenState.Loading
+            _uiState.value = PlaylistScreenState.Loading
             val playlistInfo = repository.getPlaylistInfo(playlistId)
             val tracksResult = repository.getPlaylistTracks(playlistId)
 
             tracksResult?.items?.let { savedTracksRepository.isSavedTracks(it.map { item -> item.id }) }
-            _state.value =
+            _uiState.value =
                 PlaylistScreenState.Data.Loaded(
                     playlist = playlistInfo?.first,
                     isSaved = playlistInfo?.second ?: false,
@@ -231,18 +231,18 @@ class PlaylistViewModel(
                 )
         }.onFailure { e ->
             logger.e(e) { "Failed to load playlist" }
-            _state.value = PlaylistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+            _uiState.value = PlaylistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
         }
 
     suspend fun loadMoreTracks() =
         runCatching {
-            val currentState = _state.value
+            val currentState = _uiState.value
             if (currentState is PlaylistScreenState.Data.Loaded && currentState.nextPagination != null) {
-                _state.value = currentState.toLoadingMore()
+                _uiState.value = currentState.toLoadingMore()
                 val result = repository.getPlaylistTracks(playlistId, currentState.nextPagination)
 
                 result?.items?.let { savedTracksRepository.isSavedTracks(it.map { item -> item.id }) }
-                _state.value =
+                _uiState.value =
                     PlaylistScreenState.Data.Loaded(
                         playlist = currentState.playlist,
                         isSaved = currentState.isSaved,
@@ -253,7 +253,7 @@ class PlaylistViewModel(
             }
         }.onFailure { e ->
             logger.e(e) { "Failed to load more tracks" }
-            _state.value = PlaylistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+            _uiState.value = PlaylistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
         }
 
     fun loadNextTracksPage() {
@@ -263,7 +263,7 @@ class PlaylistViewModel(
     }
 
     fun toggleSavedPlaylist() {
-        if ((_state.value as? PlaylistScreenState.Data)?.isSaving == true) return
+        if ((_uiState.value as? PlaylistScreenState.Data)?.isSaving == true) return
         setSaving(true)
         viewModelScope.launch {
             runCatching {
@@ -281,7 +281,7 @@ class PlaylistViewModel(
     }
 
     private fun setSaving(isSaving: Boolean) {
-        _state.update { state ->
+        _uiState.update { state ->
             when (state) {
                 is PlaylistScreenState.Data.Loaded -> state.copy(isSaving = isSaving)
                 is PlaylistScreenState.Data.LoadingMore -> state.copy(isSaving = isSaving)
@@ -291,27 +291,27 @@ class PlaylistViewModel(
     }
 
     fun playPlaylist() {
-        val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
+        val title = (_uiState.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
         remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Playlist, playlistId, title)
     }
 
     fun shufflePlayPlaylist() {
-        val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
+        val title = (_uiState.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
         remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Playlist, playlistId, title, shuffle = true)
     }
 
     fun addPlaylistToQueue() {
-        val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
+        val title = (_uiState.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
         remotePlaybackController.requestCollectionAddToQueue(RemoteCollectionType.Playlist, playlistId, title)
     }
 
     fun playPlaylistNext() {
-        val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
+        val title = (_uiState.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
         remotePlaybackController.requestCollectionPlayNext(RemoteCollectionType.Playlist, playlistId, title)
     }
 
     fun playPlaylistFromTrack(track: MetadataTrack) {
-        val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
+        val title = (_uiState.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
         remotePlaybackController.requestCollectionPlay(
             type = RemoteCollectionType.Playlist,
             id = playlistId,
@@ -416,7 +416,7 @@ class PlaylistViewModel(
                 }
 
                 is TrackOptionsAction.AddToPlaylist -> {
-                    _tracksToAddToPlaylist.value = listOf(track)
+                    tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
 
@@ -428,7 +428,7 @@ class PlaylistViewModel(
     }
 
     fun removeTrackFromPlaylist(trackId: String) {
-        val data = _state.value as? PlaylistScreenState.Data ?: return
+        val data = _uiState.value as? PlaylistScreenState.Data ?: return
         val ownerId = data.playlist?.owner?.id
         val userId = _currentUserId.value
         if (userId == null || ownerId != userId) return
@@ -437,7 +437,7 @@ class PlaylistViewModel(
                 libraryRepository.removeTracksFromPlaylist(playlistId, listOf(trackId))
             }.onSuccess {
                 repository.invalidateCaches()
-                _state.update { state ->
+                _uiState.update { state ->
                     when (state) {
                         is PlaylistScreenState.Data.Loaded -> {
                             val remaining = state.tracks.filterNot { it.id == trackId }
@@ -488,7 +488,7 @@ class PlaylistViewModel(
             runCatching {
                 libraryRepository.addTracksToPlaylist(
                     playlistId,
-                    _tracksToAddToPlaylist.value.map { it.id },
+                    tracksToAddToPlaylist.value.map { it.id },
                 )
             }.onFailure { e ->
                 logger.e(e) { "Failed to add tracks to playlist" }
@@ -499,7 +499,7 @@ class PlaylistViewModel(
     }
 
     fun showAddToPlaylistPicker(tracks: List<MetadataTrack>) {
-        _tracksToAddToPlaylist.value = tracks
+        tracksToAddToPlaylist.value = tracks
         _showAddToPlaylistPicker.value = true
     }
 
@@ -517,7 +517,7 @@ class PlaylistViewModel(
     }
 
     fun requestExport(format: PlaylistTransferFormat) {
-        val data = _state.value as? PlaylistScreenState.Data ?: return
+        val data = _uiState.value as? PlaylistScreenState.Data ?: return
         if (_isExporting.value) return
         _isExporting.value = true
         viewModelScope.launch {
@@ -575,7 +575,7 @@ class PlaylistViewModel(
     }
 
     fun downloadTracks(tracks: List<MetadataTrack>) {
-        val data = _state.value as? PlaylistScreenState.Data
+        val data = _uiState.value as? PlaylistScreenState.Data
         if (data != null && tracks.size == data.tracks.size && data.nextPagination != null) {
             viewModelScope.launch {
                 val all =
@@ -606,12 +606,12 @@ class PlaylistViewModel(
     }
 
     fun addTracksToQueue(tracks: List<MetadataTrack>) {
-        val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
+        val title = (_uiState.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
         remotePlaybackController.requestTracksAddToQueue(tracks, title)
     }
 
     fun playTracksNext(tracks: List<MetadataTrack>) {
-        val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
+        val title = (_uiState.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
         remotePlaybackController.requestTracksPlayNext(tracks, title)
     }
 
