@@ -18,14 +18,8 @@
 package org.spotube.spotube.modules.saved_tracks
 
 import co.touchlab.kermit.Logger
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.flow.update
-import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
-import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
-import org.spotube.spotube.modules.plugin.PluginManager
 import io.github.reactivecircus.cache4k.Cache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,11 +30,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.modules.plugin.PluginManager
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SavedTracksRepository(
-    val pluginManager: PluginManager
+    val pluginManager: PluginManager,
 ) {
     val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -52,11 +52,14 @@ class SavedTracksRepository(
     private val totalCountCache = Cache.Builder<String, Int>().build()
     private val savedTrackIds = MutableStateFlow<Set<String>>(emptySet())
 
-    val savedTracksIdsFlow : StateFlow<Set<String>> = savedTrackIds.asStateFlow()
+    val savedTracksIdsFlow: StateFlow<Set<String>> = savedTrackIds.asStateFlow()
     private val _pendingSavedTrackIds = MutableStateFlow<Set<String>>(emptySet())
     val pendingSavedTrackIds = _pendingSavedTrackIds.asStateFlow()
 
-    fun toggleSavedTrack(id: String, isSaved: Boolean) {
+    fun toggleSavedTrack(
+        id: String,
+        isSaved: Boolean,
+    ) {
         if (id in _pendingSavedTrackIds.getAndUpdate { it + id }) return
         scope.launch {
             try {
@@ -107,43 +110,47 @@ class SavedTracksRepository(
         authPlugin?.let { plugin ->
             val strategy = paginationStrategy ?: PaginationStrategy.Offset(0, 50)
             savedTracksCache.get(strategy) {
-                val tracks = pluginManager.withScope {
-                    plugin.use {
-                        val tracks = metadataTrackAPI.savedTracks(paginationStrategy)
-                        tracks
+                val tracks =
+                    pluginManager.withScope {
+                        plugin.use {
+                            val tracks = metadataTrackAPI.savedTracks(paginationStrategy)
+                            tracks
+                        }
                     }
-                }
                 // A page can come back short (tracks the service cannot return are dropped),
                 // so advance by the requested limit and stop only at the total.
-                val resolved = if (
-                    tracks.nextPagination == null &&
-                    strategy is PaginationStrategy.Offset &&
-                    strategy.offset + strategy.limit < tracks.totalCount
-                ) {
-                    tracks.copy(
-                        nextPagination = PaginationStrategy.Offset(
-                            offset = strategy.offset + strategy.limit,
-                            limit = strategy.limit
+                val resolved =
+                    if (
+                        tracks.nextPagination == null &&
+                        strategy is PaginationStrategy.Offset &&
+                        strategy.offset + strategy.limit < tracks.totalCount
+                    ) {
+                        tracks.copy(
+                            nextPagination =
+                                PaginationStrategy.Offset(
+                                    offset = strategy.offset + strategy.limit,
+                                    limit = strategy.limit,
+                                ),
                         )
-                    )
-                } else {
-                    tracks
-                }
+                    } else {
+                        tracks
+                    }
                 savedTrackIds.value += resolved.items.map { it.id }.toSet()
                 resolved
             }
         }
 
-    suspend fun getSavedTracksCount(): Int? = plugin?.let { plugin ->
-        totalCountCache.get("count") {
-            pluginManager.withScope {
-                plugin.use {
-                    val result = metadataTrackAPI.savedTracks(PaginationStrategy.Offset(0, 1))
-                    result.totalCount
+    suspend fun getSavedTracksCount(): Int? =
+        plugin?.let { plugin ->
+            totalCountCache.get("count") {
+                pluginManager.withScope {
+                    plugin.use {
+                        val result = metadataTrackAPI.savedTracks(PaginationStrategy.Offset(0, 1))
+                        result.totalCount
+                    }
                 }
             }
         }
-    }
 
     suspend fun saveTracks(ids: List<String>) {
         authPlugin?.let { plugin ->
@@ -177,22 +184,25 @@ class SavedTracksRepository(
         // Filter out ids that are already known to be saved
         val unknownIds = ids.filterNot { savedTrackIds.value.contains(it) }
 
-        if(unknownIds.isEmpty()) {
+        if (unknownIds.isEmpty()) {
             return ids.map { true }
         }
 
-        val unknownStates = plugin?.let { plugin ->
-            val savedStates = pluginManager.withScope {
-                plugin.use {
-                    metadataTrackAPI.isSavedTracks(unknownIds)
-                }
-            }
-            val savedIds =
-                unknownIds.filterIndexed { index, string -> savedStates.getOrNull(index) == true }
-                    .toSet()
-            savedTrackIds.value += savedIds
-            savedStates
-        } ?: unknownIds.map { false }
+        val unknownStates =
+            plugin?.let { plugin ->
+                val savedStates =
+                    pluginManager.withScope {
+                        plugin.use {
+                            metadataTrackAPI.isSavedTracks(unknownIds)
+                        }
+                    }
+                val savedIds =
+                    unknownIds
+                        .filterIndexed { index, string -> savedStates.getOrNull(index) == true }
+                        .toSet()
+                savedTrackIds.value += savedIds
+                savedStates
+            } ?: unknownIds.map { false }
 
         // Combine known saved states with unknown states
         return ids.map { id ->
