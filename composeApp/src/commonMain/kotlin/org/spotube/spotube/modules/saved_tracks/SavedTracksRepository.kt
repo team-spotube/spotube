@@ -113,16 +113,18 @@ class SavedTracksRepository(
                         tracks
                     }
                 }
+                // A page can come back short (tracks the service cannot return are dropped),
+                // so advance by the requested limit and stop only at the total.
                 val resolved = if (
                     tracks.nextPagination == null &&
-                    paginationStrategy is PaginationStrategy.Offset &&
-                    tracks.items.size >= paginationStrategy.limit &&
-                    paginationStrategy.offset + tracks.items.size < tracks.totalCount
+                    strategy is PaginationStrategy.Offset &&
+                    tracks.items.isNotEmpty() &&
+                    strategy.offset + strategy.limit < tracks.totalCount
                 ) {
                     tracks.copy(
                         nextPagination = PaginationStrategy.Offset(
-                            offset = paginationStrategy.offset + tracks.items.size,
-                            limit = paginationStrategy.limit
+                            offset = strategy.offset + strategy.limit,
+                            limit = strategy.limit
                         )
                     )
                 } else {
