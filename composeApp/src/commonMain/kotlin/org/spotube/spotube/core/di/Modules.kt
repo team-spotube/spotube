@@ -124,7 +124,9 @@ import org.spotube.spotube.modules.settings.SettingsViewModel
 import org.spotube.spotube.modules.settings.ThemeStoreViewModel
 import org.spotube.spotube.modules.settings.JamSettingsViewModel
 import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
+import org.spotube.spotube.core.library.PinnedCollectionsRepository
 import org.spotube.spotube.modules.shell.AppShellViewModel
+import org.spotube.spotube.modules.shell.desktop.DesktopShellState
 import org.spotube.spotube.modules.shell.PlayerOptionsViewModel
 import org.spotube.spotube.modules.shell.output.AudioOutputViewModel
 import org.spotube.spotube.modules.equalizer.EqualizerViewModel
@@ -158,6 +160,7 @@ val sharedModules = module {
 
     // Shell
     viewModelOf(::AppShellViewModel)
+    single { DesktopShellState(get<Database>().windowStateDataStore) }
     viewModelOf(::PlayerOptionsViewModel)
     viewModelOf(::EqualizerViewModel)
     viewModelOf(::AudioOutputViewModel)
@@ -182,6 +185,7 @@ val sharedModules = module {
     singleOf(::LocalMediaLibraryCoordinator)
     singleOf(::LocalMediaCollectionsRepository)
     single { LocalPlaylistRepository(get<Database>().localPlaylistsDataStore) }
+    single { PinnedCollectionsRepository(get<Database>().pinnedCollectionsDataStore) }
     viewModelOf(::LibraryPlaylistsViewModel)
     viewModelOf(::LibraryAlbumsViewModel)
     viewModelOf(::LibraryArtistsViewModel)
