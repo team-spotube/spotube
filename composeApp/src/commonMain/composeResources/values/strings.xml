@@ -1616,6 +1616,14 @@
     <string name="track_add_to_playlist_failed">Couldn't add to the playlist</string>
 
     <!-- Now Playing views -->
+    <string name="now_playing_from">Playing from</string>
+    <string name="now_playing_from_album">Playing from album</string>
+    <string name="now_playing_from_playlist">Playing from playlist</string>
+    <string name="now_playing_artwork">Artwork of %1$s</string>
+    <string name="now_playing_go_to_artist">Go to artist</string>
+    <string name="now_playing_go_to_artist_named">Go to %1$s</string>
+    <string name="now_playing_download_retry">Try the download again</string>
+    <string name="now_playing_sleep_timer_running">Pauses in %1$s</string>
 
     <!-- Desktop panel, sidebar and mini window -->
 
