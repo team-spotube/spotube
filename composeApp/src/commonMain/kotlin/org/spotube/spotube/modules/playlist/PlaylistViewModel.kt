@@ -19,12 +19,31 @@ package org.spotube.spotube.modules.playlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.koin.core.component.KoinComponent
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
 import org.spotube.spotube.core.remote.CollectionPlaybackUiState
 import org.spotube.spotube.core.remote.RemoteCollectionType
@@ -36,21 +55,6 @@ import org.spotube.spotube.core.ui.component.TrackOptionsState
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.library.LibraryRepository
-import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
-import org.spotube.spotube.modules.shell.SnackbarMessage
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.stateIn
-import io.github.vinceglb.filekit.PlatformFile
 import org.spotube.spotube.modules.library.playlist.PlaylistFormController
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormUiState
@@ -58,18 +62,14 @@ import org.spotube.spotube.modules.library.playlist.transfer.PendingPlaylistExpo
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferCodec
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import org.koin.core.component.KoinComponent
-import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
+import org.spotube.spotube.modules.shell.SnackbarMessage
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.common_unknown_error
 import spotube.composeapp.generated.resources.playlist_remove_track_failed
 import spotube.composeapp.generated.resources.playlist_transfer_default_name
 import spotube.composeapp.generated.resources.playlist_transfer_export_failed
 import spotube.composeapp.generated.resources.playlist_transfer_export_success
-import spotube.composeapp.generated.resources.common_unknown_error
 
 sealed interface PlaylistScreenState {
     data object Loading : PlaylistScreenState
@@ -86,13 +86,16 @@ sealed interface PlaylistScreenState {
             override val isSaved: Boolean = false,
             override val tracks: List<MetadataTrack> = emptyList(),
             override val nextPagination: PaginationStrategy? = null,
-            override val isSaving: Boolean = false) : Data {
-            fun toLoadingMore(): LoadingMore = LoadingMore(
-                playlist = playlist,
-                isSaved = isSaved,
-                tracks = tracks,
-                nextPagination = nextPagination,
-                isSaving = isSaving)
+            override val isSaving: Boolean = false,
+        ) : Data {
+            fun toLoadingMore(): LoadingMore =
+                LoadingMore(
+                    playlist = playlist,
+                    isSaved = isSaved,
+                    tracks = tracks,
+                    nextPagination = nextPagination,
+                    isSaving = isSaving,
+                )
         }
 
         data class LoadingMore(
@@ -100,10 +103,13 @@ sealed interface PlaylistScreenState {
             override val isSaved: Boolean = false,
             override val tracks: List<MetadataTrack> = emptyList(),
             override val nextPagination: PaginationStrategy? = null,
-            override val isSaving: Boolean = false) : Data
+            override val isSaving: Boolean = false,
+        ) : Data
     }
 
-    data class Error(val message: String) : PlaylistScreenState
+    data class Error(
+        val message: String,
+    ) : PlaylistScreenState
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -118,7 +124,9 @@ class PlaylistViewModel(
     private val shareService: ShareService,
     private val downloadManager: DownloadManager,
     private val remotePlaybackController: RemotePlaybackController,
-    private val playlistTransferService: PlaylistTransferService) : ViewModel(), KoinComponent {
+    private val playlistTransferService: PlaylistTransferService,
+) : ViewModel(),
+    KoinComponent {
     private val logger by injectLogger<PlaylistViewModel>()
 
     private val _showExportDialog = MutableStateFlow(false)
@@ -139,9 +147,10 @@ class PlaylistViewModel(
     val uiState: StateFlow<PlaylistScreenState> = _state.asStateFlow()
 
     /** Loading flags for this screen's play / shuffle / add-to-queue buttons. */
-    val playbackUiState: StateFlow<CollectionPlaybackUiState> = remotePlaybackController
-        .collectionPlaybackUiState(RemoteCollectionType.Playlist, playlistId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CollectionPlaybackUiState())
+    val playbackUiState: StateFlow<CollectionPlaybackUiState> =
+        remotePlaybackController
+            .collectionPlaybackUiState(RemoteCollectionType.Playlist, playlistId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CollectionPlaybackUiState())
     val savedPlaylistIds
         get() = libraryRepository.savedPlaylistIdsFlow
 
@@ -158,21 +167,26 @@ class PlaylistViewModel(
     private val _showAddToPlaylistPicker = MutableStateFlow(false)
     val showAddToPlaylistPicker: StateFlow<Boolean> = _showAddToPlaylistPicker.asStateFlow()
 
-    val trackOptionsContext: StateFlow<TrackOptionsContext> = combine(
-        audioPlayerQueue.queueFlow,
-        audioPlayerQueue.currentQueueEntryFlow,
-        savedTracksRepository.savedTracksIdsFlow,
-        _blacklistedTrackIds,
-        _blacklistedArtistIds) { queue, currentEntry, savedIds, blacklistedTracks, blacklistedArtists ->
-        TrackOptionsContext(
-            currentTrackId = (currentEntry as? QueueEntry.StreamingTrack)?.track?.id,
-            queueTrackIds = queue.mapNotNull { entry ->
-                (entry as? QueueEntry.StreamingTrack)?.track?.id
-            }.toSet(),
-            savedTrackIds = savedIds,
-            blacklistedTrackIds = blacklistedTracks,
-            blacklistedArtistIds = blacklistedArtists)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TrackOptionsContext())
+    val trackOptionsContext: StateFlow<TrackOptionsContext> =
+        combine(
+            audioPlayerQueue.queueFlow,
+            audioPlayerQueue.currentQueueEntryFlow,
+            savedTracksRepository.savedTracksIdsFlow,
+            _blacklistedTrackIds,
+            _blacklistedArtistIds,
+        ) { queue, currentEntry, savedIds, blacklistedTracks, blacklistedArtists ->
+            TrackOptionsContext(
+                currentTrackId = (currentEntry as? QueueEntry.StreamingTrack)?.track?.id,
+                queueTrackIds =
+                    queue
+                        .mapNotNull { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.id
+                        }.toSet(),
+                savedTrackIds = savedIds,
+                blacklistedTrackIds = blacklistedTracks,
+                blacklistedArtistIds = blacklistedArtists,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TrackOptionsContext())
 
     init {
         viewModelScope.launch {
@@ -201,40 +215,46 @@ class PlaylistViewModel(
         }
     }
 
-    private suspend fun loadInitialData() = runCatching {
-        _state.value = PlaylistScreenState.Loading
-        val playlistInfo = repository.getPlaylistInfo(playlistId)
-        val tracksResult = repository.getPlaylistTracks(playlistId)
+    private suspend fun loadInitialData() =
+        runCatching {
+            _state.value = PlaylistScreenState.Loading
+            val playlistInfo = repository.getPlaylistInfo(playlistId)
+            val tracksResult = repository.getPlaylistTracks(playlistId)
 
-        tracksResult?.items?.let { savedTracksRepository.isSavedTracks(it.map { item -> item.id }) }
-        _state.value = PlaylistScreenState.Data.Loaded(
-            playlist = playlistInfo?.first,
-            isSaved = playlistInfo?.second ?: false,
-            tracks = tracksResult?.items ?: emptyList(),
-            nextPagination = tracksResult?.nextPagination)
-    }.onFailure { e ->
-        logger.e(e) { "Failed to load playlist" }
-        _state.value = PlaylistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
-    }
-
-    suspend fun loadMoreTracks() = runCatching {
-        val currentState = _state.value
-        if (currentState is PlaylistScreenState.Data.Loaded && currentState.nextPagination != null) {
-            _state.value = currentState.toLoadingMore()
-            val result = repository.getPlaylistTracks(playlistId, currentState.nextPagination)
-
-            result?.items?.let { savedTracksRepository.isSavedTracks(it.map { item -> item.id }) }
-            _state.value = PlaylistScreenState.Data.Loaded(
-                playlist = currentState.playlist,
-                isSaved = currentState.isSaved,
-                tracks = currentState.tracks + (result?.items ?: emptyList()),
-                nextPagination = result?.nextPagination,
-                isSaving = currentState.isSaving)
+            tracksResult?.items?.let { savedTracksRepository.isSavedTracks(it.map { item -> item.id }) }
+            _state.value =
+                PlaylistScreenState.Data.Loaded(
+                    playlist = playlistInfo?.first,
+                    isSaved = playlistInfo?.second ?: false,
+                    tracks = tracksResult?.items ?: emptyList(),
+                    nextPagination = tracksResult?.nextPagination,
+                )
+        }.onFailure { e ->
+            logger.e(e) { "Failed to load playlist" }
+            _state.value = PlaylistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
         }
-    }.onFailure { e ->
-        logger.e(e) { "Failed to load more tracks" }
-        _state.value = PlaylistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
-    }
+
+    suspend fun loadMoreTracks() =
+        runCatching {
+            val currentState = _state.value
+            if (currentState is PlaylistScreenState.Data.Loaded && currentState.nextPagination != null) {
+                _state.value = currentState.toLoadingMore()
+                val result = repository.getPlaylistTracks(playlistId, currentState.nextPagination)
+
+                result?.items?.let { savedTracksRepository.isSavedTracks(it.map { item -> item.id }) }
+                _state.value =
+                    PlaylistScreenState.Data.Loaded(
+                        playlist = currentState.playlist,
+                        isSaved = currentState.isSaved,
+                        tracks = currentState.tracks + (result?.items ?: emptyList()),
+                        nextPagination = result?.nextPagination,
+                        isSaving = currentState.isSaving,
+                    )
+            }
+        }.onFailure { e ->
+            logger.e(e) { "Failed to load more tracks" }
+            _state.value = PlaylistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+        }
 
     fun loadNextTracksPage() {
         viewModelScope.launch {
@@ -296,7 +316,8 @@ class PlaylistViewModel(
             type = RemoteCollectionType.Playlist,
             id = playlistId,
             title = title,
-            startTrack = track)
+            startTrack = track,
+        )
     }
 
     fun refresh() {
@@ -324,21 +345,27 @@ class PlaylistViewModel(
                 isPublic = data.isPublic,
                 isCollaborating = data.isCollaborating,
                 imageBase64 = data.imageBase64.ifBlank { null },
-                trackIds = null)
+                trackIds = null,
+            )
             repository.invalidateCaches()
             loadInitialData()
         }
     }
 
-    fun handleTrackOptionsAction(track: MetadataTrack, action: TrackOptionsAction) {
+    fun handleTrackOptionsAction(
+        track: MetadataTrack,
+        action: TrackOptionsAction,
+    ) {
         viewModelScope.launch {
             when (action) {
                 is TrackOptionsAction.StartRadio -> {}
+
                 is TrackOptionsAction.PlayNext -> {
                     val queue = audioPlayerQueue.getQueue()
-                    val existing = queue.find { entry ->
-                        (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-                    }
+                    val existing =
+                        queue.find { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
+                        }
                     if (existing != null) {
                         // Already in the local queue: move it to the next position
                         audioPlayerQueue.removeFromQueue(existing)
@@ -358,9 +385,10 @@ class PlaylistViewModel(
 
                 is TrackOptionsAction.RemoveFromQueue -> {
                     val queue = audioPlayerQueue.getQueue()
-                    queue.find { entry ->
-                        (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-                    }?.let { audioPlayerQueue.removeFromQueue(it) }
+                    queue
+                        .find { entry ->
+                            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
+                        }?.let { audioPlayerQueue.removeFromQueue(it) }
                 }
 
                 is TrackOptionsAction.ToggleFavorite -> {
@@ -372,18 +400,26 @@ class PlaylistViewModel(
                     }
                 }
 
-                is TrackOptionsAction.Download -> downloadManager.enqueue(track)
-                is TrackOptionsAction.ToggleBlacklist -> toggleTrackBlacklist(track)
+                is TrackOptionsAction.Download -> {
+                    downloadManager.enqueue(track)
+                }
+
+                is TrackOptionsAction.ToggleBlacklist -> {
+                    toggleTrackBlacklist(track)
+                }
+
                 is TrackOptionsAction.Share -> {
                     val uri = track.externalUri?.takeIf { it.isNotBlank() }
                     if (uri != null) {
                         shareService.share(uri, track.title)
                     }
                 }
+
                 is TrackOptionsAction.AddToPlaylist -> {
                     _tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
+
                 is TrackOptionsAction.RemoveFromPlaylist -> {
                     removeTrackFromPlaylist(track.id)
                 }
@@ -408,18 +444,22 @@ class PlaylistViewModel(
                             val removedCount = state.tracks.size - remaining.size
                             state.copy(
                                 tracks = remaining,
-                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount)
+                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount),
                             )
                         }
+
                         is PlaylistScreenState.Data.LoadingMore -> {
                             val remaining = state.tracks.filterNot { it.id == trackId }
                             val removedCount = state.tracks.size - remaining.size
                             state.copy(
                                 tracks = remaining,
-                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount)
+                                nextPagination = adjustOffsetPagination(state.nextPagination, removedCount),
                             )
                         }
-                        else -> state
+
+                        else -> {
+                            state
+                        }
                     }
                 }
             }.onFailure { e ->
@@ -431,19 +471,25 @@ class PlaylistViewModel(
 
     private fun adjustOffsetPagination(
         pagination: PaginationStrategy?,
-        removedCount: Int
-    ): PaginationStrategy? = when {
-        removedCount > 0 && pagination is PaginationStrategy.Offset && pagination.offset > 0 ->
-            pagination.copy(offset = (pagination.offset - removedCount).coerceAtLeast(0))
-        else -> pagination
-    }
+        removedCount: Int,
+    ): PaginationStrategy? =
+        when {
+            removedCount > 0 && pagination is PaginationStrategy.Offset && pagination.offset > 0 -> {
+                pagination.copy(offset = (pagination.offset - removedCount).coerceAtLeast(0))
+            }
+
+            else -> {
+                pagination
+            }
+        }
 
     fun addTracksToPlaylist(playlistId: String) {
         viewModelScope.launch {
             runCatching {
                 libraryRepository.addTracksToPlaylist(
                     playlistId,
-                    _tracksToAddToPlaylist.value.map { it.id })
+                    _tracksToAddToPlaylist.value.map { it.id },
+                )
             }.onFailure { e ->
                 logger.e(e) { "Failed to add tracks to playlist" }
             }.onSuccess {
@@ -476,23 +522,25 @@ class PlaylistViewModel(
         _isExporting.value = true
         viewModelScope.launch {
             try {
-                val exportTitle = data.playlist?.title?.takeIf { it.isNotBlank() }
-                    ?: getString(Res.string.playlist_transfer_default_name)
-                val payload = playlistTransferService.exportOnlinePlaylistFull(
-                    playlistId = playlistId,
-                    title = exportTitle,
-                    description = data.playlist?.description,
-                    loadedTracks = data.tracks,
-                    hasMore = data.nextPagination != null,
-                    format = format
-                )
+                val exportTitle =
+                    data.playlist?.title?.takeIf { it.isNotBlank() }
+                        ?: getString(Res.string.playlist_transfer_default_name)
+                val payload =
+                    playlistTransferService.exportOnlinePlaylistFull(
+                        playlistId = playlistId,
+                        title = exportTitle,
+                        description = data.playlist?.description,
+                        loadedTracks = data.tracks,
+                        hasMore = data.nextPagination != null,
+                        format = format,
+                    )
                 pendingExportContent = payload
                 _showExportDialog.value = false
                 _exportSaveRequests.trySend(
                     PendingPlaylistExportFile(
                         suggestedName = PlaylistTransferCodec.sanitizeFileName(exportTitle),
-                        extension = format.extension
-                    )
+                        extension = format.extension,
+                    ),
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -512,10 +560,16 @@ class PlaylistViewModel(
         viewModelScope.launch {
             val saved = runCatching { playlistTransferService.writeExportFile(file, payload) }.isSuccess
             _toastMessages.trySend(
-                SnackbarMessage(getString(
-                    if (saved) Res.string.playlist_transfer_export_success
-                    else Res.string.playlist_transfer_export_failed
-                ), isError = !saved)
+                SnackbarMessage(
+                    getString(
+                        if (saved) {
+                            Res.string.playlist_transfer_export_success
+                        } else {
+                            Res.string.playlist_transfer_export_failed
+                        },
+                    ),
+                    isError = !saved,
+                ),
             )
         }
     }
@@ -524,9 +578,10 @@ class PlaylistViewModel(
         val data = _state.value as? PlaylistScreenState.Data
         if (data != null && tracks.size == data.tracks.size && data.nextPagination != null) {
             viewModelScope.launch {
-                val all = runCatching {
-                    playbackHelper.resolveCollectionTracks(RemoteCollectionType.Playlist, playlistId)
-                }.getOrDefault(tracks).ifEmpty { tracks }
+                val all =
+                    runCatching {
+                        playbackHelper.resolveCollectionTracks(RemoteCollectionType.Playlist, playlistId)
+                    }.getOrDefault(tracks).ifEmpty { tracks }
                 all.forEach { track -> downloadManager.enqueue(track) }
             }
         } else {
@@ -562,11 +617,12 @@ class PlaylistViewModel(
 
     val savedTrackIds
         get() = savedTracksRepository.savedTracksIdsFlow
+
     private fun MetadataTrack.matchesTrack(other: MetadataTrack): Boolean {
         if (id.isNotBlank() && other.id.isNotBlank()) return id == other.id
         return title == other.title &&
-                durationMs == other.durationMs &&
-                album?.id == other.album?.id &&
-                artists.map { it.id.ifBlank { it.name } } == other.artists.map { it.id.ifBlank { it.name } }
+            durationMs == other.durationMs &&
+            album?.id == other.album?.id &&
+            artists.map { it.id.ifBlank { it.name } } == other.artists.map { it.id.ifBlank { it.name } }
     }
 }
