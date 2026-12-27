@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,10 +113,103 @@ fun PlayerQueueContent(
 ) {
     val state by viewModel.queueContentUiState.collectAsState()
     val saveQueueFormState by viewModel.saveQueueFormState.collectAsState()
+    var selectedParticipant by remember { mutableStateOf<JamParticipant?>(null) }
+
+    QueueList(state, viewModel, onParticipantClick = { selectedParticipant = it }, modifier = modifier, showTitle = showTitle)
+
+    selectedParticipant?.let { participant ->
+        ParticipantDialog(
+            participant = participant,
+            isJamHost = state.isJamHost,
+            onDismiss = { selectedParticipant = null },
+            onKick = { viewModel.kickParticipant(participant.id) },
+            onBan = { viewModel.banParticipant(participant.id) },
+            onRemoveSuggestions = { viewModel.removeParticipantTracks(participant.id) })
+    }
+
+    PlaylistFormSheet(
+        visible = state.showSaveQueueDialog,
+        formState = saveQueueFormState,
+        onDismiss = viewModel::dismissSaveQueueDialog,
+        onSubmit = viewModel::saveQueueAsPlaylist,
+        onImagePicked = viewModel::onSaveQueueImagePicked,
+        showSourceChoice = state.hasStreamingTracks && state.hasLocalTracks,
+        defaultSource = if (state.hasStreamingTracks) PlaylistFormSource.Online else PlaylistFormSource.Local
+    )
+
+    if (state.trackPathForLocalPlaylistPicker != null) {
+        val title = stringResource(Res.string.local_playlist_picker_title)
+        AdaptiveDialogBottomSheet(
+            onDismiss = viewModel::dismissAddToPlaylist,
+            title = { Text(title, style = AppTheme.typography.titleMedium) },
+            dialogTitle = title
+        ) {
+            if (state.localPlaylists.isEmpty()) {
+                Text(
+                    stringResource(Res.string.local_playlist_picker_empty),
+                    style = AppTheme.typography.bodyMedium,
+                    color = AppTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    state.localPlaylists.forEach { playlist ->
+                        MillenniumListTile(
+                            onClick = { viewModel.addTrackToLocalPlaylist(playlist.id) },
+                            leading = {
+                                AppIcon(Iconsax.IconsaxMusicPlaylist, null, tint = AppTheme.colors.primary)
+                            },
+                            title = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            subtitle = {
+                                Text(
+                                    pluralStringResource(
+                                        Res.plurals.library_local_tracks_count,
+                                        playlist.trackPaths.size,
+                                        playlist.trackPaths.size
+                                    ),
+                                    style = AppTheme.typography.bodySmall,
+                                    color = AppTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What the rows and the header of the queue can do. */
+internal interface QueueActions {
+    fun setQueueFilter(query: String)
+    fun openSaveQueueDialog()
+    fun clearQueue()
+    /** The list was scrolled to this row; more of a long queue may have to be loaded. */
+    fun onQueueVisibleRangeChanged(lastVisibleRow: Int)
+    fun playQueueItem(index: Int)
+    fun moveQueueItemNext(fromIndex: Int)
+    fun removeQueueItem(index: Int)
+    fun openAddToPlaylist(item: QueueItemUi)
+    fun downloadTrack(track: MetadataTrack)
+    fun shareTrack(track: MetadataTrack)
+    fun goToAlbum(albumId: String)
+    fun goToArtist(artistId: String)
+    fun onDragStart()
+    fun onMove(fromKey: Any, toKey: Any)
+    fun onDragStop()
+}
+
+@Composable
+internal fun QueueList(
+    state: QueueContentUiState,
+    actions: QueueActions,
+    onParticipantClick: (JamParticipant) -> Unit,
+    modifier: Modifier = Modifier,
+    showTitle: Boolean = true
+) {
     val isFiltered = state.isFiltered
     val isReadOnly = state.isReadOnly
     val queueTheme = AppComponents.slot(PlayersSlots.PlayerQueueRoot)[AppState.Default]
-    var selectedParticipant by remember { mutableStateOf<JamParticipant?>(null) }
 
     val lazyListState = rememberLazyListState()
     val hasRows = state.rows.isNotEmpty()
@@ -128,7 +222,7 @@ fun PlayerQueueContent(
             .distinctUntilChanged()
             .collect { lastVisible ->
                 if (lastVisible >= 0) {
-                    viewModel.onQueueVisibleRangeChanged(lastVisible)
+                    actions.onQueueVisibleRangeChanged(lastVisible)
                 }
             }
     }
@@ -136,7 +230,7 @@ fun PlayerQueueContent(
         lazyListState,
         onMove = { from, to ->
             if (isFiltered || isReadOnly) return@rememberReorderableLazyListState
-            viewModel.onMove(from.key, to.key)
+            actions.onMove(from.key, to.key)
         })
 
     Box(modifier = modifier) {
@@ -164,7 +258,7 @@ fun PlayerQueueContent(
             ) {
                 val filterState = rememberTextFieldState(state.filterQuery)
                 LaunchedEffect(filterState.text) {
-                    viewModel.setQueueFilter(filterState.text.toString())
+                    actions.setQueueFilter(filterState.text.toString())
                 }
                 MillenniumTextField(
                     state = filterState,
@@ -175,7 +269,7 @@ fun PlayerQueueContent(
                 if (state.canSaveAsPlaylist) {
                     MillenniumTooltip(stringResource(Res.string.queue_save_as_playlist)) {
                         MillenniumIconButton(
-                            onClick = viewModel::openSaveQueueDialog,
+                            onClick = actions::openSaveQueueDialog,
                             style = MillenniumIconButtonStyle.Quiet
                         ) {
                             AppIcon(
@@ -188,7 +282,7 @@ fun PlayerQueueContent(
                 if (!isReadOnly && state.loadedCount > 0) {
                     MillenniumTooltip(stringResource(Res.string.queue_clear_queue)) {
                         MillenniumIconButton(
-                            onClick = viewModel::clearQueue,
+                            onClick = actions::clearQueue,
                             style = MillenniumIconButtonStyle.Quiet
                         ) {
                             AppIcon(
@@ -232,84 +326,23 @@ fun PlayerQueueContent(
                             QueueItemRow(
                                 item = item,
                                 reorderScope = if (isFiltered || isReadOnly) null else this,
-                                onPlayClick = { viewModel.playQueueItem(item.originalIndex) },
-                                onPlayNextClick = { viewModel.moveQueueItemNext(item.originalIndex) },
-                                onAddToPlaylistClick = { viewModel.openAddToPlaylist(item) },
-                                onDownloadClick = { item.streamingTrack?.let(viewModel::downloadTrack) },
+                                onPlayClick = { actions.playQueueItem(item.originalIndex) },
+                                onPlayNextClick = { actions.moveQueueItemNext(item.originalIndex) },
+                                onAddToPlaylistClick = { actions.openAddToPlaylist(item) },
+                                onDownloadClick = { item.streamingTrack?.let(actions::downloadTrack) },
                                 onGoToAlbumClick = {
-                                    item.streamingTrack?.album?.id?.takeIf { it.isNotBlank() }?.let(viewModel::goToAlbum)
+                                    item.streamingTrack?.album?.id?.takeIf { it.isNotBlank() }?.let(actions::goToAlbum)
                                 },
                                 onGoToArtistClick = {
-                                    item.streamingTrack?.artists?.firstOrNull { it.id.isNotBlank() }?.id?.let(viewModel::goToArtist)
+                                    item.streamingTrack?.artists?.firstOrNull { it.id.isNotBlank() }?.id?.let(actions::goToArtist)
                                 },
-                                onShareClick = { item.streamingTrack?.let(viewModel::shareTrack) },
-                                onRemoveClick = { viewModel.removeQueueItem(item.originalIndex) },
-                                onDragStarted = { viewModel.onDragStart() },
-                                onDragStopped = { viewModel.onDragStop() },
+                                onShareClick = { item.streamingTrack?.let(actions::shareTrack) },
+                                onRemoveClick = { actions.removeQueueItem(item.originalIndex) },
+                                onDragStarted = { actions.onDragStart() },
+                                onDragStopped = { actions.onDragStop() },
                                 isReadOnly = isReadOnly,
                                 enabled = !isReadOnly,
-                                onParticipantClick = { selectedParticipant = it })
-                        }
-                    }
-                }
-            }
-
-            selectedParticipant?.let { participant ->
-                ParticipantDialog(
-                    participant = participant,
-                    isJamHost = state.isJamHost,
-                    onDismiss = { selectedParticipant = null },
-                    onKick = { viewModel.kickParticipant(participant.id) },
-                    onBan = { viewModel.banParticipant(participant.id) },
-                    onRemoveSuggestions = { viewModel.removeParticipantTracks(participant.id) })
-            }
-
-            PlaylistFormSheet(
-                visible = state.showSaveQueueDialog,
-                formState = saveQueueFormState,
-                onDismiss = viewModel::dismissSaveQueueDialog,
-                onSubmit = viewModel::saveQueueAsPlaylist,
-                onImagePicked = viewModel::onSaveQueueImagePicked,
-                showSourceChoice = state.hasStreamingTracks && state.hasLocalTracks,
-                defaultSource = if (state.hasStreamingTracks) PlaylistFormSource.Online else PlaylistFormSource.Local
-            )
-
-            if (state.trackPathForLocalPlaylistPicker != null) {
-                val title = stringResource(Res.string.local_playlist_picker_title)
-                AdaptiveDialogBottomSheet(
-                    onDismiss = viewModel::dismissAddToPlaylist,
-                    title = { Text(title, style = AppTheme.typography.titleMedium) },
-                    dialogTitle = title
-                ) {
-                    if (state.localPlaylists.isEmpty()) {
-                        Text(
-                            stringResource(Res.string.local_playlist_picker_empty),
-                            style = AppTheme.typography.bodyMedium,
-                            color = AppTheme.colors.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 12.dp)
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            state.localPlaylists.forEach { playlist ->
-                                MillenniumListTile(
-                                    onClick = { viewModel.addTrackToLocalPlaylist(playlist.id) },
-                                    leading = {
-                                        AppIcon(Iconsax.IconsaxMusicPlaylist, null, tint = AppTheme.colors.primary)
-                                    },
-                                    title = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    subtitle = {
-                                        Text(
-                                            pluralStringResource(
-                                                Res.plurals.library_local_tracks_count,
-                                                playlist.trackPaths.size,
-                                                playlist.trackPaths.size
-                                            ),
-                                            style = AppTheme.typography.bodySmall,
-                                            color = AppTheme.colors.onSurfaceVariant
-                                        )
-                                    }
-                                )
-                            }
+                                onParticipantClick = onParticipantClick)
                         }
                     }
                 }

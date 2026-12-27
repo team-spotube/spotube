@@ -1632,7 +1632,7 @@
     <string name="panel_details_title">Details</string>
     <string name="panel_details_released">Released</string>
     <string name="panel_details_length">Length</string>
-    <string name="panel_details_track_number">Track</string>
+    <string name="panel_details_track_number">Track number</string>
     <string name="panel_details_genres">Genres</string>
     <string name="panel_details_quality_lossy">%1$s, %2$d kbps</string>
     <string name="panel_details_quality_lossless">%1$s, %2$s kHz</string>

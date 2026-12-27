@@ -25,6 +25,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Lucide
@@ -74,6 +76,11 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import org.spotube.millennium.composables.MillenniumDropdownMenu
+import org.spotube.millennium.composables.MillenniumDropdownMenuContent
+import org.spotube.millennium.composables.MillenniumDropdownMenuItem
+import org.spotube.millennium.composables.MillenniumDropdownMenuItemIcon
+import org.spotube.millennium.composables.MillenniumDropdownMenuSeparator
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumSeparator
@@ -88,7 +95,6 @@ import org.spotube.spotube.core.playback.PlayerControls
 import org.spotube.spotube.core.playback.PlayerEvent
 import org.spotube.spotube.core.shortcuts.ShortcutAction
 import org.spotube.spotube.core.shortcuts.ShortcutTooltip
-import org.spotube.spotube.core.ui.component.AdaptiveDropdownBottomSheet
 import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
 import org.spotube.spotube.core.ui.component.TrackOptionsAction
 import org.spotube.spotube.core.ui.theming.AppIcon
@@ -130,6 +136,7 @@ import org.spotube.spotube.resources.iconsax.IconsaxVolumeLow
 import org.spotube.spotube.resources.iconsax.SwapHorizontal2
 import kotlin.time.Duration
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.panel_nothing_playing
 import spotube.composeapp.generated.resources.player_alternative_source
 import spotube.composeapp.generated.resources.player_audio_output_content_description
 import spotube.composeapp.generated.resources.player_close_now_playing
@@ -245,37 +252,41 @@ internal fun LargePlayerBar(
                     performanceMode = if (root.blurRadius >= 16.dp) HazePerformanceMode.Performance else null,
                 )
                 .appBackground())
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(root.contentPadding),
-                horizontalArrangement = Arrangement.spacedBy(layout.columnSpacing),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    NowPlayingInfo(state, controls, shell.nowPlayingOpen, onEvent, onToggleNowPlaying, heart)
-                }
-                Box(Modifier.weight(layout.centerWeight), contentAlignment = Alignment.Center) {
-                    Column(Modifier.widthIn(max = layout.centerMaxWidth), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TransportRow(state, controls, onEvent)
-                        timeline()
-                    }
-                }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(root.contentPadding)) {
+                // Equal sides keep the transport in the middle of the window for as long as there is room.
+                val sideWidth = (maxWidth - layout.columnSpacing * 2) / (2 + layout.centerWeight)
                 Row(
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(layout.columnSpacing),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PanelButton(
-                        Iconsax.IconsaxTextalignLeft, stringResource(Res.string.player_lyrics), ShortcutAction.OpenLyrics,
-                        selected = shell.isShowing(SidePanelTab.Lyrics) && !shell.nowPlayingOpen,
-                        onClick = { onTogglePanel(SidePanelTab.Lyrics) })
-                    PanelButton(
-                        Iconsax.IconsaxMusicFilter, stringResource(Res.string.queue_title), ShortcutAction.ToggleQueue,
-                        selected = shell.isShowing(SidePanelTab.Queue) && !shell.nowPlayingOpen,
-                        onClick = { onTogglePanel(SidePanelTab.Queue) })
-                    ShortcutTooltip(stringResource(Res.string.player_audio_output_content_description), anchor = output)
-                    VolumeControl(state.volume, onEvent)
-                    menu()
-                }
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        NowPlayingInfo(state, controls, shell.nowPlayingOpen, onEvent, onToggleNowPlaying, heart)
+                    }
+                    Box(Modifier.weight(layout.centerWeight), contentAlignment = Alignment.Center) {
+                        Column(Modifier.widthIn(max = layout.centerMaxWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+                            TransportRow(state, controls, onEvent)
+                            timeline()
+                        }
+                    }
+                    Row(
+                        Modifier.width(max(sideWidth, layout.actionsMinWidth)),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PanelButton(
+                            Iconsax.IconsaxTextalignLeft, stringResource(Res.string.player_lyrics), ShortcutAction.OpenLyrics,
+                            selected = shell.isShowing(SidePanelTab.Lyrics) && !shell.nowPlayingOpen,
+                            onClick = { onTogglePanel(SidePanelTab.Lyrics) })
+                        PanelButton(
+                            Iconsax.IconsaxMusicFilter, stringResource(Res.string.queue_title), ShortcutAction.ToggleQueue,
+                            selected = shell.isShowing(SidePanelTab.Queue) && !shell.nowPlayingOpen,
+                            onClick = { onTogglePanel(SidePanelTab.Queue) })
+                        ShortcutTooltip(stringResource(Res.string.player_audio_output_content_description), anchor = output)
+                        VolumeControl(state.volume, onEvent)
+                        menu()
+                    }
+            }
             }
         }
     }
@@ -309,6 +320,9 @@ private fun RowScope.NowPlayingInfo(
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center
         ) {
+            AppIcon(
+                Iconsax.IconsaxMusicCircle, contentDescription = null,
+                tint = hint.placeholderTint, modifier = Modifier.size(hint.placeholderSize))
             AsyncImage(
                 model = state.coverModel,
                 contentDescription = null,
@@ -327,6 +341,12 @@ private fun RowScope.NowPlayingInfo(
         }
     }
     Column(Modifier.weight(1f, fill = false).padding(start = art.spacing, end = info.heartSpacing)) {
+        if (!controls.hasTrack) {
+            Text(
+                stringResource(Res.string.panel_nothing_playing),
+                style = info.artistStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            return@Column
+        }
         Text(state.title, style = info.titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         PlayerArtistsText(
             artists = state.artistList,
@@ -410,14 +430,15 @@ private fun TransportButton(
 
 @Composable
 private fun PanelButton(icon: ImageVector, label: String, shortcut: ShortcutAction, selected: Boolean, onClick: () -> Unit) {
-    val tint = AppComponents.slot(DesktopSlots.LargePlayerControls)[if (selected) AppState.Selected else AppState.Default].actionTint
+    val theme = AppComponents.slot(DesktopSlots.LargePlayerControls)[if (selected) AppState.Selected else AppState.Default]
     ShortcutTooltip(label, shortcut) {
         MillenniumIconButton(
             onClick = onClick,
-            style = if (selected) MillenniumIconButtonStyle.Secondary else MillenniumIconButtonStyle.Quiet,
+            style = MillenniumIconButtonStyle.Quiet,
+            background = theme.actionBackground,
             modifier = Modifier.semantics { this.selected = selected }
         ) {
-            AppIcon(icon, contentDescription = label, tint = tint)
+            AppIcon(icon, contentDescription = label, tint = theme.actionTint)
         }
     }
 }
@@ -446,22 +467,36 @@ private fun RowScope.VolumeControl(volume: Float, onEvent: (PlayerEvent) -> Unit
         modifier = Modifier.weight(1f, fill = false).width(layout.volumeRowWidth * transport.volumeWidthFraction))
 }
 
+/** Longer than the shared menus, so that nothing in it has to be scrolled to in an ordinary window. */
 @Composable
 internal fun LargePlayerMenu(expanded: Boolean, onExpandedChange: (Boolean) -> Unit, items: List<AdaptiveMenuItem>) {
     val label = stringResource(Res.string.player_more_options_content_description)
-    AdaptiveDropdownBottomSheet(
+    val theme = AppComponents.slot(DesktopSlots.LargePlayerControls)[AppState.Default]
+    MillenniumDropdownMenu(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
         side = AnchorSide.Top,
         alignment = AnchorAlignment.End,
-        items = items,
-        trigger = { open ->
+        minimumWidth = theme.menuWidth,
+        width = theme.menuWidth,
+        anchor = {
             ShortcutTooltip(label) {
-                MillenniumIconButton(style = MillenniumIconButtonStyle.Quiet, onClick = open) {
+                MillenniumIconButton(style = MillenniumIconButtonStyle.Quiet, onClick = { onExpandedChange(true) }) {
                     AppIcon(Iconsax.Iconsax3DotsMore, contentDescription = label)
                 }
             }
-        })
+        }
+    ) {
+        MillenniumDropdownMenuContent(maximumHeight = theme.menuMaxHeight) {
+            items.forEach { item ->
+                if (item.dividerBefore) MillenniumDropdownMenuSeparator()
+                MillenniumDropdownMenuItem(
+                    onClick = item.onClick,
+                    leading = item.icon?.let { icon -> { MillenniumDropdownMenuItemIcon(icon) } }
+                ) { Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+    }
 }
 
 /** Only what works for the shown track: on-device files have no source, radio, share link or details. */

@@ -113,11 +113,16 @@ data class LargePlayerControlsProps(
     val timelineSpacing: Dp,
     /** The volume slider takes `transport.volumeWidthFraction` of this. */
     val volumeRowWidth: Dp,
-    /** Tint of the lyrics, queue and other panel buttons; `selected` while theirs is open. */
+    /** The buttons and volume on the right never get less than this; the title and the timeline give way first. */
+    val actionsMinWidth: Dp,
+    /** The lyrics and queue buttons; `selected` while their panel is open. */
     val actionTint: Color,
+    val actionBackground: Brush?,
+    val menuWidth: Dp,
+    val menuMaxHeight: Dp,
 )
 
-/** The "open Now Playing" hint over the bar's artwork. */
+/** The "open Now Playing" hint over the bar's artwork, and what stands in for a missing picture. */
 @Immutable
 data class LargePlayerArtworkHintProps(
     val scrim: Color,
@@ -125,6 +130,8 @@ data class LargePlayerArtworkHintProps(
     val iconSize: Dp,
     val alpha: Float,
     val transitionMillis: Int,
+    val placeholderSize: Dp,
+    val placeholderTint: Color,
 )
 
 // ---- sidebar collections ---------------------------------------------------------------------
@@ -138,6 +145,8 @@ data class SidebarLibrarySectionProps(
     val spacing: Dp,
     /** Between the pages above and this list. */
     val topSpacing: Dp,
+    /** In a sidebar shorter than this the pages at the bottom become a row of icons, to leave room for the list. */
+    val compactFooterBelow: Dp,
 )
 
 /** One playlist or album; `selected` is the open page. */
@@ -212,7 +221,7 @@ object DesktopSlots {
                 minWidth = 300.dp,
                 maxWidth = 520.dp,
                 minPageWidth = 500.dp,
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                contentPadding = PaddingValues(bottom = 4.dp),
                 floatingElevation = 16.dp,
                 floatingScrim = b.colors.scrim.copy(alpha = 0.25f),
                 transitionMillis = 220,
@@ -300,7 +309,7 @@ object DesktopSlots {
         defaults = { b, _ ->
             val c = b.colors
             SidePanelTrackProps(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 artworkShape = b.shapes.medium,
                 artworkBackground = c.raised,
                 artworkElevation = 6.dp,
@@ -380,7 +389,11 @@ object DesktopSlots {
                 timelineHeight = 26.dp,
                 timelineSpacing = 8.dp,
                 volumeRowWidth = 180.dp,
+                actionsMinWidth = 296.dp,
                 actionTint = if (st == AppState.Selected) b.colors.accent else b.colors.text,
+                actionBackground = if (st == AppState.Selected) SolidColor(b.colors.accent.copy(alpha = 0.16f)) else null,
+                menuWidth = 220.dp,
+                menuMaxHeight = 560.dp,
             )
         },
         apply = { p, r ->
@@ -394,7 +407,11 @@ object DesktopSlots {
                 timelineHeight = r.dp("timelineHeight", p.timelineHeight),
                 timelineSpacing = r.dp("timelineSpacing", p.timelineSpacing),
                 volumeRowWidth = r.dp("volumeRowWidth", p.volumeRowWidth),
+                actionsMinWidth = r.dp("actionsMinWidth", p.actionsMinWidth),
                 actionTint = r.color("actionTint", p.actionTint) ?: p.actionTint,
+                actionBackground = r.brush("actionBackground", p.actionBackground),
+                menuWidth = r.dp("menuWidth", p.menuWidth),
+                menuMaxHeight = r.dp("menuMaxHeight", p.menuMaxHeight),
             )
         },
     )
@@ -408,6 +425,8 @@ object DesktopSlots {
                 iconSize = 22.dp,
                 alpha = if (st == AppState.Hovered || st == AppState.Focused || st == AppState.Pressed) 1f else 0f,
                 transitionMillis = 140,
+                placeholderSize = 22.dp,
+                placeholderTint = b.colors.muted,
             )
         },
         apply = { p, r ->
@@ -417,6 +436,8 @@ object DesktopSlots {
                 iconSize = r.dp("iconSize", p.iconSize),
                 alpha = r.float("alpha", p.alpha).coerceIn(0f, 1f),
                 transitionMillis = r.int("transitionMillis", p.transitionMillis).coerceIn(0, 2000),
+                placeholderSize = r.dp("placeholderSize", p.placeholderSize),
+                placeholderTint = r.color("placeholderTint", p.placeholderTint) ?: p.placeholderTint,
             )
         },
     )
@@ -430,6 +451,7 @@ object DesktopSlots {
                 listPadding = PaddingValues(bottom = 8.dp),
                 spacing = 2.dp,
                 topSpacing = 16.dp,
+                compactFooterBelow = 780.dp,
             )
         },
         apply = { p, r ->
@@ -439,6 +461,7 @@ object DesktopSlots {
                 listPadding = r.padding("listPadding", p.listPadding),
                 spacing = r.dp("spacing", p.spacing),
                 topSpacing = r.dp("topSpacing", p.topSpacing),
+                compactFooterBelow = r.dp("compactFooterBelow", p.compactFooterBelow),
             )
         },
     )

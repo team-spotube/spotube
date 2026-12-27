@@ -120,7 +120,7 @@ class PlayerQueueContentViewModel(
     private val libraryRepository: LibraryRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
     private val navigationCommands: NavigationCommands,
-    private val trackActions: TrackActionHandler) : ViewModel() {
+    private val trackActions: TrackActionHandler) : ViewModel(), QueueActions {
     private val queueVisibilityFlow = MutableStateFlow(false)
     private val queueFilterFlow = MutableStateFlow("")
     private val reorderBuffer = MutableStateFlow<List<QueueItemUi>?>(null)
@@ -247,7 +247,7 @@ class PlayerQueueContentViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = QueueContentUiState())
 
-    fun onQueueVisibleRangeChanged(lastVisibleRow: Int) {
+    override fun onQueueVisibleRangeChanged(lastVisibleRow: Int) {
         val lastTrack = queueContentUiState.value.rows.take(lastVisibleRow + 1).count { it is QueueRow.Track } - 1
         if (lastTrack >= 0) audioPlayerQueue.requestMoreIfNeeded(lastTrack)
     }
@@ -260,18 +260,18 @@ class PlayerQueueContentViewModel(
         queueVisibilityFlow.value = isVisible
     }
 
-    fun setQueueFilter(query: String) {
+    override fun setQueueFilter(query: String) {
         queueFilterFlow.value = query
     }
 
-    fun playQueueItem(index: Int) {
+    override fun playQueueItem(index: Int) {
         if (index < 0 || queueContentUiState.value.isReadOnly) return
         viewModelScope.launch {
             audioPlayerQueue.jumpTo(index)
         }
     }
 
-    fun removeQueueItem(index: Int) {
+    override fun removeQueueItem(index: Int) {
         if (index < 0 || queueContentUiState.value.isReadOnly) return
         viewModelScope.launch {
             val currentQueue = audioPlayerQueue.queueFlow.value
@@ -289,9 +289,9 @@ class PlayerQueueContentViewModel(
         }
     }
 
-    fun clearQueue() = trackActions.clearQueue()
+    override fun clearQueue() = trackActions.clearQueue()
 
-    fun moveQueueItemNext(fromIndex: Int) {
+    override fun moveQueueItemNext(fromIndex: Int) {
         if (fromIndex < 0 || queueContentUiState.value.isReadOnly) return
         val queue = audioPlayerQueue.queueFlow.value
         val currentEntry = audioPlayerQueue.currentQueueEntryFlow.value ?: return
@@ -303,26 +303,26 @@ class PlayerQueueContentViewModel(
         }
     }
 
-    fun downloadTrack(track: MetadataTrack) = trackActions.handle(track, TrackOptionsAction.Download)
+    override fun downloadTrack(track: MetadataTrack) = trackActions.handle(track, TrackOptionsAction.Download)
 
-    fun goToAlbum(albumId: String) {
+    override fun goToAlbum(albumId: String) {
         val normalized = albumId.trim().removePrefix("spotify:album:")
         if (normalized.isBlank()) return
         setQueueVisibility(false)
         navigationCommands.navigateTo(Routes.Album(normalized))
     }
 
-    fun goToArtist(artistId: String) {
+    override fun goToArtist(artistId: String) {
         val normalized = artistId.trim().removePrefix("spotify:artist:")
         if (normalized.isBlank()) return
         setQueueVisibility(false)
         navigationCommands.navigateTo(Routes.Artist(normalized))
     }
 
-    fun shareTrack(track: MetadataTrack) = trackActions.handle(track, TrackOptionsAction.Share)
+    override fun shareTrack(track: MetadataTrack) = trackActions.handle(track, TrackOptionsAction.Share)
 
     /** Online tracks use the shell's playlist picker, on-device ones the picker in this list. */
-    fun openAddToPlaylist(item: QueueItemUi) {
+    override fun openAddToPlaylist(item: QueueItemUi) {
         item.streamingTrack?.let { trackActions.requestAddToPlaylist(listOf(it)) }
         item.localTrackPath?.let { localPickerTrackPathFlow.value = it }
     }
@@ -339,7 +339,7 @@ class PlayerQueueContentViewModel(
         }
     }
 
-    fun openSaveQueueDialog() {
+    override fun openSaveQueueDialog() {
         playlistFormController.show()
         showSaveQueueFlow.value = true
     }
@@ -409,14 +409,14 @@ class PlayerQueueContentViewModel(
         }
     }
 
-    fun onDragStart() {
+    override fun onDragStart() {
         if (reorderBuffer.value != null) return
         if (queueContentUiState.value.isReadOnly) return
         reorderBuffer.value = queueContentUiState.value.rows.mapNotNull { (it as? QueueRow.Track)?.item }
     }
 
     /** Moves by row key: the headings between the tracks have positions in the list but not in the queue. */
-    fun onMove(fromKey: Any, toKey: Any) {
+    override fun onMove(fromKey: Any, toKey: Any) {
         if (queueContentUiState.value.run { isReadOnly || isFiltered }) return
         val buffer = reorderBuffer.value ?: return
         val from = buffer.indexOfFirst { it.id == fromKey }
@@ -432,7 +432,7 @@ class PlayerQueueContentViewModel(
         moveToDisplay = to
     }
 
-    fun onDragStop() {
+    override fun onDragStop() {
         val fromOriginal = moveFromOriginal
         val toDisplay = moveToDisplay
         if (fromOriginal != null && toDisplay != null) {

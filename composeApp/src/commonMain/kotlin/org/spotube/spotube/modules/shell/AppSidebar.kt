@@ -41,6 +41,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import org.spotube.millennium.composables.MillenniumTooltip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +59,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composeunstyled.Text
-import org.spotube.spotube.NavigationItem
 import org.spotube.spotube.core.navigation.NavigationState
 import org.spotube.spotube.core.navigation.Navigator
 import org.spotube.spotube.core.navigation.Routes
@@ -173,8 +177,12 @@ internal fun AppSidebarContent(
     val footerRoute = sidebarFooterTabs.firstOrNull { it.route == currentRoute }?.route
     val contentPadding = MillenniumTheme.sidebarTheme.content.resolve(MillenniumControlState.Default).contentPadding
 
+    val section = AppComponents.slot(DesktopSlots.SidebarLibrarySection)[AppState.Default]
+    val density = LocalDensity.current
+    var isShort by remember { mutableStateOf(false) }
+
     MillenniumSidebar(
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { isShort = with(density) { it.height.toDp() } < section.compactFooterBelow },
         collapsed = !expanded,
         shape = RectangleShape,
         onCollapsedChange = { onExpandedChange(!it) },
@@ -206,11 +214,11 @@ internal fun AppSidebarContent(
                 }
             }
         }
-        val section = AppComponents.slot(DesktopSlots.SidebarLibrarySection)[AppState.Default]
         Column(Modifier.fillMaxWidth().padding(contentPadding)) {
             sidebarTabs.forEach { tab ->
                 SidebarNavItem(
-                    item = tab,
+                    icon = tab.icon,
+                    title = stringResource(tab.title),
                     selected = topLevelRoute == tab.route && selectedKey == null && footerRoute == null,
                     onClick = { onNavigate(tab.route) })
             }
@@ -228,42 +236,73 @@ internal fun AppSidebarContent(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
             contentSpacing = 2.dp
         ) {
-            sidebarFooterTabs.forEach { tab ->
-                SidebarNavItem(
-                    item = tab,
-                    selected = footerRoute == tab.route,
-                    status = if (tab.route == Routes.Devices) remoteStatus else jamStatus,
-                    onClick = { onNavigate(tab.route) })
+            val entries = footerEntries(
+                footerRoute, remoteStatus, jamStatus,
+                isSettings = topLevelRoute == Routes.Settings && selectedKey == null && footerRoute == null,
+                onNavigate, onSupport)
+            if (expanded && isShort) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    entries.forEach { FooterIcon(it) }
+                }
+            } else {
+                entries.forEach { SidebarNavItem(it.icon, it.title, it.selected, it.onClick, it.status) }
             }
-            val supportLabel = stringResource(Res.string.support_button_label)
-            MillenniumSidebarItem(
-                label = supportLabel,
-                onClick = onSupport,
-                contentDescription = supportLabel,
-                icon = Iconsax.IconsaxHeart2
-            )
-            MillenniumSidebarItem(
-                label = stringResource(Res.string.settings_screen_title),
-                onClick = { onNavigate(Routes.Settings) },
-                selected = topLevelRoute == Routes.Settings && selectedKey == null && footerRoute == null,
-                contentDescription = stringResource(Res.string.settings_screen_title),
-                icon = Iconsax.IconsaxSetting2
-            )
+        }
+    }
+}
+
+private class FooterEntry(
+    val icon: ImageVector, val title: String, val selected: Boolean, val status: String?, val onClick: () -> Unit)
+
+@Composable
+private fun footerEntries(
+    footerRoute: Routes?,
+    remoteStatus: String?,
+    jamStatus: String?,
+    isSettings: Boolean,
+    onNavigate: (Routes) -> Unit,
+    onSupport: () -> Unit
+): List<FooterEntry> = sidebarFooterTabs.map { tab ->
+    FooterEntry(
+        tab.icon, stringResource(tab.title), selected = footerRoute == tab.route,
+        status = if (tab.route == Routes.Devices) remoteStatus else jamStatus,
+        onClick = { onNavigate(tab.route) })
+} + listOf(
+    FooterEntry(Iconsax.IconsaxHeart2, stringResource(Res.string.support_button_label), selected = false, status = null, onSupport),
+    FooterEntry(
+        Iconsax.IconsaxSetting2, stringResource(Res.string.settings_screen_title), isSettings, status = null,
+        onClick = { onNavigate(Routes.Settings) }))
+
+@Composable
+private fun FooterIcon(entry: FooterEntry) {
+    val label = listOfNotNull(entry.title, entry.status).joinToString(", ")
+    val row = AppComponents.slot(DesktopSlots.SidebarLibraryRow)[if (entry.selected) AppState.Selected else AppState.Default]
+    MillenniumTooltip(label) {
+        MillenniumIconButton(
+            onClick = entry.onClick,
+            style = MillenniumIconButtonStyle.Quiet,
+            background = row.background,
+            modifier = Modifier.semantics { selected = entry.selected }
+        ) {
+            Box {
+                AppIcon(entry.icon, contentDescription = label)
+                if (entry.status != null) LiveDot(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
+            }
         }
     }
 }
 
 @Composable
 private fun SidebarNavItem(
-    item: NavigationItem.Tab<*>,
+    icon: ImageVector,
+    title: String,
     selected: Boolean,
     onClick: () -> Unit,
     /** Live status (e.g. "Playing on Krtx"); when set the row gets a dot and a second line. */
     status: String? = null
 ) {
-    val title = stringResource(item.title)
     if (status != null) {
-        LiveSidebarNavItem(item, title, status, selected, onClick)
+        LiveSidebarNavItem(icon, title, status, selected, onClick)
         return
     }
     MillenniumSidebarItem(
@@ -271,13 +310,13 @@ private fun SidebarNavItem(
         onClick = onClick,
         selected = selected,
         contentDescription = title,
-        icon = item.icon
+        icon = icon
     )
 }
 
 @Composable
 private fun LiveSidebarNavItem(
-    item: NavigationItem.Tab<*>,
+    icon: ImageVector,
     title: String,
     status: String,
     selected: Boolean,
@@ -293,7 +332,7 @@ private fun LiveSidebarNavItem(
         val contentColor = LocalTextStyle.current.color
         Box {
             AppIcon(
-                imageVector = item.icon,
+                imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
                 modifier = Modifier.size(metrics.iconSize)
