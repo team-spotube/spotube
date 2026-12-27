@@ -17,26 +17,27 @@
 
 package org.spotube.spotube.modules.settings
 
-
-import org.spotube.plugin_interfaces.plugin_apis.audio.AudioFormat
-import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.spotube.millennium.theme.MillenniumPalette
+import org.spotube.plugin_interfaces.plugin_apis.audio.AudioFormat
+import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
 import org.spotube.spotube.core.audioplayer.analysis.LoudnessNormalization
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerSettings
 import org.spotube.spotube.core.paths.Paths
 
 @Serializable
 enum class Theme {
-    LIGHT, DARK, SYSTEM
+    LIGHT,
+    DARK,
+    SYSTEM,
 }
 
 @Serializable
 enum class DownloadFolderLocation {
     PUBLIC,
     APP_DATA,
-    APP_CACHE
+    APP_CACHE,
 }
 
 @Serializable
@@ -47,7 +48,6 @@ data class UserSettings(
     @SerialName("appLanguage")
     val language: SupportedLanguages = SupportedLanguages.SYSTEM,
     val country: CountryCode = CountryCode.BD,
-
     // Appearance
     val theme: Theme = Theme.SYSTEM,
     val palette: MillenniumPalette = MillenniumPalette.Blue,
@@ -58,7 +58,6 @@ data class UserSettings(
     val selectedThemeId: String? = null,
     /** The user's values for each theme's parameters, keyed `"<themeId>.<parameter>"`; absent means the theme's default. */
     val themeParameters: Map<String, String> = emptyMap(),
-
     // Playback
     val streamingMusicFormat: AudioFormat = defaultStreamingMusicFormat(),
     val streamingMusicQuality: AudioQuality = AudioQuality.Lossy(bitrate = 256_000),
@@ -82,13 +81,11 @@ data class UserSettings(
      * fade-out, and tracks of one album play back to back (`CrossfadeService`).
      */
     val smartTransitions: Boolean = true,
-
     // Remote Control (LAN)
     val allowRemoteControl: Boolean = false,
     val allowedRemoteDevices: List<String> = emptyList(),
     val remoteControlDeviceName: String = "",
     val remoteControlDeviceId: String = "",
-
     // Group Jam
     val jamParticipantName: String = "",
     /** Room server (https://github.com/team-spotube/jam-server); self-hosters point this at their own deployment. */
@@ -96,40 +93,39 @@ data class UserSettings(
     val lastJamCode: String = "",
     /** Random per-install secret behind this device's jam identities (see `jamParticipantKey`). */
     val jamDeviceKey: String = "",
-
     // Downloads
     val overloadedDownloadFolder: String? = null, // When null, uses downloadFolderLocation
     val downloadFolderLocation: DownloadFolderLocation = DownloadFolderLocation.PUBLIC,
     val localMediaFolders: List<String> = emptyList(),
     val localMediaFolderBookmarks: Map<String, String> = emptyMap(),
-    val downloadMusicFormat: AudioFormat = AudioFormat(
-        codec = "aac",
-        container = "mp4",
-        qualities = listOf(
-            AudioQuality.Lossy(bitrate = 44_000),
-            AudioQuality.Lossy(bitrate = 96_000),
-            AudioQuality.Lossy(bitrate = 128_000),
-            AudioQuality.Lossy(bitrate = 256_000))
-    ),
+    val downloadMusicFormat: AudioFormat =
+        AudioFormat(
+            codec = "aac",
+            container = "mp4",
+            qualities =
+                listOf(
+                    AudioQuality.Lossy(bitrate = 44_000),
+                    AudioQuality.Lossy(bitrate = 96_000),
+                    AudioQuality.Lossy(bitrate = 128_000),
+                    AudioQuality.Lossy(bitrate = 256_000),
+                ),
+        ),
     val downloadMusicQuality: AudioQuality = AudioQuality.Lossy(bitrate = 256_000),
-
     // Desktop
     val minimizeToTray: Boolean = false,
     val discordRichPresence: Boolean = true,
-
     // Updates
     val autoCheckForUpdates: Boolean = true,
     val ignoredAppUpdateVersion: String? = null,
     val ignoredPluginUpdateVersions: Map<String, String> = emptyMap(),
     /** Theme id -> the update version the user chose to ignore. */
     val ignoredThemeUpdateVersions: Map<String, String> = emptyMap(),
-
     // Support
     val supportRemindersEnabled: Boolean = true,
     val lastSupportReminderEpochMs: Long = 0L,
-
     // Lyrics
-    val lyrics: LyricsSettings = LyricsSettings())
+    val lyrics: LyricsSettings = LyricsSettings(),
+)
 
 /**
  * Lyrics view preferences.
@@ -146,6 +142,7 @@ data class UserSettings(
  * @property showBackgroundVocals show background vocals under the lead line.
  * @property interludeDots show the three dots during instrumental gaps.
  * @property centerAligned center the lines instead of starting them at the left (duets keep sides).
+ * @property canvasMode where to show the track's canvas video when the lyrics source has one.
  */
 @Serializable
 data class LyricsSettings(
@@ -159,7 +156,22 @@ data class LyricsSettings(
     val springAnimations: Boolean = true,
     val showBackgroundVocals: Boolean = true,
     val interludeDots: Boolean = true,
-    val centerAligned: Boolean = false)
+    val centerAligned: Boolean = false,
+    val canvasMode: LyricsCanvasMode = LyricsCanvasMode.OFF,
+)
+
+/** Where the lyrics view shows a track's canvas video. */
+@Serializable
+enum class LyricsCanvasMode {
+    /** Never; the cover art is used as before. */
+    OFF,
+
+    /** Full-bleed behind the lyrics, in place of the blurred cover. */
+    BACKGROUND,
+
+    /** In place of the cover art. */
+    COVER,
+}
 
 val LYRICS_SIZE_RANGE = 60..200
 val LYRICS_OFFSET_RANGE = -3_000..3_000
@@ -176,15 +188,18 @@ fun UserSettings.downloadFolderPath(paths: Paths): String =
 const val DEFAULT_JAM_SERVER_URL = "https://jam.spotube.cc"
 
 /** Whether [url] can be a room server address (http(s), or ws(s) for self-hosters). */
-internal fun isJamServerUrl(url: String): Boolean =
-    Regex("^(https?|wss?)://[^\\s/?#]+(/\\S*)?$", RegexOption.IGNORE_CASE).matches(url.trim())
+internal fun isJamServerUrl(url: String): Boolean = Regex("^(https?|wss?)://[^\\s/?#]+(/\\S*)?$", RegexOption.IGNORE_CASE).matches(url.trim())
 
 /** opus/webm on every platform: all of their players (ExoPlayer, VLC) can play it. */
-internal fun defaultStreamingMusicFormat(): AudioFormat = AudioFormat(
-    codec = "opus",
-    container = "webm",
-    qualities = listOf(
-        AudioQuality.Lossy(bitrate = 44_000),
-        AudioQuality.Lossy(bitrate = 96_000),
-        AudioQuality.Lossy(bitrate = 128_000),
-        AudioQuality.Lossy(bitrate = 256_000)))
+internal fun defaultStreamingMusicFormat(): AudioFormat =
+    AudioFormat(
+        codec = "opus",
+        container = "webm",
+        qualities =
+            listOf(
+                AudioQuality.Lossy(bitrate = 44_000),
+                AudioQuality.Lossy(bitrate = 96_000),
+                AudioQuality.Lossy(bitrate = 128_000),
+                AudioQuality.Lossy(bitrate = 256_000),
+            ),
+    )

@@ -33,6 +33,14 @@ ureq = "3.6.0"
 aac-decoder-symphonia = "0.0.2"
 arboard = { version = "3", default-features = false }
 
+# Desktop video engine (see video_engine/): pure-Rust MP4/WebM demuxers + H.264/HEVC/VP9/AV1 decoders.
+shiguredo_mp4 = "2026.5.0"
+matroska-demuxer = "0.8.3"
+rust_h264 = "0.6.1"
+rust_h265 = "0.5.0"
+rusty_vp9 = "0.4.0"
+rav1d-safe = "0.8.1"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 
