@@ -36,9 +36,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.i18n.getPluralString
 import org.spotube.spotube.core.i18n.getString
@@ -160,6 +163,11 @@ class RemotePlaybackController(
 
     // ---------- Single track actions ----------
 
+    /** Plays [track] now, keeping the queue: it goes right after the current track. */
+    fun requestTrackPlay(track: MetadataTrack) {
+        request(PlaybackDestinationRequest.Track(track.title, PlaybackDestinationAction.Play, track))
+    }
+
     fun requestTrackAddToQueue(track: MetadataTrack) {
         request(PlaybackDestinationRequest.Track(track.title, PlaybackDestinationAction.AddToQueue, track))
     }
@@ -169,6 +177,12 @@ class RemotePlaybackController(
     }
 
     // ---------- Bulk track actions ----------
+
+    /** Replaces the queue with [tracks] and plays them. */
+    fun requestTracksPlay(tracks: List<MetadataTrack>, title: String) {
+        if (tracks.isEmpty()) return
+        request(PlaybackDestinationRequest.Tracks(title, PlaybackDestinationAction.Play, tracks))
+    }
 
     fun requestTracksAddToQueue(tracks: List<MetadataTrack>, title: String) {
         if (tracks.isEmpty()) return
@@ -340,13 +354,7 @@ class RemotePlaybackController(
             is PlaybackDestinationRequest.Track -> {
                 val entry = QueueEntry.StreamingTrack(track = request.track, url = "")
                 when (request.action) {
-                    PlaybackDestinationAction.Play -> {
-                        audioPlayerQueue.load(
-                            entries = listOf(entry),
-                            autoPlay = true,
-                            startPosition = 0,
-                            collectionEntry = null)
-                    }
+                    PlaybackDestinationAction.Play -> playNow(entry)
 
                     PlaybackDestinationAction.AddToQueue -> {
                         audioPlayerQueue.addToQueue(entry)
@@ -385,6 +393,23 @@ class RemotePlaybackController(
                 }
             }
         }
+    }
+
+    private suspend fun playNow(entry: QueueEntry.StreamingTrack) {
+        fun List<QueueEntry>.position() =
+            indexOfFirst { (it as? QueueEntry.StreamingTrack)?.track?.matchesTrack(entry.track) == true }
+
+        val queue = audioPlayerQueue.getQueue()
+        if (queue.isEmpty()) {
+            audioPlayerQueue.load(entries = listOf(entry), autoPlay = true, startPosition = 0, collectionEntry = null)
+            return
+        }
+        if (queue.position() < 0) audioPlayerQueue.addAllAfterCurrent(listOf(entry))
+        // Players publish their playlist a moment after an insert, and shuffle decides where it lands.
+        val index = withTimeoutOrNull(QUEUE_UPDATE_TIMEOUT) {
+            audioPlayerQueue.queueFlow.map { it.position() }.first { it >= 0 }
+        } ?: return
+        audioPlayerQueue.jumpTo(index)
     }
 
     private fun executeOnRemote(request: PlaybackDestinationRequest) {
@@ -437,5 +462,9 @@ class RemotePlaybackController(
             durationMs == other.durationMs &&
             album?.id == other.album?.id &&
             artists.map { it.id.ifBlank { it.name } } == other.artists.map { it.id.ifBlank { it.name } }
+    }
+
+    private companion object {
+        val QUEUE_UPDATE_TIMEOUT = 2.seconds
     }
 }

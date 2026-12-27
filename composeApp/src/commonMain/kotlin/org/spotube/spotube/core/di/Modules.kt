@@ -17,6 +17,11 @@
 
 package org.spotube.spotube.core.di
 
+import org.spotube.spotube.core.messages.AppMessenger
+import org.spotube.spotube.core.playback.CollectionPlayback
+import org.spotube.spotube.core.playback.PlayerController
+import org.spotube.spotube.core.playback.QueueUndo
+import org.spotube.spotube.core.playback.TrackActionHandler
 import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
 import kotlinx.coroutines.flow.map
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeService
@@ -397,6 +402,11 @@ val sharedModules = module {
         createdAtStart()
     }
     single { RemotePlaybackController(get(), get(), get(), get(), get()) }
+    single { AppMessenger() }
+    single { QueueUndo(get(), get()) }
+    single { CollectionPlayback(get(), get(), get()) }
+    single { TrackActionHandler(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { PlayerController(get(), get(), get(), get(), get()) }
     single { AppShortcuts(get(), get(), get()) }
     singleOf(::JamRoomClient)
     single {

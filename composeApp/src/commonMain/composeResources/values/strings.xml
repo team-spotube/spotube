@@ -1604,4 +1604,22 @@
     <string name="media_browser_featured">Featured</string>
     <string name="media_browser_saved_tracks">Saved Tracks</string>
     <string name="media_browser_top_tracks">Top Tracks</string>
+
+    <!-- Messages shared by every screen -->
+    <string name="common_undo">Undo</string>
+    <string name="queue_cleared">Queue cleared</string>
+    <string name="radio_starting">Finding songs like %1$s…</string>
+    <string name="radio_started">Playing radio for %1$s</string>
+    <string name="radio_queued_next">Similar songs are up next</string>
+    <string name="radio_failed">Couldn't find similar songs</string>
+    <string name="track_added_to_playlist">Added to playlist</string>
+    <string name="track_add_to_playlist_failed">Couldn't add to the playlist</string>
+
+    <!-- Now Playing views -->
+
+    <!-- Desktop panel, sidebar and mini window -->
+
+    <!-- Home, Search and Library -->
+
+    <!-- Collection pages, track rows and errors -->
 </resources>

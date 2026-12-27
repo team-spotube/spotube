@@ -58,6 +58,8 @@ data class UserSettings(
     val selectedThemeId: String? = null,
     /** The user's values for each theme's parameters, keyed `"<themeId>.<parameter>"`; absent means the theme's default. */
     val themeParameters: Map<String, String> = emptyMap(),
+    /** Keeps decorative motion still (`LocalReducedMotion`). */
+    val reducedMotion: Boolean = false,
     // Playback
     val streamingMusicFormat: AudioFormat = defaultStreamingMusicFormat(),
     val streamingMusicQuality: AudioQuality = AudioQuality.Lossy(bitrate = 256_000),

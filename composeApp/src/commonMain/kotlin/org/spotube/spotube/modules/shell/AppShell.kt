@@ -82,6 +82,10 @@ import com.composeunstyled.Sheet
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.UnstyledBottomSheet
 import com.composeunstyled.rememberBottomSheetState
+import org.spotube.spotube.core.messages.AppMessenger
+import org.spotube.spotube.core.playback.TrackActionHandler
+import org.spotube.spotube.modules.diagnostics.report.IssueReportController
+import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.NavigationState
 import org.spotube.spotube.core.navigation.Navigator
@@ -121,6 +125,8 @@ fun AppShell(
 ) {
     val navigatorCommands: NavigationCommands = koinInject()
     val remotePlaybackController: RemotePlaybackController = koinInject()
+    val messenger: AppMessenger = koinInject()
+    val issueReports: IssueReportController = koinInject()
     val appShortcuts: AppShortcuts = koinInject()
     val shortcutFocus = remember { FocusRequester() }
     val snackbarHostState = remember { MillenniumSnackbarHostState() }
@@ -128,6 +134,9 @@ fun AppShell(
         remotePlaybackController.events.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
+    }
+    LaunchedEffect(messenger) {
+        messenger.messages.collect { message -> snackbarHostState.show(message, issueReports) }
     }
     val isQueueVisible by queueViewModel.isQueueVisible.collectAsState()
     val isAlternativeVisible by alternativeViewModel.isAlternativeVisible.collectAsState()
@@ -161,6 +170,7 @@ fun AppShell(
 
     ConnectionRequestDialogHost()
     PlayDestinationPickerHost()
+    AddToPlaylistHost()
 
     // Bubbling (not preview) key events, so a focused text field or button handles its own
     // keys (e.g. typing a space) before the global shortcuts see them.
@@ -521,6 +531,17 @@ internal fun CompactPlayerOverlay(
                     alpha = viewModel.floatingPlayerAlpha(progress)
                 })
     }
+}
+
+/** The playlist picker of [TrackActionHandler], drawn once for every screen. */
+@Composable
+private fun AddToPlaylistHost(trackActions: TrackActionHandler = koinInject()) {
+    val request by trackActions.addToPlaylist.collectAsState()
+    AddToPlaylistPicker(
+        visible = request != null,
+        currentUserId = request?.currentUserId,
+        onDismiss = trackActions::dismissAddToPlaylist,
+        onPlaylistSelected = trackActions::addToPlaylist)
 }
 
 /**

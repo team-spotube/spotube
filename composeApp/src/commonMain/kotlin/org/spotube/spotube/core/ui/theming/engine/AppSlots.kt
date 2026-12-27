@@ -273,6 +273,7 @@ object AppSlots {
         listOf(
             MediaCardRoot, MediaCardArtwork, MediaCardInfo,
             FloatingPlayerRoot, FloatingPlayerArtwork, FloatingPlayerInfo,
-        ) + PlayersSlots.all + ContentSlots.all + ScreensSlots.all
+        ) + PlayersSlots.all + ContentSlots.all + ScreensSlots.all +
+            NowPlayingSlots.all + DesktopSlots.all + DiscoverSlots.all + CollectionsSlots.all
     }
 }

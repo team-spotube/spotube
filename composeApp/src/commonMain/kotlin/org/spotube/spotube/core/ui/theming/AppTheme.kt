@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import org.spotube.spotube.core.ui.misc.LocalReducedMotion
 import org.spotube.millennium.theme.millenniumSelectedGelBrush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
@@ -314,7 +315,10 @@ fun SpotubeTheme(
 
     InstallCompiledTheme(compiled, isDarkTheme, palette) {
         MillenniumTooltipHost {
-            CompositionLocalProvider(LocalThemeEngine provides handle, content = content)
+            CompositionLocalProvider(
+                LocalThemeEngine provides handle,
+                LocalReducedMotion provides settings.reducedMotion,
+                content = content)
         }
     }
 }
