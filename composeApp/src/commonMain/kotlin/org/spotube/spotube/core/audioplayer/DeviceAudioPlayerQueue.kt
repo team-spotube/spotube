@@ -51,6 +51,8 @@ import org.spotube.spotube.core.playback.ChainedLazyQueuePager
 import org.spotube.spotube.core.playback.LazyQueuePager
 import org.spotube.spotube.core.playback.LazyQueueProgress
 import org.spotube.spotube.core.playback.PreloadedLazyQueuePager
+import org.spotube.spotube.core.server.ProxyPort
+import org.spotube.spotube.core.server.proxiedTrackId
 import org.spotube.spotube.core.server.proxyTrackUrl
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaCacheRepository
@@ -58,6 +60,7 @@ import org.spotube.spotube.modules.plugin.PluginProvider
 import org.spotube.spotube.modules.settings.SettingsProvider
 import kotlin.concurrent.Volatile
 import kotlin.random.Random
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 class DeviceAudioPlayerQueue(
@@ -66,6 +69,7 @@ class DeviceAudioPlayerQueue(
     private val repository: QueueStateRepository,
     private val pluginProvider: PluginProvider,
     private val blacklistRepository: BlacklistRepository,
+    private val proxyPort: ProxyPort,
 ) : AudioPlayerQueue,
     KoinComponent {
     private val logger by injectLogger<DeviceAudioPlayerQueue>()
@@ -95,6 +99,9 @@ class DeviceAudioPlayerQueue(
 
     @Volatile
     private var userMutationEpoch: Long = 0L
+
+    @Volatile
+    private var latestLoad: Long = 0L
 
     @Volatile
     private var isRestoringPersistedState = true
@@ -192,6 +199,8 @@ class DeviceAudioPlayerQueue(
             }
         }
 
+        scope.launch { followProxyPort() }
+
         // Endless playback is driven by actual completion, not by the last track merely becoming
         // current (which also happens on a restored/paused queue).
         scope.launch {
@@ -236,10 +245,15 @@ class DeviceAudioPlayerQueue(
         collectionEntry: QueueCollectionEntry?,
         pager: LazyQueuePager?,
     ) {
-        markUserMutation()
+        val load = markQueueReplaced()
         logger.i { "Loading queue with ${entries.size} entries, autoPlay=$autoPlay, startPosition=$startPosition, lazy=${pager != null}" }
         pagerMutex.withLock { detachActivePager() }
         val resolved = resolveMediaItems(entries)
+        if (load != latestLoad) {
+            // Resolving waits for a proxy that is still starting; something else was played meanwhile.
+            logger.i { "Skipping queue load: replaced by a newer one" }
+            return
+        }
         val mediaItems = resolved.map { it.first }
         if (mediaItems.isEmpty()) {
             logger.w { "load: no valid media items after filtering blanks" }
@@ -431,7 +445,7 @@ class DeviceAudioPlayerQueue(
 
     override suspend fun addToQueue(entry: QueueEntry) {
         val mediaItem =
-            entry.toMediaItem() ?: run {
+            resolveMediaItems(listOf(entry)).firstOrNull()?.first ?: run {
                 logger.w { "addToQueue: skipping entry with blank url" }
                 return
             }
@@ -536,7 +550,16 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun removeFromQueue(entry: QueueEntry) {
-        val mediaUrl = entry.toMediaItem()?.url ?: return
+        // By track rather than url, which depends on the port the proxy had when it was queued.
+        val mediaUrl =
+            audioPlayer.playlistFlow.value
+                .firstOrNull { item ->
+                    item.url == entry.url ||
+                        (entry is QueueEntry.StreamingTrack && proxiedTrackId(item.url) == entry.track.id)
+                }?.url ?: run {
+                logger.w { "Attempted to remove an entry that isn't queued" }
+                return
+            }
         removeFromQueueByMediaUrl(mediaUrl)
     }
 
@@ -617,7 +640,7 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun clear() {
-        markUserMutation()
+        markQueueReplaced()
         logger.i { "Clearing queue and collection history" }
         pagerMutex.withLock { detachActivePager() }
         entryByMediaUrl.value = emptyMap()
@@ -800,19 +823,106 @@ class DeviceAudioPlayerQueue(
         queueMutationMutex.withLock { userMutationEpoch++ }
     }
 
+    /** Marks a user mutation that replaces the whole queue. A load that isn't [latestLoad] anymore must not apply. */
+    private suspend fun markQueueReplaced(): Long =
+        queueMutationMutex.withLock {
+            userMutationEpoch++
+            ++latestLoad
+        }
+
     /**
-     * Converts each entry once and reads the proxy port once per batch instead of suspending on
-     * settings for every single track.
+     * Converts each entry once and asks for the proxy port once per batch. Without a running proxy
+     * tracks get the configured port: they fail like any unreachable track instead of blocking the
+     * queue, and [followProxyPort] repairs them if the proxy comes up later.
      */
     private suspend fun resolveMediaItems(entries: List<QueueEntry>): List<Pair<MediaItem, QueueEntry>> {
         val needsPort = entries.any { it is QueueEntry.StreamingTrack && it.url.isBlank() }
         val port =
             if (needsPort) {
-                settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
+                proxyPort.await() ?: settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
             } else {
                 null
             }
         return entries.mapNotNull { entry -> entry.toMediaItem(port)?.let { it to entry } }
+    }
+
+    private class Playback(
+        val url: String?,
+        val isPlaying: Boolean,
+        val position: Duration,
+    )
+
+    private fun currentPlayback() =
+        Playback(
+            url = audioPlayer.currentMediaItemFlow.value?.url,
+            isPlaying = audioPlayer.playerStateFlow.value.let { it == PlayerState.PLAYING || it == PlayerState.BUFFERING },
+            position = audioPlayer.positionFlow.value,
+        )
+
+    /**
+     * Keeps queued tracks on the port the proxy listens on. It changes when the setting does, or when
+     * a restarted proxy finds its port taken. The playlist is watched too: a load that was already
+     * under way can still bring urls of the old port.
+     */
+    private suspend fun followProxyPort() {
+        // The player may run into the stopped proxy and give up, so remember what it was doing before.
+        var beforeRestart: Playback? = null
+        combine(proxyPort.state, audioPlayer.playlistFlow) { state, _ -> state }.collect { state ->
+            when (state) {
+                ProxyPort.State.Starting -> {
+                    if (beforeRestart == null) beforeRestart = currentPlayback()
+                }
+
+                ProxyPort.State.Failed -> {
+                    Unit
+                }
+
+                is ProxyPort.State.Bound -> {
+                    try {
+                        moveQueueToPort(state.port, beforeRestart)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.e(e) { "Failed to move the queue to proxy port ${state.port}" }
+                    }
+                    beforeRestart = null
+                }
+            }
+        }
+    }
+
+    /** Not a user mutation: the same tracks go on where they were. */
+    private suspend fun moveQueueToPort(
+        port: Int,
+        beforeRestart: Playback?,
+    ) = queueMutationMutex.withLock {
+        val playlist = audioPlayer.playlistFlow.value
+        val knownEntries = entryByMediaUrl.value
+        val movedEntries = mutableMapOf<String, QueueEntry>()
+        val moved =
+            playlist.map { item ->
+                val entry = knownEntries[item.url] as? QueueEntry.StreamingTrack ?: return@map item
+                val trackId = proxiedTrackId(item.url) ?: return@map item
+                val url = proxyTrackUrl(port, trackId, manifest = item.protocol != StreamProtocol.PROGRESSIVE)
+                if (url == item.url) return@map item
+                movedEntries[url] = entry
+                item.copy(url = url)
+            }
+        if (movedEntries.isEmpty()) return@withLock
+
+        val now = currentPlayback()
+        // Only a player that gave up is taken back to where it was; a pause since then is the user's.
+        val playback =
+            beforeRestart
+                ?.takeIf { audioPlayer.playerStateFlow.value == PlayerState.IDLE && it.url == now.url }
+                ?: now
+        val index = playlist.indexOfFirst { it.url == now.url }.coerceAtLeast(0)
+        logger.i { "Moving ${movedEntries.size} queued tracks to proxy port $port, playing=${playback.isPlaying}" }
+        // The old urls stay known until the queue is replaced: observers may still hold an item with one.
+        entryByMediaUrl.update { it + movedEntries }
+        val completed = audioPlayer.playerStateFlow.value == PlayerState.COMPLETED
+        audioPlayer.load(moved, autoPlay = playback.isPlaying, startPosition = index)
+        if (!completed && playback.position > Duration.ZERO) audioPlayer.seekTo(playback.position)
     }
 
     /** First entry wins for a repeated url, as before. */
@@ -925,11 +1035,13 @@ class DeviceAudioPlayerQueue(
         }
     }
 
-    private suspend fun QueueEntry.toMediaItem(cachedPort: Int? = null): MediaItem? {
+    private fun QueueEntry.toMediaItem(proxyPort: Int?): MediaItem? {
         return when (this) {
             is QueueEntry.StreamingTrack -> {
-                val resolvedUrl = url.ifBlank { buildStreamingUrl(track.id, protocol, cachedPort) }
-                if (resolvedUrl.isBlank()) return null
+                val resolvedUrl =
+                    url.ifBlank {
+                        proxyPort?.let { proxyTrackUrl(it, track.id, manifest = protocol != StreamProtocol.PROGRESSIVE) }
+                    } ?: return null
                 MediaItem(
                     title = track.title,
                     artist = track.artists.joinToString(", ") { artist -> artist.name },
@@ -965,17 +1077,6 @@ class DeviceAudioPlayerQueue(
             coverBytes = null,
             url = url,
         )
-    }
-
-    private suspend fun buildStreamingUrl(
-        trackId: String,
-        protocol: StreamProtocol,
-        cachedPort: Int? = null,
-    ): String {
-        val port: Int =
-            cachedPort
-                ?: settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
-        return proxyTrackUrl(port, trackId, manifest = protocol != StreamProtocol.PROGRESSIVE)
     }
 
     companion object {

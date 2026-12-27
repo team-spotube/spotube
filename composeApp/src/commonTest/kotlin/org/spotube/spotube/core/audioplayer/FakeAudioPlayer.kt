@@ -106,7 +106,7 @@ class FakeAudioPlayer : AudioPlayerInterface {
     }
 
     override suspend fun seekTo(position: Duration) {
-        TODO("Not yet implemented")
+        _positionFlow.value = position
     }
 
     override suspend fun loop(state: LoopState) {

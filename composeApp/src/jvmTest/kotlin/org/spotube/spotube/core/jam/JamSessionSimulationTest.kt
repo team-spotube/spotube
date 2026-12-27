@@ -56,6 +56,7 @@ import org.spotube.spotube.core.server.FakeAudioPluginSource
 import org.spotube.spotube.core.server.FakeStreamingAudioPlayerQueue
 import org.spotube.spotube.core.server.FakeTrackSourceRepository
 import org.spotube.spotube.core.server.FakeUserSettingsSource
+import org.spotube.spotube.core.server.ProxyPort
 import org.spotube.spotube.core.server.StreamingUrlRepository
 import org.spotube.spotube.modules.settings.UserSettings
 import org.spotube.spotube.modules.settings.UserSettingsStore
@@ -451,6 +452,7 @@ class JamSessionSimulationTest {
                     FakeAudioPlayerQueueRepository(),
                     FakePluginProvider(),
                     FakeBlacklistRepository(),
+                    ProxyPort().apply { update(ProxyPort.State.Bound(14769)) },
                 )
             } else {
                 SimQueue(player, sources)

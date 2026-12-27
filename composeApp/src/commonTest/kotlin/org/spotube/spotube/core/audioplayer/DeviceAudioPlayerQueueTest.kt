@@ -16,6 +16,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbumTyp
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.Thumbnail
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.server.ProxyPort
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -54,7 +55,14 @@ class DeviceAudioPlayerQueueTest {
     }
 
     private fun createQueue(): DeviceAudioPlayerQueue {
-        return DeviceAudioPlayerQueue(fakePlayer, fakeSettings, fakeRepo, fakePlugin, fakeBlacklist)
+        return DeviceAudioPlayerQueue(
+            fakePlayer,
+            fakeSettings,
+            fakeRepo,
+            fakePlugin,
+            fakeBlacklist,
+            ProxyPort().apply { update(ProxyPort.State.Bound(14769)) },
+        )
     }
 
     private fun streamingTrack(

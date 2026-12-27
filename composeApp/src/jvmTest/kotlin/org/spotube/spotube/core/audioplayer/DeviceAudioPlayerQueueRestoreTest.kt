@@ -28,6 +28,7 @@ import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.server.ProxyPort
 import java.util.concurrent.CountDownLatch
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -72,7 +73,14 @@ class DeviceAudioPlayerQueueRestoreTest {
     private fun queue(
         player: FakeAudioPlayer,
         repository: QueueStateRepository,
-    ) = DeviceAudioPlayerQueue(player, FakeSettingsProvider(), repository, FakePluginProvider(), FakeBlacklistRepository())
+    ) = DeviceAudioPlayerQueue(
+        player,
+        FakeSettingsProvider(),
+        repository,
+        FakePluginProvider(),
+        FakeBlacklistRepository(),
+        ProxyPort().apply { update(ProxyPort.State.Bound(1)) },
+    )
 
     @Test
     fun `a queue played before the saved one is restored is kept and saved`() =

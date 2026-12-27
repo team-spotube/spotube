@@ -22,7 +22,6 @@ import android.os.Bundle
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import kotlinx.coroutines.flow.first
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
@@ -33,6 +32,7 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.core.server.ProxyPort
 import org.spotube.spotube.core.server.proxyTrackUrl
 import org.spotube.spotube.modules.album.AlbumRepository
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
@@ -42,7 +42,6 @@ import org.spotube.spotube.modules.playlist.PlaylistRepository
 import org.spotube.spotube.modules.plugin.PluginManager
 import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.modules.search.SearchRepository
-import org.spotube.spotube.modules.settings.SettingsRepository
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.library_tab_albums
 import spotube.composeapp.generated.resources.library_tab_artists
@@ -64,7 +63,7 @@ class MediaBrowseHelper(
     private val searchRepository: SearchRepository,
     private val collectionPlaybackHelper: CollectionPlaybackHelper,
     private val audioPlayerQueue: AudioPlayerQueue,
-    private val settingsRepository: SettingsRepository,
+    private val proxyPort: ProxyPort,
     private val blacklistRepository: BlacklistRepository,
 ) {
     companion object {
@@ -767,10 +766,5 @@ class MediaBrowseHelper(
         }
     }
 
-    private suspend fun buildStreamingUrl(trackId: String): String? {
-        val settings = settingsRepository.userSettings.first()
-        val port = settings.playbackProxyServerPort
-        if (port == 0) return null
-        return proxyTrackUrl(port, trackId)
-    }
+    private suspend fun buildStreamingUrl(trackId: String): String? = proxyPort.await()?.let { proxyTrackUrl(it, trackId) }
 }

@@ -33,6 +33,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResul
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.playback.SequentialLazyQueuePager
+import org.spotube.spotube.core.server.ProxyPort
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -77,6 +78,7 @@ class DeviceAudioPlayerQueueLazyTest {
             fakeRepo,
             fakePlugin,
             fakeBlacklist,
+            ProxyPort().apply { update(ProxyPort.State.Bound(14769)) },
         )
 
     private fun track(id: String) =

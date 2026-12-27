@@ -54,7 +54,7 @@ actual val platformModules =
                 searchRepository = get(),
                 collectionPlaybackHelper = get(),
                 audioPlayerQueue = get(),
-                settingsRepository = get(),
+                proxyPort = get(),
                 blacklistRepository = get(),
             )
         }
