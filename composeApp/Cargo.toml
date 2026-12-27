@@ -55,3 +55,16 @@ path = "src/commonMain/rust/lib.rs"
 strip = true
 lto = true
 codegen-units = 1
+
+# Keep video decoders fast even during local debug runs (`:composeApp:run`).
+[profile.dev.package.rust_h264]
+opt-level = 3
+
+[profile.dev.package.rust_h265]
+opt-level = 3
+
+[profile.dev.package.rusty_vp9]
+opt-level = 3
+
+[profile.dev.package.rav1d-safe]
+opt-level = 3

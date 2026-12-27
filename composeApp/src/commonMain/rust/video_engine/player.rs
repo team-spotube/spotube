@@ -225,7 +225,7 @@ fn publish_and_pace(
     *next_deadline = if *next_deadline + step > after {
         *next_deadline + step
     } else {
-        after + step
+        after
     };
     false
 }
