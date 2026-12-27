@@ -72,6 +72,7 @@ import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.CanvasVideo
+import org.spotube.spotube.core.ui.misc.LocalReducedMotion
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.appPanelBrush
@@ -126,7 +127,8 @@ fun LyricsScreen(
                 ),
     ) {
         val isWide = maxWidth >= 840.dp
-        val canvasUrl = uiState.canvasUrl
+        val reducedMotion = LocalReducedMotion.current
+        val canvasUrl = uiState.canvasUrl.takeUnless { reducedMotion }
         val canvasBackground = canvasUrl != null && uiState.settings.canvasMode == LyricsCanvasMode.BACKGROUND
         if (uiState.settings.dynamicBackground || canvasBackground) {
             // The cover stays underneath a canvas: it shows while the video loads and if it fails.
@@ -410,12 +412,7 @@ private fun CoverBackground(
     modifier: Modifier = Modifier,
 ) {
     if (url.isBlank()) return
-    val turn = rememberInfiniteTransition()
-    val angle by turn.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart),
-    )
+    val angle = if (LocalReducedMotion.current) 0f else turningAngle()
     Box(modifier.clipToBounds()) {
         AsyncImage(
             model = url,
@@ -442,4 +439,14 @@ private fun CoverBackground(
             ),
         )
     }
+}
+
+@Composable
+private fun turningAngle(): Float {
+    val angle by rememberInfiniteTransition().animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart),
+    )
+    return angle
 }
