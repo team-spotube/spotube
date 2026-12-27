@@ -24,10 +24,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
@@ -97,12 +97,12 @@ class HomeScreenViewModel(
     private val state = MutableStateFlow<HomeScreenState>(HomeScreenState.Loading)
     val uiState = state.asStateFlow()
 
-    /** Empty while nothing was played, or the history is off or not read yet. */
+    /** Only for the general tab, the plugin's first genre. Empty while nothing was played or the history is off. */
     val recentlyPlayed: StateFlow<List<RecentCollection>> =
-        recentPlays
-            .recent(MAX_RECENT)
-            .map { it.orEmpty() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        combine(recentPlays.recent(MAX_RECENT), state) { recent, home ->
+            val isGeneralTab = home is HomeScreenState.Data && home.selectedGenreId == home.genres.firstOrNull()?.id
+            if (isGeneralTab) recent.orEmpty() else emptyList()
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun openRecent(item: RecentCollection) = recentPlays.open(item)
 

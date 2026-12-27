@@ -124,6 +124,17 @@ class SearchViewModelTest {
         }
 
     @Test
+    fun typingSuggestsMatchingRecentSearches() =
+        test {
+            val viewModel = viewModel()
+            for (query in listOf("daft punk", "tame impala")) recent.add(query)
+            runCurrent()
+            assertEquals(emptyList(), viewModel.uiState.value.suggestions)
+            type(viewModel, "Daf")
+            assertEquals(listOf("daft punk"), viewModel.uiState.value.suggestions)
+        }
+
+    @Test
     fun typingSearchesOnceAndIsNotRemembered() =
         test {
             val viewModel = viewModel()

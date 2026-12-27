@@ -33,6 +33,7 @@
     <string name="queue_no_queue_entries">No queue entries</string>
 
     <string name="search_placeholder">Search songs, artists, albums...</string>
+    <string name="search_clear_history">Clear all history</string>
     <string name="search_filter_placeholder">Search...</string>
 
     <!-- Library toolbar -->
@@ -1642,8 +1643,6 @@
     <string name="home_pause_item">Pause %1$s</string>
     <string name="home_load_more_failed">Couldn't load more.</string>
     <string name="browse_section_empty">Nothing in here</string>
-    <string name="search_field_label">Search</string>
-    <string name="search_clear_field">Clear the search</string>
     <string name="search_recent_title">Recent searches</string>
     <string name="search_recent_clear">Clear all</string>
     <string name="search_recent_clear_description">Clear all recent searches</string>

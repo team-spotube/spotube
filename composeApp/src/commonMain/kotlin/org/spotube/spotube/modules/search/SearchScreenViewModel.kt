@@ -107,6 +107,8 @@ sealed interface SearchContent {
 
 data class SearchUiState(
     val query: String = "",
+    /** Recent searches that match [query]. None while it is empty: the landing page lists them then. */
+    val suggestions: List<String> = emptyList(),
     /** Results for [query] are on their way while older ones may still be shown. */
     val isSearching: Boolean = false,
     /** Empty until something is typed. */
@@ -179,7 +181,7 @@ class SearchScreenViewModel(
 
     private val landing =
         combine(recentSearches.searches, recentPlays.recent(MAX_RECENT_PLAYS)) { searches, plays ->
-            Landing(searches.take(MAX_RECENT_SEARCHES), plays.orEmpty())
+            Landing(searches, plays.orEmpty())
         }
 
     val uiState: StateFlow<SearchUiState> =
@@ -189,6 +191,7 @@ class SearchScreenViewModel(
             val isAnswered = page != null && !page.paged.isLoading && page.query == model.query.trim()
             SearchUiState(
                 query = model.query,
+                suggestions = if (isTyping) landing.searches.filter { it.contains(model.query.trim(), ignoreCase = true) } else emptyList(),
                 isSearching = isTyping && canSearch && !isAnswered,
                 tabs = if (isTyping) model.types.orEmpty() else emptyList(),
                 selectedTab = model.selected,
@@ -385,7 +388,7 @@ class SearchScreenViewModel(
         return when {
             model.query.isBlank() -> {
                 SearchContent.Landing(
-                    recentSearches = landing.searches,
+                    recentSearches = landing.searches.take(MAX_RECENT_SEARCHES),
                     categories = model.categories,
                     recentlyPlayed = if (model.categories.isEmpty()) landing.plays else emptyList(),
                 )

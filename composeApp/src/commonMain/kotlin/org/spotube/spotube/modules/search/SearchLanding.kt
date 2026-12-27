@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -53,6 +52,8 @@ import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.composables.MillenniumListTile
+import org.spotube.millennium.theme.millenniumActionPointer
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseGenre
 import org.spotube.spotube.core.ui.component.cards.MediaEmptyState
@@ -165,37 +166,25 @@ private fun RecentSearchRow(
     onRemove: () -> Unit,
 ) {
     val look = AppComponents.slot(DiscoverSlots.RecentSearchRow)[AppState.Default]
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = look.height)
-            .clip(look.shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(look.padding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(look.spacing),
-    ) {
-        AppIcon(Iconsax.InconsaxClock, null, modifier = Modifier.size(look.iconSize), tint = look.iconTint)
-        Text(
-            search,
-            style = look.textStyle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        MillenniumIconButton(
-            onClick = onRemove,
-            style = MillenniumIconButtonStyle.Quiet,
-            size = DpSize(look.removeSize, look.removeSize),
-        ) {
-            AppIcon(
-                Iconsax.FluentDismiss,
-                stringResource(Res.string.search_recent_remove, search),
-                modifier = Modifier.size(look.removeIconSize),
-                tint = look.removeTint,
-            )
-        }
-    }
+    MillenniumListTile(
+        title = { Text(search, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leading = { AppIcon(Iconsax.InconsaxClock, null, modifier = Modifier.size(look.iconSize), tint = look.iconTint) },
+        trailing = {
+            MillenniumIconButton(
+                onClick = onRemove,
+                style = MillenniumIconButtonStyle.Quiet,
+                size = DpSize(look.removeSize, look.removeSize),
+            ) {
+                AppIcon(
+                    Iconsax.FluentDismiss,
+                    stringResource(Res.string.search_recent_remove, search),
+                    modifier = Modifier.size(look.removeIconSize),
+                    tint = look.removeTint,
+                )
+            }
+        },
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -215,6 +204,7 @@ private fun CategoryTile(
                 borderColor = look.borderColor,
                 borderWidth = look.borderWidth,
             ).clip(look.shape)
+            .millenniumActionPointer()
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(look.padding),
         contentAlignment = Alignment.CenterStart,

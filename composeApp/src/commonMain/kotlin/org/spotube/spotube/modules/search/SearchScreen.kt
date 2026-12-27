@@ -66,6 +66,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.adaptive.WindowBreakpoints
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.theme.millenniumActionPointer
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseGenre
@@ -214,9 +215,11 @@ internal fun SearchPageContent(
     Column(Modifier.fillMaxSize()) {
         SearchField(
             query = state.query,
-            isSearching = state.isSearching,
+            suggestions = state.suggestions,
             onQueryChange = events.onQueryChange,
             onSubmit = events.onSubmit,
+            onSuggestionClick = events.onRecentSearchClick,
+            onClearHistory = events.onClearRecentSearches,
             modifier = Modifier.padding(page.fieldPadding),
         )
         if (state.tabs.size > 1) {
@@ -391,7 +394,7 @@ private fun TopResult(
                 if (!canOpen) {
                     Modifier
                 } else {
-                    Modifier.clickable(interaction, indication = null, role = Role.Button, onClick = onOpen)
+                    Modifier.millenniumActionPointer().clickable(interaction, indication = null, role = Role.Button, onClick = onOpen)
                 },
             ).padding(look.padding),
         verticalAlignment = Alignment.CenterVertically,

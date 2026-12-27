@@ -37,9 +37,6 @@ import androidx.compose.ui.unit.dp
 data class SectionActionProps(
     /** Space between the title and the line under it. */
     val textSpacing: Dp,
-    val actionStyle: TextStyle,
-    val actionPadding: PaddingValues,
-    val actionShape: Shape,
     val actionHeight: Dp,
 )
 
@@ -67,26 +64,9 @@ data class SearchPageProps(
     val horizontalPadding: Dp,
 )
 
-/** What sits inside Search's field; its box and text follow the `textField` component. */
-@Immutable
-data class SearchFieldProps(
-    val height: Dp,
-    /** Space before the first icon and between the icons and the text. */
-    val spacing: Dp,
-    val iconSize: Dp,
-    val iconTint: Color,
-    val clearSize: Dp,
-    val clearIconSize: Dp,
-)
-
-/** One recent search on Search's landing page. */
+/** The icons of a recent search on Search's landing page; the row itself is a `listTile`. */
 @Immutable
 data class RecentSearchRowProps(
-    val height: Dp,
-    val shape: Shape,
-    val padding: PaddingValues,
-    val spacing: Dp,
-    val textStyle: TextStyle,
     val iconSize: Dp,
     val iconTint: Color,
     val removeSize: Dp,
@@ -137,18 +117,12 @@ object DiscoverSlots {
             defaults = { b, _ ->
                 SectionActionProps(
                     textSpacing = 2.dp,
-                    actionStyle = b.typography.labelLarge.copy(color = b.colors.muted, fontWeight = FontWeight.SemiBold),
-                    actionPadding = PaddingValues(horizontal = 8.dp),
-                    actionShape = RoundedCornerShape(8.dp),
                     actionHeight = 44.dp,
                 )
             },
             apply = { p, r ->
                 p.copy(
                     textSpacing = r.dp("textSpacing", p.textSpacing),
-                    actionStyle = r.textStyle("actionStyle", p.actionStyle),
-                    actionPadding = r.padding("actionPadding", p.actionPadding),
-                    actionShape = r.shape("actionShape", p.actionShape),
                     actionHeight = r.dp("actionHeight", p.actionHeight),
                 )
             },
@@ -204,43 +178,12 @@ object DiscoverSlots {
             },
         )
 
-    val SearchField =
-        AppSlot(
-            component = "searchPage",
-            variant = "field",
-            defaults = { b, _ ->
-                SearchFieldProps(
-                    height = 52.dp,
-                    spacing = 12.dp,
-                    iconSize = 20.dp,
-                    iconTint = b.colors.muted,
-                    clearSize = 44.dp,
-                    clearIconSize = 18.dp,
-                )
-            },
-            apply = { p, r ->
-                p.copy(
-                    height = r.dp("height", p.height),
-                    spacing = r.dp("spacing", p.spacing),
-                    iconSize = r.dp("iconSize", p.iconSize),
-                    iconTint = r.color("iconTint", p.iconTint) ?: p.iconTint,
-                    clearSize = r.dp("clearSize", p.clearSize),
-                    clearIconSize = r.dp("clearIconSize", p.clearIconSize),
-                )
-            },
-        )
-
     val RecentSearchRow =
         AppSlot(
             component = "searchPage",
             variant = "recentSearch",
             defaults = { b, _ ->
                 RecentSearchRowProps(
-                    height = 48.dp,
-                    shape = RoundedCornerShape(8.dp),
-                    padding = PaddingValues(start = 12.dp),
-                    spacing = 14.dp,
-                    textStyle = b.typography.bodyLarge.copy(color = b.colors.text),
                     iconSize = 18.dp,
                     iconTint = b.colors.muted,
                     removeSize = 44.dp,
@@ -250,11 +193,6 @@ object DiscoverSlots {
             },
             apply = { p, r ->
                 p.copy(
-                    height = r.dp("height", p.height),
-                    shape = r.shape("shape", p.shape),
-                    padding = r.padding("padding", p.padding),
-                    spacing = r.dp("spacing", p.spacing),
-                    textStyle = r.textStyle("textStyle", p.textStyle),
                     iconSize = r.dp("iconSize", p.iconSize),
                     iconTint = r.color("iconTint", p.iconTint) ?: p.iconTint,
                     removeSize = r.dp("removeSize", p.removeSize),
@@ -346,7 +284,6 @@ object DiscoverSlots {
             SectionAction,
             BrowseGrid,
             SearchPage,
-            SearchField,
             RecentSearchRow,
             SearchCategory,
             TopResult,

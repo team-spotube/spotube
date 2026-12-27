@@ -106,7 +106,7 @@ class SearchGalleryTest {
         content: SearchContent,
         tab: MetadataSupportedSearchType,
         isSearching: Boolean = false,
-    ) = SearchUiState("tame impala", isSearching, tabs, tab, content, context)
+    ) = SearchUiState("tame impala", isSearching = isSearching, tabs = tabs, selectedTab = tab, content = content, tracks = context)
 
     @Test
     fun landing() =

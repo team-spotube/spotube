@@ -5302,43 +5302,6 @@
                   },
                   "additionalProperties": false
                 },
-                "field": {
-                  "type": "object",
-                  "properties": {
-                    "base": {
-                      "$ref": "#/$defs/props.app.searchPage_field"
-                    },
-                    "states": {
-                      "type": "object",
-                      "description": "Properties per interaction state; they win over `base` in that state.",
-                      "properties": {
-                        "default": {
-                          "$ref": "#/$defs/props.app.searchPage_field"
-                        },
-                        "hovered": {
-                          "$ref": "#/$defs/props.app.searchPage_field"
-                        },
-                        "focused": {
-                          "$ref": "#/$defs/props.app.searchPage_field"
-                        },
-                        "pressed": {
-                          "$ref": "#/$defs/props.app.searchPage_field"
-                        },
-                        "disabled": {
-                          "$ref": "#/$defs/props.app.searchPage_field"
-                        },
-                        "selected": {
-                          "$ref": "#/$defs/props.app.searchPage_field"
-                        },
-                        "error": {
-                          "$ref": "#/$defs/props.app.searchPage_field"
-                        }
-                      },
-                      "additionalProperties": false
-                    }
-                  },
-                  "additionalProperties": false
-                },
                 "recentSearch": {
                   "type": "object",
                   "properties": {
@@ -11963,12 +11926,6 @@
         "borderWidth": {
           "$ref": "#/$defs/number"
         },
-        "clearIconSize": {
-          "$ref": "#/$defs/number"
-        },
-        "clearSize": {
-          "$ref": "#/$defs/number"
-        },
         "fieldPadding": {
           "$ref": "#/$defs/padding"
         },
@@ -12065,44 +12022,14 @@
       },
       "additionalProperties": false
     },
-    "props.app.searchPage_field": {
-      "type": "object",
-      "properties": {
-        "clearIconSize": {
-          "$ref": "#/$defs/number"
-        },
-        "clearSize": {
-          "$ref": "#/$defs/number"
-        },
-        "height": {
-          "$ref": "#/$defs/number"
-        },
-        "iconSize": {
-          "$ref": "#/$defs/number"
-        },
-        "iconTint": {
-          "$ref": "#/$defs/color"
-        },
-        "spacing": {
-          "$ref": "#/$defs/number"
-        }
-      },
-      "additionalProperties": false
-    },
     "props.app.searchPage_recentSearch": {
       "type": "object",
       "properties": {
-        "height": {
-          "$ref": "#/$defs/number"
-        },
         "iconSize": {
           "$ref": "#/$defs/number"
         },
         "iconTint": {
           "$ref": "#/$defs/color"
-        },
-        "padding": {
-          "$ref": "#/$defs/padding"
         },
         "removeIconSize": {
           "$ref": "#/$defs/number"
@@ -12112,15 +12039,6 @@
         },
         "removeTint": {
           "$ref": "#/$defs/color"
-        },
-        "shape": {
-          "$ref": "#/$defs/shape"
-        },
-        "spacing": {
-          "$ref": "#/$defs/number"
-        },
-        "textStyle": {
-          "$ref": "#/$defs/textStyle"
         }
       },
       "additionalProperties": false
@@ -12212,15 +12130,6 @@
         "actionHeight": {
           "$ref": "#/$defs/number"
         },
-        "actionPadding": {
-          "$ref": "#/$defs/padding"
-        },
-        "actionShape": {
-          "$ref": "#/$defs/shape"
-        },
-        "actionStyle": {
-          "$ref": "#/$defs/textStyle"
-        },
         "horizontalPadding": {
           "$ref": "#/$defs/number"
         },
@@ -12250,15 +12159,6 @@
       "properties": {
         "actionHeight": {
           "$ref": "#/$defs/number"
-        },
-        "actionPadding": {
-          "$ref": "#/$defs/padding"
-        },
-        "actionShape": {
-          "$ref": "#/$defs/shape"
-        },
-        "actionStyle": {
-          "$ref": "#/$defs/textStyle"
         },
         "textSpacing": {
           "$ref": "#/$defs/number"

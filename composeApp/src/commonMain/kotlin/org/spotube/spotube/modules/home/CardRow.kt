@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
@@ -75,7 +77,10 @@ internal fun SectionTitle(
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
     val look = AppComponents.slot(DiscoverSlots.SectionAction)[AppState.Default]
     Row(
-        modifier.fillMaxWidth().padding(padding ?: PaddingValues(horizontal = header.horizontalPadding)),
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = if (onAction == null) 0.dp else look.actionHeight)
+            .padding(padding ?: PaddingValues(horizontal = header.horizontalPadding)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -94,17 +99,11 @@ internal fun SectionTitle(
             }
         }
         if (onAction != null) {
-            Box(
-                Modifier
-                    .height(look.actionHeight)
-                    .clip(look.actionShape)
-                    .clickable(role = Role.Button, onClick = onAction)
-                    .semantics { contentDescription = actionDescription }
-                    .padding(look.actionPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(actionLabel, style = look.actionStyle, maxLines = 1)
-            }
+            MillenniumButton(
+                onClick = onAction,
+                modifier = Modifier.semantics { contentDescription = actionDescription },
+                style = MillenniumButtonStyle.Quiet,
+            ) { Text(actionLabel, maxLines = 1) }
         }
     }
 }

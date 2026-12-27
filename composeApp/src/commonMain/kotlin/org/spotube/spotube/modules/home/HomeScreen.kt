@@ -329,12 +329,6 @@ private fun HomeContent(
                     }
                 }
 
-                if (recentlyPlayed.isNotEmpty()) {
-                    item {
-                        RecentRow(recentlyPlayed, onOpenRecent, onToggleRecent)
-                    }
-                }
-
                 if (state.genres.isNotEmpty()) {
                     item {
                         GenreTabs(
@@ -342,6 +336,12 @@ private fun HomeContent(
                             selectedGenreId = state.selectedGenreId,
                             onGenreSelected = onGenreSelected,
                         )
+                    }
+                }
+
+                if (recentlyPlayed.isNotEmpty()) {
+                    item {
+                        RecentRow(recentlyPlayed, onOpenRecent, onToggleRecent)
                     }
                 }
 
