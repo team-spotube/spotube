@@ -310,12 +310,13 @@ val sharedModules = module {
             savedTracksRepository = get(),
             libraryRepository = get(),
             playbackHelper = get(),
-            audioPlayerQueue = get(),
-            blacklistRepository = get(),
             shareService = get(),
             downloadManager = get(),
             remotePlaybackController = get(),
-            playlistTransferService = get())
+            playlistTransferService = get(),
+            trackActions = get(),
+            collectionPlayback = get(),
+            playerController = get())
     }
     viewModel { (playlistId: String) -> AddTracksToPlaylistViewModel(playlistId, get(), get()) }
 
@@ -325,12 +326,11 @@ val sharedModules = module {
         SavedTracksViewModel(
             repository = get(),
             playbackHelper = get(),
-            audioPlayerQueue = get(),
-            blacklistRepository = get(),
-            libraryRepository = get(),
-            shareService = get(),
             downloadManager = get(),
-            remotePlaybackController = get())
+            remotePlaybackController = get(),
+            trackActions = get(),
+            collectionPlayback = get(),
+            playerController = get())
     }
 
     // Artist
@@ -342,10 +342,13 @@ val sharedModules = module {
             libraryRepository = get(),
             savedTracksRepository = get(),
             audioPlayerQueue = get(),
+            audioPlayer = get(),
             blacklistRepository = get(),
             shareService = get(),
             downloadManager = get(),
-            remotePlaybackController = get())
+            remotePlaybackController = get(),
+            trackActions = get(),
+            playerController = get())
     }
 
     // Blacklist
@@ -371,11 +374,12 @@ val sharedModules = module {
             savedTracksRepository = get(),
             playbackHelper = get(),
             libraryRepository = get(),
-            audioPlayerQueue = get(),
-            blacklistRepository = get(),
             shareService = get(),
             downloadManager = get(),
-            remotePlaybackController = get())
+            remotePlaybackController = get(),
+            trackActions = get(),
+            collectionPlayback = get(),
+            playerController = get())
     }
 
     // Lyrics

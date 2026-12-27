@@ -194,7 +194,6 @@ val navigationModule = module {
                     key = it.playlistId,
                     parameters = { parametersOf(it.playlistId) }
                 ),
-                audioPlayerQueue = get(),
                 audioPlayer = get(),
                 navigationCommands = get())
         }
@@ -206,7 +205,6 @@ val navigationModule = module {
                     key = it.artistId,
                     parameters = { parametersOf(it.artistId) }
                 ),
-                audioPlayerQueue = get(),
                 audioPlayer = get(),
                 navigationCommands = get())
         }
@@ -219,7 +217,6 @@ val navigationModule = module {
                     key = it.albumId,
                     parameters = { parametersOf(it.albumId) }
                 ),
-                audioPlayerQueue = get(),
                 audioPlayer = get(),
                 navigationCommands = get())
         }
@@ -234,7 +231,6 @@ val navigationModule = module {
                     key = SAVED_TRACKS_COLLECTION_ID,
                     parameters = { parametersOf(SAVED_TRACKS_COLLECTION_ID) }
                 ),
-                audioPlayerQueue = get(),
                 audioPlayer = get(),
                 navigationCommands = get())
         }

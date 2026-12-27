@@ -20,96 +20,88 @@ package org.spotube.spotube.modules.saved_tracks
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.map
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
-import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
-import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
-import org.koin.compose.koinInject
+import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.core.ui.component.CollectionHeaderActions
+import org.spotube.spotube.core.ui.component.CollectionHeaderState
 import org.spotube.spotube.core.ui.component.CollectionView
-import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
-import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.liked_tracks
-import org.jetbrains.compose.resources.pluralStringResource
-import org.jetbrains.compose.resources.stringResource
+import org.spotube.spotube.core.ui.component.TrackListActions
+import org.spotube.spotube.core.ui.component.TrackListState
 import spotube.composeapp.generated.resources.*
 
 @Composable
 fun SavedTracksScreen(
     viewModel: SavedTracksViewModel,
-    audioPlayerQueue: AudioPlayerQueue,
     audioPlayer: AudioPlayerInterface,
-    navigationCommands: NavigationCommands
+    navigationCommands: NavigationCommands,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val playback by viewModel.playback.collectAsStateWithLifecycle()
     val playbackUiState by viewModel.playbackUiState.collectAsStateWithLifecycle()
     val jamRoomService: JamRoomService = koinInject()
-    val jamActive by jamRoomService.role.map { it != null }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
+    val jamRole by jamRoomService.role.collectAsStateWithLifecycle()
+    val isJamGuest = jamRole == JamRole.Guest
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
-    val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
     val trackOptionsContext by viewModel.trackOptionsContext.collectAsStateWithLifecycle()
-    val showAddToPlaylistPicker by viewModel.showAddToPlaylistPicker.collectAsStateWithLifecycle()
 
-    val dataState = state as? SavedTracksScreenState.Data
-    val isPlaying = currentCollectionEntry is QueueCollectionEntry.SavedTracks &&
-        playerState == PlayerState.PLAYING
-
-    val errorMessage = (state as? SavedTracksScreenState.Error)?.message
-    val isLoading = state is SavedTracksScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())
+    val data = state as? SavedTracksScreenState.Data
+    val tracks = data?.tracks.orEmpty()
 
     CollectionView(
-        isPlayLoading = playbackUiState.isPlayLoading,
-        isShuffleLoading = playbackUiState.isShuffleLoading,
-        isAddToQueueLoading = playbackUiState.isAddToQueueLoading,
-        title = stringResource(Res.string.saved_tracks_title),
-        description = dataState?.let { pluralStringResource(Res.plurals.library_local_tracks_count, it.totalCount, it.totalCount) } ?: "",
-        imageURL = "",
-        imageResource = Res.drawable.liked_tracks,
-        ownerName = stringResource(Res.string.saved_tracks_owner_you),
-        ownerImageURL = null,
-        onOwnerClick = {},
-        onPlay = viewModel::playSavedTracks,
-        onShufflePlay = viewModel::shufflePlaySavedTracks,
-        onAddToQueue = viewModel::addSavedTracksToQueue,
-        isPlaying = isPlaying,
-        isFollowing = false,
-        onFollowClick = {},
-        showFollowButton = false,
-        isLoading = isLoading,
-        error = errorMessage,
-        onRetry = { viewModel.refresh() },
-        tracks = dataState?.tracks ?: emptyList(),
-        hasMore = dataState?.nextPagination != null,
-        isLoadingNextPage = state is SavedTracksScreenState.Data.LoadingMore,
-        currentTrackId = trackOptionsContext.currentTrackId,
-        isCurrentTrackPlaying = playerState == PlayerState.PLAYING,
-        onTrackClick = viewModel::playSavedTracksFromTrack,
-        onLoadNextPage = viewModel::loadNextTracksPage,
-        onArtistClick = { navigationCommands.navigateTo(Routes.Artist(it.id)) },
-        onAlbumClick = { navigationCommands.navigateTo(Routes.Album(it.id)) },
-        onTrackOptionsAction = viewModel::handleTrackOptionsAction,
+        header =
+            CollectionHeaderState(
+                title = stringResource(Res.string.saved_tracks_title),
+                typeLabel = stringResource(Res.string.collection_type_playlist),
+                artworkResource = Res.drawable.liked_tracks,
+                ownerName = stringResource(Res.string.saved_tracks_owner_you),
+                songCount = data?.totalCount,
+                durationMs = data?.totalDurationMs,
+                playback = playback,
+                isShuffleLoading = playbackUiState.isShuffleLoading,
+                isAddToQueueLoading = playbackUiState.isAddToQueueLoading,
+                sharedElementKey = "saved_tracks_art",
+            ),
+        actions =
+            CollectionHeaderActions(
+                onPlay = viewModel::playSavedTracks,
+                onShuffle = viewModel::shufflePlaySavedTracks,
+                onAddToQueue = viewModel::addSavedTracksToQueue,
+                onAddToJam = { viewModel.addTracksToJam(tracks) },
+            ),
+        list =
+            TrackListState(
+                tracks = tracks,
+                error = (state as? SavedTracksScreenState.Error)?.message ?: data?.loadMoreError,
+                hasMore = data?.nextPagination != null,
+                isLoading = state is SavedTracksScreenState.Loading,
+                isLoadingNextPage = state is SavedTracksScreenState.Data.LoadingMore,
+                currentTrackId = trackOptionsContext.currentTrackId,
+                isCurrentTrackPlaying = playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING,
+                isInJam = jamRole != null,
+                isJamGuest = isJamGuest,
+            ),
+        listActions =
+            TrackListActions(
+                onTrackClick = viewModel::playSavedTracksFromTrack,
+                onTrackOptionsAction = viewModel::handleTrackOptionsAction,
+                onArtistClick = { navigationCommands.navigateTo(Routes.Artist(it.id)) },
+                onAlbumClick = { navigationCommands.navigateTo(Routes.Album(it.id)) },
+                onLoadNextPage = viewModel::loadNextTracksPage,
+                onBulkDownload = viewModel::downloadTracks,
+                onBulkAddToQueue = viewModel::addTracksToQueue,
+                onBulkPlayNext = viewModel::playTracksNext,
+                onBulkAddToPlaylist = viewModel::addToPlaylist,
+                onBulkAddToJam = viewModel::addTracksToJam,
+                onTogglePlayback = viewModel::togglePlayback,
+                onRetry = viewModel::loadNextTracksPage,
+            ),
+        onRetry = viewModel::refresh,
         trackOptionsState = trackOptionsContext::stateFor,
-        onBulkDownload = viewModel::downloadTracks,
-        onBulkAddToQueue = viewModel::addTracksToQueue,
-        onBulkPlayNext = viewModel::playTracksNext,
-        onBulkAddToPlaylist = viewModel::showAddToPlaylistPicker,
-        onBulkAddToJam = viewModel::addTracksToJam,
-        isInJam = jamActive,
-        isJamGuest = isJamGuest,
-        onAddToJam = viewModel::addTracksToJam,
-        trailingContent = {
-            AddToPlaylistPicker(
-                visible = showAddToPlaylistPicker,
-                currentUserId = currentUserId,
-                onDismiss = viewModel::dismissAddToPlaylistPicker,
-                onPlaylistSelected = viewModel::addTracksToPlaylist)
-        })
+    )
 }

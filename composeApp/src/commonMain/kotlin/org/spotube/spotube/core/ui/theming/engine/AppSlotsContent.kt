@@ -30,7 +30,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Slots for the app's content components: list tiles, track list, collection header, carousel, error states. */
+/* Slots for the app's content components: list tiles, track list, collection header, carousel, error states. */
 
 // ---- media list tile (PlayableListTile, AvatarListTile) -------------------------------------
 
@@ -371,25 +371,25 @@ object ContentSlots {
 
     val TrackRow = AppSlot(
         component = "trackList", variant = "row",
-        defaults = { b, _ ->
+        defaults = { b, st ->
             val t = b.typography
             val c = b.colors
             TrackRowProps(
                 background = null, selectedBackground = null,
-                titleStyle = t.bodyLarge,
-                leadingSpacing = 10.dp, indexWidth = 30.dp,
+                titleStyle = if (st == AppState.Selected) t.bodyLarge.copy(color = c.accent) else t.bodyLarge,
+                leadingSpacing = 12.dp, indexWidth = 32.dp,
                 indexStyle = t.labelMedium.copy(color = c.muted),
                 artworkSize = 44.dp, artworkShape = b.shapes.small,
-                artworkOverlay = Color.Black.copy(alpha = 0.10f),
+                artworkOverlay = Color.Black.copy(alpha = 0.45f),
                 overlayIconSize = 18.dp, overlayIconTint = Color.White,
-                artistSpacing = 6.dp,
-                artistStyle = t.bodySmall.copy(color = c.accent),
+                artistSpacing = 4.dp,
+                artistStyle = t.bodySmall.copy(color = c.muted),
                 artistSeparatorStyle = t.bodySmall.copy(color = c.muted),
                 trailingSpacing = 10.dp,
-                albumStyle = t.bodyMedium.copy(color = c.accent),
+                albumStyle = t.bodyMedium.copy(color = c.muted),
                 albumMaxWidth = 220.dp,
                 durationStyle = t.bodySmall.copy(color = c.muted),
-                durationWidth = 56.dp,
+                durationWidth = 48.dp,
             )
         },
         apply = { p, r ->
@@ -470,15 +470,15 @@ object ContentSlots {
                 outerPadding = 8.dp, padding = 16.dp, compactPadding = 14.dp,
                 spacing = 16.dp, compactSpacing = 12.dp,
                 infoSpacing = 8.dp, compactInfoSpacing = 6.dp,
-                buttonSpacing = 6.dp,
-                artworkSize = 200.dp, compactArtworkSize = 100.dp,
-                artworkShape = RoundedCornerShape(12.dp),
+                buttonSpacing = 8.dp,
+                artworkSize = 232.dp, compactArtworkSize = 232.dp,
+                artworkShape = RoundedCornerShape(10.dp),
                 placeholderStyle = t.displaySmall.copy(color = c.muted),
-                titleStyle = t.headlineLarge, compactTitleStyle = t.bodyLarge,
+                titleStyle = t.displaySmall.copy(fontWeight = FontWeight.Bold), compactTitleStyle = t.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 descriptionStyle = t.bodyMedium.copy(color = c.muted),
-                compactDescriptionStyle = t.labelSmall.copy(color = c.muted),
-                ownerStyle = t.labelSmall.copy(color = c.muted),
-                ownerAvatarSize = 16.dp, ownerSpacing = 10.dp,
+                compactDescriptionStyle = t.bodySmall.copy(color = c.muted),
+                ownerStyle = t.bodyMedium.copy(color = c.muted),
+                ownerAvatarSize = 24.dp, ownerSpacing = 8.dp,
                 ownerPlaceholderBackground = c.raised, ownerPlaceholderTint = c.text,
                 actionSeparatorHeight = 24.dp,
                 collapsedArtworkSize = 36.dp,

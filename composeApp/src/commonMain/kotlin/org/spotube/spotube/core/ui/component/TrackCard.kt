@@ -17,123 +17,54 @@
 
 package org.spotube.spotube.core.ui.component
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-
-import org.spotube.spotube.core.ui.theming.AppTheme
-import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import compose.icons.FeatherIcons
-import compose.icons.feathericons.Play
-import compose.icons.feathericons.PlusSquare
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
-import org.spotube.spotube.core.audioplayer.QueueEntry
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.koin.compose.koinInject
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.core.share.ShareService
+import org.spotube.spotube.core.playback.PlayerController
+import org.spotube.spotube.core.playback.PlayerEvent
+import org.spotube.spotube.core.playback.TrackActionHandler
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.image.artworkModel
-import org.spotube.spotube.modules.downloads.DownloadManager
-import org.spotube.spotube.resources.iconsax.Iconsax
-import org.spotube.spotube.resources.iconsax.IconsaxCd
-import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
-import org.spotube.spotube.resources.iconsax.IconsaxNext
-import org.spotube.spotube.resources.iconsax.IconsaxShare
-import org.spotube.spotube.resources.iconsax.User
-import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
-import spotube.composeapp.generated.resources.*
 
+/** A single song as a card: tapping it plays it without throwing the queue away. */
 @Composable
 fun TrackCard(
     track: MetadataTrack,
     modifier: Modifier = Modifier,
-    audioPlayerQueue: AudioPlayerQueue = koinInject(),
-    downloadManager: DownloadManager = koinInject(),
+    trackActions: TrackActionHandler = koinInject(),
+    playerController: PlayerController = koinInject(),
+    player: AudioPlayerInterface = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
-    shareService: ShareService = koinInject()) {
-    val scope = rememberCoroutineScope()
-    val queueEntry = QueueEntry.StreamingTrack(track = track, url = "")
-    val extraMenuItems = buildList {
-        add(
-            AdaptiveMenuItem(
-                icon = Iconsax.IconsaxNext,
-                label = stringResource(Res.string.track_options_play_next),
-                onClick = { scope.launch { audioPlayerQueue.addAllAfterCurrent(listOf(queueEntry)) } }
-            )
-        )
-        add(
-            AdaptiveMenuItem(
-                icon = Iconsax.IconsaxDirectboxReceive,
-                label = stringResource(Res.string.track_options_download),
-                onClick = { downloadManager.enqueue(track) }
-            )
-        )
-        track.album?.let { album ->
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.IconsaxCd,
-                    label = stringResource(Res.string.player_go_to_album),
-                    onClick = { navigationCommands.navigateTo(Routes.Album(album.id)) }
-                )
-            )
-        }
-        track.artists.firstOrNull()?.let { artist ->
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.User,
-                    label = stringResource(Res.string.queue_go_to_artist),
-                    onClick = { navigationCommands.navigateTo(Routes.Artist(artist.id)) }
-                )
-            )
-        }
-        track.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.IconsaxShare,
-                    label = stringResource(Res.string.track_options_share),
-                    onClick = { shareService.share(uri, track.title) }
-                )
-            )
-        }
-    }
+) {
+    val context by trackActions.optionsContext.collectAsStateWithLifecycle()
+    val playerState by player.playerStateFlow.collectAsStateWithLifecycle()
+    val isCurrent = context.currentTrackId == track.id
+    val isPlaying = isCurrent && (playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING)
 
     PlayableCard(
         title = track.title,
         subtitle = track.artists.joinToString { it.name },
         imageModel = track.artworkModel(),
+        isPlaying = isPlaying,
+        isCurrent = isCurrent,
         onPlay = {
-            scope.launch {
-                audioPlayerQueue.load(
-                    entries = listOf(queueEntry),
-                    autoPlay = true,
-                    startPosition = 0,
-                    collectionEntry = null)
-            }
-        },
-        onAddToQueue = {
-            scope.launch {
-                audioPlayerQueue.addToQueue(queueEntry)
-            }
+            if (isCurrent) playerController.onEvent(PlayerEvent.TogglePlay) else trackActions.play(track)
         },
         modifier = modifier,
-        extraMenuItems = extraMenuItems
+        extraMenuItems =
+            buildTrackMenuItems(
+                track = track,
+                state = context.stateFor(track),
+                onAction = { trackActions.handle(track, it) },
+                onAlbumClick = { track.album?.let { navigationCommands.navigateTo(Routes.Album(it.id)) } },
+                onArtistClick = { navigationCommands.navigateTo(Routes.Artist(it.id)) },
+            ),
     )
 }
-

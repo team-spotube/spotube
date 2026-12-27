@@ -20,105 +20,116 @@ package org.spotube.spotube.modules.album
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.Share2
 import kotlinx.coroutines.flow.map
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
-import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
-import org.koin.compose.koinInject
+import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
+import org.spotube.spotube.core.ui.component.CollectionHeaderActions
+import org.spotube.spotube.core.ui.component.CollectionHeaderState
 import org.spotube.spotube.core.ui.component.CollectionView
-import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
-import org.jetbrains.compose.resources.stringResource
-import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.album_loading_title
-import spotube.composeapp.generated.resources.media_unknown_artist
+import org.spotube.spotube.core.ui.component.TrackListActions
+import org.spotube.spotube.core.ui.component.TrackListState
+import org.spotube.spotube.core.ui.component.albumTypeLabel
+import org.spotube.spotube.core.ui.component.releaseYear
+import org.spotube.spotube.core.ui.image.asArtworkModel
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxNext
+import spotube.composeapp.generated.resources.*
 
 @Composable
 fun AlbumScreen(
     albumId: String,
     viewModel: AlbumViewModel,
-    audioPlayerQueue: AudioPlayerQueue,
     audioPlayer: AudioPlayerInterface,
-    navigationCommands: NavigationCommands
+    navigationCommands: NavigationCommands,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val playback by viewModel.playback.collectAsStateWithLifecycle()
     val playbackUiState by viewModel.playbackUiState.collectAsStateWithLifecycle()
     val jamRoomService: JamRoomService = koinInject()
-    val jamActive by jamRoomService.role.map { it != null }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
+    val jamRole by jamRoomService.role.collectAsStateWithLifecycle()
+    val isJamGuest = jamRole == JamRole.Guest
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     val savedAlbumIds by viewModel.savedAlbumIds.collectAsStateWithLifecycle()
-    val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
     val trackOptionsContext by viewModel.trackOptionsContext.collectAsStateWithLifecycle()
-    val showAddToPlaylistPicker by viewModel.showAddToPlaylistPicker.collectAsStateWithLifecycle()
 
-    val dataState = state as? AlbumScreenState.Data
-    val album = dataState?.album
-    val ownerName =
-        album?.artists?.joinToString { it.name }.orEmpty().ifBlank { stringResource(Res.string.media_unknown_artist) }
-    val ownerImageURL = album?.artists?.firstOrNull()?.thumbnails?.firstOrNull()?.url
-    val firstArtistId = album?.artists?.firstOrNull()?.id
-    val artworkUrl = album?.thumbnails?.firstOrNull()?.url.orEmpty()
-    val isAlbumPlaying = currentCollectionEntry?.id == albumId &&
-        playerState == PlayerState.PLAYING
+    val data = state as? AlbumScreenState.Data
+    val album = data?.album
+    val tracks = data?.tracks.orEmpty()
 
-    val errorMessage = (state as? AlbumScreenState.Error)?.message
-    val isLoading = state is AlbumScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())
+    val playNext = stringResource(Res.string.track_options_play_next)
+    val share = stringResource(Res.string.track_options_share)
+    val menuItems =
+        buildList {
+            if (!isJamGuest) add(AdaptiveMenuItem(Iconsax.IconsaxNext, playNext, viewModel::playAlbumNext))
+            if (!album?.externalUri.isNullOrBlank()) add(AdaptiveMenuItem(FeatherIcons.Share2, share, viewModel::share))
+        }
 
     CollectionView(
-        isPlayLoading = playbackUiState.isPlayLoading,
-        isShuffleLoading = playbackUiState.isShuffleLoading,
-        isAddToQueueLoading = playbackUiState.isAddToQueueLoading,
-        title = album?.title ?: stringResource(Res.string.album_loading_title),
-        description = album?.description ?: "${album?.albumType?.name.orEmpty()} • ${album?.releaseDate.orEmpty()}",
-        imageURL = artworkUrl,
-        ownerName = ownerName,
-        ownerImageURL = ownerImageURL,
-        onOwnerClick = {
-            firstArtistId?.let {
-                navigationCommands.navigateTo(Routes.Artist(it))
-            }
-        },
-        onPlay = viewModel::playAlbum,
-        onShufflePlay = viewModel::shufflePlayAlbum,
-        onAddToQueue = viewModel::addAlbumToQueue,
-        isPlaying = isAlbumPlaying,
-        isFollowing = savedAlbumIds.contains(albumId),
-        isFollowLoading = dataState?.isSaving == true,
-        onFollowClick = viewModel::toggleSavedAlbum,
-        isLoading = isLoading,
-        error = errorMessage,
-        onRetry = { viewModel.refresh() },
-        tracks = dataState?.tracks ?: emptyList(),
-        hasMore = dataState?.nextPagination != null,
-        isLoadingNextPage = state is AlbumScreenState.Data.LoadingMore,
-        currentTrackId = trackOptionsContext.currentTrackId,
-        isCurrentTrackPlaying = playerState == PlayerState.PLAYING,
-        onTrackClick = viewModel::playAlbumFromTrack,
-        onLoadNextPage = viewModel::loadNextTracksPage,
-        onArtistClick = { navigationCommands.navigateTo(Routes.Artist(it.id)) },
-        onAlbumClick = { navigationCommands.navigateTo(Routes.Album(it.id)) },
-        onTrackOptionsAction = viewModel::handleTrackOptionsAction,
+        header =
+            CollectionHeaderState(
+                title = album?.title ?: stringResource(Res.string.album_loading_title),
+                description = album?.description.orEmpty(),
+                typeLabel = album?.let { albumTypeLabel(it.albumType) },
+                artworkModel = album?.thumbnails.asArtworkModel(),
+                artists = album?.artists.orEmpty(),
+                year = releaseYear(album?.releaseDate),
+                songCount = album?.trackCount,
+                durationMs = data?.totalDurationMs,
+                playback = playback,
+                isShuffleLoading = playbackUiState.isShuffleLoading,
+                isAddToQueueLoading = playbackUiState.isAddToQueueLoading,
+                isSaved = albumId in savedAlbumIds,
+                isSaveLoading = data?.isSaving == true,
+                sharedElementKey = "album_art_$albumId",
+            ),
+        actions =
+            CollectionHeaderActions(
+                onPlay = viewModel::playAlbum,
+                onShuffle = viewModel::shufflePlayAlbum,
+                onAddToQueue = viewModel::addAlbumToQueue,
+                onToggleSaved = viewModel::toggleSavedAlbum,
+                onArtistClick = { navigationCommands.navigateTo(Routes.Artist(it.id)) },
+                onAddToJam = { viewModel.addTracksToJam(tracks) },
+            ),
+        list =
+            TrackListState(
+                tracks = tracks,
+                error = (state as? AlbumScreenState.Error)?.message ?: data?.loadMoreError,
+                hasMore = data?.nextPagination != null,
+                isLoading = state is AlbumScreenState.Loading,
+                isLoadingNextPage = state is AlbumScreenState.Data.LoadingMore,
+                currentTrackId = trackOptionsContext.currentTrackId,
+                isCurrentTrackPlaying = playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING,
+                isInJam = jamRole != null,
+                isJamGuest = isJamGuest,
+            ),
+        listActions =
+            TrackListActions(
+                onTrackClick = viewModel::playAlbumFromTrack,
+                onTrackOptionsAction = viewModel::handleTrackOptionsAction,
+                onArtistClick = { navigationCommands.navigateTo(Routes.Artist(it.id)) },
+                onAlbumClick = { navigationCommands.navigateTo(Routes.Album(it.id)) },
+                onLoadNextPage = viewModel::loadNextTracksPage,
+                onBulkDownload = viewModel::downloadTracks,
+                onBulkAddToQueue = viewModel::addTracksToQueue,
+                onBulkPlayNext = viewModel::playTracksNext,
+                onBulkAddToPlaylist = viewModel::addToPlaylist,
+                onBulkAddToJam = viewModel::addTracksToJam,
+                onTogglePlayback = viewModel::togglePlayback,
+                onRetry = viewModel::loadNextTracksPage,
+            ),
+        onRetry = viewModel::refresh,
         trackOptionsState = trackOptionsContext::stateFor,
-        onBulkDownload = viewModel::downloadTracks,
-        onBulkAddToQueue = viewModel::addTracksToQueue,
-        onBulkPlayNext = viewModel::playTracksNext,
-        onBulkAddToPlaylist = viewModel::showAddToPlaylistPicker,
-        onBulkAddToJam = viewModel::addTracksToJam,
-        isInJam = jamActive,
-        isJamGuest = isJamGuest,
-        onAddToJam = viewModel::addTracksToJam,
-        trailingContent = {
-            AddToPlaylistPicker(
-                visible = showAddToPlaylistPicker,
-                currentUserId = currentUserId,
-                onDismiss = viewModel::dismissAddToPlaylistPicker,
-                onPlaylistSelected = viewModel::addTracksToPlaylist)
-        })
+        albumPage = true,
+        menuItems = menuItems,
+    )
 }

@@ -79,7 +79,7 @@ class AppComponentsTest {
         assertEquals(RoundedCornerShape(6.dp), root[AppState.Pressed].shape)
         assertEquals(2.dp, t.appComponents[AppSlots.MediaCardInfo][AppState.Default].spacing)
         // A sibling slot of the same component the theme did not touch keeps its defaults.
-        assertEquals(34.dp, t.appComponents[AppSlots.MediaCardArtwork][AppState.Default].actionSize)
+        assertEquals(44.dp, t.appComponents[AppSlots.MediaCardArtwork][AppState.Default].actionSize)
         assertTrue(t.problems.isEmpty(), t.problems.toString())
     }
 
