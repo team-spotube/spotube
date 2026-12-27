@@ -20,7 +20,9 @@ package org.spotube.spotube.core.playback
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.audioplayer.TrackPreloader
@@ -522,6 +524,34 @@ class CollectionPlaybackHelper(
         blacklistedTrackIds: Set<String>,
         blacklistedArtistIds: Set<String>): Boolean {
         return track.id in blacklistedTrackIds || track.artists.any { it.id in blacklistedArtistIds }
+    }
+}
+
+/** Pauses [collection] if this device is playing it. Returns false, doing nothing, otherwise. */
+internal suspend fun pauseIfPlaying(
+    audioPlayerQueue: AudioPlayerQueue,
+    audioPlayer: AudioPlayerInterface,
+    collection: QueueCollectionEntry): Boolean {
+    val isPlaying = audioPlayerQueue.currentCollectionEntryFlow.value == collection &&
+        audioPlayer.playerStateFlow.value == PlayerState.PLAYING
+    if (isPlaying) audioPlayer.pause()
+    return isPlaying
+}
+
+/**
+ * Resumes [collection] if it is this device's current collection, otherwise calls [start].
+ * Shuffle always starts, so each press loads a newly shuffled queue.
+ */
+internal suspend fun resumeOrStart(
+    audioPlayerQueue: AudioPlayerQueue,
+    audioPlayer: AudioPlayerInterface,
+    collection: QueueCollectionEntry,
+    shuffle: Boolean,
+    start: suspend () -> Unit) {
+    if (shuffle || audioPlayerQueue.currentCollectionEntryFlow.value != collection) {
+        start()
+    } else if (audioPlayer.playerStateFlow.value != PlayerState.PLAYING) {
+        audioPlayer.play()
     }
 }
 

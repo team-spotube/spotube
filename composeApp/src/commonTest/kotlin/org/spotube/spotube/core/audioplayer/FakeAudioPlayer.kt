@@ -63,6 +63,7 @@ class FakeAudioPlayer : AudioPlayerInterface {
     var lastLoadStartPosition: Int = 0
 
     var playCallCount = 0
+    var pauseCallCount = 0
 
     var addMediaItemCallCount = 0
     var lastAddedMediaItem: MediaItem? = null
@@ -94,7 +95,7 @@ class FakeAudioPlayer : AudioPlayerInterface {
     }
 
     override suspend fun pause() {
-        TODO("Not yet implemented")
+        pauseCallCount++
     }
 
     override suspend fun stop() {
@@ -191,6 +192,7 @@ class FakeAudioPlayer : AudioPlayerInterface {
     fun resetCallCounts() {
         loadCallCount = 0
         playCallCount = 0
+        pauseCallCount = 0
         addMediaItemCallCount = 0
         insertAtNextCallCount = 0
         removeMediaItemCallCount = 0

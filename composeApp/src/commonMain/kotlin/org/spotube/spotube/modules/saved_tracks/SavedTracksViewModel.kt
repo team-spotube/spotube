@@ -203,7 +203,7 @@ class SavedTracksViewModel(
 
     fun playSavedTracks() {
         viewModelScope.launch {
-            remotePlaybackController.requestCollectionPlay(
+            remotePlaybackController.requestCollectionPlayPause(
                 RemoteCollectionType.SavedTracks,
                 SAVED_TRACKS_COLLECTION_ID,
                 getString(Res.string.saved_tracks_title),

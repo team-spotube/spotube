@@ -19,11 +19,15 @@ package org.spotube.spotube.core.remote
 
 import co.touchlab.kermit.Logger
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.core.playback.pauseIfPlaying
+import org.spotube.spotube.core.playback.resumeOrStart
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,6 +115,7 @@ class RemotePlaybackController(
     private val remoteControlClient: RemoteControlClient,
     private val collectionPlaybackHelper: CollectionPlaybackHelper,
     private val audioPlayerQueue: AudioPlayerQueue,
+    private val audioPlayer: AudioPlayerInterface,
     private val blacklistRepository: BlacklistRepository,
     private val jamRoomService: JamRoomService) : KoinComponent {
     private val logger = Logger.withTag("RemotePlaybackController")
@@ -148,6 +153,27 @@ class RemotePlaybackController(
         startTrack: MetadataTrack? = null,
         shuffle: Boolean = false) {
         request(PlaybackDestinationRequest.Collection(title, PlaybackDestinationAction.Play, type, id, startTrack, shuffle))
+    }
+
+    /**
+     * The Play/Pause button of a collection's page. Pauses right away if this device is playing
+     * the collection; otherwise it is a normal play request, which also resumes a paused one.
+     */
+    fun requestCollectionPlayPause(type: RemoteCollectionType, id: String, title: String) {
+        val collection = when (type) {
+            RemoteCollectionType.Playlist -> QueueCollectionEntry.Playlist(id)
+            RemoteCollectionType.Album -> QueueCollectionEntry.Album(id)
+            RemoteCollectionType.SavedTracks -> QueueCollectionEntry.SavedTracks
+            RemoteCollectionType.ArtistTopTracks -> null
+        }
+        scope.launch {
+            try {
+                if (collection != null && pauseIfPlaying(audioPlayerQueue, audioPlayer, collection)) return@launch
+                requestCollectionPlay(type, id, title)
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to play or pause $title" }
+            }
+        }
     }
 
     fun requestCollectionAddToQueue(type: RemoteCollectionType, id: String, title: String) {
@@ -289,7 +315,9 @@ class RemotePlaybackController(
                             if (startTrack != null) {
                                 collectionPlaybackHelper.playPlaylistFromTrack(request.id, startTrack)
                             } else {
-                                collectionPlaybackHelper.playPlaylist(request.id, request.shuffle)
+                                resumeOrStart(audioPlayerQueue, audioPlayer, QueueCollectionEntry.Playlist(request.id), request.shuffle) {
+                                    collectionPlaybackHelper.playPlaylist(request.id, request.shuffle)
+                                }
                             }
                         }
 
@@ -302,7 +330,9 @@ class RemotePlaybackController(
                             if (startTrack != null) {
                                 collectionPlaybackHelper.playAlbumFromTrack(request.id, startTrack)
                             } else {
-                                collectionPlaybackHelper.playAlbum(request.id, request.shuffle)
+                                resumeOrStart(audioPlayerQueue, audioPlayer, QueueCollectionEntry.Album(request.id), request.shuffle) {
+                                    collectionPlaybackHelper.playAlbum(request.id, request.shuffle)
+                                }
                             }
                         }
 
@@ -327,7 +357,9 @@ class RemotePlaybackController(
                             if (startTrack != null) {
                                 collectionPlaybackHelper.playSavedTracksFromTrack(startTrack)
                             } else {
-                                collectionPlaybackHelper.playSavedTracks(request.shuffle)
+                                resumeOrStart(audioPlayerQueue, audioPlayer, QueueCollectionEntry.SavedTracks, request.shuffle) {
+                                    collectionPlaybackHelper.playSavedTracks(request.shuffle)
+                                }
                             }
                         }
 

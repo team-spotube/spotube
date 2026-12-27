@@ -396,7 +396,7 @@ val sharedModules = module {
     single { RemoteControlService(get(), get(), get()) } withOptions {
         createdAtStart()
     }
-    single { RemotePlaybackController(get(), get(), get(), get(), get()) }
+    single { RemotePlaybackController(get(), get(), get(), get(), get(), get()) }
     single { AppShortcuts(get(), get(), get()) }
     singleOf(::JamRoomClient)
     single {
