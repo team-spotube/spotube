@@ -715,8 +715,6 @@
     <string name="player_alternative_source_content_description">备用音源</string>
     <string name="player_download">下载</string>
     <string name="player_download_status_downloaded">已下载</string>
-    <string name="player_download_status_downloading">正在下载...</string>
-    <string name="player_download_already_downloaded">已下载过</string>
     <string name="player_download_retrying">正在重试下载...</string>
     <string name="player_download_started">正在下载 %1$s</string>
     <string name="player_sleep_timer_remaining">将在 %1$s后暂停播放。</string>

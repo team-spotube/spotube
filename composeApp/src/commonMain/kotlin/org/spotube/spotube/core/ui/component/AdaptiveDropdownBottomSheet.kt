@@ -58,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import com.composeunstyled.AnchorAlignment
 import com.composeunstyled.AnchorSide
@@ -126,12 +128,13 @@ fun AdaptiveDropdownBottomSheet(
     alignment: AnchorAlignment = AnchorAlignment.Start,
     header: @Composable (() -> Unit)? = null,
     headerDisplayMode: HeaderDisplayMode = HeaderDisplayMode.Always,
-    filter: ((AdaptiveMenuItem, String) -> Boolean)? = null) {
+    filter: ((AdaptiveMenuItem, String) -> Boolean)? = null,
+    menuMaxHeight: Dp? = null) {
     var expanded by remember { mutableStateOf(false) }
     AdaptiveDropdownBottomSheet(
         expanded = expanded, onExpandedChange = { expanded = it }, items = items, trigger = trigger,
         modifier = modifier, menuMinWidth = menuMinWidth, side = side, alignment = alignment,
-        header = header, headerDisplayMode = headerDisplayMode, filter = filter
+        header = header, headerDisplayMode = headerDisplayMode, filter = filter, menuMaxHeight = menuMaxHeight
     )
 }
 
@@ -149,7 +152,9 @@ fun AdaptiveDropdownBottomSheet(
     header: @Composable (() -> Unit)? = null,
     headerDisplayMode: HeaderDisplayMode = HeaderDisplayMode.Always,
     filter: ((AdaptiveMenuItem, String) -> Boolean)? = null,
-    passThroughOutsideClicks: Boolean = false
+    passThroughOutsideClicks: Boolean = false,
+    /** Height at which the dropdown starts to scroll; null uses the dropdown theme's. */
+    menuMaxHeight: Dp? = null
 ) {
     val isLargeScreen = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Medium
 
@@ -169,6 +174,7 @@ fun AdaptiveDropdownBottomSheet(
                 },
                 filter = filter,
                 passThroughOutsideClicks = passThroughOutsideClicks,
+                menuMaxHeight = menuMaxHeight,
                 trigger = { trigger { onExpandedChange(true) } })
         } else {
             trigger { onExpandedChange(true) }
@@ -260,9 +266,6 @@ private fun AdaptiveBottomSheetContent(
                     count = filteredItems.size) { index ->
                     val item = filteredItems[index]
 
-                    if (item.dividerBefore) {
-                        MillenniumSeparator(modifier = Modifier.padding(vertical = 4.dp))
-                    }
                     AdaptiveMenuTile(
                         item = item,
                         hasSelection = hasSelection,
@@ -355,6 +358,7 @@ private fun DesktopDropdownMenu(
     header: @Composable (() -> Unit)?,
     filter: ((AdaptiveMenuItem, String) -> Boolean)?,
     passThroughOutsideClicks: Boolean = false,
+    menuMaxHeight: Dp? = null,
     trigger: @Composable () -> Unit) {
     val queryState = rememberTextFieldState()
     LaunchedEffect(expanded) { if (!expanded) queryState.clearText() }
@@ -388,7 +392,8 @@ private fun DesktopDropdownMenu(
                     placeholder = stringResource(Res.string.search_filter_placeholder))
             }
         }
-        MillenniumDropdownMenuContent {
+        val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+        MillenniumDropdownMenuContent(maximumHeight = menuMaxHeight?.coerceAtMost(windowHeight * 0.7f)) {
             if (visibleItems.isEmpty()) {
                 MillenniumDropdownMenuEmpty(stringResource(Res.string.common_no_results))
             }

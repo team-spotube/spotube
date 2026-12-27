@@ -44,6 +44,7 @@ import org.spotube.millennium.composables.MillenniumSeparator
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.CollectionDetails
 import org.spotube.spotube.core.ui.component.cards.MediaArtwork
+import org.spotube.spotube.core.ui.component.collectionBackdrop
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
@@ -106,7 +107,7 @@ fun LocalCollectionScreen(
 ) {
     val listState = rememberLazyListState()
     val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 400 } }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().collectionBackdrop(artwork, listState)) {
         if (showTopBar) ApplicationMainBar(
             backButton = true,
             title = { if (collapsed) Text(title) },

@@ -161,6 +161,7 @@ fun TrackOptions(
                 showGoToAlbum = showGoToAlbum,
             ),
         menuMinWidth = AppComponents.slot(CollectionsSlots.TrackSurface)[AppState.Default].menuWidth,
+        menuMaxHeight = AppComponents.slot(CollectionsSlots.TrackSurface)[AppState.Default].menuMaxHeight,
         trigger = { onClick ->
             MillenniumIconButton(
                 onClick = onClick,

@@ -24,6 +24,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -131,6 +132,8 @@ data class TrackSurfaceProps(
     val pressWash: Float,
     /** Width of a row's menu on large screens. */
     val menuWidth: Dp,
+    /** Height at which that menu starts to scroll; short windows cap it further. */
+    val menuMaxHeight: Dp,
     val horizontalPadding: Dp,
     val compactHorizontalPadding: Dp,
     val maxWidth: Dp,
@@ -157,6 +160,12 @@ data class SelectionBarProps(
     val maxWidth: Dp,
     val textStyle: TextStyle,
     val spacing: Dp,
+)
+
+/** The shapes that stand in for content while it loads. */
+@Immutable
+data class SkeletonProps(
+    val background: Brush,
 )
 
 // ---- errors ----------------------------------------------------------------------------------
@@ -363,6 +372,7 @@ object CollectionsSlots {
                     hoverWash = 0.10f,
                     pressWash = 0.18f,
                     menuWidth = 248.dp,
+                    menuMaxHeight = 520.dp,
                     horizontalPadding = 16.dp,
                     compactHorizontalPadding = 4.dp,
                     maxWidth = 1280.dp,
@@ -378,6 +388,7 @@ object CollectionsSlots {
                     hoverWash = r.float("hoverWash", p.hoverWash).coerceIn(0f, 0.24f),
                     pressWash = r.float("pressWash", p.pressWash).coerceIn(0f, 0.24f),
                     menuWidth = r.dp("menuWidth", p.menuWidth),
+                    menuMaxHeight = r.dp("menuMaxHeight", p.menuMaxHeight),
                     horizontalPadding = r.dp("horizontalPadding", p.horizontalPadding),
                     compactHorizontalPadding = r.dp("compactHorizontalPadding", p.compactHorizontalPadding),
                     maxWidth = r.dp("maxWidth", p.maxWidth),
@@ -463,6 +474,14 @@ object CollectionsSlots {
             },
         )
 
+    val Skeleton =
+        AppSlot(
+            component = "skeleton",
+            variant = "fill",
+            defaults = { b, _ -> SkeletonProps(background = SolidColor(b.colors.text.copy(alpha = 0.12f))) },
+            apply = { p, r -> p.copy(background = r.brush("background", p.background) ?: p.background) },
+        )
+
     val all: List<AppSlot<*>> by lazy {
         listOf(
             Backdrop,
@@ -475,6 +494,7 @@ object CollectionsSlots {
             TrackToolbar,
             SelectionBar,
             ErrorLog,
+            Skeleton,
         )
     }
 }

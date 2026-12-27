@@ -42,8 +42,9 @@ import androidx.compose.ui.unit.TextUnit
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
-import org.spotube.millennium.theme.MillenniumTheme
-import org.spotube.millennium.theme.millenniumBevelBrush
+import org.spotube.spotube.core.ui.theming.engine.AppComponents
+import org.spotube.spotube.core.ui.theming.engine.AppState
+import org.spotube.spotube.core.ui.theming.engine.CollectionsSlots
 
 val LocalSkeletonLoading = compositionLocalOf { false }
 
@@ -69,8 +70,15 @@ fun SkeletonTree(
 
     CompositionLocalProvider(LocalSkeletonLoading provides isLoading) {
         if (isLoading) {
-            // Valentinilk's synchronized hardware-accelerated shimmer loop
-            Box(modifier = interactionModifier.shimmer(rememberShimmer(shimmerBounds = ShimmerBounds.View))) {
+            val still = LocalReducedMotion.current
+            Box(
+                modifier =
+                    if (still) {
+                        interactionModifier
+                    } else {
+                        interactionModifier.shimmer(rememberShimmer(shimmerBounds = ShimmerBounds.View))
+                    },
+            ) {
                 content()
             }
         } else {
@@ -82,10 +90,10 @@ fun SkeletonTree(
 }
 
 fun Modifier.shimmerApply(
-    color: Color? = null // defaults to Millennium's recessed skeleton fill
+    color: Color? = null // defaults to the theme's `skeleton.fill`
 ): Modifier = composed {
     val isTreeLoading = LocalSkeletonLoading.current
-    val skeletonBrush = millenniumBevelBrush(MillenniumTheme.colors, sunken = true)
+    val skeletonBrush = AppComponents.slot(CollectionsSlots.Skeleton)[AppState.Default].background
 
     when {
         !isTreeLoading -> this

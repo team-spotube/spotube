@@ -1263,12 +1263,9 @@
     <string name="player_alternative_source_content_description">Alternative source</string>
     <string name="player_download">Download</string>
     <string name="player_download_status_downloaded">Downloaded</string>
-    <string name="player_download_status_downloading">Downloading...</string>
-    <string name="player_download_already_downloaded">Already downloaded</string>
     <string name="player_download_retrying">Retrying download...</string>
     <string name="player_download_started">Downloading %1$s</string>
     <string name="player_download_completed">Downloaded %1$s</string>
-    <string name="player_download_in_progress">Download is already in progress</string>
     <string name="player_sleep_timer_remaining">Playback will pause in %1$s.</string>
     <string name="player_sleep_timer_description">Pause playback after the selected number of minutes.</string>
     <string name="player_sleep_timer_minutes_label">Minutes</string>

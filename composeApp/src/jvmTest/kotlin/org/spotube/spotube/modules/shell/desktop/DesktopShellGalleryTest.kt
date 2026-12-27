@@ -42,9 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.composeunstyled.Text
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.skia.EncodedImageFormat
@@ -95,6 +97,8 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.CoroutineContext
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import kotlin.test.Test
@@ -260,13 +264,15 @@ class DesktopShellGalleryTest {
         content: @Composable () -> Unit,
     ) {
         for (look in looks) {
-            ImageComposeScene(width, height) {
+            val dispatcher = FrameDispatcher()
+            ImageComposeScene(width, height, coroutineContext = dispatcher) {
                 SpotubeTheme(look.settings, look.theme) { Box(Modifier.fillMaxSize().appBackground()) { content() } }
             }.use { scene ->
                 var time = 0L
 
                 fun frames(count: Int) =
                     repeat(count) {
+                        dispatcher.runPending()
                         scene.render(time).close()
                         time += 16_000_000L
                         Thread.sleep(8)
@@ -476,5 +482,18 @@ class DesktopShellGalleryTest {
     fun miniPlayer() {
         render("mini", 400, 148) { MiniPlayerContent(playerState, controls, {}, {}) }
         render("mini-empty", 400, 148) { MiniPlayerContent(PlayerUiState(title = "", artists = "", volume = .5f), PlayerControls(), {}, {}) }
+    }
+}
+
+/** Runs effects on the rendering thread: by default they resume wherever a flow emitted and race with layout. */
+private class FrameDispatcher : CoroutineDispatcher() {
+    private val pending = ConcurrentLinkedQueue<Runnable>()
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        pending += block
+    }
+
+    fun runPending() {
+        while (true) (pending.poll() ?: return).run()
     }
 }

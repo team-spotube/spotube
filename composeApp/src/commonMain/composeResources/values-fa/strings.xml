@@ -721,8 +721,6 @@
     <string name="player_alternative_source_content_description">منبع جایگزین</string>
     <string name="player_download">دانلود</string>
     <string name="player_download_status_downloaded">دانلود شد</string>
-    <string name="player_download_status_downloading">در حال دانلود...</string>
-    <string name="player_download_already_downloaded">قبلاً دانلود شده است</string>
     <string name="player_download_retrying">تلاش دوباره برای دانلود...</string>
     <string name="player_download_started">در حال دانلود %1$s</string>
     <string name="player_sleep_timer_remaining">پخش تا %1$s دیگر متوقف می‌شود.</string>

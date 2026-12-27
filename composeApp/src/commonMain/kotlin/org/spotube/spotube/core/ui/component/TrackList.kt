@@ -1136,6 +1136,7 @@ private fun TrackListRow(
                     ),
                 headerDisplayMode = HeaderDisplayMode.OnlyInBottomSheet,
                 menuMinWidth = surface.menuWidth,
+                menuMaxHeight = surface.menuMaxHeight,
                 header = { TrackOptionsSheetHeader(track = track) },
                 passThroughOutsideClicks = true,
                 modifier = Modifier.offset { IntOffset(point.x.roundToInt(), point.y.roundToInt()) },

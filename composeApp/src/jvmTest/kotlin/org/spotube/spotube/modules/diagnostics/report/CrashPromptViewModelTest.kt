@@ -197,7 +197,7 @@ class CrashPromptViewModelTest {
         }
 
         viewModel.openOnGitHub()
-        assertEquals(7, await { it.existingIssue != null }.existingIssue?.number)
+        assertEquals(7, await { it.existingIssue != null && !it.opening }.existingIssue?.number)
         assertTrue(opened.isEmpty())
         assertEquals(1, searches.size)
         viewModel.openOnGitHub()
