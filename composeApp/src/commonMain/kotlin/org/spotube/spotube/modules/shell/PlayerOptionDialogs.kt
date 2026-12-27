@@ -17,41 +17,17 @@
 
 package org.spotube.spotube.modules.shell
 
-
-import org.spotube.millennium.composables.MillenniumDialogHeader
-import org.spotube.millennium.composables.MillenniumDialogTitle
-import org.spotube.millennium.composables.MillenniumDialogClose
-import org.spotube.millennium.composables.MillenniumDialogBody
-import org.spotube.millennium.composables.MillenniumDialogFooter
-import org.spotube.millennium.composables.MillenniumMarqueeProgress
-import org.spotube.spotube.core.ui.theming.AppIcon
-import org.spotube.millennium.composables.MillenniumIconButton
-import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import compose.icons.FeatherIcons
-import compose.icons.feathericons.Copy
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import org.spotube.millennium.composables.MillenniumButton
-import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
-import org.spotube.millennium.composables.MillenniumTextField
-import org.spotube.millennium.theme.millenniumSurface
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-
-import org.spotube.spotube.core.ui.theming.AppTheme
-
-import com.composeunstyled.Text
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,19 +36,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composeunstyled.Text
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.Copy
+import org.jetbrains.compose.resources.stringResource
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.composables.MillenniumDialog
+import org.spotube.millennium.composables.MillenniumDialogBody
+import org.spotube.millennium.composables.MillenniumDialogClose
+import org.spotube.millennium.composables.MillenniumDialogFooter
+import org.spotube.millennium.composables.MillenniumDialogHeader
+import org.spotube.millennium.composables.MillenniumDialogTitle
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.composables.MillenniumMarqueeProgress
+import org.spotube.millennium.composables.MillenniumTextField
+import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioStream
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.server.CacheEntry
+import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.modules.equalizer.EqualizerSheet
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxCheckCircle
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
-import org.spotube.spotube.core.server.CacheEntry
-import org.spotube.spotube.modules.equalizer.EqualizerSheet
-import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.common_close
 import spotube.composeapp.generated.resources.library_tab_artists
 import spotube.composeapp.generated.resources.media_artist
 import spotube.composeapp.generated.resources.player_sleep_timer
@@ -92,11 +90,11 @@ import spotube.composeapp.generated.resources.player_track_details_album_track_c
 import spotube.composeapp.generated.resources.player_track_details_album_type
 import spotube.composeapp.generated.resources.player_track_details_available_streams
 import spotube.composeapp.generated.resources.player_track_details_confidence
+import spotube.composeapp.generated.resources.player_track_details_copy_url
 import spotube.composeapp.generated.resources.player_track_details_disc_number
 import spotube.composeapp.generated.resources.player_track_details_duration
 import spotube.composeapp.generated.resources.player_track_details_explicit
 import spotube.composeapp.generated.resources.player_track_details_external_uri
-import spotube.composeapp.generated.resources.player_track_details_copy_url
 import spotube.composeapp.generated.resources.player_track_details_id
 import spotube.composeapp.generated.resources.player_track_details_isrc
 import spotube.composeapp.generated.resources.player_track_details_loading_source
@@ -115,7 +113,6 @@ import spotube.composeapp.generated.resources.player_track_details_stream_mismat
 import spotube.composeapp.generated.resources.player_track_details_thumbnail_urls
 import spotube.composeapp.generated.resources.player_track_details_title
 import spotube.composeapp.generated.resources.player_track_details_track_number
-import spotube.composeapp.generated.resources.common_close
 
 @Composable
 fun PlayerOptionDialogs(viewModel: PlayerOptionsViewModel) {
@@ -128,7 +125,8 @@ fun PlayerOptionDialogs(viewModel: PlayerOptionsViewModel) {
             onMinutesChange = viewModel::updateSleepTimerMinutes,
             onStart = viewModel::startSleepTimer,
             onCancelTimer = viewModel::cancelSleepTimer,
-            onDismiss = viewModel::dismissSleepTimerDialog)
+            onDismiss = viewModel::dismissSleepTimerDialog,
+        )
     }
 
     if (uiState.isEqualizerOpen) {
@@ -138,7 +136,8 @@ fun PlayerOptionDialogs(viewModel: PlayerOptionsViewModel) {
     uiState.trackDetails?.let { details ->
         TrackDetailsDialog(
             details = details,
-            onDismiss = viewModel::dismissTrackDetails)
+            onDismiss = viewModel::dismissTrackDetails,
+        )
     }
 }
 
@@ -149,13 +148,14 @@ private fun SleepTimerDialog(
     onMinutesChange: (String) -> Unit,
     onStart: () -> Unit,
     onCancelTimer: () -> Unit,
-    onDismiss: () -> Unit) {
+    onDismiss: () -> Unit,
+) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     MillenniumDialog(
         visible = shown,
         onDismissRequest = onDismiss,
-        modifier = Modifier.safeDrawingPadding()
+        modifier = Modifier.safeDrawingPadding(),
     ) {
         MillenniumDialogHeader {
             MillenniumDialogTitle(stringResource(Res.string.player_sleep_timer))
@@ -166,11 +166,13 @@ private fun SleepTimerDialog(
                 Text(
                     text = stringResource(Res.string.player_sleep_timer_remaining, formatRemainingTime(remainingMs)),
                     style = AppTheme.typography.bodyMedium,
-                    color = AppTheme.colors.primary)
+                    color = AppTheme.colors.primary,
+                )
             } else {
                 Text(
                     text = stringResource(Res.string.player_sleep_timer_description),
-                    style = AppTheme.typography.bodyMedium)
+                    style = AppTheme.typography.bodyMedium,
+                )
             }
             val minutesState = rememberTextFieldState(minutes)
             LaunchedEffect(minutesState.text) {
@@ -180,20 +182,24 @@ private fun SleepTimerDialog(
                 state = minutesState,
                 label = stringResource(Res.string.player_sleep_timer_minutes_label),
                 placeholder = stringResource(Res.string.player_sleep_timer_minutes_placeholder),
-                modifier = Modifier.fillMaxWidth())
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         MillenniumDialogFooter {
             if (remainingMs != null) {
                 MillenniumButton(
                     onClick = onCancelTimer,
-                    style = MillenniumButtonStyle.Quiet) { Text(stringResource(Res.string.player_sleep_timer_cancel)) }
+                    style = MillenniumButtonStyle.Quiet,
+                ) { Text(stringResource(Res.string.player_sleep_timer_cancel)) }
             }
             MillenniumButton(
                 onClick = onDismiss,
-                style = MillenniumButtonStyle.Secondary) { Text(stringResource(Res.string.common_close)) }
+                style = MillenniumButtonStyle.Secondary,
+            ) { Text(stringResource(Res.string.common_close)) }
             MillenniumButton(
                 onClick = onStart,
-                enabled = minutes.toLongOrNull()?.let { it in 1L..600L } == true) {
+                enabled = minutes.toLongOrNull()?.let { it in 1L..600L } == true,
+            ) {
                 Text(stringResource(Res.string.player_sleep_timer_start))
             }
         }
@@ -203,13 +209,14 @@ private fun SleepTimerDialog(
 @Composable
 private fun TrackDetailsDialog(
     details: PlayerTrackDetails,
-    onDismiss: () -> Unit) {
+    onDismiss: () -> Unit,
+) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     MillenniumDialog(
         visible = shown,
         onDismissRequest = onDismiss,
-        modifier = Modifier.safeDrawingPadding()
+        modifier = Modifier.safeDrawingPadding(),
     ) {
         MillenniumDialogHeader {
             MillenniumDialogTitle(stringResource(Res.string.player_track_details))
@@ -219,11 +226,13 @@ private fun TrackDetailsDialog(
             Text(
                 details.track.title,
                 style = AppTheme.typography.bodyMedium,
-                color = AppTheme.colors.onSurfaceVariant)
+                color = AppTheme.colors.onSurfaceVariant,
+            )
             if (details.isLoading) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-                    horizontalArrangement = Arrangement.Center) {
+                    horizontalArrangement = Arrangement.Center,
+                ) {
                     MillenniumMarqueeProgress(modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -233,16 +242,20 @@ private fun TrackDetailsDialog(
             }
             if (details.localCacheEntry == null && details.activeStreamMatchesPreference == false) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .millenniumSurface(
-                            background = SolidColor(AppTheme.colors.tertiaryContainer),
-                            shape = RoundedCornerShape(12.dp))) {
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .millenniumSurface(
+                                background = SolidColor(AppTheme.colors.tertiaryContainer),
+                                shape = RoundedCornerShape(12.dp),
+                            ),
+                ) {
                     Text(
                         stringResource(Res.string.player_track_details_stream_mismatch),
                         modifier = Modifier.padding(12.dp),
                         style = AppTheme.typography.bodySmall,
-                        color = AppTheme.colors.onTertiaryContainer)
+                        color = AppTheme.colors.onTertiaryContainer,
+                    )
                 }
             }
 
@@ -251,7 +264,8 @@ private fun TrackDetailsDialog(
             Text(
                 stringResource(Res.string.player_track_details_matched_source),
                 style = AppTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold)
+                fontWeight = FontWeight.SemiBold,
+            )
             val source = details.matchedSource
             if (details.isLoading) {
                 Text(stringResource(Res.string.player_track_details_loading_source), style = AppTheme.typography.bodySmall)
@@ -263,7 +277,8 @@ private fun TrackDetailsDialog(
                         stringResource(Res.string.player_track_details_no_source)
                     },
                     style = AppTheme.typography.bodySmall,
-                    color = AppTheme.colors.onSurfaceVariant)
+                    color = AppTheme.colors.onSurfaceVariant,
+                )
             } else {
                 DetailRow(stringResource(Res.string.player_track_details_title), source.title)
                 DetailRow(stringResource(Res.string.player_track_details_id), source.id)
@@ -276,69 +291,94 @@ private fun TrackDetailsDialog(
             Text(
                 stringResource(Res.string.player_track_details_available_streams),
                 style = AppTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold)
+                fontWeight = FontWeight.SemiBold,
+            )
             when {
-                details.localCacheEntry != null && details.streams.isEmpty() -> Text(
-                    stringResource(Res.string.player_track_details_served_from_cache_description),
-                    style = AppTheme.typography.bodySmall,
-                    color = AppTheme.colors.onSurfaceVariant)
+                details.localCacheEntry != null && details.streams.isEmpty() -> {
+                    Text(
+                        stringResource(Res.string.player_track_details_served_from_cache_description),
+                        style = AppTheme.typography.bodySmall,
+                        color = AppTheme.colors.onSurfaceVariant,
+                    )
+                }
 
-                details.isLoading -> Text(stringResource(Res.string.player_track_details_loading_streams), style = AppTheme.typography.bodySmall)
-                details.streams.isEmpty() -> Text(
-                    details.error ?: details.errorRes?.let { stringResource(it) } ?: stringResource(Res.string.player_track_details_no_streams),
-                    style = AppTheme.typography.bodySmall,
-                    color = AppTheme.colors.onSurfaceVariant)
+                details.isLoading -> {
+                    Text(stringResource(Res.string.player_track_details_loading_streams), style = AppTheme.typography.bodySmall)
+                }
 
-                else -> details.streams.forEach { stream ->
-                    val isSelected = stream == details.preferredStream
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .millenniumSurface(
-                                background = SolidColor(
+                details.streams.isEmpty() -> {
+                    Text(
+                        details.error ?: details.errorRes?.let { stringResource(it) } ?: stringResource(Res.string.player_track_details_no_streams),
+                        style = AppTheme.typography.bodySmall,
+                        color = AppTheme.colors.onSurfaceVariant,
+                    )
+                }
+
+                else -> {
+                    details.streams.forEach { stream ->
+                        val isSelected = stream == details.preferredStream
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .millenniumSurface(
+                                        background =
+                                            SolidColor(
+                                                if (isSelected) {
+                                                    AppTheme.colors.primaryContainer
+                                                } else {
+                                                    AppTheme.colors.surfaceContainerHigh
+                                                },
+                                            ),
+                                        shape = RoundedCornerShape(12.dp),
+                                    ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = streamFormatAndQuality(stream),
+                                        style = AppTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color =
+                                            if (isSelected) {
+                                                AppTheme.colors.onPrimaryContainer
+                                            } else {
+                                                AppTheme.colors.onSurface
+                                            },
+                                        modifier = Modifier.weight(1f),
+                                    )
                                     if (isSelected) {
-                                        AppTheme.colors.primaryContainer
-                                    } else {
-                                        AppTheme.colors.surfaceContainerHigh
-                                    }),
-                                shape = RoundedCornerShape(12.dp))) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(
-                                    text = streamFormatAndQuality(stream),
-                                    style = AppTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) {
-                                        AppTheme.colors.onPrimaryContainer
-                                    } else {
-                                        AppTheme.colors.onSurface
-                                    },
-                                    modifier = Modifier.weight(1f))
-                                if (isSelected) {
-                                    AppIcon(
-                                        imageVector = Iconsax.IconsaxCheckCircle,
-                                        contentDescription = stringResource(Res.string.player_track_details_selected_stream_content_description),
-                                        tint = AppTheme.colors.primary)
+                                        AppIcon(
+                                            imageVector = Iconsax.IconsaxCheckCircle,
+                                            contentDescription = stringResource(Res.string.player_track_details_selected_stream_content_description),
+                                            tint = AppTheme.colors.primary,
+                                        )
+                                    }
                                 }
-                            }
-                            Text(
-                                "${stream.protocol} • ${stream.codec} • ${stream.container}",
-                                style = AppTheme.typography.labelSmall,
-                                color = AppTheme.colors.onSurfaceVariant)
-                            Text(
-                                stream.url,
-                                style = AppTheme.typography.labelSmall,
-                                color = AppTheme.colors.onSurfaceVariant)
-                            if (isSelected) {
                                 Text(
-                                    stringResource(Res.string.player_track_details_matches_preference),
+                                    "${stream.protocol} • ${stream.codec} • ${stream.container}",
                                     style = AppTheme.typography.labelSmall,
-                                    color = AppTheme.colors.primary)
+                                    color = AppTheme.colors.onSurfaceVariant,
+                                )
+                                Text(
+                                    stream.url,
+                                    style = AppTheme.typography.labelSmall,
+                                    color = AppTheme.colors.onSurfaceVariant,
+                                )
+                                if (isSelected) {
+                                    Text(
+                                        stringResource(Res.string.player_track_details_matches_preference),
+                                        style = AppTheme.typography.labelSmall,
+                                        color = AppTheme.colors.primary,
+                                    )
+                                }
                             }
                         }
                     }
@@ -348,12 +388,12 @@ private fun TrackDetailsDialog(
             details.activeStreamUrl?.let { activeUrl ->
                 DetailRow(stringResource(Res.string.player_track_details_active_url), activeUrl)
             }
-
         }
         MillenniumDialogFooter {
             MillenniumButton(
                 onClick = onDismiss,
-                style = MillenniumButtonStyle.Secondary) { Text(stringResource(Res.string.common_close)) }
+                style = MillenniumButtonStyle.Secondary,
+            ) { Text(stringResource(Res.string.common_close)) }
         }
     }
 }
@@ -361,29 +401,36 @@ private fun TrackDetailsDialog(
 @Composable
 private fun LocalCacheBanner(entry: CacheEntry) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .millenniumSurface(
-                background = SolidColor(AppTheme.colors.secondaryContainer),
-                shape = RoundedCornerShape(12.dp))) {
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .millenniumSurface(
+                    background = SolidColor(AppTheme.colors.secondaryContainer),
+                    shape = RoundedCornerShape(12.dp),
+                ),
+    ) {
         Row(
             modifier = Modifier.padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             AppIcon(
                 imageVector = Iconsax.IconsaxDirectboxReceive,
                 contentDescription = null,
-                tint = AppTheme.colors.onSecondaryContainer)
+                tint = AppTheme.colors.onSecondaryContainer,
+            )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     stringResource(Res.string.player_track_details_served_from_cache),
                     style = AppTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = AppTheme.colors.onSecondaryContainer)
+                    color = AppTheme.colors.onSecondaryContainer,
+                )
                 Text(
                     "${entry.filename} • ${formatFileSize(entry.sizeBytes)}",
                     style = AppTheme.typography.labelSmall,
-                    color = AppTheme.colors.onSecondaryContainer)
+                    color = AppTheme.colors.onSecondaryContainer,
+                )
             }
         }
     }
@@ -394,7 +441,8 @@ private fun TrackMetadataSection(track: MetadataTrack) {
     Text(
         stringResource(Res.string.player_track_details_metadata_track),
         style = AppTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold)
+        fontWeight = FontWeight.SemiBold,
+    )
     DetailRow(stringResource(Res.string.player_track_details_id), track.id)
     DetailRow(stringResource(Res.string.player_track_details_title), track.title)
     DetailRow(stringResource(Res.string.library_tab_artists), track.artists.joinToString { it.name })
@@ -415,49 +463,63 @@ private fun TrackMetadataSection(track: MetadataTrack) {
 }
 
 @Composable
-private fun DetailRow(label: String, value: String?, copyable: Boolean = false) {
+private fun DetailRow(
+    label: String,
+    value: String?,
+    copyable: Boolean = false,
+) {
     if (value.isNullOrBlank()) return
     val clipboard = LocalClipboardManager.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Text(
             label,
             modifier = Modifier.weight(0.38f),
             style = AppTheme.typography.labelMedium,
-            color = AppTheme.colors.onSurfaceVariant)
+            color = AppTheme.colors.onSurfaceVariant,
+        )
         Text(
             value,
             modifier = Modifier.weight(0.62f),
-            style = AppTheme.typography.bodySmall)
+            style = AppTheme.typography.bodySmall,
+        )
         if (copyable) {
             MillenniumIconButton(
                 onClick = { clipboard.setText(AnnotatedString(value)) },
                 modifier = Modifier.size(32.dp),
-                style = MillenniumIconButtonStyle.Quiet) {
+                style = MillenniumIconButtonStyle.Quiet,
+            ) {
                 AppIcon(
                     imageVector = FeatherIcons.Copy,
                     contentDescription = stringResource(Res.string.player_track_details_copy_url),
-                    modifier = Modifier.size(16.dp))
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }
 }
 
-private fun streamFormatAndQuality(stream: AudioStream): String = when (stream) {
-    is AudioStream.Lossy -> "${stream.bitrate / 1_000} kbps"
-    is AudioStream.Lossless -> {
-        val rate = if (stream.sampleRate % 1_000 == 0) {
-            "${stream.sampleRate / 1_000}"
-        } else {
-            "${stream.sampleRate / 1_000.0}"
+private fun streamFormatAndQuality(stream: AudioStream): String =
+    when (stream) {
+        is AudioStream.Lossy -> {
+            "${stream.bitrate / 1_000} kbps"
         }
-        "$rate kHz • ${stream.channels} ch"
-    }
-}
 
-private fun formatRemainingTime(milliseconds: Long): String {
+        is AudioStream.Lossless -> {
+            val rate =
+                if (stream.sampleRate % 1_000 == 0) {
+                    "${stream.sampleRate / 1_000}"
+                } else {
+                    "${stream.sampleRate / 1_000.0}"
+                }
+            "$rate kHz • ${stream.channels} ch"
+        }
+    }
+
+internal fun formatRemainingTime(milliseconds: Long): String {
     val totalSeconds = (milliseconds / 1_000).coerceAtLeast(0)
     val hours = totalSeconds / 3_600
     val minutes = (totalSeconds % 3_600) / 60
@@ -469,8 +531,9 @@ private fun formatRemainingTime(milliseconds: Long): String {
     }
 }
 
-private fun formatFileSize(sizeBytes: Long): String = when {
-    sizeBytes >= 1024L * 1024L -> "${sizeBytes / (1024L * 1024L)} MB"
-    sizeBytes >= 1024L -> "${sizeBytes / 1024L} KB"
-    else -> "$sizeBytes B"
-}
+private fun formatFileSize(sizeBytes: Long): String =
+    when {
+        sizeBytes >= 1024L * 1024L -> "${sizeBytes / (1024L * 1024L)} MB"
+        sizeBytes >= 1024L -> "${sizeBytes / 1024L} KB"
+        else -> "$sizeBytes B"
+    }

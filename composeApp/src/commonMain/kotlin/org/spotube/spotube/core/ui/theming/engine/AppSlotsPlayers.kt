@@ -23,6 +23,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -183,7 +184,7 @@ object PlayersSlots {
 
     val ExpandedPlayerRoot = AppSlot(
         component = "expandedPlayer", variant = "root",
-        defaults = { b, _ -> ExpandedPlayerRootProps(PaddingValues(horizontal = 16.dp), 4.dp, b.typography.titleMedium) },
+        defaults = { b, _ -> ExpandedPlayerRootProps(PaddingValues(horizontal = 24.dp), 4.dp, b.typography.titleSmall.copy(color = b.colors.text)) },
         apply = { p, r ->
             p.copy(
                 contentPadding = r.padding("contentPadding", p.contentPadding),
@@ -195,7 +196,7 @@ object PlayersSlots {
 
     val ExpandedPlayerArtwork = AppSlot(
         component = "expandedPlayer", variant = "artwork",
-        defaults = { b, _ -> ExpandedPlayerArtworkProps(0.84f, RoundedCornerShape(22.dp), b.colors.raised, PaddingValues(top = 20.dp, bottom = 24.dp)) },
+        defaults = { b, _ -> ExpandedPlayerArtworkProps(1f, RoundedCornerShape(18.dp), b.colors.raised, PaddingValues(top = 8.dp, bottom = 16.dp)) },
         apply = { p, r ->
             p.copy(
                 widthFraction = r.float("widthFraction", p.widthFraction).coerceIn(0.2f, 1f),
@@ -209,7 +210,11 @@ object PlayersSlots {
     val ExpandedPlayerInfo = AppSlot(
         component = "expandedPlayer", variant = "info",
         defaults = { b, _ ->
-            ExpandedPlayerInfoProps(PaddingValues(horizontal = 2.dp), b.typography.headlineSmall, b.typography.bodyLarge.copy(color = b.colors.muted))
+            ExpandedPlayerInfoProps(
+                rowPadding = PaddingValues(0.dp),
+                titleStyle = b.typography.titleLarge.copy(color = b.colors.text, fontWeight = FontWeight.SemiBold),
+                artistStyle = b.typography.bodyLarge.copy(color = b.colors.muted),
+            )
         },
         apply = { p, r ->
             p.copy(
@@ -224,10 +229,10 @@ object PlayersSlots {
         component = "expandedPlayer", variant = "transport",
         defaults = { b, _ ->
             ExpandedPlayerTransportProps(
-                seekPadding = PaddingValues(top = 20.dp),
-                timePadding = PaddingValues(top = 2.dp),
+                seekPadding = PaddingValues(top = 8.dp),
+                timePadding = PaddingValues(0.dp),
                 timeStyle = b.typography.labelSmall.copy(color = b.colors.muted),
-                controlsPadding = PaddingValues(top = 16.dp, bottom = 12.dp),
+                controlsPadding = PaddingValues(top = 8.dp, bottom = 8.dp),
                 playIconSize = 30.dp,
                 activeTint = b.colors.accent,
                 inactiveTint = b.colors.muted,
@@ -251,11 +256,11 @@ object PlayersSlots {
         defaults = { b, _ ->
             ExpandedPlayerLyricsProps(
                 outerPadding = PaddingValues(bottom = 16.dp),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(16.dp),
                 contentSpacing = 8.dp,
-                shadowElevation = 2.dp,
-                previewHeight = 120.dp,
-                titleStyle = b.typography.labelMedium.copy(color = b.colors.muted),
+                shadowElevation = 0.dp,
+                previewHeight = 220.dp,
+                titleStyle = b.typography.titleSmall.copy(color = b.colors.text),
                 iconTint = b.colors.muted,
             )
         },
