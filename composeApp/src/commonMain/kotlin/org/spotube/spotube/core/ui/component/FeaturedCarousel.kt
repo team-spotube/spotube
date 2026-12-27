@@ -51,7 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
-import com.composeunstyled.currentWindowWidthBreakpoint
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
@@ -60,7 +59,8 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import org.spotube.millennium.adaptive.WindowBreakpoints
+import org.spotube.spotube.core.ui.misc.PageWidth
+import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
@@ -101,7 +101,7 @@ fun FeaturedCarousel(
     val centerIndex = items.size / 2
     var selectedIndex by remember { mutableIntStateOf(centerIndex) }
     val state = rememberCoverflowState(centerIndex) { index -> selectedIndex = index }
-    val isSmallScreen = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Medium
+    val isSmallScreen = currentPageWidth() == PageWidth.Compact
     val look = AppComponents.slot(ContentSlots.FeaturedCarousel)[AppState.Default]
     val isStill = LocalReducedMotion.current
     val scope = rememberCoroutineScope()

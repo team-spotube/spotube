@@ -87,6 +87,11 @@ class SearchGalleryTest {
         MetadataSupportedSearchType.ALL, isSearching = true), quick = true)
 
     @Test
+    fun besideAPanel() = DiscoverRenders.renderBesidePanel("discover", "search") {
+        SearchPageContent(results(all, MetadataSupportedSearchType.ALL), SearchEvents(), card = { item, m -> Card(item, m) })
+    }
+
+    @Test
     fun tracks() = search("tracks", results(
         SearchContent.Tracks(Paged(songs, isLoading = false, loadMoreFailed = true)), MetadataSupportedSearchType.TRACK), quick = true)
 

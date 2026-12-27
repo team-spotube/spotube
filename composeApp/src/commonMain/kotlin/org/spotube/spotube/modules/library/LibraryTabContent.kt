@@ -35,6 +35,8 @@ import kotlinx.coroutines.launch
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.spotube.core.history.ListeningHistory
+import org.spotube.spotube.core.library.CollectionKind
+import org.spotube.spotube.core.library.PinnedCollection
 import org.spotube.spotube.modules.home.MetadataSource
 import org.spotube.spotube.modules.home.Paged
 import org.spotube.spotube.modules.home.Pager
@@ -59,6 +61,7 @@ data class LibraryTabState<E>(
     /** Nothing to show yet, but there may be soon. */
     val isLoading: Boolean = true,
     val items: List<E> = emptyList(),
+    val pinned: Set<Pair<CollectionKind, String>> = emptySet(),
     val query: String = "",
     val sort: LibrarySort = LibrarySort.Default,
     val sourceFilter: LibrarySourceFilter = LibrarySourceFilter.All,
@@ -71,6 +74,8 @@ data class LibraryTabState<E>(
     val loadMoreFailed: Boolean = false,
     /** Set only when there is nothing else to show. */
     val error: String? = null) {
+
+    fun isPinned(entry: LibraryEntry): Boolean = entry.kind?.let { it to entry.id in pinned } == true
 
     val isEmpty: Boolean get() = items.isEmpty() && !isLoading && error == null
 }
@@ -87,6 +92,7 @@ class LibraryTabContent<E : LibraryEntry>(
     changes: StateFlow<Int>,
     local: Flow<List<E>>,
     history: Flow<ListeningHistory?>,
+    pins: Flow<List<PinnedCollection>>,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val fetch: suspend (PaginationStrategy?) -> PaginationResult<E>?) {
 
@@ -108,9 +114,8 @@ class LibraryTabContent<E : LibraryEntry>(
         Options(query.trim(), sort, filter, limit)
     }.stateIn(scope, SharingStarted.Eagerly, Options("", LibrarySort.Default, LibrarySourceFilter.All, LOAD_ALL_STEP))
 
-    val state: StateFlow<LibraryTabState<E>> = combine(online, options, local, history) { online, options, local, history ->
-        merge(online, options, local, history)
-    }.flowOn(dispatcher).stateIn(scope, SharingStarted.WhileSubscribed(5_000), LibraryTabState())
+    val state: StateFlow<LibraryTabState<E>> = combine(online, options, local, history, pins, ::merge)
+        .flowOn(dispatcher).stateIn(scope, SharingStarted.WhileSubscribed(5_000), LibraryTabState())
 
     init {
         scope.launch {
@@ -145,12 +150,13 @@ class LibraryTabContent<E : LibraryEntry>(
         else pager.loadMore()
     }
 
-    private fun merge(online: Online<E>, options: Options, local: List<E>, history: ListeningHistory?): LibraryTabState<E> {
+    private fun merge(online: Online<E>, options: Options, local: List<E>, history: ListeningHistory?, pins: List<PinnedCollection>): LibraryTabState<E> {
         val wantsOnline = options.filter != LibrarySourceFilter.Local
         val page = online.page.takeIf { wantsOnline }
         val items = page?.items.orEmpty() + if (options.filter == LibrarySourceFilter.Online) emptyList() else local
         val shown = items.filter { options.query.isEmpty() || it.matches(options.query) }
             .sortedFor(options.sort, tab, PlayOrder(history, online.source.pluginId))
+            .pinnedFirst(pins)
         val notice = if (wantsOnline) notice(online, options) else null
         val isStarting = wantsOnline && page?.error == null && when (online.source) {
             is MetadataSource.Starting -> true
@@ -161,6 +167,7 @@ class LibraryTabContent<E : LibraryEntry>(
         return LibraryTabState(
             isLoading = shown.isEmpty() && (isStarting || isLookingFurther),
             items = shown,
+            pinned = pins.mapTo(HashSet()) { it.kind to it.id },
             query = options.query,
             sort = options.sort,
             sourceFilter = options.filter,

@@ -220,8 +220,8 @@ val sharedModules = module {
     singleOf(::LocalMediaCollectionsRepository)
     single { LocalPlaylistRepository(get<Database>().localPlaylistsDataStore) }
     single { PinnedCollectionsRepository(get<Database>().pinnedCollectionsDataStore) }
-    viewModel { LibraryPlaylistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get()) }
-    viewModel { LibraryAlbumsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get()) }
+    viewModel { LibraryPlaylistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get(), get()) }
+    viewModel { LibraryAlbumsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get()) }
     viewModel { LibraryArtistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get()) }
     viewModelOf(::LibraryLocalTracksViewModel)
     viewModel { (folderPath: String) -> LocalFolderViewModel(folderPath, get(), get()) }

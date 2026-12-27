@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.modules.library
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pin
 import com.composeunstyled.Text
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -87,7 +92,9 @@ internal fun <E : LibraryEntry> LibraryTabView(
             itemKey = { (if (it.isLocal) "local:" else "") + it.id },
             viewMode = viewMode,
             onViewportChanged = events.onItemsVisible,
-            itemContent = card,
+            itemContent = { entry, isRow ->
+                if (state.isPinned(entry)) PinMarked { card(entry, isRow) } else card(entry, isRow)
+            },
             skeleton = skeleton,
             loading = state.isLoading,
             loadingMore = state.isLoadingMore,
@@ -100,6 +107,23 @@ internal fun <E : LibraryEntry> LibraryTabView(
                 else -> null
             },
             modifier = modifier)
+    }
+}
+
+@Composable
+private fun PinMarked(card: @Composable () -> Unit) {
+    val look = AppComponents.slot(DiscoverSlots.PinMark)[AppState.Default]
+    val description = stringResource(Res.string.sidebar_pinned)
+    Box {
+        card()
+        Box(
+            Modifier
+                .padding(look.margin)
+                .size(look.size)
+                .background(look.background, look.shape)
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center
+        ) { AppIcon(Lucide.Pin, contentDescription = null, modifier = Modifier.size(look.iconSize), tint = look.iconTint) }
     }
 }
 

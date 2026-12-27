@@ -62,6 +62,9 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.adaptive.WindowBreakpoints
+import org.spotube.spotube.core.ui.misc.MeasuredPage
+import org.spotube.spotube.core.ui.misc.PageWidth
+import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.theme.millenniumSurface
@@ -188,7 +191,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     val hasTitleBar = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Expanded && getPlatform().isDesktop()
     Column(Modifier.fillMaxSize().appBackground().windowInsetsPadding(WindowInsets.statusBars)) {
         if (hasTitleBar) ApplicationMainBar(backButton = false)
-        SearchPageContent(state, events)
+        MeasuredPage(Modifier.weight(1f)) { SearchPageContent(state, events) }
     }
 }
 
@@ -271,7 +274,7 @@ private fun AllResults(
 ) {
     val page = AppComponents.slot(DiscoverSlots.SearchPage)[AppState.Default]
     val listState = rememberLazyListState()
-    val sideBySide = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Expanded
+    val sideBySide = currentPageWidth() == PageWidth.Expanded
     val seeTracks = { events.onSelectTab(MetadataSupportedSearchType.TRACK) }
     LazyColumn(
         state = listState,

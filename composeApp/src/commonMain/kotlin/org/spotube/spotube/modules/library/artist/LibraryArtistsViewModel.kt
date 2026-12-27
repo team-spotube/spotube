@@ -21,6 +21,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.spotube.core.history.ListeningHistoryRepository
@@ -65,7 +66,8 @@ class LibraryArtistsViewModel(
     private val content = LibraryTabContent<LibraryArtistEntry>(
         LibraryTab.Artists, viewModelScope, libraryState, source, repository.artistChanges,
         local = collections.artists.map { artists -> artists.map(LibraryArtistEntry::Local) },
-        history = history.history
+        history = history.history,
+        pins = flowOf(emptyList())
     ) { page ->
         repository.savedArtists(page)?.mapItems {
             LibraryArtistEntry.Online(MetadataArtist.Basic(it.id, it.name, it.thumbnails, it.externalUri))

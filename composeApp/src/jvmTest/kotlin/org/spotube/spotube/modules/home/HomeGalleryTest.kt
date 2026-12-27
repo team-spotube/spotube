@@ -98,6 +98,11 @@ class HomeGalleryTest {
     fun loading() = home("loading", HomeUiState(recent, HomeBrowse.Loading), quick = true)
 
     @Test
+    fun besideAPanel() = DiscoverRenders.renderBesidePanel("discover", "home") {
+        HomeContent(HomeUiState(recent, data(true)), HomeEvents(), rememberLazyListState(), firstRun = {}, card = { item, m -> Card(item, m) })
+    }
+
+    @Test
     fun seeAll() {
         for (size in Size.entries) render("discover", "home-seeall", size, quick = true) {
             BrowseSectionContent(

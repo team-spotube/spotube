@@ -51,6 +51,9 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.spotube.millennium.adaptive.WindowBreakpoints
+import org.spotube.spotube.core.ui.misc.MeasuredPage
+import org.spotube.spotube.core.ui.misc.PageWidth
+import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.composables.MillenniumIconButton
@@ -145,7 +148,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
 
     Column(Modifier.fillMaxSize().appBackground()) {
         HomeTopBar(isSmallScreen)
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+        MeasuredPage(Modifier.weight(1f)) {
             if (isSmallScreen) {
                 MillenniumPullToRefreshBox(
                     isRefreshing = state.isRefreshing,
@@ -325,7 +328,7 @@ internal fun NoticeCard(
     action: (@Composable () -> Unit)? = null
 ) {
     val look = AppComponents.slot(DiscoverSlots.SetupCard)[AppState.Default]
-    val isNarrow = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Medium
+    val isNarrow = currentPageWidth() == PageWidth.Compact
     Row(
         Modifier
             .fillMaxWidth()

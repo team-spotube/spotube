@@ -22,6 +22,8 @@ import androidx.lifecycle.viewModelScope
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.history.ListeningHistoryRepository
+import org.spotube.spotube.core.library.CollectionKind
+import org.spotube.spotube.core.library.PinnedCollectionsRepository
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.modules.home.MetadataSource
@@ -74,6 +76,7 @@ sealed interface LibraryPlaylistEntry : LibraryEntry {
         override val title: String get() = playlist.title
         override val description: String? get() = playlist.description
         override val isLocal: Boolean get() = false
+        override val kind get() = CollectionKind.Playlist
     }
 
     data class Local(val playlist: LocalPlaylist) : LibraryPlaylistEntry {
@@ -81,6 +84,7 @@ sealed interface LibraryPlaylistEntry : LibraryEntry {
         override val title: String get() = playlist.name
         override val description: String? get() = playlist.description
         override val isLocal: Boolean get() = true
+        override val kind get() = CollectionKind.LocalPlaylist
     }
 }
 
@@ -91,6 +95,7 @@ class LibraryPlaylistsViewModel(
     private val localPlaylistRepository: LocalPlaylistRepository,
     private val playlistTransferService: PlaylistTransferService,
     history: ListeningHistoryRepository,
+    pins: PinnedCollectionsRepository,
     private val navigation: NavigationCommands
 ) : ViewModel(), KoinComponent {
     private val logger by injectLogger<LibraryPlaylistsViewModel>()
@@ -98,7 +103,8 @@ class LibraryPlaylistsViewModel(
     private val content = LibraryTabContent<LibraryPlaylistEntry>(
         LibraryTab.Playlists, viewModelScope, libraryState, source, repository.playlistChanges,
         local = localPlaylistRepository.playlistsFlow.map { playlists -> playlists.map(LibraryPlaylistEntry::Local) },
-        history = history.history
+        history = history.history,
+        pins = pins.pins
     ) { page -> repository.savedPlaylists(page)?.mapItems(LibraryPlaylistEntry::Online) }
 
     val uiState: StateFlow<LibraryTabState<LibraryPlaylistEntry>> = content.state

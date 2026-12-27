@@ -21,6 +21,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.history.ListeningHistory
+import org.spotube.spotube.core.library.CollectionKind
+import org.spotube.spotube.core.library.PinnedCollection
 import spotube.composeapp.generated.resources.*
 
 /** One item of the Playlists, Albums or Artists tab, from the plugin or from this device. */
@@ -31,6 +33,9 @@ interface LibraryEntry {
     /** Who an album is by; null for what has no artist. */
     val artistName: String? get() = null
     val isLocal: Boolean
+
+    /** What it is pinned as; null for what can't be pinned. */
+    val kind: CollectionKind? get() = null
 
     fun matches(query: String): Boolean
 }
@@ -103,6 +108,13 @@ internal fun <E : LibraryEntry> List<E>.sortedFor(sort: LibrarySort, tab: Librar
         compareBy<LibraryEntry> { it.artistName.isNullOrBlank() }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.artistName.orEmpty().trim() }
             .then(byTitle))
+}
+
+/** Pinned items first, in the order the user keeps them in; the rest as it was. */
+internal fun <E : LibraryEntry> List<E>.pinnedFirst(pins: List<PinnedCollection>): List<E> {
+    if (pins.isEmpty()) return this
+    val order = pins.withIndex().associate { (index, pin) -> (pin.kind to pin.id) to index }
+    return sortedBy { order[it.kind to it.id] ?: Int.MAX_VALUE }
 }
 
 private val byTitle = compareBy<LibraryEntry, String>(String.CASE_INSENSITIVE_ORDER) { it.title.trim() }

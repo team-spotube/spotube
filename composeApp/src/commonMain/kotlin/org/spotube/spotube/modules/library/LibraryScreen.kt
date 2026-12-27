@@ -40,6 +40,9 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.adaptive.WindowBreakpoints
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.misc.MeasuredPage
+import org.spotube.spotube.core.ui.misc.PageWidth
+import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.DiscoverSlots
@@ -58,20 +61,24 @@ import org.spotube.spotube.modules.shell.AppShellViewModel
 import org.spotube.spotube.modules.shell.LocalAppShellViewModel
 
 @Composable
-fun LibraryScreen(libraryState: LibraryState = koinInject()) {
+fun LibraryScreen(libraryState: LibraryState = koinInject()) = MeasuredPage { LibraryPage(libraryState) }
+
+@Composable
+private fun LibraryPage(libraryState: LibraryState) {
     val state by libraryState.uiState.collectAsStateWithLifecycle()
-    val expandedDesktop = getPlatform().isDesktop() &&
-            (currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Expanded)
-    val isCompact = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded
+    val isCompact = currentPageWidth() != PageWidth.Expanded
+    val expandedDesktop = getPlatform().isDesktop() && !isCompact
     val compactDesktop = getPlatform().isDesktop() && isCompact
-    val viewMode = state.viewModeOverride ?: defaultLibraryViewMode(isCompact)
+    // Rows on phones. A desktop page doesn't switch when a panel is docked next to it.
+    val prefersRows = currentPageWidth() == PageWidth.Compact && !getPlatform().isDesktop()
+    val viewMode = state.viewModeOverride ?: defaultLibraryViewMode(prefersRows)
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
     if (state.currentTab == LibraryTab.Downloads && !isCompact) {
         DownloadsScreen(
             headerInAppBar = true,
-            topContent = { if (!expandedDesktop) LibraryTabs(state, libraryState::onTabSelected) }
+            topContent = { LibraryTabs(state.currentTab, libraryState::onTabSelected) }
         )
         return
     }
@@ -82,7 +89,8 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
     val contextualFileActions = if (fileActionsInAppBar) {
         localTracksState?.takeIf { it.hasFileActions }
     } else null
-    val inCompactLocalFolder = isCompact &&
+    // An open folder takes over the whole screen on phones, mini player included. That is about the window, not the page.
+    val inCompactLocalFolder = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded &&
         state.currentTab == LibraryTab.LocalTracks &&
         localTracksState?.breadcrumb?.isNotEmpty() == true
     val appShellViewModel = LocalAppShellViewModel.current ?: koinViewModel<AppShellViewModel>()
@@ -124,16 +132,14 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
                             onFilterSource = { libraryState.setSourceFilter(state.currentTab, it) },
                             onSort = { libraryState.setSort(state.currentTab, it) },
                             onRefresh = libraryState::refreshLocalTracks,
-                            onToggleView = { libraryState.toggleViewMode(isCompact) },
+                            onToggleView = { libraryState.toggleViewMode(prefersRows) },
                             viewMode = viewMode,
                             compactDesktop = compactDesktop,
                             narrowField = contextualFileActions != null
                         )
                     }
                 )
-                if (!expandedDesktop) {
-                    LibraryTabs(state, libraryState::onTabSelected)
-                }
+                LibraryTabs(state.currentTab, libraryState::onTabSelected)
             }
         }
         val tabStateHolder = rememberSaveableStateHolder()
@@ -162,12 +168,13 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
     }
 }
 
+/** The only way to the other tabs, so it is there at every width. */
 @Composable
-internal fun LibraryTabs(state: LibraryToolbarUiState, onTabSelected: (LibraryTab) -> Unit) {
+internal fun LibraryTabs(current: LibraryTab, onTabSelected: (LibraryTab) -> Unit) {
     val look = AppComponents.slot(DiscoverSlots.LibraryCollection)[AppState.Default]
     TabStrip(
         tabs = LibraryTab.entries,
-        isSelected = { it == state.currentTab },
+        isSelected = { it == current },
         label = { stringResource(it.titleResource) },
         onSelect = onTabSelected,
         padding = look.tabsPadding,

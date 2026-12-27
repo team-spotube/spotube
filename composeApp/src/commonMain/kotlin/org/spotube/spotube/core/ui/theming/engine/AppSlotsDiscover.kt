@@ -18,6 +18,7 @@
 package org.spotube.spotube.core.ui.theming.engine
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Brush
@@ -222,6 +223,17 @@ data class LibraryNoticeProps(
     val iconSize: Dp,
     val iconTint: Color,
     val textStyle: TextStyle,
+)
+
+/** The mark on a pinned playlist or album, at the corner of its artwork. */
+@Immutable
+data class PinMarkProps(
+    val background: Brush,
+    val shape: Shape,
+    val size: Dp,
+    val iconSize: Dp,
+    val iconTint: Color,
+    val margin: Dp,
 )
 
 object DiscoverSlots {
@@ -607,11 +619,35 @@ object DiscoverSlots {
         },
     )
 
+    val PinMark = AppSlot(
+        component = "libraryPage", variant = "pinMark",
+        defaults = { b, _ ->
+            PinMarkProps(
+                background = SolidColor(b.colors.surface),
+                shape = CircleShape,
+                size = 22.dp,
+                iconSize = 12.dp,
+                iconTint = b.colors.text,
+                margin = 6.dp,
+            )
+        },
+        apply = { p, r ->
+            p.copy(
+                background = r.brush("background", p.background) ?: p.background,
+                shape = r.shape("shape", p.shape),
+                size = r.dp("size", p.size),
+                iconSize = r.dp("iconSize", p.iconSize),
+                iconTint = r.color("iconTint", p.iconTint) ?: p.iconTint,
+                margin = r.dp("margin", p.margin),
+            )
+        },
+    )
+
     val all: List<AppSlot<*>> by lazy {
         listOf(
             RecentGrid, RecentTile, SectionAction, GenreTabs, SetupCard, BrowseGrid,
             SearchPage, SearchField, RecentSearchRow, SearchCategory, TopResult,
-            LibraryCollection, LibraryToolbar, LibraryNotice,
+            LibraryCollection, LibraryToolbar, LibraryNotice, PinMark,
         )
     }
 }

@@ -56,9 +56,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.composeunstyled.Text
-import com.composeunstyled.currentWindowWidthBreakpoint
 import org.jetbrains.compose.resources.stringResource
-import org.spotube.millennium.adaptive.WindowBreakpoints
+import org.spotube.spotube.core.ui.misc.PageWidth
+import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.spotube.core.history.RecentCollection
@@ -92,11 +92,11 @@ internal fun RecentGrid(
 ) {
     val look = AppComponents.slot(DiscoverSlots.RecentGrid)[AppState.Default]
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
-    val width = currentWindowWidthBreakpoint()
-    val columns = when {
-        width isBelow WindowBreakpoints.Medium -> look.compactColumns
-        width isBelow WindowBreakpoints.Expanded -> look.mediumColumns
-        else -> look.expandedColumns
+    val width = currentPageWidth()
+    val columns = when (width) {
+        PageWidth.Compact -> look.compactColumns
+        PageWidth.Medium -> look.mediumColumns
+        PageWidth.Expanded -> look.expandedColumns
     }
     val rows = remember(items, columns, maxRows) { items.chunked(columns).take(maxRows).withoutStub(columns) }
     Column(
@@ -108,7 +108,7 @@ internal fun RecentGrid(
             for (row in rows) {
                 Row(horizontalArrangement = Arrangement.spacedBy(look.spacing)) {
                     for (item in row) {
-                        RecentTile(item, { onOpen(item) }, { onTogglePlay(item) }, Modifier.weight(1f), isNarrow = width isBelow WindowBreakpoints.Medium)
+                        RecentTile(item, { onOpen(item) }, { onTogglePlay(item) }, Modifier.weight(1f), isNarrow = width == PageWidth.Compact)
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }

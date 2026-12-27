@@ -17,6 +17,11 @@
 
 package org.spotube.spotube.modules.home
 
+import org.spotube.spotube.core.ui.misc.MeasuredPage
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -122,11 +127,27 @@ object DiscoverRenders {
     }
 
     /** Every combination of stock/Modern and light/dark, or only stock light and Modern dark with [quick]. */
-    @OptIn(ExperimentalComposeUiApi::class)
+    /** A page left with 500 dp by a docked panel, in a window that is still wide. */
+    fun renderBesidePanel(area: String, name: String, content: @Composable () -> Unit) =
+        render(area, "$name-beside-panel", 1100, 720, quick = true) {
+            Box(Modifier.width(500.dp).fillMaxHeight()) { MeasuredPage(content = content) }
+        }
+
     fun render(
         area: String,
         name: String,
         size: Size,
+        quick: Boolean = false,
+        hoverAt: Offset? = null,
+        content: @Composable () -> Unit) =
+        render(area, "$name-${size.name.lowercase()}", size.width, size.height, quick, hoverAt, content)
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun render(
+        area: String,
+        name: String,
+        width: Int,
+        height: Int,
         quick: Boolean = false,
         hoverAt: Offset? = null,
         content: @Composable () -> Unit) {
@@ -137,7 +158,7 @@ object DiscoverRenders {
                 if (quick && (theme == null) != (mode == Theme.LIGHT)) continue
                 val settings = UserSettings(theme = mode)
                 val compiled = PrecompiledTheme.create(theme, settings.palette)
-                ImageComposeScene(size.width, size.height) {
+                ImageComposeScene(width, height) {
                     SpotubeTheme(settings, compiled) {
                         Column(Modifier.fillMaxSize().appBackground()) { content() }
                     }
@@ -150,7 +171,7 @@ object DiscoverRenders {
                         scene.sendPointerEvent(PointerEventType.Move, hoverAt)
                         repeat(10) { frame().close() }
                     }
-                    val file = File(out, "$name-${size.name.lowercase()}-$themeName-${mode.name.lowercase()}.png")
+                    val file = File(out, "$name-$themeName-${mode.name.lowercase()}.png")
                     file.writeBytes(frame().use { assertNotNull(it.encodeToData()).bytes })
                 }
             }

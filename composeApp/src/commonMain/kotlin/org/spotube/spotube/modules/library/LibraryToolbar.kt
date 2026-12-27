@@ -204,6 +204,7 @@ private fun ToolbarMenu(
     icon: ImageVector,
     description: String,
     label: String,
+    /** Something else than the default is chosen. */
     isActive: Boolean,
     showLabel: Boolean,
     items: List<AdaptiveMenuItem>,
@@ -220,7 +221,7 @@ private fun ToolbarMenu(
                 modifier = Modifier.padding(vertical = look.controlSpacing).semantics { contentDescription = "$description: $label" },
                 minSize = DpSize(0.dp, look.controlHeight),
                 padding = look.menuPadding,
-                style = if (isActive) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary
+                style = MillenniumButtonStyle.Secondary
             ) {
                 AppIcon(icon, null, modifier = Modifier.size(look.menuIconSize))
                 Text(label, maxLines = 1)
@@ -229,7 +230,7 @@ private fun ToolbarMenu(
                 contentDescription = "$description: $label",
                 onClick = open,
                 modifier = action,
-                style = if (isActive) MillenniumIconButtonStyle.Primary else MillenniumIconButtonStyle.Quiet)
+                style = if (isActive) MillenniumIconButtonStyle.Secondary else MillenniumIconButtonStyle.Quiet)
         })
 }
 

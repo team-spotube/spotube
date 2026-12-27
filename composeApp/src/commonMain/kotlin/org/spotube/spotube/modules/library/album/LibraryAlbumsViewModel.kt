@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.spotube.core.history.ListeningHistoryRepository
+import org.spotube.spotube.core.library.CollectionKind
+import org.spotube.spotube.core.library.PinnedCollectionsRepository
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.modules.home.MetadataSource
@@ -44,6 +46,7 @@ sealed interface LibraryAlbumEntry : LibraryEntry {
         override val title: String get() = album.title
         override val artistName: String? get() = album.artists.firstOrNull()?.name
         override val isLocal: Boolean get() = false
+        override val kind get() = CollectionKind.Album
 
         override fun matches(query: String) =
             title.contains(query, ignoreCase = true) || album.artists.any { it.name.contains(query, ignoreCase = true) }
@@ -54,6 +57,7 @@ sealed interface LibraryAlbumEntry : LibraryEntry {
         override val title: String get() = album.name
         override val artistName: String? get() = album.tracks.firstNotNullOfOrNull { it.artists.firstOrNull() }
         override val isLocal: Boolean get() = true
+        override val kind get() = CollectionKind.LocalAlbum
 
         override fun matches(query: String) = title.contains(query, ignoreCase = true) ||
             album.tracks.any { track -> track.artists.any { it.contains(query, ignoreCase = true) } }
@@ -66,12 +70,14 @@ class LibraryAlbumsViewModel(
     private val libraryState: LibraryState,
     collections: LocalMediaCollectionsRepository,
     history: ListeningHistoryRepository,
+    pins: PinnedCollectionsRepository,
     private val navigation: NavigationCommands
 ) : ViewModel() {
     private val content = LibraryTabContent<LibraryAlbumEntry>(
         LibraryTab.Albums, viewModelScope, libraryState, source, repository.albumChanges,
         local = collections.albums.map { albums -> albums.map(LibraryAlbumEntry::Local) },
-        history = history.history
+        history = history.history,
+        pins = pins.pins
     ) { page -> repository.savedAlbums(page)?.mapItems(LibraryAlbumEntry::Online) }
 
     val uiState: StateFlow<LibraryTabState<LibraryAlbumEntry>> = content.state
