@@ -109,6 +109,8 @@ internal fun SwipeToSkip(
     var settling by remember { mutableStateOf<Job?>(null) }
     // From letting go until the skip is sent a new touch must not cancel it.
     var leaving by remember { mutableStateOf(false) }
+    // Whether the content follows the current drag. One that began while leaving is ignored to its end.
+    var following by remember { mutableStateOf(false) }
 
     suspend fun settle(velocity: Float) {
         val exit = swipeExit(offset.value, velocity, width, look.thresholdFraction, flickVelocity)
@@ -158,19 +160,21 @@ internal fun SwipeToSkip(
                 ).draggable(
                     state =
                         rememberDraggableState { delta ->
-                            if (!leaving) scope.launch { offset.snapTo((offset.value + delta).coerceIn(-width.toFloat(), width.toFloat())) }
+                            if (following) scope.launch { offset.snapTo((offset.value + delta).coerceIn(-width.toFloat(), width.toFloat())) }
                         },
                     orientation = Orientation.Horizontal,
                     enabled = enabled,
                     onDragStarted = {
-                        if (!leaving) {
+                        following = !leaving
+                        if (following) {
                             settling?.cancel()
                             // Caught while the next track was still on its way in.
                             if (abs(offset.value) >= width) offset.snapTo(0f)
                         }
                     },
                     onDragStopped = { velocity ->
-                        if (!leaving) {
+                        if (following) {
+                            following = false
                             settling?.cancel()
                             settling = scope.launch { settle(velocity) }
                         }

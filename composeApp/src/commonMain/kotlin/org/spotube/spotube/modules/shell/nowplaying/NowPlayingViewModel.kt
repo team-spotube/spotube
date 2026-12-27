@@ -106,6 +106,11 @@ internal fun playingFrom(
     }
 }
 
+private fun latestDownload(
+    controls: PlayerControls,
+    downloads: List<DownloadItem>,
+): DownloadItem? = controls.track?.let { track -> downloads.lastOrNull { it.track?.id == track.id } }
+
 /** What the Now Playing views show besides the player itself, and the download action of their menu. */
 class NowPlayingViewModel(
     nowPlaying: NowPlayingDisplay,
@@ -126,7 +131,7 @@ class NowPlayingViewModel(
             NowPlayingUiState(
                 controls = controls,
                 playingFrom = playingFrom(collection, entry, names),
-                download = controls.track?.let { track -> items.lastOrNull { it.track?.id == track.id } },
+                download = latestDownload(controls, items),
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowPlayingUiState(controls = controller.controls.value))
 
@@ -139,7 +144,7 @@ class NowPlayingViewModel(
     /** Downloads the shown track, or tries again; nothing while it is on its way or already here. */
     fun download() {
         val track = controller.controls.value.track ?: return
-        val item = uiState.value.download
+        val item = latestDownload(controller.controls.value, downloads.downloadsFlow.value)
         when (item?.status) {
             null -> {
                 downloads.enqueue(track)
@@ -160,7 +165,8 @@ class NowPlayingViewModel(
     /** Says how the shown track's download ended, if it ended while shown. */
     private suspend fun announceDownloads() {
         var last: DownloadItem? = null
-        uiState.map { it.download }.distinctUntilChanged { a, b -> a?.id == b?.id && a?.status == b?.status }.collect { item ->
+        // Not from uiState: collecting that here would keep all of it running while nothing shows it.
+        combine(controller.controls, downloads.downloadsFlow, ::latestDownload).distinctUntilChanged { a, b -> a?.id == b?.id && a?.status == b?.status }.collect { item ->
             val before = last
             last = item
             if (item == null || before?.id != item.id) return@collect

@@ -35,9 +35,9 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -50,7 +50,6 @@ import coil3.compose.AsyncImage
 import com.composeunstyled.Text
 import com.composeunstyled.currentWindowWidthBreakpoint
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -58,13 +57,16 @@ import org.spotube.millennium.adaptive.WindowBreakpoints
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.composables.MillenniumTextField
-import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
+import org.spotube.spotube.core.ui.component.ErrorDisplay
 import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.itemsWithUniqueKeys
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.modules.home.LoadMoreFailed
+import org.spotube.spotube.modules.home.Paged
+import org.spotube.spotube.modules.home.Pager
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxFilterSearch
@@ -90,10 +92,9 @@ fun AddToPlaylistPicker(
 
     val isLargeScreen = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Medium
 
-    var playlists by remember { mutableStateOf<List<MetadataPlaylist>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var loaded by remember { mutableStateOf(Paged<MetadataPlaylist>()) }
+    var attempt by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
     val searchState = rememberTextFieldState(searchQuery)
 
     LaunchedEffect(searchState) {
@@ -102,21 +103,17 @@ fun AddToPlaylistPicker(
             .collect { searchQuery = it }
     }
 
-    LaunchedEffect(visible, currentUserId) {
-        if (visible) {
-            isLoading = true
-            scope.launch {
-                playlists = emptyList()
-                var page: PaginationStrategy? = null
-                do {
-                    val result = libraryRepository.savedPlaylists(page) ?: break
-                    playlists = (playlists + result.items.filter { currentUserId != null && it.owner?.id == currentUserId }).distinctBy { it.id }
-                    page = result.nextPagination.takeIf { it != page && result.items.isNotEmpty() }
-                } while (page != null)
-                isLoading = false
-            }
-        }
+    LaunchedEffect(libraryRepository, attempt) {
+        val pager = Pager(this, key = MetadataPlaylist::id) { libraryRepository.savedPlaylists(it) }
+        // Which playlists are the user's own is only known once they are here, so get all of them.
+        pager.loadUpTo(Int.MAX_VALUE)
+        pager.state.collect { loaded = it }
     }
+
+    val playlists =
+        remember(loaded.items, currentUserId) {
+            loaded.items.filter { currentUserId != null && it.owner?.id == currentUserId }
+        }
 
     val filteredPlaylists =
         remember(playlists, searchQuery) {
@@ -153,7 +150,8 @@ fun AddToPlaylistPicker(
 
             PlaylistPickerContent(
                 playlists = filteredPlaylists,
-                isLoading = isLoading,
+                loaded = loaded,
+                onRetry = { attempt++ },
                 onPlaylistSelected = { playlistId ->
                     onPlaylistSelected(playlistId)
                     onDismiss()
@@ -191,14 +189,19 @@ fun AddToPlaylistPicker(
 @Composable
 private fun PlaylistPickerContent(
     playlists: List<MetadataPlaylist>,
-    isLoading: Boolean,
+    loaded: Paged<MetadataPlaylist>,
+    onRetry: () -> Unit,
     onPlaylistSelected: (String) -> Unit,
 ) {
-    if (isLoading) {
+    if (loaded.isLoading || (loaded.hasMore && !loaded.loadMoreFailed)) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(Res.string.library_add_to_playlist_loading))
         }
-    } else if (playlists.isEmpty()) {
+    } else if (loaded.error != null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            ErrorDisplay(loaded.error, onRetry)
+        }
+    } else if (playlists.isEmpty() && !loaded.loadMoreFailed) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(Res.string.library_add_to_playlist_empty))
         }
@@ -215,6 +218,7 @@ private fun PlaylistPickerContent(
                     onClick = { onPlaylistSelected(playlist.id) },
                 )
             }
+            if (loaded.loadMoreFailed) item(key = "more-failed") { LoadMoreFailed(onRetry) }
         }
     }
 }

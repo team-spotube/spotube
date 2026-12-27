@@ -80,8 +80,12 @@ internal fun BrowseGenreContent(
     val listState = rememberLazyListState()
     val report by rememberUpdatedState(onItemsVisible)
     LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.let { it.visibleItemsInfo.lastOrNull()?.index to it.totalItemsCount } }
-            .distinctUntilChanged()
+        snapshotFlow {
+            listState.layoutInfo.let { info ->
+                val last = info.visibleItemsInfo.lastOrNull()?.takeIf { it.contentType != PLACEHOLDER_ITEM }
+                last?.index to info.totalItemsCount
+            }
+        }.distinctUntilChanged()
             .collect { (last, total) -> report(last, total) }
     }
     val screen = AppComponents.slot(ScreensSlots.ScreenRoot)[AppState.Default]
@@ -92,7 +96,7 @@ internal fun BrowseGenreContent(
             PaddingValues(top = screen.topPadding, bottom = screen.bottomPadding + LocalAppShellBottomInset.current),
         verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing),
     ) {
-        if (state.isLoading) items(SKELETON_ROWS) { RowSkeleton() }
+        if (state.isLoading) items(SKELETON_ROWS, contentType = { PLACEHOLDER_ITEM }) { RowSkeleton() }
         items(state.items.size, key = { it }) { index ->
             val section = state.items[index]
             CardRow(
@@ -102,7 +106,7 @@ internal fun BrowseGenreContent(
                 card = card,
             )
         }
-        if (state.isLoadingMore) item(key = "more") { RowSkeleton() }
+        if (state.isLoadingMore) item(key = "more", contentType = PLACEHOLDER_ITEM) { RowSkeleton() }
         if (state.loadMoreFailed) item(key = "more-failed") { LoadMoreFailed(onLoadMore) }
     }
 }

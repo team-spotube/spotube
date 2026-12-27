@@ -107,6 +107,8 @@ sealed interface SearchContent {
 
 data class SearchUiState(
     val query: String = "",
+    /** Counts the changes of [query] that weren't typed, such as picking a recent search. */
+    val queryRevision: Int = 0,
     /** Recent searches that match [query]. None while it is empty: the landing page lists them then. */
     val suggestions: List<String> = emptyList(),
     /** Results for [query] are on their way while older ones may still be shown. */
@@ -135,6 +137,7 @@ class SearchScreenViewModel(
 
     private data class Model(
         val query: String = "",
+        val queryRevision: Int = 0,
         /** Null until the plugin has answered. */
         val types: List<MetadataSupportedSearchType>? = null,
         val typesError: String? = null,
@@ -191,6 +194,7 @@ class SearchScreenViewModel(
             val isAnswered = page != null && !page.paged.isLoading && page.query == model.query.trim()
             SearchUiState(
                 query = model.query,
+                queryRevision = model.queryRevision,
                 suggestions = if (isTyping) landing.searches.filter { it.contains(model.query.trim(), ignoreCase = true) } else emptyList(),
                 isSearching = isTyping && canSearch && !isAnswered,
                 tabs = if (isTyping) model.types.orEmpty() else emptyList(),
@@ -231,7 +235,7 @@ class SearchScreenViewModel(
 
     fun onRecentSearchClick(query: String) {
         queryJob?.cancel()
-        model.update { it.copy(query = query) }
+        model.update { it.copy(query = query, queryRevision = it.queryRevision + 1) }
         onSubmit()
     }
 
@@ -243,7 +247,9 @@ class SearchScreenViewModel(
         viewModelScope.launch { recentSearches.clear() }
     }
 
+    /** Does nothing for a [type] the plugin can't search, even if its mixed results contain some. */
     fun selectTab(type: MetadataSupportedSearchType) {
+        if (model.value.types?.contains(type) == false) return
         model.update { it.copy(selected = type) }
         // Another query's results may stay up while typing, but not come back on another tab.
         if (results.value[type]?.query != model.value.query.trim()) drop(type)

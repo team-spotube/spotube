@@ -296,6 +296,7 @@ class LyricsViewModel(
                 when (entry) {
                     null -> {
                         currentTrackId = null
+                        header.value = TrackHeader()
                         loaded.value = LoadedLyrics()
                     }
 

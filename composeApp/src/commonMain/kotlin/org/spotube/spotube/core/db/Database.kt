@@ -116,12 +116,12 @@ class Database(
 
     /**
      * What was played lately (`ListeningHistoryRepository`). Losing it only costs suggestions, so an unreadable file
-     * is started over.
+     * is started over. It never leaves the device, so it lives where backups don't look.
      */
     val listeningHistoryDataStore: DataStore<Preferences> by lazy {
         PreferenceDataStoreFactory.createWithPath(
             corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-            produceFile = { dropIfOversized("${paths.getApplicationDataDirPath()}/spotube_listening_history.preferences_pb".toPath()) },
+            produceFile = { dropIfOversized("${paths.getDeviceOnlyDataDirPath()}/spotube_listening_history.preferences_pb".toPath()) },
         )
     }
 

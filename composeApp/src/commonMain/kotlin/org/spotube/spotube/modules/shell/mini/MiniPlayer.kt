@@ -272,7 +272,8 @@ private fun MiniTimeline(
             isBuffering = state.isBuffering,
             onValueChange = { dragged = it },
             onValueChangeFinished = {
-                onEvent(PlayerEvent.Seek(progress))
+                // A click changes and finishes before the next composition, so read the state, not `progress`.
+                onEvent(PlayerEvent.Seek(dragged ?: progress))
                 dragged = null
             },
             enabled = controls.canControlQueue && state.seekDuration > Duration.ZERO,

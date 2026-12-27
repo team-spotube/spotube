@@ -27,17 +27,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import okio.FileSystem
-import okio.Path
-import okio.SYSTEM
+import org.spotube.spotube.core.paths.excludeFromBackup
 import platform.Foundation.NSException
 import platform.Foundation.NSGetUncaughtExceptionHandler
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSSetUncaughtExceptionHandler
 import platform.Foundation.NSString
 import platform.Foundation.NSThread
-import platform.Foundation.NSURL
-import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
 import platform.Foundation.timeIntervalSince1970
@@ -55,6 +51,7 @@ import kotlin.experimental.ExperimentalNativeApi
 object IosDiagnostics {
     private var installed = false
     private var foreground = false
+
     // MetricKit only holds its subscribers weakly
     private var crashSubscriber: CrashDiagnosticsSubscriber? = null
 
@@ -63,6 +60,7 @@ object IosDiagnostics {
         if (installed) return
         installed = true
         Diagnostics.install()
+        // Logs must not reach iCloud or a computer on their own.
         runCatching { excludeFromBackup(Diagnostics.defaultDirectory()) }
         recordKotlinExceptions()
         recordNSExceptions()
@@ -70,23 +68,16 @@ object IosDiagnostics {
         runCatching { crashSubscriber = CrashDiagnosticsSubscriber().also { MXMetricManager.sharedManager.addSubscriber(it) } }
     }
 
-    /** Logs must not reach iCloud or a computer on their own. The folder's mark covers everything in it. */
-    @OptIn(ExperimentalForeignApi::class)
-    private fun excludeFromBackup(directory: Path) {
-        FileSystem.SYSTEM.createDirectories(directory)
-        NSURL.fileURLWithPath(directory.toString(), isDirectory = true)
-            .setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, error = null)
-    }
-
     @OptIn(ExperimentalNativeApi::class)
     private fun recordKotlinExceptions() {
         var previous: ((Throwable) -> Unit)? = null
-        previous = setUnhandledExceptionHook { throwable ->
-            Diagnostics.recordCrash(throwable, currentThreadName())
-            previous?.invoke(throwable)
-            // With a hook installed Kotlin leaves this to the hook. Without it a failed coroutine would no longer end the app.
-            terminateWithUnhandledException(throwable)
-        }
+        previous =
+            setUnhandledExceptionHook { throwable ->
+                Diagnostics.recordCrash(throwable, currentThreadName())
+                previous?.invoke(throwable)
+                // With a hook installed Kotlin leaves this to the hook. Without it a failed coroutine would no longer end the app.
+                terminateWithUnhandledException(throwable)
+            }
     }
 
     @OptIn(ExperimentalForeignApi::class)
@@ -111,13 +102,22 @@ object IosDiagnostics {
     }
 
     /** Without a queue the block runs right in the notification, which matters when the app is about to end. */
-    private fun observe(name: String?, action: () -> Unit) {
+    private fun observe(
+        name: String?,
+        action: () -> Unit,
+    ) {
         NSNotificationCenter.defaultCenter.addObserverForName(name, `object` = null, queue = null) { action() }
     }
 }
 
 private fun currentThreadName(): String =
-    if (NSThread.isMainThread) "main" else NSThread.currentThread.name.orEmpty().ifEmpty { "background" }
+    if (NSThread.isMainThread) {
+        "main"
+    } else {
+        NSThread.currentThread.name
+            .orEmpty()
+            .ifEmpty { "background" }
+    }
 
 @OptIn(ExperimentalForeignApi::class)
 private var previousNSExceptionHandler: CPointer<CFunction<(NSException?) -> Unit>>? = null
@@ -131,7 +131,8 @@ private fun onUncaughtNSException(exception: NSException?) {
             exceptionType = exception.name ?: "NSException",
             message = exception.reason.orEmpty(),
             stackTrace = nsExceptionStackTrace(exception.callStackSymbols.filterIsInstance<String>()),
-            threadName = currentThreadName())
+            threadName = currentThreadName(),
+        )
     }
     previousNSExceptionHandler?.invoke(exception)
 }
@@ -140,10 +141,16 @@ private fun onUncaughtNSException(exception: NSException?) {
  * Native crashes can only be seen by the system, which hands them over on a later launch. A class: Kotlin/Native can't
  * generate an `object` that extends an Objective-C class.
  */
-private class CrashDiagnosticsSubscriber : NSObject(), MXMetricManagerSubscriberProtocol {
+private class CrashDiagnosticsSubscriber :
+    NSObject(),
+    MXMetricManagerSubscriberProtocol {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private class Delivered(val crash: MetricKitCrash, val beginMs: Long, val endMs: Long)
+    private class Delivered(
+        val crash: MetricKitCrash,
+        val beginMs: Long,
+        val endMs: Long,
+    )
 
     // Performance metrics, which the app has no use for
     override fun didReceiveMetricPayloads(payloads: List<*>) = Unit
@@ -153,10 +160,12 @@ private class CrashDiagnosticsSubscriber : NSObject(), MXMetricManagerSubscriber
         if (crashes.isEmpty()) return
         scope.launch {
             // One after another: each report changes how its session ended
-            for (delivered in crashes) runCatching {
-                val sessions = Diagnostics.recorder?.sessions().orEmpty()
-                sessionOfMetricKitCrash(sessions, delivered.beginMs, delivered.endMs, delivered.crash.aborted)
-                    ?.let { delivered.crash.crash.record(it, delivered.endMs) }
+            for (delivered in crashes) {
+                runCatching {
+                    val sessions = Diagnostics.recorder?.sessions().orEmpty()
+                    sessionOfMetricKitCrash(sessions, delivered.beginMs, delivered.endMs, delivered.crash.aborted)
+                        ?.let { delivered.crash.crash.record(it, delivered.endMs) }
+                }
             }
         }
     }

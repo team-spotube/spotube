@@ -215,6 +215,7 @@ internal fun SearchPageContent(
     Column(Modifier.fillMaxSize()) {
         SearchField(
             query = state.query,
+            queryRevision = state.queryRevision,
             suggestions = state.suggestions,
             onQueryChange = events.onQueryChange,
             onSubmit = events.onSubmit,
@@ -263,7 +264,7 @@ internal fun SearchPageContent(
                     }
 
                     is SearchContent.All -> {
-                        AllResults(content, state.tracks, events, resultCard)
+                        AllResults(content, state.tabs, state.tracks, events, resultCard)
                     }
 
                     is SearchContent.Tracks -> {
@@ -308,6 +309,7 @@ private fun NoResults(
 @Composable
 private fun AllResults(
     results: SearchContent.All,
+    tabs: List<MetadataSupportedSearchType>,
     context: TrackListContext,
     events: SearchEvents,
     card: @Composable (MetadataBrowseItem, Modifier) -> Unit,
@@ -315,7 +317,11 @@ private fun AllResults(
     val page = AppComponents.slot(DiscoverSlots.SearchPage)[AppState.Default]
     val listState = rememberLazyListState()
     val sideBySide = currentPageWidth() == PageWidth.Expanded
-    val seeTracks = { events.onSelectTab(MetadataSupportedSearchType.TRACK) }
+    // The mixed results may hold kinds the plugin can't search on their own.
+    val seeAll = { type: MetadataSupportedSearchType ->
+        if (type in tabs) ({ events.onSelectTab(type) }) else null
+    }
+    val seeTracks = seeAll(MetadataSupportedSearchType.TRACK)
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
@@ -341,7 +347,7 @@ private fun AllResults(
             CardRow(
                 title = stringResource(row.type.tabTitle),
                 items = row.items,
-                onSeeAll = { events.onSelectTab(row.type) },
+                onSeeAll = seeAll(row.type),
                 card = card,
             )
         }
@@ -422,7 +428,7 @@ private fun TracksSection(
     tracks: List<MetadataTrack>,
     context: TrackListContext,
     events: SearchEvents,
-    onSeeAll: () -> Unit,
+    onSeeAll: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {

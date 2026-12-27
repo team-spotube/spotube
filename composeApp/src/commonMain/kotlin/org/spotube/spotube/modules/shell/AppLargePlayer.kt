@@ -607,7 +607,8 @@ internal fun LargePlayerTimelineContent(
             isBuffering = isBuffering,
             onValueChange = { dragged = it },
             onValueChangeFinished = {
-                onSeek(progress)
+                // A click changes and finishes before the next composition, so read the state, not `progress`.
+                onSeek(dragged ?: progress)
                 dragged = null
             },
             enabled = enabled && seekDuration > Duration.ZERO,

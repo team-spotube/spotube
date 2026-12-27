@@ -2,5 +2,5 @@
 <!-- Android 11 and older, see data_extraction_rules.xml. -->
 <full-backup-content>
     <exclude domain="file" path="diagnostics" />
-    <exclude domain="file" path="spotube_listening_history.preferences_pb" />
+    <exclude domain="file" path="device_only" />
 </full-backup-content>

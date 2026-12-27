@@ -69,7 +69,7 @@
 - Per-output equalizer: `EqualizerSettings.perOutput` + `outputProfiles` (by output id, capped at `EQUALIZER_MAX_OUTPUT_PROFILES`). Always read through `forOutput(id)` and write through `withOutputEdits`/`withPerOutput`; `EqualizerService` applies `forOutput(current output)`.
 
 ## Listening history (`core/history/`)
-- `ListeningHistoryRecorder` (Koin, created at start) files a track and its collection after 30 s or half of it was really heard, in `Database.listeningHistoryDataStore` (excluded from Android backup, never sent anywhere; `UserSettings.listeningHistoryEnabled`, cleared in Settings > Playback). Home shows it as `RecentRow` under the genre tabs, only on the general (first) tab, made of the same `PlayableCard`s as every other row; Search shows it while the plugin has no categories.
+- `ListeningHistoryRecorder` (Koin, created at start) files a track and its collection after 30 s or half of it was really heard, in `Database.listeningHistoryDataStore` (under `Paths.getDeviceOnlyDataDirPath()`, which is excluded from Android and iOS backups, never sent anywhere; `UserSettings.listeningHistoryEnabled`, cleared in Settings > Playback). Home shows it as `RecentRow` under the genre tabs, only on the general (first) tab, made of the same `PlayableCard`s as every other row; Search shows it while the plugin has no categories.
 - Play buttons of collections go through `CollectionPlayback.toggle` (play, pause or resume), so a card's Pause really pauses.
 
 ## Track analysis, loudness normalization, smart transitions (`core/audioplayer/analysis/`)

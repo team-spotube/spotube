@@ -28,10 +28,13 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
+import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.remote.CollectionPlaybackKey
 import org.spotube.spotube.core.remote.PlaybackDestinationAction
 import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
+import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.media_liked_tracks
 
 /** What a collection's play button shows and does. */
 enum class CollectionPlaybackState {
@@ -94,12 +97,13 @@ class CollectionPlayback(
             isLoading = collection.playKey() in remote.busyCollections.value,
         )
 
-    /** Plays, pauses or resumes an online [collection]. [title] labels the "play on" picker. */
+    /** Plays, pauses or resumes an online [collection]. [title] labels the "play on" picker; the liked songs have their own. */
     fun toggle(
         collection: QueueCollectionEntry,
         title: String,
     ) = toggle(collection) {
-        remote.requestCollectionPlay(collection.remoteType(), collection.id, title)
+        val label = if (collection == QueueCollectionEntry.SavedTracks) getString(Res.string.media_liked_tracks) else title
+        remote.requestCollectionPlay(collection.remoteType(), collection.id, label)
     }
 
     /** Same for a collection the caller loads itself (on-device playlists and albums). */

@@ -267,6 +267,26 @@ class SearchViewModelTest {
         }
 
     @Test
+    fun onlyChangesThatWerentTypedReplaceTheField() =
+        test {
+            val viewModel = viewModel()
+            type(viewModel, "dua")
+            assertEquals(0, viewModel.uiState.value.queryRevision)
+            viewModel.onRecentSearchClick("abba")
+            assertEquals("abba" to 1, viewModel.uiState.value.run { query to queryRevision })
+        }
+
+    @Test
+    fun kindsThePluginCannotSearchHaveNoTab() =
+        test {
+            val viewModel = viewModel()
+            type(viewModel, "dua")
+            viewModel.selectTab(MetadataSupportedSearchType.PLAYLIST)
+            assertEquals(ALL, viewModel.uiState.value.selectedTab)
+            assertEquals(listOf("dua"), search.queries)
+        }
+
+    @Test
     fun switchingPluginsSearchesAgain() =
         test {
             val viewModel = viewModel()

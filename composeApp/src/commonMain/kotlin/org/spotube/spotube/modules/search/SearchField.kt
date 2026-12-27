@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -50,10 +52,16 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.search_clear_history
 import spotube.composeapp.generated.resources.search_placeholder
 
-/** Search's field, with matching recent searches dropping down from it. */
+/**
+ * Search's field, with matching recent searches dropping down from it.
+ *
+ * [query] comes back a little after it was typed, so it only replaces the text when [queryRevision] says that
+ * something else than typing changed it. Otherwise fast typing would lose letters.
+ */
 @Composable
 internal fun SearchField(
     query: String,
+    queryRevision: Int,
     suggestions: List<String>,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -65,8 +73,11 @@ internal fun SearchField(
     val text = rememberTextFieldState(query)
     val report by rememberUpdatedState(onQueryChange)
     LaunchedEffect(text) { snapshotFlow { text.text.toString() }.collect { report(it) } }
-    LaunchedEffect(query) {
-        if (text.text.toString() != query) text.edit { replace(0, length, query) }
+    var shownRevision by remember { mutableIntStateOf(queryRevision) }
+    LaunchedEffect(queryRevision) {
+        if (queryRevision == shownRevision) return@LaunchedEffect
+        shownRevision = queryRevision
+        if (text.text.toString() != query) text.setTextAndPlaceCursorAtEnd(query)
     }
     // Enter picks the first suggestion even when none was chosen; it should search for what was typed.
     var isChoosing by remember { mutableStateOf(false) }

@@ -312,6 +312,7 @@ fun AppShell(
                             onQueue = queueViewModel::toggleQueueVisibility,
                             onAlternativeSource = alternativeViewModel::toggleAlternativeVisibility,
                             onExpandLyrics = viewModel::showLyricsOverlay,
+                            isObscured = isLyricsOverlayVisible,
                             content = content,
                         )
 
@@ -397,6 +398,7 @@ internal fun CompactPlayerOverlay(
     onQueue: () -> Unit,
     onAlternativeSource: () -> Unit,
     onExpandLyrics: () -> Unit,
+    isObscured: Boolean = false,
     floatingPlayer: @Composable (Modifier) -> Unit = { AppFloatingPlayer(modifier = it) },
     expandedPlayer: @Composable (modifier: Modifier, onCollapse: () -> Unit) -> Unit = { modifier, onCollapse ->
         AppExpandedPlayer(
@@ -405,6 +407,7 @@ internal fun CompactPlayerOverlay(
             onQueue = onQueue,
             onAlternativeSource = onAlternativeSource,
             onExpandLyrics = onExpandLyrics,
+            isObscured = isObscured,
         )
     },
     bottomBar: @Composable (Modifier) -> Unit = {

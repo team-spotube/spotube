@@ -118,6 +118,8 @@ fun AppExpandedPlayer(
     onQueue: () -> Unit = {},
     onAlternativeSource: () -> Unit = {},
     onExpandLyrics: () -> Unit = {},
+    /** Something covers the open player, such as the full lyrics. */
+    isObscured: Boolean = false,
     audioPlayer: AudioPlayerInterface = koinInject(),
     audioPlayerQueue: AudioPlayerQueue = koinInject(),
     viewModel: NowPlayingViewModel = koinViewModel(),
@@ -138,16 +140,18 @@ fun AppExpandedPlayer(
     // The shell keeps the player composed while collapsed; the video and the lyrics clock rest meanwhile.
     var isOpen by remember { mutableStateOf(false) }
 
+    val isShown = isOpen && !isObscured
+
     PlayerOptionDialogs(viewModel = playerOptionsViewModel)
 
     ExpandedPlayerContent(
         player = player,
         uiState = uiState,
         lyrics = lyrics,
-        lyricsClock = if (isOpen) lyricsViewModel.clock else remember { MutableStateFlow(LyricsClockAnchor()) },
+        lyricsClock = if (isShown) lyricsViewModel.clock else remember { MutableStateFlow(LyricsClockAnchor()) },
         canvasUrl =
             lyrics.nowPlayingCanvasUrl.takeIf {
-                isOpen && lyrics.trackId == (player.currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
+                isShown && lyrics.trackId == (player.currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
             },
         artworkColor = artworkColor,
         onEvent = onEvent,

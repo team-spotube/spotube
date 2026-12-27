@@ -160,6 +160,25 @@ class SwipeToSkipTest {
         }
 
     @Test
+    fun aDragBegunWhileTheLastSwipeLeavesIsIgnored() =
+        rig(Rig()) {
+            drag(-180f)
+            frames(3)
+            drag(100f, release = false)
+            // The first swipe finishes undisturbed, with the finger still down.
+            frames(80)
+            assertEquals(listOf<PlayerEvent>(PlayerEvent.Next), events)
+            assertEquals(0f, x, 0.5f)
+            scene.sendPointerEvent(PointerEventType.Release, Offset(300f, 200f), type = PointerType.Touch, timeMillis = 9_000)
+            frames(80)
+            assertEquals(1, events.size)
+            // And the next one counts again.
+            drag(-180f)
+            frames(80)
+            assertEquals(2, events.size)
+        }
+
+    @Test
     fun jamGuestsCannotSkip() =
         rig(Rig(enabled = false)) {
             drag(-180f)

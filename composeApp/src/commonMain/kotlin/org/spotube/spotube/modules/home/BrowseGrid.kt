@@ -60,6 +60,12 @@ import spotube.composeapp.generated.resources.home_load_more_failed
 import spotube.composeapp.generated.resources.media_preview_subtitle
 import spotube.composeapp.generated.resources.media_preview_title
 
+/**
+ * The `contentType` of skeletons. Items that replace as many skeletons change neither the count nor the last index,
+ * so a list that watches those must tell the two apart, or it never asks for the next page.
+ */
+internal const val PLACEHOLDER_ITEM = "placeholder"
+
 /** A page of cards that loads on as it is scrolled. */
 @Composable
 internal fun BrowseGrid(
@@ -72,8 +78,12 @@ internal fun BrowseGrid(
     val gridState = rememberLazyGridState()
     val report by rememberUpdatedState(onItemsVisible)
     LaunchedEffect(gridState) {
-        snapshotFlow { gridState.layoutInfo.let { it.visibleItemsInfo.lastOrNull()?.index to it.totalItemsCount } }
-            .distinctUntilChanged()
+        snapshotFlow {
+            gridState.layoutInfo.let { info ->
+                val last = info.visibleItemsInfo.lastOrNull()?.takeIf { it.contentType != PLACEHOLDER_ITEM }
+                last?.index to info.totalItemsCount
+            }
+        }.distinctUntilChanged()
             .collect { (last, total) -> report(last, total) }
     }
     LazyVerticalGrid(
@@ -91,10 +101,10 @@ internal fun BrowseGrid(
         verticalArrangement = Arrangement.spacedBy(look.spacing),
     ) {
         if (page.isLoading && page.items.isEmpty()) {
-            items(SKELETONS) { CardSkeleton() }
+            items(SKELETONS, contentType = { PLACEHOLDER_ITEM }) { CardSkeleton() }
         } else {
             itemsWithUniqueKeys(page.items, id = { it.key }) { card(it, Modifier.fillMaxWidth()) }
-            if (page.isLoadingMore) items(SKELETONS / 2) { CardSkeleton() }
+            if (page.isLoadingMore) items(SKELETONS / 2, contentType = { PLACEHOLDER_ITEM }) { CardSkeleton() }
             if (page.loadMoreFailed) {
                 item(key = "retry", span = { GridItemSpan(maxLineSpan) }) { LoadMoreFailed(onLoadMore) }
             }
