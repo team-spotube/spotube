@@ -164,15 +164,14 @@ class SidebarLibraryViewModel(
     }
 
     /** Null when it failed: what was there before stays. */
-    private suspend fun fetchOnline(): List<SidebarCollection>? = try {
+    private suspend fun fetchOnline(): List<SidebarCollection>? = runCatching {
         val playlists = library.savedPlaylists()?.items.orEmpty()
             .map { SidebarCollection(it.id, CollectionKind.Playlist, it.title, it.thumbnails.small()) }
         val albums = library.savedAlbums()?.items.orEmpty()
             .map { SidebarCollection(it.id, CollectionKind.Album, it.title, it.thumbnails.small()) }
         playlists + albums
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
+    }.getOrElse { e ->
+        if (e is CancellationException) throw e
         logger.w(e) { "Couldn't load the saved playlists and albums" }
         null
     }

@@ -15,8 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package org.spotube.spotube.modules.shell.player_queue
+package org.spotube.spotube.modules.shell.desktop
 
+import org.spotube.spotube.modules.shell.player_queue.QueueItemUi
+import org.spotube.spotube.modules.shell.player_queue.queueRows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

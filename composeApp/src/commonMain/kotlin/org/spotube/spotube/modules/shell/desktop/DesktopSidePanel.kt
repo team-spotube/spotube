@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumIconButton
@@ -85,7 +84,6 @@ import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.DesktopSlots
-import org.spotube.spotube.core.ui.theming.engine.SidePanelRootProps
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
 import spotube.composeapp.generated.resources.Res
@@ -94,16 +92,6 @@ import spotube.composeapp.generated.resources.panel_resize
 import spotube.composeapp.generated.resources.panel_tab_lyrics
 import spotube.composeapp.generated.resources.panel_tab_queue
 import spotube.composeapp.generated.resources.panel_tab_track
-
-internal data class SidePanelMetrics(val docked: Boolean, val width: Dp, val maxWidth: Dp)
-
-/** Fits the panel into [available], the width it shares with the page: docked if the page stays usable, else floating. */
-internal fun sidePanelMetrics(available: Dp, wanted: Dp?, theme: SidePanelRootProps): SidePanelMetrics {
-    val room = available - theme.minPageWidth
-    val docked = room >= theme.minWidth
-    val maxWidth = min(theme.maxWidth, if (docked) room else available)
-    return SidePanelMetrics(docked, (wanted ?: theme.width).coerceIn(theme.minWidth.coerceAtMost(maxWidth), maxWidth), maxWidth)
-}
 
 /** The state a slot is read at. Selection outranks hovering, so the current item never loses its look. */
 @Composable
