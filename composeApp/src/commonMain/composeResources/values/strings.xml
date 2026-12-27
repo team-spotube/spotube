@@ -33,7 +33,6 @@
     <string name="queue_no_queue_entries">No queue entries</string>
 
     <string name="search_placeholder">Search songs, artists, albums...</string>
-    <string name="search_clear_history">Clear all history</string>
     <string name="search_filter_placeholder">Search...</string>
 
     <!-- Library toolbar -->
@@ -1033,36 +1032,9 @@
     <string name="search_tab_all">All</string>
     <string name="search_section_tracks">Tracks</string>
     <string name="search_section_users">Users</string>
-    <string name="search_no_search_types">No search types available</string>
-    <string name="search_start_typing">Start typing to search</string>
-    <string name="search_start_typing_tracks">Start typing to search tracks</string>
-    <string name="search_no_results">No results found</string>
     <string name="common_no_results">No results</string>
     <string name="search_see_all">See all</string>
     <string name="search_searching">Searching</string>
-    <string name="search_loading_tracks">Loading tracks...</string>
-    <string name="search_loading_albums">Loading albums...</string>
-    <string name="search_loading_artists">Loading artists...</string>
-    <string name="search_loading_playlists">Loading playlists...</string>
-    <string name="search_loading_users">Loading users...</string>
-    <string name="search_no_albums">No albums found</string>
-    <string name="search_no_artists">No artists found</string>
-    <string name="search_no_playlists">No playlists found</string>
-    <string name="search_no_users">No users found</string>
-    <string name="search_warm_crates">Digging through the crates...</string>
-    <string name="search_warm_cosmos">Searching the cosmos...</string>
-    <string name="search_warm_speakers">Warming up the speakers...</string>
-    <string name="search_warm_vinyl">Dusting off the vinyl...</string>
-    <string name="search_warm_music_gods">Consulting the music gods...</string>
-    <string name="search_warm_antennas">Tuning the antennas...</string>
-    <string name="search_warm_records">Flipping through the records...</string>
-    <string name="search_error_capabilities">Failed to load search capabilities</string>
-    <string name="search_error_search">Failed to search</string>
-    <string name="search_error_tracks">Failed to search tracks</string>
-    <string name="search_error_albums">Failed to search albums</string>
-    <string name="search_error_artists">Failed to search artists</string>
-    <string name="search_error_playlists">Failed to search playlists</string>
-    <string name="search_error_users">Failed to search users</string>
 
     <!-- Home -->
     <string name="home_title_browse">Browse</string>
@@ -1655,4 +1627,43 @@
     <string name="settings_now_playing_canvas_subtitle">Short looping videos instead of the cover, when a track has one. Uses more data and battery; off while motion is reduced</string>
     <string name="settings_reduced_motion_title">Reduce motion</string>
     <string name="settings_reduced_motion_subtitle">Plain fades instead of animations and moving artwork</string>
+
+    <!-- Listening history and Search -->
+    <string name="settings_listening_history_title">Listening history</string>
+    <string name="settings_listening_history_subtitle">Remember what you play to show it on Home and in Search. It never leaves this device.</string>
+    <string name="settings_clear_history_title">Clear listening history</string>
+    <string name="settings_clear_history_subtitle">Forget everything played so far</string>
+    <string name="settings_clear_history_confirm_title">Clear listening history?</string>
+    <string name="settings_clear_history_confirm_message">Recently played disappears from Home and Search. This can't be undone.</string>
+    <string name="settings_clear_history_confirm">Clear</string>
+    <string name="home_recent_title">Recently played</string>
+    <string name="home_section_see_all">See all of %1$s</string>
+    <string name="home_play_item">Play %1$s</string>
+    <string name="home_pause_item">Pause %1$s</string>
+    <string name="home_load_more_failed">Couldn't load more.</string>
+    <string name="browse_section_empty">Nothing in here</string>
+    <string name="search_field_label">Search</string>
+    <string name="search_clear_field">Clear the search</string>
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_recent_clear">Clear all</string>
+    <string name="search_recent_clear_description">Clear all recent searches</string>
+    <string name="search_recent_remove">Remove %1$s from recent searches</string>
+    <string name="search_categories_title">Browse</string>
+    <string name="search_landing_title">Find something to play</string>
+    <string name="search_landing_message">Search for songs, artists, albums and playlists.</string>
+    <string name="search_unsupported_title">This plugin can't search</string>
+    <string name="search_unsupported_message">Choose another metadata plugin to search for music.</string>
+    <string name="search_top_result">Top result</string>
+    <string name="search_nothing_for">Nothing found for “%1$s”</string>
+    <string name="search_no_tracks_for">No tracks found for “%1$s”</string>
+    <string name="search_no_artists_for">No artists found for “%1$s”</string>
+    <string name="search_no_albums_for">No albums found for “%1$s”</string>
+    <string name="search_no_playlists_for">No playlists found for “%1$s”</string>
+    <string name="search_no_users_for">No users found for “%1$s”</string>
+    <string name="search_nothing_hint">Check the spelling, or try fewer words.</string>
+    <string name="search_everything">Search everything</string>
+    <string name="search_kind_track">Track</string>
+    <string name="search_kind_album">Album</string>
+    <string name="search_kind_by">%1$s • %2$s</string>
+    <string name="search_artists_title">Artists</string>
 </resources>

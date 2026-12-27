@@ -292,6 +292,6 @@ object AppSlots {
             FloatingPlayerArtwork,
             FloatingPlayerInfo,
         ) + PlayersSlots.all + ContentSlots.all + ScreensSlots.all +
-            NowPlayingSlots.all + DesktopSlots.all
+            NowPlayingSlots.all + DesktopSlots.all + DiscoverSlots.all
     }
 }

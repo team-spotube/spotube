@@ -58,6 +58,7 @@ val serializersConfig =
             SerializersModule {
                 polymorphic(NavKey::class) {
                     subclass(Routes.Home::class, Routes.Home.serializer())
+                    subclass(Routes.BrowseGenre::class, Routes.BrowseGenre.serializer())
                     subclass(Routes.Search::class, Routes.Search.serializer())
                     subclass(Routes.Library::class, Routes.Library.serializer())
                     subclass(Routes.Settings::class, Routes.Settings.serializer())

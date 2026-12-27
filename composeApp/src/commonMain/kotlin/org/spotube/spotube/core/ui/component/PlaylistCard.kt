@@ -19,14 +19,17 @@ package org.spotube.spotube.core.ui.component
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.core.playback.CollectionPlayback
+import org.spotube.spotube.core.playback.CollectionPlaybackState
 import org.spotube.spotube.core.remote.CollectionPlaybackKey
 import org.spotube.spotube.core.remote.PlaybackDestinationAction
 import org.spotube.spotube.core.remote.RemoteCollectionType
@@ -36,9 +39,6 @@ import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxShare
-import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.track_options_share
 
@@ -46,49 +46,43 @@ import spotube.composeapp.generated.resources.track_options_share
 fun PlaylistCard(
     playlist: MetadataPlaylist,
     modifier: Modifier = Modifier,
-    audioPlayerQueue: AudioPlayerQueue = koinInject(),
-    playbackHelper: CollectionPlaybackHelper = koinInject(),
+    collectionPlayback: CollectionPlayback = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
     remotePlaybackController: RemotePlaybackController = koinInject(),
     shareService: ShareService = koinInject(),
-    listMode: Boolean = false
+    listMode: Boolean = false,
 ) {
-    val scope = rememberCoroutineScope()
-    val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
+    val collection = remember(playlist.id) { QueueCollectionEntry.Playlist(playlist.id) }
+    val playback by remember(collection) { collectionPlayback.state(collection) }
+        .collectAsStateWithLifecycle(CollectionPlaybackState.Idle)
     val busyCollections by remotePlaybackController.busyCollections.collectAsStateWithLifecycle()
-    val extraMenuItems = buildList {
-        playlist.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.IconsaxShare,
-                    label = stringResource(Res.string.track_options_share),
-                    onClick = { shareService.share(uri, playlist.title) }
+    val extraMenuItems =
+        buildList {
+            playlist.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                add(
+                    AdaptiveMenuItem(
+                        icon = Iconsax.IconsaxShare,
+                        label = stringResource(Res.string.track_options_share),
+                        onClick = { shareService.share(uri, playlist.title) },
+                    ),
                 )
-            )
+            }
         }
-    }
 
     PlayableCard(
         title = playlist.title,
         subtitle = playlist.description,
         imageModel = playlist.thumbnails.asArtworkModel(),
-        isPlaying = currentCollectionEntry?.id == playlist.id,
+        isPlaying = playback == CollectionPlaybackState.Playing,
         onClick = {
             navigationCommands.navigateTo(Routes.Playlist(playlist.id))
         },
-        onPlay = {
-            if (audioPlayerQueue.isPlaylistPlaying(playlist.id)) return@PlayableCard
-            remotePlaybackController.requestCollectionPlay(
-                RemoteCollectionType.Playlist,
-                playlist.id,
-                playlist.title
-            )
-        },
+        onPlay = { collectionPlayback.toggle(collection, playlist.title) },
         onAddToQueue = {
             remotePlaybackController.requestCollectionAddToQueue(
                 RemoteCollectionType.Playlist,
                 playlist.id,
-                playlist.title
+                playlist.title,
             )
         },
         modifier = modifier,
@@ -96,6 +90,6 @@ fun PlaylistCard(
         listMode = listMode,
         playLoading = CollectionPlaybackKey(RemoteCollectionType.Playlist, playlist.id, PlaybackDestinationAction.Play) in busyCollections,
         addToQueueLoading = CollectionPlaybackKey(RemoteCollectionType.Playlist, playlist.id, PlaybackDestinationAction.AddToQueue) in busyCollections,
-        extraMenuItems = extraMenuItems
+        extraMenuItems = extraMenuItems,
     )
 }

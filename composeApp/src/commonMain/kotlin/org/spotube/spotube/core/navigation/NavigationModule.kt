@@ -31,6 +31,7 @@ import org.spotube.spotube.modules.blacklist.BlacklistScreen
 import org.spotube.spotube.modules.devices.DevicesScreen
 import org.spotube.spotube.modules.devices.RemoteControlScreen
 import org.spotube.spotube.modules.diagnostics.logs.LogViewerScreen
+import org.spotube.spotube.modules.home.BrowseGenreScreen
 import org.spotube.spotube.modules.home.HomeScreen
 import org.spotube.spotube.modules.jam.JamScreen
 import org.spotube.spotube.modules.library.LibraryScreen
@@ -54,6 +55,13 @@ import org.spotube.spotube.modules.welcome.WelcomeScreen
 sealed interface Routes : NavKey {
     @Serializable
     data object Home : Routes
+
+    /** One genre's rows, opened from Search. */
+    @Serializable
+    data class BrowseGenre(
+        val genreId: String,
+        val name: String,
+    ) : Routes
 
     @Serializable
     data object Library : Routes
@@ -148,6 +156,11 @@ val navigationModule =
         navigation<Routes.Home> {
             MetadataPluginGuard {
                 HomeScreen(viewModel = koinViewModel())
+            }
+        }
+        navigation<Routes.BrowseGenre> { route ->
+            MetadataPluginGuard(backButton = true) {
+                BrowseGenreScreen(viewModel = koinViewModel(key = route.genreId, parameters = { parametersOf(route) }))
             }
         }
         navigation<Routes.Search> {

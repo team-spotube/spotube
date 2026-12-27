@@ -45,6 +45,12 @@ import org.spotube.spotube.core.diagnostics.DiagnosticsRepository
 import org.spotube.spotube.core.diagnostics.SessionContextService
 import org.spotube.spotube.core.discord.DiscordRpcService
 import org.spotube.spotube.core.discovery.DeviceDiscoveryService
+import org.spotube.spotube.core.history.CollectionDescriber
+import org.spotube.spotube.core.history.LibraryCollectionDescriber
+import org.spotube.spotube.core.history.ListeningHistoryRecorder
+import org.spotube.spotube.core.history.ListeningHistoryRepository
+import org.spotube.spotube.core.history.RecentCollections
+import org.spotube.spotube.core.history.RecentPlays
 import org.spotube.spotube.core.jam.JamRoomClient
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.messages.AppMessenger
@@ -52,6 +58,7 @@ import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.navigation.navigationModule
 import org.spotube.spotube.core.network.HttpClientFactory
+import org.spotube.spotube.core.playback.CollectionPlayback
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
 import org.spotube.spotube.core.playback.PlayerController
 import org.spotube.spotube.core.playback.QueueUndo
@@ -87,8 +94,13 @@ import org.spotube.spotube.modules.diagnostics.report.IssueReportViewModel
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
 import org.spotube.spotube.modules.equalizer.EqualizerViewModel
+import org.spotube.spotube.modules.home.BrowseGenreViewModel
+import org.spotube.spotube.modules.home.BrowseItemActions
+import org.spotube.spotube.modules.home.BrowseSource
+import org.spotube.spotube.modules.home.DefaultBrowseItemActions
 import org.spotube.spotube.modules.home.HomeScreenRepository
 import org.spotube.spotube.modules.home.HomeScreenViewModel
+import org.spotube.spotube.modules.home.metadataSource
 import org.spotube.spotube.modules.jam.JamViewModel
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.LibraryState
@@ -121,8 +133,11 @@ import org.spotube.spotube.modules.plugin.ScrobblePluginSource
 import org.spotube.spotube.modules.plugin.guard.MetadataPluginGuardViewModel
 import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
+import org.spotube.spotube.modules.search.DefaultSearchTrackActions
+import org.spotube.spotube.modules.search.RecentSearches
 import org.spotube.spotube.modules.search.SearchRepository
 import org.spotube.spotube.modules.search.SearchScreenViewModel
+import org.spotube.spotube.modules.search.SearchTrackActions
 import org.spotube.spotube.modules.settings.JamSettingsViewModel
 import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
 import org.spotube.spotube.modules.settings.SettingsProvider
@@ -171,13 +186,19 @@ val sharedModules =
         viewModelOf(::AlternativeTrackContentViewModel)
 
         // Home
-        singleOf(::HomeScreenRepository)
+        singleOf(::HomeScreenRepository) { bind<BrowseSource>() }
+        single<BrowseItemActions> { DefaultBrowseItemActions(get(), get(), get(), get(), get(), get()) }
         viewModelOf(::HomeScreenViewModel)
+        viewModel { (route: Routes.BrowseGenre) -> BrowseGenreViewModel(route, get()) }
         viewModelOf(::MetadataAuthViewModel)
 
         // Search
         singleOf(::SearchRepository)
-        viewModelOf(::SearchScreenViewModel)
+        single { RecentSearches(get<Database>().settingsDataStore) }
+        single<SearchTrackActions> { DefaultSearchTrackActions(get(), get(), get(), get(), get(), get()) }
+        viewModel {
+            SearchScreenViewModel(get<SearchRepository>(), get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get())
+        }
 
         // Library
         singleOf(::LibraryState)
@@ -435,6 +456,7 @@ val sharedModules =
         single { RemotePlaybackController(get(), get(), get(), get(), get()) }
         single { AppMessenger() }
         single { QueueUndo(get(), get()) }
+        single { CollectionPlayback(get(), get(), get()) }
         single { TrackActionHandler(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
         single { PlayerController(get(), get(), get(), get(), get()) }
         single { AppShortcuts(get(), get(), get(), get(), get()) }
@@ -510,6 +532,14 @@ val sharedModules =
                 cacheDir = paths.getApplicationCacheDirPath(),
             )
         }
+
+        // Listening history
+        single { ListeningHistoryRepository(get<Database>().listeningHistoryDataStore) }
+        single<CollectionDescriber> { LibraryCollectionDescriber(get(), get(), get(), get()) }
+        single<RecentPlays> {
+            RecentCollections(get(), get(), get(), get(), get(), get(), get<PluginManager>().metadataSource())
+        }
+        single { ListeningHistoryRecorder(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
 
         // Scrobbling
         single { ScrobbleManager(get(), get(), get()) } withOptions { createdAtStart() }

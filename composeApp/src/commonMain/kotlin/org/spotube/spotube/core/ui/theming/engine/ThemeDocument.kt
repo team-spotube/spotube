@@ -36,7 +36,7 @@ import kotlinx.serialization.json.intOrNull
  *   the theme is newer.
  * - **patch**: clarifications and fixes, never visible to themes.
  *
- * History: 1.0.0 first release; 1.1.0 `assets.iconPack.images` (PNG icon packs from any icon library); 1.2.0 `updates` (GitHub release based update checks); 1.3.0 in-house component slots (`mediaCard`, `floatingPlayer`, players, lists, screens: `components.<name>.variants.<slot>`); 1.4.0 `tokens.app.panel` / `tokens.app.bevel` (fills of app-built panels, rows and chips); 1.5.0 slots of the players, the desktop side panel and the mini window.
+ * History: 1.0.0 first release; 1.1.0 `assets.iconPack.images` (PNG icon packs from any icon library); 1.2.0 `updates` (GitHub release based update checks); 1.3.0 in-house component slots (`mediaCard`, `floatingPlayer`, players, lists, screens: `components.<name>.variants.<slot>`); 1.4.0 `tokens.app.panel` / `tokens.app.bevel` (fills of app-built panels, rows and chips); 1.5.0 slots of the players, the desktop side panel, the mini window and Search.
  *
  * Keep in sync with `themes/schema/theme.schema.json` (`ThemeSchemaTest` checks it) and bump it with every
  * change to the theme format.

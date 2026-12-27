@@ -844,6 +844,71 @@
           },
           "additionalProperties": false
         },
+        "browseGrid": {
+          "type": "object",
+          "description": "Theme of the `browseGrid` component.",
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/props.app.browseGrid_null"
+            },
+            "states": {
+              "type": "object",
+              "description": "Properties per interaction state; they win over `base` in that state.",
+              "properties": {
+                "default": {
+                  "$ref": "#/$defs/props.app.browseGrid_null"
+                },
+                "hovered": {
+                  "$ref": "#/$defs/props.app.browseGrid_null"
+                },
+                "focused": {
+                  "$ref": "#/$defs/props.app.browseGrid_null"
+                },
+                "pressed": {
+                  "$ref": "#/$defs/props.app.browseGrid_null"
+                },
+                "disabled": {
+                  "$ref": "#/$defs/props.app.browseGrid_null"
+                },
+                "selected": {
+                  "$ref": "#/$defs/props.app.browseGrid_null"
+                },
+                "error": {
+                  "$ref": "#/$defs/props.app.browseGrid_null"
+                }
+              },
+              "additionalProperties": false
+            },
+            "rules": {
+              "type": "array",
+              "description": "Conditional overrides, applied last: `{ \"when\": <condition>, \"set\": { ...properties } }`.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "when",
+                  "set"
+                ],
+                "properties": {
+                  "when": {
+                    "$ref": "#/$defs/condition"
+                  },
+                  "set": {
+                    "type": "object"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "vars": {
+              "type": "object",
+              "description": "Variables local to this component (they shadow global ones).",
+              "additionalProperties": {
+                "$ref": "#/$defs/varDecl"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "button": {
           "type": "object",
           "description": "Theme of the `button` component.",
@@ -5134,37 +5199,37 @@
           },
           "additionalProperties": false
         },
-        "section": {
+        "searchPage": {
           "type": "object",
-          "description": "Theme of the `section` component.",
+          "description": "Theme of the `searchPage` component.",
           "properties": {
             "base": {
-              "$ref": "#/$defs/props.app.section_header"
+              "$ref": "#/$defs/props.app.searchPage_rootAll"
             },
             "states": {
               "type": "object",
               "description": "Properties per interaction state; they win over `base` in that state.",
               "properties": {
                 "default": {
-                  "$ref": "#/$defs/props.app.section_header"
+                  "$ref": "#/$defs/props.app.searchPage_rootAll"
                 },
                 "hovered": {
-                  "$ref": "#/$defs/props.app.section_header"
+                  "$ref": "#/$defs/props.app.searchPage_rootAll"
                 },
                 "focused": {
-                  "$ref": "#/$defs/props.app.section_header"
+                  "$ref": "#/$defs/props.app.searchPage_rootAll"
                 },
                 "pressed": {
-                  "$ref": "#/$defs/props.app.section_header"
+                  "$ref": "#/$defs/props.app.searchPage_rootAll"
                 },
                 "disabled": {
-                  "$ref": "#/$defs/props.app.section_header"
+                  "$ref": "#/$defs/props.app.searchPage_rootAll"
                 },
                 "selected": {
-                  "$ref": "#/$defs/props.app.section_header"
+                  "$ref": "#/$defs/props.app.searchPage_rootAll"
                 },
                 "error": {
-                  "$ref": "#/$defs/props.app.section_header"
+                  "$ref": "#/$defs/props.app.searchPage_rootAll"
                 }
               },
               "additionalProperties": false
@@ -5200,6 +5265,300 @@
               "type": "object",
               "description": "One entry per slot/variant; a `base` above applies to all of them, so put slot-specific properties here.",
               "properties": {
+                "root": {
+                  "type": "object",
+                  "properties": {
+                    "base": {
+                      "$ref": "#/$defs/props.app.searchPage_root"
+                    },
+                    "states": {
+                      "type": "object",
+                      "description": "Properties per interaction state; they win over `base` in that state.",
+                      "properties": {
+                        "default": {
+                          "$ref": "#/$defs/props.app.searchPage_root"
+                        },
+                        "hovered": {
+                          "$ref": "#/$defs/props.app.searchPage_root"
+                        },
+                        "focused": {
+                          "$ref": "#/$defs/props.app.searchPage_root"
+                        },
+                        "pressed": {
+                          "$ref": "#/$defs/props.app.searchPage_root"
+                        },
+                        "disabled": {
+                          "$ref": "#/$defs/props.app.searchPage_root"
+                        },
+                        "selected": {
+                          "$ref": "#/$defs/props.app.searchPage_root"
+                        },
+                        "error": {
+                          "$ref": "#/$defs/props.app.searchPage_root"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "field": {
+                  "type": "object",
+                  "properties": {
+                    "base": {
+                      "$ref": "#/$defs/props.app.searchPage_field"
+                    },
+                    "states": {
+                      "type": "object",
+                      "description": "Properties per interaction state; they win over `base` in that state.",
+                      "properties": {
+                        "default": {
+                          "$ref": "#/$defs/props.app.searchPage_field"
+                        },
+                        "hovered": {
+                          "$ref": "#/$defs/props.app.searchPage_field"
+                        },
+                        "focused": {
+                          "$ref": "#/$defs/props.app.searchPage_field"
+                        },
+                        "pressed": {
+                          "$ref": "#/$defs/props.app.searchPage_field"
+                        },
+                        "disabled": {
+                          "$ref": "#/$defs/props.app.searchPage_field"
+                        },
+                        "selected": {
+                          "$ref": "#/$defs/props.app.searchPage_field"
+                        },
+                        "error": {
+                          "$ref": "#/$defs/props.app.searchPage_field"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "recentSearch": {
+                  "type": "object",
+                  "properties": {
+                    "base": {
+                      "$ref": "#/$defs/props.app.searchPage_recentSearch"
+                    },
+                    "states": {
+                      "type": "object",
+                      "description": "Properties per interaction state; they win over `base` in that state.",
+                      "properties": {
+                        "default": {
+                          "$ref": "#/$defs/props.app.searchPage_recentSearch"
+                        },
+                        "hovered": {
+                          "$ref": "#/$defs/props.app.searchPage_recentSearch"
+                        },
+                        "focused": {
+                          "$ref": "#/$defs/props.app.searchPage_recentSearch"
+                        },
+                        "pressed": {
+                          "$ref": "#/$defs/props.app.searchPage_recentSearch"
+                        },
+                        "disabled": {
+                          "$ref": "#/$defs/props.app.searchPage_recentSearch"
+                        },
+                        "selected": {
+                          "$ref": "#/$defs/props.app.searchPage_recentSearch"
+                        },
+                        "error": {
+                          "$ref": "#/$defs/props.app.searchPage_recentSearch"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "category": {
+                  "type": "object",
+                  "properties": {
+                    "base": {
+                      "$ref": "#/$defs/props.app.searchPage_category"
+                    },
+                    "states": {
+                      "type": "object",
+                      "description": "Properties per interaction state; they win over `base` in that state.",
+                      "properties": {
+                        "default": {
+                          "$ref": "#/$defs/props.app.searchPage_category"
+                        },
+                        "hovered": {
+                          "$ref": "#/$defs/props.app.searchPage_category"
+                        },
+                        "focused": {
+                          "$ref": "#/$defs/props.app.searchPage_category"
+                        },
+                        "pressed": {
+                          "$ref": "#/$defs/props.app.searchPage_category"
+                        },
+                        "disabled": {
+                          "$ref": "#/$defs/props.app.searchPage_category"
+                        },
+                        "selected": {
+                          "$ref": "#/$defs/props.app.searchPage_category"
+                        },
+                        "error": {
+                          "$ref": "#/$defs/props.app.searchPage_category"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "topResult": {
+                  "type": "object",
+                  "properties": {
+                    "base": {
+                      "$ref": "#/$defs/props.app.searchPage_topResult"
+                    },
+                    "states": {
+                      "type": "object",
+                      "description": "Properties per interaction state; they win over `base` in that state.",
+                      "properties": {
+                        "default": {
+                          "$ref": "#/$defs/props.app.searchPage_topResult"
+                        },
+                        "hovered": {
+                          "$ref": "#/$defs/props.app.searchPage_topResult"
+                        },
+                        "focused": {
+                          "$ref": "#/$defs/props.app.searchPage_topResult"
+                        },
+                        "pressed": {
+                          "$ref": "#/$defs/props.app.searchPage_topResult"
+                        },
+                        "disabled": {
+                          "$ref": "#/$defs/props.app.searchPage_topResult"
+                        },
+                        "selected": {
+                          "$ref": "#/$defs/props.app.searchPage_topResult"
+                        },
+                        "error": {
+                          "$ref": "#/$defs/props.app.searchPage_topResult"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "section": {
+          "type": "object",
+          "description": "Theme of the `section` component.",
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/props.app.section_actionAll"
+            },
+            "states": {
+              "type": "object",
+              "description": "Properties per interaction state; they win over `base` in that state.",
+              "properties": {
+                "default": {
+                  "$ref": "#/$defs/props.app.section_actionAll"
+                },
+                "hovered": {
+                  "$ref": "#/$defs/props.app.section_actionAll"
+                },
+                "focused": {
+                  "$ref": "#/$defs/props.app.section_actionAll"
+                },
+                "pressed": {
+                  "$ref": "#/$defs/props.app.section_actionAll"
+                },
+                "disabled": {
+                  "$ref": "#/$defs/props.app.section_actionAll"
+                },
+                "selected": {
+                  "$ref": "#/$defs/props.app.section_actionAll"
+                },
+                "error": {
+                  "$ref": "#/$defs/props.app.section_actionAll"
+                }
+              },
+              "additionalProperties": false
+            },
+            "rules": {
+              "type": "array",
+              "description": "Conditional overrides, applied last: `{ \"when\": <condition>, \"set\": { ...properties } }`.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "when",
+                  "set"
+                ],
+                "properties": {
+                  "when": {
+                    "$ref": "#/$defs/condition"
+                  },
+                  "set": {
+                    "type": "object"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "vars": {
+              "type": "object",
+              "description": "Variables local to this component (they shadow global ones).",
+              "additionalProperties": {
+                "$ref": "#/$defs/varDecl"
+              }
+            },
+            "variants": {
+              "type": "object",
+              "description": "One entry per slot/variant; a `base` above applies to all of them, so put slot-specific properties here.",
+              "properties": {
+                "action": {
+                  "type": "object",
+                  "properties": {
+                    "base": {
+                      "$ref": "#/$defs/props.app.section_action"
+                    },
+                    "states": {
+                      "type": "object",
+                      "description": "Properties per interaction state; they win over `base` in that state.",
+                      "properties": {
+                        "default": {
+                          "$ref": "#/$defs/props.app.section_action"
+                        },
+                        "hovered": {
+                          "$ref": "#/$defs/props.app.section_action"
+                        },
+                        "focused": {
+                          "$ref": "#/$defs/props.app.section_action"
+                        },
+                        "pressed": {
+                          "$ref": "#/$defs/props.app.section_action"
+                        },
+                        "disabled": {
+                          "$ref": "#/$defs/props.app.section_action"
+                        },
+                        "selected": {
+                          "$ref": "#/$defs/props.app.section_action"
+                        },
+                        "error": {
+                          "$ref": "#/$defs/props.app.section_action"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "header": {
                   "type": "object",
                   "properties": {
@@ -8011,6 +8370,27 @@
           "$ref": "#/$defs/shape"
         },
         "textStyle": {
+          "$ref": "#/$defs/textStyle"
+        }
+      },
+      "additionalProperties": false
+    },
+    "props.app.browseGrid_null": {
+      "type": "object",
+      "properties": {
+        "minCellSize": {
+          "$ref": "#/$defs/number"
+        },
+        "padding": {
+          "$ref": "#/$defs/number"
+        },
+        "spacing": {
+          "$ref": "#/$defs/number"
+        },
+        "statusSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "statusStyle": {
           "$ref": "#/$defs/textStyle"
         }
       },
@@ -11561,6 +11941,327 @@
         },
         "trackInnerGlowColor": {
           "$ref": "#/$defs/color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "props.app.searchPage_rootAll": {
+      "type": "object",
+      "properties": {
+        "artworkShape": {
+          "$ref": "#/$defs/shape"
+        },
+        "artworkSize": {
+          "$ref": "#/$defs/number"
+        },
+        "background": {
+          "$ref": "#/$defs/brush"
+        },
+        "borderColor": {
+          "$ref": "#/$defs/color"
+        },
+        "borderWidth": {
+          "$ref": "#/$defs/number"
+        },
+        "clearIconSize": {
+          "$ref": "#/$defs/number"
+        },
+        "clearSize": {
+          "$ref": "#/$defs/number"
+        },
+        "fieldPadding": {
+          "$ref": "#/$defs/padding"
+        },
+        "height": {
+          "$ref": "#/$defs/number"
+        },
+        "horizontalPadding": {
+          "$ref": "#/$defs/number"
+        },
+        "iconSize": {
+          "$ref": "#/$defs/number"
+        },
+        "iconTint": {
+          "$ref": "#/$defs/color"
+        },
+        "maxWidth": {
+          "$ref": "#/$defs/number"
+        },
+        "minWidth": {
+          "$ref": "#/$defs/number"
+        },
+        "padding": {
+          "$ref": "#/$defs/number"
+        },
+        "playIconSize": {
+          "$ref": "#/$defs/number"
+        },
+        "playSize": {
+          "$ref": "#/$defs/number"
+        },
+        "removeIconSize": {
+          "$ref": "#/$defs/number"
+        },
+        "removeSize": {
+          "$ref": "#/$defs/number"
+        },
+        "removeTint": {
+          "$ref": "#/$defs/color"
+        },
+        "sectionSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "shape": {
+          "$ref": "#/$defs/shape"
+        },
+        "spacing": {
+          "$ref": "#/$defs/number"
+        },
+        "subtitleStyle": {
+          "$ref": "#/$defs/textStyle"
+        },
+        "tabsPadding": {
+          "$ref": "#/$defs/padding"
+        },
+        "tabsSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "textSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "textStyle": {
+          "$ref": "#/$defs/textStyle"
+        },
+        "titleSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "titleStyle": {
+          "$ref": "#/$defs/textStyle"
+        }
+      },
+      "additionalProperties": false
+    },
+    "props.app.searchPage_root": {
+      "type": "object",
+      "properties": {
+        "fieldPadding": {
+          "$ref": "#/$defs/padding"
+        },
+        "horizontalPadding": {
+          "$ref": "#/$defs/number"
+        },
+        "sectionSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "tabsPadding": {
+          "$ref": "#/$defs/padding"
+        },
+        "tabsSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "titleSpacing": {
+          "$ref": "#/$defs/number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "props.app.searchPage_field": {
+      "type": "object",
+      "properties": {
+        "clearIconSize": {
+          "$ref": "#/$defs/number"
+        },
+        "clearSize": {
+          "$ref": "#/$defs/number"
+        },
+        "height": {
+          "$ref": "#/$defs/number"
+        },
+        "iconSize": {
+          "$ref": "#/$defs/number"
+        },
+        "iconTint": {
+          "$ref": "#/$defs/color"
+        },
+        "spacing": {
+          "$ref": "#/$defs/number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "props.app.searchPage_recentSearch": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "$ref": "#/$defs/number"
+        },
+        "iconSize": {
+          "$ref": "#/$defs/number"
+        },
+        "iconTint": {
+          "$ref": "#/$defs/color"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "removeIconSize": {
+          "$ref": "#/$defs/number"
+        },
+        "removeSize": {
+          "$ref": "#/$defs/number"
+        },
+        "removeTint": {
+          "$ref": "#/$defs/color"
+        },
+        "shape": {
+          "$ref": "#/$defs/shape"
+        },
+        "spacing": {
+          "$ref": "#/$defs/number"
+        },
+        "textStyle": {
+          "$ref": "#/$defs/textStyle"
+        }
+      },
+      "additionalProperties": false
+    },
+    "props.app.searchPage_category": {
+      "type": "object",
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/brush"
+        },
+        "borderColor": {
+          "$ref": "#/$defs/color"
+        },
+        "borderWidth": {
+          "$ref": "#/$defs/number"
+        },
+        "height": {
+          "$ref": "#/$defs/number"
+        },
+        "minWidth": {
+          "$ref": "#/$defs/number"
+        },
+        "padding": {
+          "$ref": "#/$defs/padding"
+        },
+        "shape": {
+          "$ref": "#/$defs/shape"
+        },
+        "spacing": {
+          "$ref": "#/$defs/number"
+        },
+        "textStyle": {
+          "$ref": "#/$defs/textStyle"
+        }
+      },
+      "additionalProperties": false
+    },
+    "props.app.searchPage_topResult": {
+      "type": "object",
+      "properties": {
+        "artworkShape": {
+          "$ref": "#/$defs/shape"
+        },
+        "artworkSize": {
+          "$ref": "#/$defs/number"
+        },
+        "background": {
+          "$ref": "#/$defs/brush"
+        },
+        "borderColor": {
+          "$ref": "#/$defs/color"
+        },
+        "borderWidth": {
+          "$ref": "#/$defs/number"
+        },
+        "maxWidth": {
+          "$ref": "#/$defs/number"
+        },
+        "padding": {
+          "$ref": "#/$defs/number"
+        },
+        "playIconSize": {
+          "$ref": "#/$defs/number"
+        },
+        "playSize": {
+          "$ref": "#/$defs/number"
+        },
+        "shape": {
+          "$ref": "#/$defs/shape"
+        },
+        "spacing": {
+          "$ref": "#/$defs/number"
+        },
+        "subtitleStyle": {
+          "$ref": "#/$defs/textStyle"
+        },
+        "textSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "titleStyle": {
+          "$ref": "#/$defs/textStyle"
+        }
+      },
+      "additionalProperties": false
+    },
+    "props.app.section_actionAll": {
+      "type": "object",
+      "properties": {
+        "actionHeight": {
+          "$ref": "#/$defs/number"
+        },
+        "actionPadding": {
+          "$ref": "#/$defs/padding"
+        },
+        "actionShape": {
+          "$ref": "#/$defs/shape"
+        },
+        "actionStyle": {
+          "$ref": "#/$defs/textStyle"
+        },
+        "horizontalPadding": {
+          "$ref": "#/$defs/number"
+        },
+        "itemSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "spacing": {
+          "$ref": "#/$defs/number"
+        },
+        "subtitleStyle": {
+          "$ref": "#/$defs/textStyle"
+        },
+        "textSpacing": {
+          "$ref": "#/$defs/number"
+        },
+        "titleOffset": {
+          "$ref": "#/$defs/number"
+        },
+        "titleStyle": {
+          "$ref": "#/$defs/textStyle"
+        }
+      },
+      "additionalProperties": false
+    },
+    "props.app.section_action": {
+      "type": "object",
+      "properties": {
+        "actionHeight": {
+          "$ref": "#/$defs/number"
+        },
+        "actionPadding": {
+          "$ref": "#/$defs/padding"
+        },
+        "actionShape": {
+          "$ref": "#/$defs/shape"
+        },
+        "actionStyle": {
+          "$ref": "#/$defs/textStyle"
+        },
+        "textSpacing": {
+          "$ref": "#/$defs/number"
         }
       },
       "additionalProperties": false
