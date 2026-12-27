@@ -349,6 +349,7 @@ val sharedModules =
                 shareService = get(),
                 downloadManager = get(),
                 remotePlaybackController = get(),
+                trackActionHandler = get(),
                 playlistTransferService = get(),
                 playlistId = playlistId,
             )
@@ -367,6 +368,7 @@ val sharedModules =
                 shareService = get(),
                 downloadManager = get(),
                 remotePlaybackController = get(),
+                trackActionHandler = get(),
             )
         }
 
@@ -382,6 +384,7 @@ val sharedModules =
                 shareService = get(),
                 downloadManager = get(),
                 remotePlaybackController = get(),
+                trackActionHandler = get(),
                 artistId = artistId,
             )
         }
@@ -414,6 +417,7 @@ val sharedModules =
                 shareService = get(),
                 downloadManager = get(),
                 remotePlaybackController = get(),
+                trackActionHandler = get(),
                 albumId = albumId,
             )
         }

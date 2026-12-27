@@ -42,6 +42,7 @@ import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.core.playback.TrackActionHandler
 import org.spotube.spotube.core.remote.CollectionPlaybackUiState
 import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
@@ -108,6 +109,7 @@ class AlbumViewModel(
     private val shareService: ShareService,
     private val downloadManager: DownloadManager,
     private val remotePlaybackController: RemotePlaybackController,
+    private val trackActionHandler: TrackActionHandler,
 ) : ViewModel(),
     KoinComponent {
     private val logger by injectLogger<AlbumViewModel>()
@@ -305,7 +307,9 @@ class AlbumViewModel(
     ) {
         viewModelScope.launch {
             when (action) {
-                is TrackOptionsAction.StartRadio -> {}
+                is TrackOptionsAction.StartRadio -> {
+                    trackActionHandler.startRadio(track)
+                }
 
                 is TrackOptionsAction.PlayNext -> {
                     val queue = audioPlayerQueue.getQueue()
