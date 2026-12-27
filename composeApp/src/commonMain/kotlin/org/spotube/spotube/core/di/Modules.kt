@@ -43,6 +43,10 @@ import org.spotube.spotube.core.diagnostics.DiagnosticsRepository
 import org.spotube.spotube.core.diagnostics.SessionContextService
 import org.spotube.spotube.core.discovery.DeviceDiscoveryService
 import org.spotube.spotube.core.discord.DiscordRpcService
+import org.spotube.spotube.core.history.CollectionDescriber
+import org.spotube.spotube.core.history.LibraryCollectionDescriber
+import org.spotube.spotube.core.history.ListeningHistoryRecorder
+import org.spotube.spotube.core.history.ListeningHistoryRepository
 import org.spotube.spotube.core.jam.JamRoomClient
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.navigation.navigationModule
@@ -456,6 +460,11 @@ val sharedModules = module {
             dataDir = paths.getApplicationDataDirPath(),
             cacheDir = paths.getApplicationCacheDirPath())
     }
+
+    // Listening history
+    single { ListeningHistoryRepository(get<Database>().listeningHistoryDataStore) }
+    single<CollectionDescriber> { LibraryCollectionDescriber(get(), get(), get(), get()) }
+    single { ListeningHistoryRecorder(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
 
     // Scrobbling
     single { ScrobbleManager(get(), get(), get()) } withOptions { createdAtStart() }

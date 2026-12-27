@@ -38,6 +38,12 @@ import org.spotube.spotube.modules.equalizer.equalizerSelectionLabel
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Activity
 import compose.icons.feathericons.ChevronRight
+import compose.icons.feathericons.Clock
+import compose.icons.feathericons.Trash2
+import com.composeunstyled.Text
+import org.spotube.millennium.composables.MillenniumAlertDialog
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
 import compose.icons.feathericons.Zap
 import org.spotube.spotube.core.audioplayer.analysis.LoudnessNormalization
 import compose.icons.feathericons.Cast
@@ -208,6 +214,19 @@ internal fun LazyListScope.playbackSection(
                 }
             )
         }
+        add {
+            val title = stringResource(Res.string.settings_listening_history_title)
+            SwitchSettingCard(
+                title = title,
+                subtitle = stringResource(Res.string.settings_listening_history_subtitle),
+                icon = { SettingsItemIcon(FeatherIcons.Clock, title) },
+                checked = settings.listeningHistoryEnabled,
+                onCheckedChange = { enabled ->
+                    settingsViewModel.updateSettings { copy(listeningHistoryEnabled = enabled) }
+                }
+            )
+        }
+        add { ClearHistoryCard(settingsViewModel) }
         addAll(remoteControlSettingCards(settings, settingsViewModel, requestLocalNetworkPermission))
         add {
             val error_whole_number = stringResource(Res.string.settings_error_whole_number)
@@ -268,6 +287,32 @@ internal fun LazyListScope.playbackSection(
         settingsSectionHeader(Res.string.settings_section_playback)
     }
     settingsSectionCard(items = cards)
+}
+
+@Composable
+private fun ClearHistoryCard(settingsViewModel: SettingsViewModel) {
+    val title = stringResource(Res.string.settings_clear_history_title)
+    val isConfirming by settingsViewModel.isConfirmingHistoryClear.collectAsStateWithLifecycle()
+    SettingCardItem(
+        title = title,
+        subtitle = stringResource(Res.string.settings_clear_history_subtitle),
+        icon = { SettingsItemIcon(FeatherIcons.Trash2, title) },
+        onClick = settingsViewModel::askToClearHistory)
+    if (isConfirming) {
+        MillenniumAlertDialog(
+            visible = true,
+            onDismissRequest = settingsViewModel::cancelHistoryClear,
+            title = { Text(stringResource(Res.string.settings_clear_history_confirm_title)) },
+            description = { Text(stringResource(Res.string.settings_clear_history_confirm_message)) }
+        ) {
+            MillenniumButton(onClick = settingsViewModel::cancelHistoryClear, style = MillenniumButtonStyle.Secondary) {
+                Text(stringResource(Res.string.common_cancel))
+            }
+            MillenniumButton(onClick = settingsViewModel::clearHistory, style = MillenniumButtonStyle.Danger) {
+                Text(stringResource(Res.string.settings_clear_history_confirm))
+            }
+        }
+    }
 }
 
 @Composable

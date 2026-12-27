@@ -1620,6 +1620,13 @@
     <!-- Desktop panel, sidebar and mini window -->
 
     <!-- Home, Search and Library -->
+    <string name="settings_listening_history_title">Listening history</string>
+    <string name="settings_listening_history_subtitle">Remember what you play to show it on Home and in Search. It never leaves this device.</string>
+    <string name="settings_clear_history_title">Clear listening history</string>
+    <string name="settings_clear_history_subtitle">Forget everything played so far</string>
+    <string name="settings_clear_history_confirm_title">Clear listening history?</string>
+    <string name="settings_clear_history_confirm_message">Recently played disappears from Home and Search. This can't be undone.</string>
+    <string name="settings_clear_history_confirm">Clear</string>
 
     <!-- Collection pages, track rows and errors -->
 </resources>
