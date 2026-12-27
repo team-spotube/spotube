@@ -74,152 +74,197 @@ class HomeViewModelTest {
     private val HomeScreenViewModel.data get() = assertIs<HomeBrowse.Data>(uiState.value.browse)
 
     @Test
-    fun carouselLeadsOnlyWithoutHistory() = runTest(UnconfinedTestDispatcher()) {
-        browse.featured = listOf(item("f"))
-        val viewModel = home()
-        assertEquals(0, viewModel.data.carouselAfter)
-        recent.value = listOf(played("a"))
-        assertEquals(2, viewModel.data.carouselAfter)
-        viewModel.selectGenre("pop")
-        assertNull(viewModel.data.carouselAfter)
-    }
+    fun carouselLeadsOnlyWithoutHistory() =
+        runTest(UnconfinedTestDispatcher()) {
+            browse.featured = listOf(item("f"))
+            val viewModel = home()
+            assertEquals(0, viewModel.data.carouselAfter)
+            recent.value = listOf(played("a"))
+            assertEquals(2, viewModel.data.carouselAfter)
+            viewModel.selectGenre("pop")
+            assertNull(viewModel.data.carouselAfter)
+        }
 
     @Test
-    fun noPluginShowsHistoryAndTheSetup() = runTest(UnconfinedTestDispatcher()) {
-        source.value = MetadataSource.Missing(hasInstalledPlugins = false)
-        recent.value = listOf(played("a"))
-        val state = home().uiState.value
-        assertEquals(1, state.recent?.size)
-        assertEquals(HomeBrowse.NoPlugin(hasInstalledPlugins = false), state.browse)
-    }
+    fun noPluginShowsHistoryAndTheSetup() =
+        runTest(UnconfinedTestDispatcher()) {
+            source.value = MetadataSource.Missing(hasInstalledPlugins = false)
+            recent.value = listOf(played("a"))
+            val state = home().uiState.value
+            assertEquals(1, state.recent?.size)
+            assertEquals(HomeBrowse.NoPlugin(hasInstalledPlugins = false), state.browse)
+        }
 
     @Test
-    fun aPluginThatFailedToStartIsNotAnEndlessSkeleton() = runTest(UnconfinedTestDispatcher()) {
-        source.value = MetadataSource.Failed("p")
-        assertTrue(assertIs<HomeBrowse.NoPlugin>(home().uiState.value.browse).didNotStart)
-    }
+    fun aPluginThatFailedToStartIsNotAnEndlessSkeleton() =
+        runTest(UnconfinedTestDispatcher()) {
+            source.value = MetadataSource.Failed("p")
+            assertTrue(assertIs<HomeBrowse.NoPlugin>(home().uiState.value.browse).didNotStart)
+        }
 
     @Test
-    fun aFailureCanBeRetried() = runTest(UnconfinedTestDispatcher()) {
-        browse.failure = IllegalStateException("offline")
-        val viewModel = home()
-        assertEquals(HomeBrowse.Error("offline"), viewModel.uiState.value.browse)
-        browse.failure = null
-        viewModel.retry()
-        assertEquals(3, viewModel.data.sections?.size)
-    }
+    fun aFailureCanBeRetried() =
+        runTest(UnconfinedTestDispatcher()) {
+            browse.failure = IllegalStateException("offline")
+            val viewModel = home()
+            assertEquals(HomeBrowse.Error("offline"), viewModel.uiState.value.browse)
+            browse.failure = null
+            viewModel.retry()
+            assertEquals(3, viewModel.data.sections?.size)
+        }
 
     @Test
-    fun aFailedPageKeepsTheRowsAndWaitsForRetry() = runTest(UnconfinedTestDispatcher()) {
-        browse.next = PaginationStrategy.Offset(20, 20)
-        val viewModel = home()
-        browse.failure = IllegalStateException("offline")
-        viewModel.onItemsVisible(9, 10)
-        assertEquals(3, viewModel.data.sections?.size)
-        assertTrue(viewModel.data.loadMoreFailed)
-        val calls = browse.listCalls
-        viewModel.onItemsVisible(9, 10)
-        assertEquals(calls, browse.listCalls)
-    }
+    fun aFailedPageKeepsTheRowsAndWaitsForRetry() =
+        runTest(UnconfinedTestDispatcher()) {
+            browse.next = PaginationStrategy.Offset(20, 20)
+            val viewModel = home()
+            browse.failure = IllegalStateException("offline")
+            viewModel.onItemsVisible(9, 10)
+            assertEquals(3, viewModel.data.sections?.size)
+            assertTrue(viewModel.data.loadMoreFailed)
+            val calls = browse.listCalls
+            viewModel.onItemsVisible(9, 10)
+            assertEquals(calls, browse.listCalls)
+        }
 
     @Test
-    fun aPageThatRepeatsItselfEndsThePaging() = runTest(UnconfinedTestDispatcher()) {
-        browse.next = PaginationStrategy.Offset(20, 20)
-        val viewModel = home()
-        viewModel.loadMore()
-        val calls = browse.listCalls
-        viewModel.loadMore()
-        assertEquals(calls, browse.listCalls)
-        assertEquals(3, viewModel.data.sections?.size)
-    }
+    fun aPageThatRepeatsItselfEndsThePaging() =
+        runTest(UnconfinedTestDispatcher()) {
+            browse.next = PaginationStrategy.Offset(20, 20)
+            val viewModel = home()
+            viewModel.loadMore()
+            val calls = browse.listCalls
+            viewModel.loadMore()
+            assertEquals(calls, browse.listCalls)
+            assertEquals(3, viewModel.data.sections?.size)
+        }
 
     @Test
-    fun aSlowGenreDoesNotReplaceTheOneChosenAfterIt() = runTest(UnconfinedTestDispatcher()) {
-        val viewModel = home()
-        val slow = CompletableDeferred<Unit>()
-        browse.gates["pop"] = slow
-        viewModel.selectGenre("pop")
-        assertNull(viewModel.data.sections)
-        viewModel.selectGenre("rock")
-        slow.complete(Unit)
-        assertEquals("rock", viewModel.data.selectedGenreId)
-        assertEquals("rock row 0", viewModel.data.sections?.first()?.title)
-    }
+    fun aSlowGenreDoesNotReplaceTheOneChosenAfterIt() =
+        runTest(UnconfinedTestDispatcher()) {
+            val viewModel = home()
+            val slow = CompletableDeferred<Unit>()
+            browse.gates["pop"] = slow
+            viewModel.selectGenre("pop")
+            assertNull(viewModel.data.sections)
+            viewModel.selectGenre("rock")
+            slow.complete(Unit)
+            assertEquals("rock", viewModel.data.selectedGenreId)
+            assertEquals(
+                "rock row 0",
+                viewModel.data.sections
+                    ?.first()
+                    ?.title,
+            )
+        }
 
     @Test
-    fun switchingPluginsStartsOver() = runTest(UnconfinedTestDispatcher()) {
-        val viewModel = home()
-        viewModel.selectGenre("pop")
-        source.value = MetadataSource.Ready("q", isLoggedIn = false)
-        assertEquals("all", viewModel.data.selectedGenreId)
-    }
+    fun switchingPluginsStartsOver() =
+        runTest(UnconfinedTestDispatcher()) {
+            val viewModel = home()
+            viewModel.selectGenre("pop")
+            source.value = MetadataSource.Ready("q", isLoggedIn = false)
+            assertEquals("all", viewModel.data.selectedGenreId)
+        }
 
     @Test
-    fun refreshKeepsTheGenreAndTheRowsMeanwhile() = runTest(UnconfinedTestDispatcher()) {
-        val viewModel = home()
-        viewModel.selectGenre("pop")
-        val slow = CompletableDeferred<Unit>()
-        browse.gates["pop"] = slow
-        viewModel.refresh()
-        assertTrue(viewModel.uiState.value.isRefreshing)
-        assertEquals("pop row 0", viewModel.data.sections?.first()?.title)
-        slow.complete(Unit)
-        assertEquals(false, viewModel.uiState.value.isRefreshing)
-        assertEquals("pop", viewModel.data.selectedGenreId)
-    }
+    fun refreshKeepsTheGenreAndTheRowsMeanwhile() =
+        runTest(UnconfinedTestDispatcher()) {
+            val viewModel = home()
+            viewModel.selectGenre("pop")
+            val slow = CompletableDeferred<Unit>()
+            browse.gates["pop"] = slow
+            viewModel.refresh()
+            assertTrue(viewModel.uiState.value.isRefreshing)
+            assertEquals(
+                "pop row 0",
+                viewModel.data.sections
+                    ?.first()
+                    ?.title,
+            )
+            slow.complete(Unit)
+            assertEquals(false, viewModel.uiState.value.isRefreshing)
+            assertEquals("pop", viewModel.data.selectedGenreId)
+        }
 
     @Test
     fun seeAllIsOfferedOnlyWithSomethingBehindIt() {
-        val sections = listOf(
-            MetadataBrowseSection("A", items = listOf(item("1")), moreLink = "link"),
-            MetadataBrowseSection("B", items = listOf(item("2")), moreLink = " "),
-            MetadataBrowseSection("C", items = listOf(item("3"))),
-            MetadataBrowseSection("Empty", items = emptyList(), moreLink = "x")).toHomeSections("g")
+        val sections =
+            listOf(
+                MetadataBrowseSection("A", items = listOf(item("1")), moreLink = "link"),
+                MetadataBrowseSection("B", items = listOf(item("2")), moreLink = " "),
+                MetadataBrowseSection("C", items = listOf(item("3"))),
+                MetadataBrowseSection("Empty", items = emptyList(), moreLink = "x"),
+            ).toHomeSections("g")
         assertEquals(listOf("A", "B", "C"), sections.map { it.title })
         assertEquals(listOf(Routes.BrowseSection("g", "link", "A"), null, null), sections.map { it.seeAll })
     }
 
     @Test
-    fun seeAllStopsWhenAPageAddsNothing() = runTest(UnconfinedTestDispatcher()) {
-        browse.sublistPages = listOf(listOf(item("1"), item("2")), listOf(item("2"), item("3")), listOf(item("3")))
-        val viewModel = BrowseSectionViewModel(Routes.BrowseSection("g", "link", "A"), browse)
-        repeat(5) { viewModel.pager.loadMore() }
-        assertEquals(listOf("1", "2", "3"), viewModel.pager.state.value.items.map { it.title })
-        assertEquals(3, browse.sublistCalls)
-    }
+    fun seeAllStopsWhenAPageAddsNothing() =
+        runTest(UnconfinedTestDispatcher()) {
+            browse.sublistPages = listOf(listOf(item("1"), item("2")), listOf(item("2"), item("3")), listOf(item("3")))
+            val viewModel = BrowseSectionViewModel(Routes.BrowseSection("g", "link", "A"), browse)
+            repeat(5) { viewModel.pager.loadMore() }
+            assertEquals(
+                listOf("1", "2", "3"),
+                viewModel.pager.state.value.items
+                    .map { it.title },
+            )
+            assertEquals(3, browse.sublistCalls)
+        }
 
     @Test
     fun onlyWhatCanBeOpenedIsShown() {
-        fun entry(id: String, pluginId: String?, isLocal: Boolean = false, album: Boolean = false) = PlayedCollection(
-            if (album) QueueCollectionEntry.Album(id) else QueueCollectionEntry.Playlist(id), id, isLocal = isLocal, pluginId = pluginId)
-        val played = listOf(
-            entry("mine", "p"), entry("other", "q"), entry("local:1", null, isLocal = true), entry("local:gone", null, isLocal = true),
-            entry("discovery", null, isLocal = true, album = true), entry("deleted", null, isLocal = true, album = true))
+        fun entry(
+            id: String,
+            pluginId: String?,
+            isLocal: Boolean = false,
+            album: Boolean = false,
+        ) = PlayedCollection(if (album) QueueCollectionEntry.Album(id) else QueueCollectionEntry.Playlist(id), id, isLocal = isLocal, pluginId = pluginId)
+        val played =
+            listOf(
+                entry("mine", "p"),
+                entry("other", "q"),
+                entry("local:1", null, isLocal = true),
+                entry("local:gone", null, isLocal = true),
+                entry("discovery", null, isLocal = true, album = true),
+                entry("deleted", null, isLocal = true, album = true),
+            )
         val playlists = listOf(LocalPlaylist("local:1", "Renamed"))
         val albums = listOf(LocalMediaAlbum("discovery", "Discovery", emptyList(), null))
         assertEquals(
             listOf("mine", "Renamed", "Discovery"),
-            showableCollections(played, "p", playlists, albums, emptyList()).map { it.title })
+            showableCollections(played, "p", playlists, albums, emptyList()).map { it.title },
+        )
         assertEquals(
             listOf("Renamed", "Discovery"),
-            showableCollections(played, null, playlists, albums, emptyList()).map { it.title })
+            showableCollections(played, null, playlists, albums, emptyList()).map { it.title },
+        )
         // The index hasn't been read yet: albums keep the title they were remembered with.
         assertEquals(
             listOf("Renamed", "discovery", "deleted"),
-            showableCollections(played, null, playlists, emptyList(), emptyList()).map { it.title })
+            showableCollections(played, null, playlists, emptyList(), emptyList()).map { it.title },
+        )
     }
 
     private fun played(id: String) = RecentCollection(PlayedCollection(QueueCollectionEntry.Playlist(id), id))
 
-    internal class FakeRecents(private val items: Flow<List<RecentCollection>?>) : RecentPlays {
+    internal class FakeRecents(
+        private val items: Flow<List<RecentCollection>?>,
+    ) : RecentPlays {
         override fun recent(limit: Int) = items
+
         override fun open(item: RecentCollection) = Unit
+
         override fun toggle(item: RecentCollection) = Unit
     }
 
     internal object NoActions : BrowseItemActions {
         override fun playback(item: MetadataBrowseItem) = flowOf(CollectionPlaybackState.Idle)
+
         override fun togglePlay(item: MetadataBrowseItem) = Unit
+
         override fun open(item: MetadataBrowseItem) = Unit
     }
 
@@ -233,11 +278,15 @@ class HomeViewModelTest {
         val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
 
         override suspend fun featuredItems() = failure?.let { throw it } ?: featured
+
         var genreIds = listOf("all", "pop", "rock")
+
         override suspend fun genres() = genreIds.map { MetadataBrowseGenre(it, it) }
+
         override suspend fun list(
             genreId: String,
-            paginationStrategy: PaginationStrategy?): PaginationResult<MetadataBrowseSection> {
+            paginationStrategy: PaginationStrategy?,
+        ): PaginationResult<MetadataBrowseSection> {
             listCalls++
             gates[genreId]?.await()
             failure?.let { throw it }
@@ -247,14 +296,13 @@ class HomeViewModelTest {
         override suspend fun sublist(
             genreId: String,
             parentId: String,
-            paginationStrategy: PaginationStrategy?): PaginationResult<MetadataBrowseItem> =
-            PaginationResult(sublistPages[sublistCalls], 0, PaginationStrategy.Offset(++sublistCalls, 20))
+            paginationStrategy: PaginationStrategy?,
+        ): PaginationResult<MetadataBrowseItem> = PaginationResult(sublistPages[sublistCalls], 0, PaginationStrategy.Offset(++sublistCalls, 20))
 
         override fun invalidateCaches() = Unit
     }
 
     private companion object {
-        fun item(id: String) =
-            MetadataBrowseItem.Playlist(MetadataPlaylist(id, id, null, emptyList(), 1, null, null))
+        fun item(id: String) = MetadataBrowseItem.Playlist(MetadataPlaylist(id, id, null, emptyList(), 1, null, null))
     }
 }

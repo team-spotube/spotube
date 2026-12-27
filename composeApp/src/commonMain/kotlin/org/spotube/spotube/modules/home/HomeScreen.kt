@@ -15,6 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+@file:Suppress("MatchingDeclarationName")
+
 package org.spotube.spotube.modules.home
 
 import androidx.compose.foundation.layout.Arrangement
@@ -51,9 +53,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.spotube.millennium.adaptive.WindowBreakpoints
-import org.spotube.spotube.core.ui.misc.MeasuredPage
-import org.spotube.spotube.core.ui.misc.PageWidth
-import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.composables.MillenniumIconButton
@@ -69,8 +68,11 @@ import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.ErrorDisplay
 import org.spotube.spotube.core.ui.component.FeaturedCarousel
 import org.spotube.spotube.core.ui.component.verticalScrollbar
+import org.spotube.spotube.core.ui.misc.MeasuredPage
+import org.spotube.spotube.core.ui.misc.PageWidth
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.core.ui.misc.TextWithShimmer
+import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.appBackground
@@ -123,7 +125,8 @@ internal class HomeEvents(
     val onRetryGenre: () -> Unit = {},
     val onLoadMore: () -> Unit = {},
     val onOpenPlugins: () -> Unit = {},
-    val onItemsVisible: (Int?, Int) -> Unit = { _, _ -> })
+    val onItemsVisible: (Int?, Int) -> Unit = { _, _ -> },
+)
 
 @Composable
 fun HomeScreen(viewModel: HomeScreenViewModel) {
@@ -131,20 +134,22 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
     // top-bar actions whenever the sidebar is absent so Medium-width screens don't lose them (#3273).
     val isSmallScreen = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val events = remember(viewModel) {
-        HomeEvents(
-            onOpenRecent = viewModel::openRecent,
-            onToggleRecent = viewModel::toggleRecent,
-            onOpenFeatured = viewModel::openFeatured,
-            onToggleFeatured = viewModel::toggleFeatured,
-            onSelectGenre = viewModel::selectGenre,
-            onSeeAll = viewModel::seeAll,
-            onRetry = viewModel::retry,
-            onRetryGenre = viewModel::retryGenre,
-            onLoadMore = viewModel::loadMore,
-            onOpenPlugins = viewModel::openPlugins,
-            onItemsVisible = viewModel::onItemsVisible)
-    }
+    val events =
+        remember(viewModel) {
+            HomeEvents(
+                onOpenRecent = viewModel::openRecent,
+                onToggleRecent = viewModel::toggleRecent,
+                onOpenFeatured = viewModel::openFeatured,
+                onToggleFeatured = viewModel::toggleFeatured,
+                onSelectGenre = viewModel::selectGenre,
+                onSeeAll = viewModel::seeAll,
+                onRetry = viewModel::retry,
+                onRetryGenre = viewModel::retryGenre,
+                onLoadMore = viewModel::loadMore,
+                onOpenPlugins = viewModel::openPlugins,
+                onItemsVisible = viewModel::onItemsVisible,
+            )
+        }
 
     Column(Modifier.fillMaxSize().appBackground()) {
         HomeTopBar(isSmallScreen)
@@ -153,7 +158,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
                 MillenniumPullToRefreshBox(
                     isRefreshing = state.isRefreshing,
                     onRefresh = viewModel::refresh,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     HomeContent(state, events)
                 }
@@ -174,32 +179,38 @@ private fun HomeTopBar(isSmallScreen: Boolean) {
             if (isSmallScreen) {
                 Text(
                     stringResource(Res.string.welcome_app_name),
-                    style = AppTheme.typography.headlineLarge.copy(
-                        fontFamily = FontFamily(Font(Res.font.cookie_regular, weight = FontWeight.Normal))),
-                    color = AppTheme.colors.onSurface)
+                    style =
+                        AppTheme.typography.headlineLarge.copy(fontFamily = FontFamily(Font(Res.font.cookie_regular, weight = FontWeight.Normal))),
+                    color = AppTheme.colors.onSurface,
+                )
             } else {
                 Text(stringResource(Res.string.nav_home))
             }
         },
-        actions = { if (isSmallScreen) CompactActions(navigation, openSupport) })
+        actions = { if (isSmallScreen) CompactActions(navigation, openSupport) },
+    )
     if (isSmallScreen) {
         ConnectStatusBanner(
             onOpenRemote = { navigation.navigateTo(Routes.RemoteControl) },
-            onOpenJam = { navigation.navigateTo(Routes.Jam) })
+            onOpenJam = { navigation.navigateTo(Routes.Jam) },
+        )
     }
 }
 
 @Composable
-private fun RowScope.CompactActions(navigation: NavigationCommands, openSupport: () -> Unit) {
+private fun RowScope.CompactActions(
+    navigation: NavigationCommands,
+    openSupport: () -> Unit,
+) {
     MillenniumIconButton(
         onClick = { navigation.navigateTo(Routes.Devices) },
-        style = MillenniumIconButtonStyle.Quiet
+        style = MillenniumIconButtonStyle.Quiet,
     ) {
         AppIcon(Iconsax.IconsaxMirrorScreenRegular, stringResource(Res.string.devices_title))
     }
     MillenniumIconButton(
         onClick = { navigation.navigateTo(Routes.Jam) },
-        style = MillenniumIconButtonStyle.Quiet
+        style = MillenniumIconButtonStyle.Quiet,
     ) {
         AppIcon(Iconsax.IconsaxSoundTwotone, stringResource(Res.string.jam_screen_title))
     }
@@ -215,7 +226,7 @@ internal fun HomeContent(
     events: HomeEvents,
     listState: LazyListState = rememberLazyListState(),
     firstRun: @Composable () -> Unit = { MetadataPluginGuard(showTopBar = false) {} },
-    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, modifier -> BrowseItemCard(item, modifier) }
+    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, modifier -> BrowseItemCard(item, modifier) },
 ) {
     val recent = state.recent.orEmpty()
     val browse = state.browse
@@ -236,7 +247,7 @@ internal fun HomeContent(
         state = listState,
         modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
         contentPadding = PaddingValues(top = screen.topPadding, bottom = screen.bottomPadding + shellBottomInset),
-        verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing)
+        verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing),
     ) {
         if (recent.isNotEmpty()) {
             item(key = "recent") { RecentGrid(recent, events.onOpenRecent, events.onToggleRecent) }
@@ -253,7 +264,7 @@ internal fun HomeContent(
 private fun LazyListScope.browseRows(
     data: HomeBrowse.Data,
     events: HomeEvents,
-    card: @Composable (MetadataBrowseItem, Modifier) -> Unit
+    card: @Composable (MetadataBrowseItem, Modifier) -> Unit,
 ) {
     if (data.featured.isEmpty() && data.genres.isEmpty()) {
         item(key = "empty") { NoticeCard(Res.string.home_empty_title, Res.string.home_empty_message) }
@@ -268,20 +279,29 @@ private fun LazyListScope.browseRows(
     }
     val sections = data.sections
     when {
-        data.genreError != null -> item(key = "genre-error") {
-            RetryLine(stringResource(Res.string.home_genre_failed), events.onRetryGenre)
-        }
-        sections == null -> items(SKELETON_ROWS) { RowSkeleton() }
-        else -> sections.forEachIndexed { index, section ->
-            item(key = section.key) {
-                CardRow(
-                    title = section.title,
-                    items = section.items,
-                    subtitle = section.description,
-                    onSeeAll = if (section.seeAll == null) null else ({ events.onSeeAll(section) }),
-                    card = card)
+        data.genreError != null -> {
+            item(key = "genre-error") {
+                RetryLine(stringResource(Res.string.home_genre_failed), events.onRetryGenre)
             }
-            if (data.carouselAfter == index + 1) carousel()
+        }
+
+        sections == null -> {
+            items(SKELETON_ROWS) { RowSkeleton() }
+        }
+
+        else -> {
+            sections.forEachIndexed { index, section ->
+                item(key = section.key) {
+                    CardRow(
+                        title = section.title,
+                        items = section.items,
+                        subtitle = section.description,
+                        onSeeAll = if (section.seeAll == null) null else ({ events.onSeeAll(section) }),
+                        card = card,
+                    )
+                }
+                if (data.carouselAfter == index + 1) carousel()
+            }
         }
     }
     if (data.isLoadingMore) item(key = "more") { RowSkeleton() }
@@ -289,7 +309,11 @@ private fun LazyListScope.browseRows(
 }
 
 @Composable
-private fun GenreTabs(genres: List<MetadataBrowseGenre>, selectedGenreId: String?, onSelect: (String) -> Unit) {
+private fun GenreTabs(
+    genres: List<MetadataBrowseGenre>,
+    selectedGenreId: String?,
+    onSelect: (String) -> Unit,
+) {
     val look = AppComponents.slot(DiscoverSlots.GenreTabs)[AppState.Default]
     TabStrip(
         tabs = genres,
@@ -297,26 +321,35 @@ private fun GenreTabs(genres: List<MetadataBrowseGenre>, selectedGenreId: String
         label = { it.name },
         onSelect = { onSelect(it.id) },
         padding = look.padding,
-        spacing = look.spacing)
+        spacing = look.spacing,
+    )
 }
 
 @Composable
-private fun SetupCard(state: HomeBrowse.NoPlugin, onOpenPlugins: () -> Unit) {
-    val (title, message) = when {
-        state.didNotStart -> Res.string.home_setup_failed_title to Res.string.home_setup_failed
-        state.hasInstalledPlugins -> Res.string.home_setup_title to Res.string.home_setup_select
-        else -> Res.string.home_setup_title to Res.string.home_setup_install
-    }
+private fun SetupCard(
+    state: HomeBrowse.NoPlugin,
+    onOpenPlugins: () -> Unit,
+) {
+    val (title, message) =
+        when {
+            state.didNotStart -> Res.string.home_setup_failed_title to Res.string.home_setup_failed
+            state.hasInstalledPlugins -> Res.string.home_setup_title to Res.string.home_setup_select
+            else -> Res.string.home_setup_title to Res.string.home_setup_install
+        }
     NoticeCard(title, message) {
         MillenniumButton(
             onClick = onOpenPlugins,
-            modifier = Modifier.pluginTutorialTarget(PluginTutorialTarget.OPEN_PLUGINS_BUTTON)
+            modifier = Modifier.pluginTutorialTarget(PluginTutorialTarget.OPEN_PLUGINS_BUTTON),
         ) {
-            Text(stringResource(when {
-                state.didNotStart -> Res.string.home_setup_failed_action
-                state.hasInstalledPlugins -> Res.string.no_metadata_plugin_action_select
-                else -> Res.string.no_metadata_plugin_action_install
-            }))
+            Text(
+                stringResource(
+                    when {
+                        state.didNotStart -> Res.string.home_setup_failed_action
+                        state.hasInstalledPlugins -> Res.string.no_metadata_plugin_action_select
+                        else -> Res.string.no_metadata_plugin_action_install
+                    },
+                ),
+            )
         }
     }
 }
@@ -325,7 +358,7 @@ private fun SetupCard(state: HomeBrowse.NoPlugin, onOpenPlugins: () -> Unit) {
 internal fun NoticeCard(
     title: StringResource,
     message: StringResource,
-    action: (@Composable () -> Unit)? = null
+    action: (@Composable () -> Unit)? = null,
 ) {
     val look = AppComponents.slot(DiscoverSlots.SetupCard)[AppState.Default]
     val isNarrow = currentPageWidth() == PageWidth.Compact
@@ -334,11 +367,13 @@ internal fun NoticeCard(
             .fillMaxWidth()
             .padding(horizontal = look.margin)
             .millenniumSurface(
-                background = look.background, shape = look.shape,
-                borderColor = look.borderColor, borderWidth = look.borderWidth)
-            .padding(look.padding),
+                background = look.background,
+                shape = look.shape,
+                borderColor = look.borderColor,
+                borderWidth = look.borderWidth,
+            ).padding(look.padding),
         verticalAlignment = if (isNarrow) Alignment.Top else Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(look.spacing)
+        horizontalArrangement = Arrangement.spacedBy(look.spacing),
     ) {
         AppIcon(Iconsax.IconsaxBoxAdd, null, modifier = Modifier.size(look.iconSize), tint = look.iconTint)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(look.spacing)) {
@@ -363,7 +398,7 @@ internal fun RowSkeleton() {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = header.horizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(header.itemSpacing),
-                userScrollEnabled = false
+                userScrollEnabled = false,
             ) {
                 items(SKELETON_CARDS) { CardSkeleton(Modifier) }
             }
@@ -372,17 +407,20 @@ internal fun RowSkeleton() {
 }
 
 @Composable
-internal fun LoadMoreFailed(onRetry: () -> Unit) =
-    RetryLine(stringResource(Res.string.home_load_more_failed), onRetry)
+internal fun LoadMoreFailed(onRetry: () -> Unit) = RetryLine(stringResource(Res.string.home_load_more_failed), onRetry)
 
 /** A failure that only concerns part of a page: one line, and a way to try again. */
 @Composable
-internal fun RetryLine(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RetryLine(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val look = AppComponents.slot(DiscoverSlots.BrowseGrid)[AppState.Default]
     Row(
         modifier.fillMaxWidth().padding(horizontal = look.padding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(look.statusSpacing, Alignment.CenterHorizontally)
+        horizontalArrangement = Arrangement.spacedBy(look.statusSpacing, Alignment.CenterHorizontally),
     ) {
         Text(message, style = look.statusStyle)
         MillenniumButton(onClick = onRetry, style = MillenniumButtonStyle.Secondary) {

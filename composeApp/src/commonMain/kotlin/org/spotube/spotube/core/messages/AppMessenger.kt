@@ -31,7 +31,8 @@ class AppMessage(
     val text: String,
     val isError: Boolean = false,
     val actionLabel: String? = null,
-    val onAction: (() -> Unit)? = null)
+    val onAction: (() -> Unit)? = null,
+)
 
 /**
  * App-wide snackbar messages (Koin single), for services and view models that have no snackbar host of

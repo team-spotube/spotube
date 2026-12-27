@@ -27,7 +27,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
 /** What was searched for lately, newest first. */
-class RecentSearches(private val store: DataStore<Preferences>) {
+class RecentSearches(
+    private val store: DataStore<Preferences>,
+) {
     val searches: Flow<List<String>> = store.data.map { it.read() }.distinctUntilChanged()
 
     suspend fun add(query: String) {
@@ -44,12 +46,13 @@ class RecentSearches(private val store: DataStore<Preferences>) {
         store.edit { prefs -> prefs[KEY] = Json.encodeToString(update(prefs.read()).take(LIMIT)) }
     }
 
-    private fun Preferences.read(): List<String> = this[KEY]
-        ?.let { raw -> runCatching { Json.decodeFromString<List<String>>(raw) }.getOrNull() }
-        .orEmpty()
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .distinctBy { it.lowercase() }
+    private fun Preferences.read(): List<String> =
+        this[KEY]
+            ?.let { raw -> runCatching { Json.decodeFromString<List<String>>(raw) }.getOrNull() }
+            .orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
 
     private companion object {
         val KEY = stringPreferencesKey("recent_searches")

@@ -60,6 +60,8 @@ data class UserSettings(
     val themeParameters: Map<String, String> = emptyMap(),
     /** Keeps decorative motion still (`LocalReducedMotion`). */
     val reducedMotion: Boolean = false,
+    /** Plays a track's canvas video in Now Playing, instead of its cover, when the lyrics source has one. */
+    val nowPlayingCanvas: Boolean = true,
     // Playback
     val streamingMusicFormat: AudioFormat = defaultStreamingMusicFormat(),
     val streamingMusicQuality: AudioQuality = AudioQuality.Lossy(bitrate = 256_000),

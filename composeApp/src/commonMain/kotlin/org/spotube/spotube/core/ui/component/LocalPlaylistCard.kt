@@ -26,6 +26,8 @@ import org.koin.compose.koinInject
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.library.CollectionKind
+import org.spotube.spotube.core.library.PinnedCollection
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.playback.CollectionPlayback
@@ -112,5 +114,6 @@ fun LocalPlaylistCard(
         modifier = modifier,
         sharedElementKey = "local_playlist_art_${playlist.id}",
         listMode = listMode,
+        extraMenuItems = listOf(pinMenuItem(PinnedCollection(playlist.id, CollectionKind.LocalPlaylist, playlist.name))),
     )
 }

@@ -16,9 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import org.spotube.spotube.core.ui.component.verticalScrollbar
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -34,8 +33,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.composeunstyled.Text
-import org.spotube.millennium.composables.MillenniumDropdownMenu
+import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumCard
+import org.spotube.millennium.composables.MillenniumDropdownMenu
 import org.spotube.millennium.composables.MillenniumDropdownMenuItem
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
@@ -45,6 +45,7 @@ import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.CollectionDetails
 import org.spotube.spotube.core.ui.component.cards.MediaArtwork
 import org.spotube.spotube.core.ui.component.collectionBackdrop
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
@@ -55,32 +56,33 @@ import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
 import org.spotube.spotube.resources.iconsax.IconsaxPauseCircle
 import org.spotube.spotube.resources.iconsax.IconsaxPlayCircle2
-import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.*
 
-private const val LocalTrackCardTop = "local_tracks_top"
-private const val LocalTrackCardBottom = "local_tracks_bottom"
-private const val LocalTrackCardPrefix = "local_track:"
+private const val LOCAL_TRACK_CARD_TOP = "local_tracks_top"
+private const val LOCAL_TRACK_CARD_BOTTOM = "local_tracks_bottom"
+private const val LOCAL_TRACK_CARD_PREFIX = "local_track:"
 
 /** Same bounded, virtualized card backdrop as TrackList: the rows remain independent lazy items. */
-private fun Modifier.localTrackCardBounds(list: LazyListState): Modifier = layout { measurable, constraints ->
-    val info = list.layoutInfo
-    val visible = info.visibleItemsInfo.filter {
-        val key = it.key as? String
-        key == LocalTrackCardTop || key == LocalTrackCardBottom || key?.startsWith(LocalTrackCardPrefix) == true
+private fun Modifier.localTrackCardBounds(list: LazyListState): Modifier =
+    layout { measurable, constraints ->
+        val info = list.layoutInfo
+        val visible =
+            info.visibleItemsInfo.filter {
+                val key = it.key as? String
+                key == LOCAL_TRACK_CARD_TOP || key == LOCAL_TRACK_CARD_BOTTOM || key?.startsWith(LOCAL_TRACK_CARD_PREFIX) == true
+            }
+        if (visible.isEmpty()) return@layout layout(constraints.maxWidth, constraints.maxHeight) {}
+        val offset = -info.viewportStartOffset
+        val viewport = info.viewportEndOffset - info.viewportStartOffset
+        val overscan = viewport * 3
+        val first = visible.first()
+        val last = visible.last()
+        val top = if (first.key == LOCAL_TRACK_CARD_TOP) first.offset + offset else -overscan
+        val bottom = if (last.key == LOCAL_TRACK_CARD_BOTTOM) last.offset + last.size + offset else viewport + overscan
+        val height = (bottom - top).coerceAtLeast(0)
+        val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
     }
-    if (visible.isEmpty()) return@layout layout(constraints.maxWidth, constraints.maxHeight) {}
-    val offset = -info.viewportStartOffset
-    val viewport = info.viewportEndOffset - info.viewportStartOffset
-    val overscan = viewport * 3
-    val first = visible.first()
-    val last = visible.last()
-    val top = if (first.key == LocalTrackCardTop) first.offset + offset else -overscan
-    val bottom = if (last.key == LocalTrackCardBottom) last.offset + last.size + offset else viewport + overscan
-    val height = (bottom - top).coerceAtLeast(0)
-    val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
-    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
-}
 
 /** Local collections reuse the online collection header, scroll behavior and track-row rhythm. */
 @Composable
@@ -108,65 +110,90 @@ fun LocalCollectionScreen(
     val listState = rememberLazyListState()
     val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 400 } }
     Column(Modifier.fillMaxSize().collectionBackdrop(artwork, listState)) {
-        if (showTopBar) ApplicationMainBar(
-            backButton = true,
-            title = { if (collapsed) Text(title) },
-            actions = {
-                if (collapsed) MillenniumIconButton(onClick = onPlay, style = MillenniumIconButtonStyle.Quiet) {
-                    AppIcon(
-                        if (isPlaying) Iconsax.IconsaxPauseCircle else Iconsax.IconsaxPlayCircle2,
-                        stringResource(if (isPlaying) Res.string.player_pause_content_description else Res.string.player_play_content_description)
-                    )
-                }
-            }
-        )
+        if (showTopBar) {
+            ApplicationMainBar(
+                backButton = true,
+                title = { if (collapsed) Text(title) },
+                actions = {
+                    if (collapsed) {
+                        MillenniumIconButton(onClick = onPlay, style = MillenniumIconButtonStyle.Quiet) {
+                            AppIcon(
+                                if (isPlaying) Iconsax.IconsaxPauseCircle else Iconsax.IconsaxPlayCircle2,
+                                stringResource(if (isPlaying) Res.string.player_pause_content_description else Res.string.player_play_content_description),
+                            )
+                        }
+                    }
+                },
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.fillMaxSize().widthIn(max = 1280.dp).clipToBounds().padding(horizontal = 16.dp)) {
-        if (tracks.isNotEmpty()) MillenniumCard(
-            modifier = Modifier.matchParentSize().localTrackCardBounds(listState),
-            contentPadding = PaddingValues(0.dp)
-        ) {}
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
-            state = listState,
-            contentPadding = PaddingValues(bottom = LocalAppShellBottomInset.current + 16.dp)
-        ) {
-            item(key = "local_collection_header") {
-                Box(Modifier.fillMaxWidth()) {
-                    CollectionDetails(
-                        title = title, description = description,
-                        imageURL = "", imageModel = artwork,
-                        ownerName = "", ownerImageURL = null, onOwnerClick = {},
-                        showOwner = false, showFollowButton = false,
-                        onPlay = onPlay, onShufflePlay = onShuffle, onAddToQueue = onAddToQueue,
-                        isPlaying = isPlaying, onEdit = onEdit,
-                        extraActions = extraActions, artworkShape = artworkShape,
-                        placeholderIcon = placeholderIcon,
-                        sharedElementKey = sharedElementKey
-                    )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 1280.dp)
+                    .clipToBounds()
+                    .padding(horizontal = 16.dp),
+            ) {
+                if (tracks.isNotEmpty()) {
+                    MillenniumCard(
+                        modifier = Modifier.matchParentSize().localTrackCardBounds(listState),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {}
                 }
-            }
-            if (tracks.isEmpty()) {
-                if (emptyContent != null) item(key = "local_collection_empty") {
-                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { emptyContent() }
-                }
-            } else {
-                item(key = LocalTrackCardTop) { Box(Modifier.fillMaxWidth().height(8.dp)) }
-                itemsIndexed(tracks, key = { _, track -> LocalTrackCardPrefix + track.path }) { index, track ->
-                    Box(Modifier.fillMaxWidth()) {
-                        Column {
-                            if (index > 0) MillenniumSeparator()
-                            LocalCollectionTrackRow(index + 1, track, onTrackClick, onRemoveTrack)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = LocalAppShellBottomInset.current + 16.dp),
+                ) {
+                    item(key = "local_collection_header") {
+                        Box(Modifier.fillMaxWidth()) {
+                            CollectionDetails(
+                                title = title,
+                                description = description,
+                                imageURL = "",
+                                imageModel = artwork,
+                                ownerName = "",
+                                ownerImageURL = null,
+                                onOwnerClick = {},
+                                showOwner = false,
+                                showFollowButton = false,
+                                onPlay = onPlay,
+                                onShufflePlay = onShuffle,
+                                onAddToQueue = onAddToQueue,
+                                isPlaying = isPlaying,
+                                onEdit = onEdit,
+                                extraActions = extraActions,
+                                artworkShape = artworkShape,
+                                placeholderIcon = placeholderIcon,
+                                sharedElementKey = sharedElementKey,
+                            )
+                        }
+                    }
+                    if (tracks.isEmpty()) {
+                        if (emptyContent != null) {
+                            item(key = "local_collection_empty") {
+                                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { emptyContent() }
+                            }
+                        }
+                    } else {
+                        item(key = LOCAL_TRACK_CARD_TOP) { Box(Modifier.fillMaxWidth().height(8.dp)) }
+                        itemsIndexed(tracks, key = { _, track -> LOCAL_TRACK_CARD_PREFIX + track.path }) { index, track ->
+                            Box(Modifier.fillMaxWidth()) {
+                                Column {
+                                    if (index > 0) MillenniumSeparator()
+                                    LocalCollectionTrackRow(index + 1, track, onTrackClick, onRemoveTrack)
+                                }
+                            }
+                        }
+                        item(key = LOCAL_TRACK_CARD_BOTTOM) { Box(Modifier.fillMaxWidth().height(8.dp)) }
+                    }
+                    if (footer != null) {
+                        item(key = "local_collection_footer") {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp)) { footer() }
                         }
                     }
                 }
-                item(key = LocalTrackCardBottom) { Box(Modifier.fillMaxWidth().height(8.dp)) }
             }
-            if (footer != null) item(key = "local_collection_footer") {
-                Box(Modifier.fillMaxWidth().padding(vertical = 12.dp)) { footer() }
-            }
-        }
-        }
         }
     }
 }
@@ -176,7 +203,7 @@ private fun LocalCollectionTrackRow(
     index: Int,
     track: LocalCollectionTrack,
     onTrackClick: (String) -> Unit,
-    onRemoveTrack: ((String) -> Unit)?
+    onRemoveTrack: ((String) -> Unit)?,
 ) {
     val look = AppComponents.slot(ContentSlots.TrackRow)[AppState.Default]
     MillenniumListTile(
@@ -205,16 +232,19 @@ private fun LocalCollectionTrackRow(
                             MillenniumIconButton(onClick = { expanded = true }, style = MillenniumIconButtonStyle.Quiet) {
                                 AppIcon(Iconsax.Iconsax3DotsMore, stringResource(Res.string.player_more_options_content_description))
                             }
-                        }
+                        },
                     ) {
                         MillenniumDropdownMenuItem(
-                            onClick = { onRemoveTrack(track.path); expanded = false },
+                            onClick = {
+                                onRemoveTrack(track.path)
+                                expanded = false
+                            },
                             destructive = true,
-                            label = { Text(stringResource(Res.string.local_playlist_remove_track)) }
+                            label = { Text(stringResource(Res.string.local_playlist_remove_track)) },
                         )
                     }
                 }
             }
-        }
+        },
     )
 }

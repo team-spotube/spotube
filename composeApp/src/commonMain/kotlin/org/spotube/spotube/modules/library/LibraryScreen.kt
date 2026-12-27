@@ -78,7 +78,7 @@ private fun LibraryPage(libraryState: LibraryState) {
     if (state.currentTab == LibraryTab.Downloads && !isCompact) {
         DownloadsScreen(
             headerInAppBar = true,
-            topContent = { LibraryTabs(state.currentTab, libraryState::onTabSelected) }
+            topContent = { LibraryTabs(state.currentTab, libraryState::onTabSelected) },
         )
         return
     }
@@ -86,13 +86,17 @@ private fun LibraryPage(libraryState: LibraryState) {
     val localTracksViewModel = if (state.currentTab == LibraryTab.LocalTracks) koinViewModel<LibraryLocalTracksViewModel>() else null
     val localTracksState = localTracksViewModel?.state?.collectAsStateWithLifecycle()?.value
     val fileActionsInAppBar = !isCompact && localTracksViewModel != null
-    val contextualFileActions = if (fileActionsInAppBar) {
-        localTracksState?.takeIf { it.hasFileActions }
-    } else null
+    val contextualFileActions =
+        if (fileActionsInAppBar) {
+            localTracksState?.takeIf { it.hasFileActions }
+        } else {
+            null
+        }
     // An open folder takes over the whole screen on phones, mini player included. That is about the window, not the page.
-    val inCompactLocalFolder = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded &&
-        state.currentTab == LibraryTab.LocalTracks &&
-        localTracksState?.breadcrumb?.isNotEmpty() == true
+    val inCompactLocalFolder =
+        currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded &&
+            state.currentTab == LibraryTab.LocalTracks &&
+            localTracksState?.breadcrumb?.isNotEmpty() == true
     val appShellViewModel = LocalAppShellViewModel.current ?: koinViewModel<AppShellViewModel>()
     DisposableEffect(inCompactLocalFolder) {
         appShellViewModel.setCompactPlayerHidden(inCompactLocalFolder)
@@ -103,7 +107,7 @@ private fun LibraryPage(libraryState: LibraryState) {
         AnimatedVisibility(
             visible = !inCompactLocalFolder,
             enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
+            exit = shrinkVertically() + fadeOut(),
         ) {
             Column(Modifier.fillMaxWidth()) {
                 ApplicationMainBar(
@@ -111,7 +115,9 @@ private fun LibraryPage(libraryState: LibraryState) {
                     title = {
                         if (contextualFileActions != null && (expandedDesktop || !state.searchMode)) {
                             BrowserFileActionLabel(contextualFileActions)
-                        } else LibraryToolbarTitle(state, expandedDesktop, compactDesktop)
+                        } else {
+                            LibraryToolbarTitle(state, expandedDesktop, compactDesktop)
+                        }
                     },
                     actions = {
                         if (contextualFileActions != null) {
@@ -135,9 +141,9 @@ private fun LibraryPage(libraryState: LibraryState) {
                             onToggleView = { libraryState.toggleViewMode(prefersRows) },
                             viewMode = viewMode,
                             compactDesktop = compactDesktop,
-                            narrowField = contextualFileActions != null
+                            narrowField = contextualFileActions != null,
                         )
-                    }
+                    },
                 )
                 LibraryTabs(state.currentTab, libraryState::onTabSelected)
             }
@@ -149,19 +155,32 @@ private fun LibraryPage(libraryState: LibraryState) {
                 when (state.currentTab) {
                     // Not guarded: on-device playlists/albums/artists work without a plugin; the
                     // screens show a notice when online content is unavailable.
-                    LibraryTab.Playlists -> LibraryPlaylistsScreen(
-                        showCreatePlaylist = state.showCreatePlaylist,
-                        viewMode = viewMode
-                    )
+                    LibraryTab.Playlists -> {
+                        LibraryPlaylistsScreen(
+                            showCreatePlaylist = state.showCreatePlaylist,
+                            viewMode = viewMode,
+                        )
+                    }
 
-                    LibraryTab.Albums -> LibraryAlbumsScreen(viewMode = viewMode)
-                    LibraryTab.Artists -> LibraryArtistsScreen(viewMode = viewMode)
-                    LibraryTab.LocalTracks -> LibraryLocalTracksScreen(
-                        viewModel = requireNotNull(localTracksViewModel),
-                        fileActionsInAppBar = fileActionsInAppBar,
-                        topBarHidden = inCompactLocalFolder
-                    )
-                    LibraryTab.Downloads -> DownloadsScreen()
+                    LibraryTab.Albums -> {
+                        LibraryAlbumsScreen(viewMode = viewMode)
+                    }
+
+                    LibraryTab.Artists -> {
+                        LibraryArtistsScreen(viewMode = viewMode)
+                    }
+
+                    LibraryTab.LocalTracks -> {
+                        LibraryLocalTracksScreen(
+                            viewModel = requireNotNull(localTracksViewModel),
+                            fileActionsInAppBar = fileActionsInAppBar,
+                            topBarHidden = inCompactLocalFolder,
+                        )
+                    }
+
+                    LibraryTab.Downloads -> {
+                        DownloadsScreen()
+                    }
                 }
             }
         }
@@ -170,7 +189,10 @@ private fun LibraryPage(libraryState: LibraryState) {
 
 /** The only way to the other tabs, so it is there at every width. */
 @Composable
-internal fun LibraryTabs(current: LibraryTab, onTabSelected: (LibraryTab) -> Unit) {
+internal fun LibraryTabs(
+    current: LibraryTab,
+    onTabSelected: (LibraryTab) -> Unit,
+) {
     val look = AppComponents.slot(DiscoverSlots.LibraryCollection)[AppState.Default]
     TabStrip(
         tabs = LibraryTab.entries,
@@ -178,5 +200,6 @@ internal fun LibraryTabs(current: LibraryTab, onTabSelected: (LibraryTab) -> Uni
         label = { stringResource(it.titleResource) },
         onSelect = onTabSelected,
         padding = look.tabsPadding,
-        spacing = look.tabsSpacing)
+        spacing = look.tabsSpacing,
+    )
 }

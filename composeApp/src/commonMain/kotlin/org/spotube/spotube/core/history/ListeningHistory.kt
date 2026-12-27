@@ -34,40 +34,46 @@ data class PlayedCollection(
     val isLocal: Boolean = false,
     /** The metadata plugin it came from; its id means nothing to another one. Null for on-device collections. */
     val pluginId: String? = null,
-    val playedAtEpochMs: Long = 0) {
-
-    fun isSameAs(other: PlayedCollection): Boolean =
-        collection == other.collection && isLocal == other.isLocal && pluginId == other.pluginId
+    val playedAtEpochMs: Long = 0,
+) {
+    fun isSameAs(other: PlayedCollection): Boolean = collection == other.collection && isLocal == other.isLocal && pluginId == other.pluginId
 }
 
 @Serializable
 data class PlayedTrack(
     val entry: QueueEntry,
     val pluginId: String? = null,
-    val playedAtEpochMs: Long = 0) {
-
+    val playedAtEpochMs: Long = 0,
+) {
     val key: String
-        get() = when (entry) {
-            is QueueEntry.StreamingTrack -> "${pluginId.orEmpty()}:${entry.track.id}"
-            is QueueEntry.LocalTrack -> entry.url
-        }
+        get() =
+            when (entry) {
+                is QueueEntry.StreamingTrack -> "${pluginId.orEmpty()}:${entry.track.id}"
+                is QueueEntry.LocalTrack -> entry.url
+            }
 }
 
 /** Both lists are newest first, each entry once. */
 @Serializable
 data class ListeningHistory(
     val tracks: List<PlayedTrack> = emptyList(),
-    val collections: List<PlayedCollection> = emptyList()) {
-
+    val collections: List<PlayedCollection> = emptyList(),
+) {
     val isEmpty: Boolean get() = tracks.isEmpty() && collections.isEmpty()
 
-    fun withPlay(track: PlayedTrack, collection: PlayedCollection?): ListeningHistory = ListeningHistory(
-        tracks = (listOf(track) + tracks.filterNot { it.key == track.key }).take(MAX_TRACKS),
-        collections = if (collection == null) {
-            collections
-        } else {
-            (listOf(collection) + collections.filterNot { it.isSameAs(collection) }).take(MAX_COLLECTIONS)
-        })
+    fun withPlay(
+        track: PlayedTrack,
+        collection: PlayedCollection?,
+    ): ListeningHistory =
+        ListeningHistory(
+            tracks = (listOf(track) + tracks.filterNot { it.key == track.key }).take(MAX_TRACKS),
+            collections =
+                if (collection == null) {
+                    collections
+                } else {
+                    (listOf(collection) + collections.filterNot { it.isSameAs(collection) }).take(MAX_COLLECTIONS)
+                },
+        )
 
     companion object {
         const val MAX_TRACKS = 200
@@ -79,10 +85,17 @@ data class ListeningHistory(
  * The entry without what is only good for this playback: the proxy URL of a streamed track and who added it.
  * Cover bytes are never serialized, but would stay in memory.
  */
-internal fun QueueEntry.forHistory(): QueueEntry = when (this) {
-    is QueueEntry.StreamingTrack -> copy(
-        url = "",
-        addedBy = "",
-        track = track.copy(album = track.album?.copy(description = null, genres = emptyList())))
-    is QueueEntry.LocalTrack -> copy(coverBytes = null, addedBy = "")
-}
+internal fun QueueEntry.forHistory(): QueueEntry =
+    when (this) {
+        is QueueEntry.StreamingTrack -> {
+            copy(
+                url = "",
+                addedBy = "",
+                track = track.copy(album = track.album?.copy(description = null, genres = emptyList())),
+            )
+        }
+
+        is QueueEntry.LocalTrack -> {
+            copy(coverBytes = null, addedBy = "")
+        }
+    }

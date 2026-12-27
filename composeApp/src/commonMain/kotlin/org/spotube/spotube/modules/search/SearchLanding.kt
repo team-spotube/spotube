@@ -80,12 +80,16 @@ import spotube.composeapp.generated.resources.search_recent_title
 
 /** Search before anything is typed: a way back into old searches, and something to browse. */
 @Composable
-internal fun SearchLanding(state: SearchContent.Landing, events: SearchEvents) {
+internal fun SearchLanding(
+    state: SearchContent.Landing,
+    events: SearchEvents,
+) {
     if (state.recentSearches.isEmpty() && state.categories.isEmpty() && state.recentlyPlayed.isEmpty()) {
         MediaEmptyState(
             Iconsax.IconsaxSearch,
             stringResource(Res.string.search_landing_title),
-            description = stringResource(Res.string.search_landing_message))
+            description = stringResource(Res.string.search_landing_message),
+        )
         return
     }
     val page = AppComponents.slot(DiscoverSlots.SearchPage)[AppState.Default]
@@ -95,11 +99,15 @@ internal fun SearchLanding(state: SearchContent.Landing, events: SearchEvents) {
         columns = GridCells.Adaptive(tile.minWidth),
         state = gridState,
         modifier = Modifier.fillMaxSize().verticalScrollbar(gridState),
-        contentPadding = PaddingValues(
-            start = page.horizontalPadding, end = page.horizontalPadding,
-            top = page.sectionSpacing / 2, bottom = page.sectionSpacing + LocalAppShellBottomInset.current),
+        contentPadding =
+            PaddingValues(
+                start = page.horizontalPadding,
+                end = page.horizontalPadding,
+                top = page.sectionSpacing / 2,
+                bottom = page.sectionSpacing + LocalAppShellBottomInset.current,
+            ),
         horizontalArrangement = Arrangement.spacedBy(tile.spacing),
-        verticalArrangement = Arrangement.spacedBy(tile.spacing)
+        verticalArrangement = Arrangement.spacedBy(tile.spacing),
     ) {
         if (state.recentSearches.isNotEmpty()) {
             fullRow("recent-title") {
@@ -109,13 +117,13 @@ internal fun SearchLanding(state: SearchContent.Landing, events: SearchEvents) {
                     padding = PaddingValues(),
                     onAction = events.onClearRecentSearches,
                     actionLabel = stringResource(Res.string.search_recent_clear),
-                    actionDescription = stringResource(Res.string.search_recent_clear_description))
+                    actionDescription = stringResource(Res.string.search_recent_clear_description),
+                )
             }
             fullRow("recent") {
                 Column(Modifier.widthIn(max = page.fieldMaxWidth)) {
                     for (search in state.recentSearches) {
-                        RecentSearchRow(
-                            search, { events.onRecentSearchClick(search) }, { events.onRemoveRecentSearch(search) })
+                        RecentSearchRow(search, { events.onRecentSearchClick(search) }, { events.onRemoveRecentSearch(search) })
                     }
                 }
             }
@@ -125,7 +133,8 @@ internal fun SearchLanding(state: SearchContent.Landing, events: SearchEvents) {
                 SectionTitle(
                     title = stringResource(Res.string.search_categories_title),
                     modifier = Modifier.padding(top = page.sectionSpacing / 2),
-                    padding = PaddingValues())
+                    padding = PaddingValues(),
+                )
             }
             itemsWithUniqueKeys(state.categories, id = { it.id }, keyPrefix = "category:") {
                 CategoryTile(it, { events.onOpenCategory(it) })
@@ -134,19 +143,28 @@ internal fun SearchLanding(state: SearchContent.Landing, events: SearchEvents) {
         if (state.recentlyPlayed.isNotEmpty()) {
             fullRow("played") {
                 RecentGrid(
-                    state.recentlyPlayed, events.onOpenRecentPlay, events.onToggleRecentPlay,
+                    state.recentlyPlayed,
+                    events.onOpenRecentPlay,
+                    events.onToggleRecentPlay,
                     Modifier.padding(top = page.sectionSpacing / 2),
-                    padding = PaddingValues())
+                    padding = PaddingValues(),
+                )
             }
         }
     }
 }
 
-private fun LazyGridScope.fullRow(key: String, content: @Composable () -> Unit) =
-    item(key = key, span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth()) { content() } }
+private fun LazyGridScope.fullRow(
+    key: String,
+    content: @Composable () -> Unit,
+) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth()) { content() } }
 
 @Composable
-private fun RecentSearchRow(search: String, onClick: () -> Unit, onRemove: () -> Unit) {
+private fun RecentSearchRow(
+    search: String,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+) {
     val look = AppComponents.slot(DiscoverSlots.RecentSearchRow)[AppState.Default]
     Row(
         Modifier
@@ -156,28 +174,36 @@ private fun RecentSearchRow(search: String, onClick: () -> Unit, onRemove: () ->
             .clickable(role = Role.Button, onClick = onClick)
             .padding(look.padding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(look.spacing)
+        horizontalArrangement = Arrangement.spacedBy(look.spacing),
     ) {
         AppIcon(Iconsax.InconsaxClock, null, modifier = Modifier.size(look.iconSize), tint = look.iconTint)
         Text(
-            search, style = look.textStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f))
+            search,
+            style = look.textStyle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         MillenniumIconButton(
             onClick = onRemove,
             style = MillenniumIconButtonStyle.Quiet,
-            size = DpSize(look.removeSize, look.removeSize)
+            size = DpSize(look.removeSize, look.removeSize),
         ) {
             AppIcon(
                 Iconsax.FluentDismiss,
                 stringResource(Res.string.search_recent_remove, search),
                 modifier = Modifier.size(look.removeIconSize),
-                tint = look.removeTint)
+                tint = look.removeTint,
+            )
         }
     }
 }
 
 @Composable
-private fun CategoryTile(genre: MetadataBrowseGenre, onClick: () -> Unit) {
+private fun CategoryTile(
+    genre: MetadataBrowseGenre,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val look = AppComponents.slot(DiscoverSlots.SearchCategory)[interaction.appState()]
     Box(
@@ -185,12 +211,14 @@ private fun CategoryTile(genre: MetadataBrowseGenre, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = look.height)
             .millenniumSurface(
-                background = look.background, shape = look.shape,
-                borderColor = look.borderColor, borderWidth = look.borderWidth)
-            .clip(look.shape)
+                background = look.background,
+                shape = look.shape,
+                borderColor = look.borderColor,
+                borderWidth = look.borderWidth,
+            ).clip(look.shape)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(look.padding),
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.CenterStart,
     ) {
         Text(genre.name, style = look.textStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

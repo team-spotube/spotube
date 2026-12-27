@@ -52,14 +52,18 @@ enum class LibraryViewMode { Grid, List }
 
 /** Which kind of items the Playlists/Albums/Artists tabs show: everything, plugin (online) items only, or on-device items only. */
 enum class LibrarySourceFilter {
-    All, Online, Local;
+    All,
+    Online,
+    Local,
+    ;
 
     val labelResource: StringResource
-        get() = when (this) {
-            All -> Res.string.library_filter_source_all
-            Online -> Res.string.library_filter_source_online
-            Local -> Res.string.library_filter_source_local
-        }
+        get() =
+            when (this) {
+                All -> Res.string.library_filter_source_all
+                Online -> Res.string.library_filter_source_online
+                Local -> Res.string.library_filter_source_local
+            }
 }
 
 data class LibraryToolbarUiState(
@@ -77,7 +81,7 @@ data class LibraryToolbarUiState(
     val sourceFilter: LibrarySourceFilter = LibrarySourceFilter.All,
     /** Empty hides the sort menu. */
     val sorts: List<LibrarySort> = emptyList(),
-    val sort: LibrarySort = LibrarySort.Default
+    val sort: LibrarySort = LibrarySort.Default,
 )
 
 /** Shared with the sidebar for the app lifetime; each library tab retains its own filter and sort. */
@@ -86,7 +90,7 @@ class LibraryState(
     /** Keeps the sorts for the next launch; null forgets them. */
     private val store: DataStore<Preferences>? = null,
     /** Without any there is nothing to sort by "recently played". */
-    hasHistory: Flow<Boolean> = flowOf(true)
+    hasHistory: Flow<Boolean> = flowOf(true),
 ) : ViewModel() {
     private val searchMode = MutableStateFlow(false)
     val currentTab = MutableStateFlow(LibraryTab.Playlists)
@@ -107,54 +111,64 @@ class LibraryState(
         val viewModes: Map<LibraryTab, LibraryViewMode>,
         val sourceFilters: Map<LibraryTab, LibrarySourceFilter>,
         val sorts: Map<LibraryTab, LibrarySort>,
-        val hasHistory: Boolean)
+        val hasHistory: Boolean,
+    )
 
     /** Combined to stay within the typed combine arity. */
     private val tabDisplayState = combine(viewModes, sourceFilters, sorts, hasHistory, ::TabDisplay)
 
-    val uiState = combine(
-        currentTab.flatMapLatest { tab -> queryFlow(tab).map { query -> tab to query } },
-        searchMode,
-        createPlaylistVisible,
-        tabDisplayState,
-        localRefreshing
-    ) { (tab, query), searching, creating, display, refreshing ->
-        val sort = display.sorts[tab] ?: LibrarySort.Default
-        LibraryToolbarUiState(
-            currentTab = tab,
-            searchMode = tab != LibraryTab.Downloads && (searching || query.isNotEmpty()),
-            searchState = searchStates.getValue(tab),
-            canFilter = tab != LibraryTab.Downloads,
-            canCreatePlaylist = tab == LibraryTab.Playlists,
-            canRefresh = tab == LibraryTab.LocalTracks,
-            isRefreshing = tab == LibraryTab.LocalTracks && refreshing,
-            showCreatePlaylist = tab == LibraryTab.Playlists && creating,
-            canChangeView = tab == LibraryTab.Playlists || tab == LibraryTab.Albums || tab == LibraryTab.Artists,
-            viewModeOverride = display.viewModes[tab],
-            canFilterSource = tab == LibraryTab.Playlists || tab == LibraryTab.Albums || tab == LibraryTab.Artists,
-            sourceFilter = display.sourceFilters[tab] ?: LibrarySourceFilter.All,
-            sorts = tab.sorts.filter { it != LibrarySort.RecentlyPlayed || display.hasHistory || sort == it },
-            sort = sort
+    val uiState =
+        combine(
+            currentTab.flatMapLatest { tab -> queryFlow(tab).map { query -> tab to query } },
+            searchMode,
+            createPlaylistVisible,
+            tabDisplayState,
+            localRefreshing,
+        ) { (tab, query), searching, creating, display, refreshing ->
+            val sort = display.sorts[tab] ?: LibrarySort.Default
+            LibraryToolbarUiState(
+                currentTab = tab,
+                searchMode = tab != LibraryTab.Downloads && (searching || query.isNotEmpty()),
+                searchState = searchStates.getValue(tab),
+                canFilter = tab != LibraryTab.Downloads,
+                canCreatePlaylist = tab == LibraryTab.Playlists,
+                canRefresh = tab == LibraryTab.LocalTracks,
+                isRefreshing = tab == LibraryTab.LocalTracks && refreshing,
+                showCreatePlaylist = tab == LibraryTab.Playlists && creating,
+                canChangeView = tab == LibraryTab.Playlists || tab == LibraryTab.Albums || tab == LibraryTab.Artists,
+                viewModeOverride = display.viewModes[tab],
+                canFilterSource = tab == LibraryTab.Playlists || tab == LibraryTab.Albums || tab == LibraryTab.Artists,
+                sourceFilter = display.sourceFilters[tab] ?: LibrarySourceFilter.All,
+                sorts = tab.sorts.filter { it != LibrarySort.RecentlyPlayed || display.hasHistory || sort == it },
+                sort = sort,
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            LibraryToolbarUiState(searchState = searchStates.getValue(LibraryTab.Playlists)),
         )
-    }.stateIn(
-        viewModelScope, SharingStarted.Eagerly,
-        LibraryToolbarUiState(searchState = searchStates.getValue(LibraryTab.Playlists))
-    )
 
     init {
-        if (store != null) viewModelScope.launch {
-            val saved = store.data.first().savedSorts()
-            val restored = LibraryTab.entries.mapNotNull { tab ->
-                tab.sorts.firstOrNull { it.name == saved[tab.name] }?.let { tab to it }
-            }.toMap()
-            // Whatever was picked while the store was being read wins.
-            sorts.update { restored + it }
+        if (store != null) {
+            viewModelScope.launch {
+                val saved = store.data.first().savedSorts()
+                val restored =
+                    LibraryTab.entries
+                        .mapNotNull { tab ->
+                            tab.sorts.firstOrNull { it.name == saved[tab.name] }?.let { tab to it }
+                        }.toMap()
+                // Whatever was picked while the store was being read wins.
+                sorts.update { restored + it }
+            }
         }
     }
 
     fun queryFlow(tab: LibraryTab) = snapshotFlow { searchStates.getValue(tab).text.toString() }
 
-    fun setQuery(tab: LibraryTab, query: String) {
+    fun setQuery(
+        tab: LibraryTab,
+        query: String,
+    ) {
         searchStates.getValue(tab).setTextAndPlaceCursorAtEnd(query)
     }
 
@@ -207,27 +221,35 @@ class LibraryState(
         }
     }
 
-    fun setSourceFilter(tab: LibraryTab, filter: LibrarySourceFilter) {
+    fun setSourceFilter(
+        tab: LibraryTab,
+        filter: LibrarySourceFilter,
+    ) {
         if (tab != LibraryTab.Playlists && tab != LibraryTab.Albums && tab != LibraryTab.Artists) return
         sourceFilters.update { filters ->
             if (filter == LibrarySourceFilter.All) filters - tab else filters + (tab to filter)
         }
     }
 
-    fun sourceFilterFlow(tab: LibraryTab) =
-        sourceFilters.map { it[tab] ?: LibrarySourceFilter.All }
+    fun sourceFilterFlow(tab: LibraryTab) = sourceFilters.map { it[tab] ?: LibrarySourceFilter.All }
 
-    fun setSort(tab: LibraryTab, sort: LibrarySort) {
+    fun setSort(
+        tab: LibraryTab,
+        sort: LibrarySort,
+    ) {
         if (sort !in tab.sorts) return
         sorts.update { it + (tab to sort) }
-        if (store != null) viewModelScope.launch {
-            store.edit { prefs -> prefs[SORTS_KEY] = Json.encodeToString(prefs.savedSorts() + (tab.name to sort.name)) }
+        if (store != null) {
+            viewModelScope.launch {
+                store.edit { prefs -> prefs[SORTS_KEY] = Json.encodeToString(prefs.savedSorts() + (tab.name to sort.name)) }
+            }
         }
     }
 
-    private fun Preferences.savedSorts(): Map<String, String> = this[SORTS_KEY]
-        ?.let { raw -> runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrNull() }
-        .orEmpty()
+    private fun Preferences.savedSorts(): Map<String, String> =
+        this[SORTS_KEY]
+            ?.let { raw -> runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrNull() }
+            .orEmpty()
 
     fun sortFlow(tab: LibraryTab) = sorts.map { it[tab] ?: LibrarySort.Default }.distinctUntilChanged()
 
@@ -236,5 +258,4 @@ class LibraryState(
     }
 }
 
-internal fun defaultLibraryViewMode(isCompact: Boolean) =
-    if (isCompact) LibraryViewMode.List else LibraryViewMode.Grid
+internal fun defaultLibraryViewMode(isCompact: Boolean) = if (isCompact) LibraryViewMode.List else LibraryViewMode.Grid

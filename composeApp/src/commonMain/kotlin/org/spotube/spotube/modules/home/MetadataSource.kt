@@ -35,14 +35,23 @@ sealed interface MetadataSource {
     val pluginId: String? get() = null
 
     /** The plugins are being read, or the selected one is starting. */
-    data class Starting(override val pluginId: String? = null) : MetadataSource
+    data class Starting(
+        override val pluginId: String? = null,
+    ) : MetadataSource
 
-    data class Missing(val hasInstalledPlugins: Boolean) : MetadataSource
+    data class Missing(
+        val hasInstalledPlugins: Boolean,
+    ) : MetadataSource
 
     /** One is selected but it didn't start. */
-    data class Failed(override val pluginId: String) : MetadataSource
+    data class Failed(
+        override val pluginId: String,
+    ) : MetadataSource
 
-    data class Ready(override val pluginId: String, val isLoggedIn: Boolean) : MetadataSource
+    data class Ready(
+        override val pluginId: String,
+        val isLoggedIn: Boolean,
+    ) : MetadataSource
 }
 
 private const val PLUGIN_START_TIMEOUT_MS = 15_000L
@@ -52,7 +61,10 @@ fun PluginManager.metadataSource(): Flow<MetadataSource> =
     combine(state, selectedMetadataPlugin) { state, service -> state to service }
         .transformLatest { (state, service) ->
             when (state) {
-                is PluginManagerStates.Loading -> emit(MetadataSource.Starting())
+                is PluginManagerStates.Loading -> {
+                    emit(MetadataSource.Starting())
+                }
+
                 is PluginManagerStates.Data -> {
                     val selected = state.selectedPlugins[PluginAbility.METADATA]
                     if (selected == null) {
@@ -66,5 +78,4 @@ fun PluginManager.metadataSource(): Flow<MetadataSource> =
                     }
                 }
             }
-        }
-        .distinctUntilChanged()
+        }.distinctUntilChanged()

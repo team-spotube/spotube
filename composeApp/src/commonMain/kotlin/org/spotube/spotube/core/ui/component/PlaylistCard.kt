@@ -23,6 +23,8 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
+import org.spotube.spotube.core.library.CollectionKind
+import org.spotube.spotube.core.library.PinnedCollection
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.playback.CollectionPlayback
@@ -49,8 +51,10 @@ fun PlaylistCard(
     val collection = QueueCollectionEntry.Playlist(playlist.id)
     val state = rememberCollectionPlaybackState(collection, collectionPlayback)
     val shareLabel = stringResource(Res.string.track_options_share)
+    val pinItem = pinMenuItem(PinnedCollection(playlist.id, CollectionKind.Playlist, playlist.title, playlist.thumbnails.asArtworkModel() as? String))
     val extraMenuItems =
         buildList {
+            add(pinItem)
             playlist.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
                 add(
                     AdaptiveMenuItem(

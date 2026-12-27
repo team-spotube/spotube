@@ -17,13 +17,6 @@
 
 package org.spotube.spotube.modules.settings.sections
 
-import compose.icons.feathericons.Wind
-import org.spotube.spotube.modules.settings.components.SwitchSettingCard
-import org.spotube.millennium.composables.MillenniumDialogHeader
-import org.spotube.millennium.composables.MillenniumDialogTitle
-import org.spotube.millennium.composables.MillenniumDialogClose
-import org.spotube.millennium.composables.MillenniumDialogBody
-import org.spotube.millennium.composables.MillenniumDialogFooter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,8 +42,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.composeunstyled.Text
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
+import compose.icons.feathericons.Film
+import compose.icons.feathericons.Wind
+import org.jetbrains.compose.resources.stringResource
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.composables.MillenniumDialog
+import org.spotube.millennium.composables.MillenniumDialogBody
+import org.spotube.millennium.composables.MillenniumDialogClose
+import org.spotube.millennium.composables.MillenniumDialogFooter
+import org.spotube.millennium.composables.MillenniumDialogHeader
+import org.spotube.millennium.composables.MillenniumDialogTitle
+import org.spotube.millennium.composables.MillenniumSegmentedButton
+import org.spotube.millennium.composables.MillenniumSegmentedButtonDefaults
+import org.spotube.millennium.composables.MillenniumSegmentedButtonRow
+import org.spotube.millennium.composables.MillenniumSeparator
+import org.spotube.millennium.composables.MillenniumText
+import org.spotube.millennium.theme.MillenniumColorSchemes
+import org.spotube.millennium.theme.MillenniumPalette
+import org.spotube.millennium.theme.MillenniumTheme
+import org.spotube.millennium.theme.MillenniumThemeConfig
+import org.spotube.millennium.theme.resolve
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.ui.theming.AppIcon
@@ -61,24 +76,10 @@ import org.spotube.spotube.modules.settings.Theme
 import org.spotube.spotube.modules.settings.UserSettings
 import org.spotube.spotube.modules.settings.components.SelectionSettingCard
 import org.spotube.spotube.modules.settings.components.SettingCardItem
+import org.spotube.spotube.modules.settings.components.SwitchSettingCard
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxColorSwatch
 import org.spotube.spotube.resources.iconsax.IconsaxMagic
-import org.jetbrains.compose.resources.stringResource
-import org.spotube.millennium.composables.MillenniumButton
-import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
-import org.spotube.millennium.composables.MillenniumSegmentedButton
-import org.spotube.millennium.composables.MillenniumSegmentedButtonDefaults
-import org.spotube.millennium.composables.MillenniumSegmentedButtonRow
-import org.spotube.millennium.composables.MillenniumSeparator
-import com.composeunstyled.Text
-import org.spotube.millennium.composables.MillenniumText
-import org.spotube.millennium.theme.MillenniumColorSchemes
-import org.spotube.millennium.theme.MillenniumPalette
-import org.spotube.millennium.theme.MillenniumTheme
-import org.spotube.millennium.theme.MillenniumThemeConfig
-import org.spotube.millennium.theme.resolve
 import spotube.composeapp.generated.resources.*
 
 internal fun LazyListScope.appearanceSection(
@@ -86,27 +87,33 @@ internal fun LazyListScope.appearanceSection(
     settingsViewModel: SettingsViewModel,
     includeHeader: Boolean = true,
     /** When set (compact screens), Appearance is its own page opened from a single row instead of an inline section. */
-    themesPageNavigation: NavigationCommands? = null) {
+    themesPageNavigation: NavigationCommands? = null,
+) {
     if (themesPageNavigation != null) {
         settingsSectionCard(
-            items = listOf {
-                SettingCardItem(
-                    title = stringResource(Res.string.settings_section_appearance),
-                    subtitle = stringResource(
-                        Res.string.settings_theme_subtitle_current,
-                        settings.theme.displayLabel()
-                    ),
-                    icon = {
-                        SettingsItemIcon(Iconsax.IconsaxColorSwatch, stringResource(Res.string.settings_section_appearance))
-                    },
-                    trailingContent = {
-                        AppIcon(
-                            imageVector = FeatherIcons.ChevronRight,
-                            contentDescription = null,
-                            tint = AppTheme.colors.onSurfaceVariant)
-                    },
-                    onClick = { themesPageNavigation.navigateTo(Routes.ThemeSettings) })
-            })
+            items =
+                listOf {
+                    SettingCardItem(
+                        title = stringResource(Res.string.settings_section_appearance),
+                        subtitle =
+                            stringResource(
+                                Res.string.settings_theme_subtitle_current,
+                                settings.theme.displayLabel(),
+                            ),
+                        icon = {
+                            SettingsItemIcon(Iconsax.IconsaxColorSwatch, stringResource(Res.string.settings_section_appearance))
+                        },
+                        trailingContent = {
+                            AppIcon(
+                                imageVector = FeatherIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = AppTheme.colors.onSurfaceVariant,
+                            )
+                        },
+                        onClick = { themesPageNavigation.navigateTo(Routes.ThemeSettings) },
+                    )
+                },
+        )
         return
     }
     if (includeHeader) {
@@ -121,7 +128,10 @@ internal fun LazyListScope.appearanceSection(
  * on top of the Appearance page on compact ones.
  */
 @Composable
-internal fun ThemeModeCard(settings: UserSettings, settingsViewModel: SettingsViewModel) {
+internal fun ThemeModeCard(
+    settings: UserSettings,
+    settingsViewModel: SettingsViewModel,
+) {
     Column {
         MillenniumSegmentedButtonRow(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Theme.entries.forEachIndexed { index, theme ->
@@ -138,7 +148,16 @@ internal fun ThemeModeCard(settings: UserSettings, settingsViewModel: SettingsVi
             subtitle = stringResource(Res.string.settings_reduced_motion_subtitle),
             icon = { SettingsItemIcon(FeatherIcons.Wind, title) },
             checked = settings.reducedMotion,
-            onCheckedChange = { enabled -> settingsViewModel.updateSettings { copy(reducedMotion = enabled) } })
+            onCheckedChange = { enabled -> settingsViewModel.updateSettings { copy(reducedMotion = enabled) } },
+        )
+        val canvasTitle = stringResource(Res.string.settings_now_playing_canvas_title)
+        SwitchSettingCard(
+            title = canvasTitle,
+            subtitle = stringResource(Res.string.settings_now_playing_canvas_subtitle),
+            icon = { SettingsItemIcon(FeatherIcons.Film, canvasTitle) },
+            checked = settings.nowPlayingCanvas,
+            onCheckedChange = { enabled -> settingsViewModel.updateSettings { copy(nowPlayingCanvas = enabled) } },
+        )
     }
 }
 

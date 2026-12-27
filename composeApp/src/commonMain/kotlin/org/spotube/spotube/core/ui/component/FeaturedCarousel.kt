@@ -59,8 +59,6 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import org.spotube.spotube.core.ui.misc.PageWidth
-import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
@@ -72,6 +70,8 @@ import org.spotube.spotube.core.ui.coverflow.rememberCoverflowState
 import org.spotube.spotube.core.ui.image.artworkModel
 import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.spotube.spotube.core.ui.misc.LocalReducedMotion
+import org.spotube.spotube.core.ui.misc.PageWidth
+import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
@@ -96,7 +96,8 @@ fun FeaturedCarousel(
     items: List<FeaturedItem>,
     onOpen: (FeaturedItem) -> Unit,
     onTogglePlay: (FeaturedItem) -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier,
+) {
     if (items.isEmpty()) return
     val centerIndex = items.size / 2
     var selectedIndex by remember { mutableIntStateOf(centerIndex) }
@@ -107,22 +108,28 @@ fun FeaturedCarousel(
     val scope = rememberCoroutineScope()
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(if (isSmallScreen) look.compactHeight else look.height),
-        contentAlignment = Alignment.Center) {
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(if (isSmallScreen) look.compactHeight else look.height),
+        contentAlignment = Alignment.Center,
+    ) {
         Coverflow(
             state = state,
-            params = CoverflowParams(
-                size = 1f,
-                offset = look.itemOffset,
-                angle = if (isStill) 0f else look.itemAngle,
-                shift = look.itemShift,
-                zoom = look.itemZoom,
-                mirror = false)) {
+            params =
+                CoverflowParams(
+                    size = 1f,
+                    offset = look.itemOffset,
+                    angle = if (isStill) 0f else look.itemAngle,
+                    shift = look.itemShift,
+                    zoom = look.itemZoom,
+                    mirror = false,
+                ),
+        ) {
             items(
                 items = items.indices.toList(),
-                key = { index: Int -> "$index/${items[index].item.key}" }) { index: Int ->
+                key = { index: Int -> "$index/${items[index].item.key}" },
+            ) { index: Int ->
                 val item = items[index]
                 val isCentered = selectedIndex == index
                 FeaturedCarouselCard(
@@ -135,7 +142,8 @@ fun FeaturedCarousel(
                             else -> state.scrollToItem(index)
                         }
                     },
-                    onTogglePlay = { onTogglePlay(item) })
+                    onTogglePlay = { onTogglePlay(item) },
+                )
             }
         }
     }
@@ -151,41 +159,49 @@ private fun FeaturedCarouselCard(
     item: FeaturedItem,
     isCentered: Boolean,
     onClick: () -> Unit,
-    onTogglePlay: () -> Unit) {
+    onTogglePlay: () -> Unit,
+) {
     val hazeState = rememberHazeState()
     val look = AppComponents.slot(ContentSlots.FeaturedCarousel)[AppState.Default]
     val title = item.item.title
     val dimAlpha by animateFloatAsState(
         targetValue = if (isCentered) 0f else look.dimAlpha,
         animationSpec = tween(look.fadeMillis),
-        label = "dim_alpha")
+        label = "dim_alpha",
+    )
 
     Box(
-        modifier = Modifier
-            .clip(look.cardShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .aspectRatio(1f)
-            .hazeSource(hazeState)) {
+        modifier =
+            Modifier
+                .clip(look.cardShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .aspectRatio(1f)
+                .hazeSource(hazeState),
+    ) {
         AsyncImage(
             model = item.item.artwork(),
             contentDescription = title,
             modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop)
+            contentScale = ContentScale.Crop,
+        )
 
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimAlpha)))
 
         Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(look.scrimHeight)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, look.scrimColor))))
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(look.scrimHeight)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, look.scrimColor))),
+        )
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(look.contentPadding)) {
+            modifier = Modifier.fillMaxWidth().padding(look.contentPadding),
+        ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(look.textSpacing)) {
                 Text(text = title, style = look.titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(text = item.item.subtitle(), style = look.subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -196,21 +212,26 @@ private fun FeaturedCarouselCard(
                 androidx.compose.animation.AnimatedVisibility(
                     visible = isCentered,
                     enter = fadeIn(tween(look.fadeMillis)),
-                    exit = fadeOut(tween(look.fadeMillis))) {
-                    val buttonBlurStyle = remember(look.buttonBlur, look.buttonGlassTint) {
-                        HazeBlurStyle {
-                            blurRadius(look.buttonBlur)
-                            colorEffects(listOf(HazeColorEffect.tint(look.buttonGlassTint)))
+                    exit = fadeOut(tween(look.fadeMillis)),
+                ) {
+                    val buttonBlurStyle =
+                        remember(look.buttonBlur, look.buttonGlassTint) {
+                            HazeBlurStyle {
+                                blurRadius(look.buttonBlur)
+                                colorEffects(listOf(HazeColorEffect.tint(look.buttonGlassTint)))
+                            }
                         }
-                    }
                     FeaturedPlayButton(
                         title = title,
                         playback = item.playback,
                         enabled = isCentered,
                         onClick = onTogglePlay,
-                        modifier = Modifier.clip(CircleShape).hazeBlur(
-                            input = HazeInput.Sources(hazeState),
-                            style = buttonBlurStyle))
+                        modifier =
+                            Modifier.clip(CircleShape).hazeBlur(
+                                input = HazeInput.Sources(hazeState),
+                                style = buttonBlurStyle,
+                            ),
+                    )
                 }
             }
         }
@@ -223,7 +244,8 @@ private fun FeaturedPlayButton(
     playback: CollectionPlaybackState,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier,
+) {
     val look = AppComponents.slot(ContentSlots.FeaturedCarousel)[AppState.Default]
     val isPlaying = playback == CollectionPlaybackState.Playing
     MillenniumIconButton(
@@ -233,28 +255,42 @@ private fun FeaturedPlayButton(
         enabled = enabled,
         loading = playback == CollectionPlaybackState.Loading,
         style = MillenniumIconButtonStyle.Quiet,
-        foreground = look.buttonTint) {
+        foreground = look.buttonTint,
+    ) {
         AppIcon(
             imageVector = if (isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-            contentDescription = stringResource(
-                if (isPlaying) Res.string.home_pause_item else Res.string.home_play_item, title),
-            tint = look.buttonTint)
+            contentDescription =
+                stringResource(if (isPlaying) Res.string.home_pause_item else Res.string.home_play_item, title),
+            tint = look.buttonTint,
+        )
     }
 }
 
-internal fun MetadataBrowseItem.artwork(): Any? = when (this) {
-    is MetadataBrowseItem.Album -> data.thumbnails.asArtworkModel()
-    is MetadataBrowseItem.Playlist -> data.thumbnails.asArtworkModel()
-    is MetadataBrowseItem.Track -> data.artworkModel()
-    is MetadataBrowseItem.Artist -> data.thumbnails.asArtworkModel()
-    is MetadataBrowseItem.User -> data.thumbnails.asArtworkModel()
-}
+internal fun MetadataBrowseItem.artwork(): Any? =
+    when (this) {
+        is MetadataBrowseItem.Album -> data.thumbnails.asArtworkModel()
+        is MetadataBrowseItem.Playlist -> data.thumbnails.asArtworkModel()
+        is MetadataBrowseItem.Track -> data.artworkModel()
+        is MetadataBrowseItem.Artist -> data.thumbnails.asArtworkModel()
+        is MetadataBrowseItem.User -> data.thumbnails.asArtworkModel()
+    }
 
 @Composable
-private fun MetadataBrowseItem.subtitle(): String = when (this) {
-    is MetadataBrowseItem.Album -> data.artists.joinToString { it.name }
-    is MetadataBrowseItem.Playlist ->
-        data.owner?.let { it.displayName ?: it.username } ?: stringResource(Res.string.media_playlist)
-    is MetadataBrowseItem.Track -> data.artists.joinToString { it.name }
-    is MetadataBrowseItem.Artist, is MetadataBrowseItem.User -> ""
-}
+private fun MetadataBrowseItem.subtitle(): String =
+    when (this) {
+        is MetadataBrowseItem.Album -> {
+            data.artists.joinToString { it.name }
+        }
+
+        is MetadataBrowseItem.Playlist -> {
+            data.owner?.let { it.displayName ?: it.username } ?: stringResource(Res.string.media_playlist)
+        }
+
+        is MetadataBrowseItem.Track -> {
+            data.artists.joinToString { it.name }
+        }
+
+        is MetadataBrowseItem.Artist, is MetadataBrowseItem.User -> {
+            ""
+        }
+    }

@@ -38,21 +38,23 @@ import spotube.composeapp.generated.resources.*
 fun LibraryAlbumsScreen(
     modifier: Modifier = Modifier,
     viewMode: LibraryViewMode = LibraryViewMode.Grid,
-    viewModel: LibraryAlbumsViewModel = koinViewModel()
+    viewModel: LibraryAlbumsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LibraryTabView(
         tab = LibraryTab.Albums,
         state = state,
         viewMode = viewMode,
-        events = remember(viewModel) {
-            LibraryTabEvents(
-                onItemsVisible = viewModel::onItemsVisible,
-                onLoadMore = viewModel::loadMore,
-                onRetry = viewModel::refresh,
-                onOpenPlugins = viewModel::openPlugins,
-                onClearFilter = viewModel::clearFilter)
-        },
+        events =
+            remember(viewModel) {
+                LibraryTabEvents(
+                    onItemsVisible = viewModel::onItemsVisible,
+                    onLoadMore = viewModel::loadMore,
+                    onRetry = viewModel::refresh,
+                    onOpenPlugins = viewModel::openPlugins,
+                    onClearFilter = viewModel::clearFilter,
+                )
+            },
         card = { entry, isRow ->
             when (entry) {
                 is LibraryAlbumEntry.Online -> AlbumCard(entry.album, Modifier.fillMaxWidth(), listMode = isRow)
@@ -61,8 +63,12 @@ fun LibraryAlbumsScreen(
         },
         skeleton = { isRow ->
             PlayableCard(
-                stringResource(Res.string.media_preview_title), stringResource(Res.string.media_preview_subtitle),
-                modifier = Modifier.fillMaxWidth(), listMode = isRow)
+                stringResource(Res.string.media_preview_title),
+                stringResource(Res.string.media_preview_subtitle),
+                modifier = Modifier.fillMaxWidth(),
+                listMode = isRow,
+            )
         },
-        modifier = modifier)
+        modifier = modifier,
+    )
 }

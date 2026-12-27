@@ -17,36 +17,40 @@
 
 package org.spotube.spotube.modules.home
 
+import io.github.reactivecircus.cache4k.Cache
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseGenre
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseSection
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.spotube.modules.plugin.PluginManager
-import io.github.reactivecircus.cache4k.Cache
 
 private const val RECENT_BROWSE_PAGES = 64L
 
 /** The metadata plugin's browse pages. Every call is null while no plugin is running. */
 interface BrowseSource {
     suspend fun featuredItems(): List<MetadataBrowseItem>?
+
     suspend fun genres(): List<MetadataBrowseGenre>?
+
     suspend fun list(
         genreId: String,
-        paginationStrategy: PaginationStrategy? = null): PaginationResult<MetadataBrowseSection>?
+        paginationStrategy: PaginationStrategy? = null,
+    ): PaginationResult<MetadataBrowseSection>?
 
     /** Everything behind a section; [parentId] is the section's `moreLink`. */
     suspend fun sublist(
         genreId: String,
         parentId: String,
-        paginationStrategy: PaginationStrategy? = null): PaginationResult<MetadataBrowseItem>?
+        paginationStrategy: PaginationStrategy? = null,
+    ): PaginationResult<MetadataBrowseItem>?
 
     fun invalidateCaches()
 }
 
 /** Cached per plugin and login, so a switch can never show the previous one's pages. */
 class HomeScreenRepository(
-    private val pluginManager: PluginManager
+    private val pluginManager: PluginManager,
 ) : BrowseSource {
     val plugin
         get() = pluginManager.selectedMetadataPlugin.value
@@ -54,11 +58,15 @@ class HomeScreenRepository(
     private val featuredItemCache = Cache.Builder<String, List<MetadataBrowseItem>>().build()
     private val genresCache = Cache.Builder<String, List<MetadataBrowseGenre>>().build()
     private val browseItemCache =
-        Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataBrowseSection>>()
-            .maximumCacheSize(RECENT_BROWSE_PAGES).build()
+        Cache
+            .Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataBrowseSection>>()
+            .maximumCacheSize(RECENT_BROWSE_PAGES)
+            .build()
     private val sublistItemCache =
-        Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataBrowseItem>>()
-            .maximumCacheSize(RECENT_BROWSE_PAGES).build()
+        Cache
+            .Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataBrowseItem>>()
+            .maximumCacheSize(RECENT_BROWSE_PAGES)
+            .build()
 
     private val sourceKey get() = plugin?.let { "${it.pluginId}|${it.loggedInFlow.value}|" }.orEmpty()
 
@@ -69,46 +77,50 @@ class HomeScreenRepository(
         sublistItemCache.invalidateAll()
     }
 
-    override suspend fun featuredItems() = plugin?.let { plugin ->
-        featuredItemCache.get(sourceKey) {
-            pluginManager.withScope {
-                plugin.use {
-                    metadataBrowseAPI.featured()
-                }
-            }
-        }
-    }
-
-    override suspend fun genres() = plugin?.let { plugin ->
-        genresCache.get(sourceKey) {
-            pluginManager.withScope {
-                plugin.use {
-                    metadataBrowseAPI.genres()
-                }
-            }
-        }
-    }
-
-    override suspend fun list(genreId: String, paginationStrategy: PaginationStrategy?) =
+    override suspend fun featuredItems() =
         plugin?.let { plugin ->
-            browseItemCache.get(
-                key = "$sourceKey$genreId" to paginationStrategy
-            ) {
+            featuredItemCache.get(sourceKey) {
                 pluginManager.withScope {
                     plugin.use {
-                        metadataBrowseAPI.list(genreId, paginationStrategy)
+                        metadataBrowseAPI.featured()
                     }
                 }
             }
         }
 
+    override suspend fun genres() =
+        plugin?.let { plugin ->
+            genresCache.get(sourceKey) {
+                pluginManager.withScope {
+                    plugin.use {
+                        metadataBrowseAPI.genres()
+                    }
+                }
+            }
+        }
+
+    override suspend fun list(
+        genreId: String,
+        paginationStrategy: PaginationStrategy?,
+    ) = plugin?.let { plugin ->
+        browseItemCache.get(
+            key = "$sourceKey$genreId" to paginationStrategy,
+        ) {
+            pluginManager.withScope {
+                plugin.use {
+                    metadataBrowseAPI.list(genreId, paginationStrategy)
+                }
+            }
+        }
+    }
+
     override suspend fun sublist(
         genreId: String,
         parentId: String,
-        paginationStrategy: PaginationStrategy?
+        paginationStrategy: PaginationStrategy?,
     ) = plugin?.let { plugin ->
         sublistItemCache.get(
-            "$sourceKey$genreId/$parentId" to paginationStrategy
+            "$sourceKey$genreId/$parentId" to paginationStrategy,
         ) {
             pluginManager.withScope {
                 plugin.use {

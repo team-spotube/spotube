@@ -71,21 +71,25 @@ internal fun SectionTitle(
     padding: PaddingValues? = null,
     onAction: (() -> Unit)? = null,
     actionLabel: String = stringResource(Res.string.search_see_all),
-    actionDescription: String = stringResource(Res.string.home_section_see_all, title)
+    actionDescription: String = stringResource(Res.string.home_section_see_all, title),
 ) {
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
     val look = AppComponents.slot(DiscoverSlots.SectionAction)[AppState.Default]
     Row(
         modifier.fillMaxWidth().padding(padding ?: PaddingValues(horizontal = header.horizontalPadding)),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             Modifier.weight(1f).offset(y = header.titleOffset),
-            verticalArrangement = Arrangement.spacedBy(look.textSpacing)
+            verticalArrangement = Arrangement.spacedBy(look.textSpacing),
         ) {
             Text(
-                title, style = header.titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() })
+                title,
+                style = header.titleStyle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, style = header.subtitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -98,7 +102,7 @@ internal fun SectionTitle(
                     .clickable(role = Role.Button, onClick = onAction)
                     .semantics { contentDescription = actionDescription }
                     .padding(look.actionPadding),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Text(actionLabel, style = look.actionStyle, maxLines = 1)
             }
@@ -114,7 +118,7 @@ internal fun CardRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onSeeAll: (() -> Unit)? = null,
-    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, cardModifier -> BrowseItemCard(item, cardModifier) }
+    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, cardModifier -> BrowseItemCard(item, cardModifier) },
 ) {
     val rowState = rememberLazyListState()
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
@@ -125,7 +129,7 @@ internal fun CardRow(
             modifier = Modifier.dragScrollable(rowState),
             contentPadding = PaddingValues(horizontal = header.horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(header.itemSpacing),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.Top,
         ) {
             itemsWithUniqueKeys(items, id = { it.key }) { card(it, Modifier) }
         }
@@ -133,7 +137,10 @@ internal fun CardRow(
 }
 
 @Composable
-internal fun BrowseItemCard(item: MetadataBrowseItem, modifier: Modifier = Modifier) {
+internal fun BrowseItemCard(
+    item: MetadataBrowseItem,
+    modifier: Modifier = Modifier,
+) {
     when (item) {
         is MetadataBrowseItem.Album -> AlbumCard(item.data, modifier)
         is MetadataBrowseItem.Artist -> ArtistCard(item.data, modifier)
@@ -152,21 +159,21 @@ internal fun <T> TabStrip(
     onSelect: (T) -> Unit,
     padding: PaddingValues,
     spacing: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val rowState = rememberLazyListState()
     LazyRow(
         state = rowState,
         modifier = modifier.fillMaxWidth().dragScrollable(rowState).selectableGroup(),
         contentPadding = padding,
-        horizontalArrangement = Arrangement.spacedBy(spacing)
+        horizontalArrangement = Arrangement.spacedBy(spacing),
     ) {
         items(tabs) { tab ->
             val isCurrent = isSelected(tab)
             MillenniumButton(
                 onClick = { onSelect(tab) },
                 modifier = Modifier.semantics { selected = isCurrent },
-                style = if (isCurrent) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary
+                style = if (isCurrent) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary,
             ) { Text(label(tab)) }
         }
     }

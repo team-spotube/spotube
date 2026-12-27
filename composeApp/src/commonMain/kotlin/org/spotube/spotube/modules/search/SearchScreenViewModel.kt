@@ -57,29 +57,52 @@ import org.spotube.spotube.modules.home.Pager
 import org.spotube.spotube.modules.home.key
 
 /** One kind of result on the "All" tab. */
-data class SearchRow(val type: MetadataSupportedSearchType, val items: List<MetadataBrowseItem>)
+data class SearchRow(
+    val type: MetadataSupportedSearchType,
+    val items: List<MetadataBrowseItem>,
+)
 
 sealed interface SearchContent {
     /** Nothing typed yet. */
     data class Landing(
         val recentSearches: List<String> = emptyList(),
         val categories: List<MetadataBrowseGenre> = emptyList(),
-        val recentlyPlayed: List<RecentCollection> = emptyList()) : SearchContent
+        val recentlyPlayed: List<RecentCollection> = emptyList(),
+    ) : SearchContent
 
     /** [type] is null until the plugin has said what it can search. */
-    data class Loading(val type: MetadataSupportedSearchType?) : SearchContent
+    data class Loading(
+        val type: MetadataSupportedSearchType?,
+    ) : SearchContent
 
-    data class Error(val message: String) : SearchContent
+    data class Error(
+        val message: String,
+    ) : SearchContent
 
     /** The plugin can't search at all. */
     data object Unsupported : SearchContent
 
     /** [query] is the one that was answered, which may be a few letters behind the field. */
-    data class NoResults(val query: String, val type: MetadataSupportedSearchType, val canSearchAll: Boolean) : SearchContent
+    data class NoResults(
+        val query: String,
+        val type: MetadataSupportedSearchType,
+        val canSearchAll: Boolean,
+    ) : SearchContent
 
-    data class All(val top: FeaturedItem, val tracks: List<MetadataTrack>, val rows: List<SearchRow>) : SearchContent
-    data class Tracks(val page: Paged<MetadataTrack>) : SearchContent
-    data class Cards(val type: MetadataSupportedSearchType, val page: Paged<MetadataBrowseItem>) : SearchContent
+    data class All(
+        val top: FeaturedItem,
+        val tracks: List<MetadataTrack>,
+        val rows: List<SearchRow>,
+    ) : SearchContent
+
+    data class Tracks(
+        val page: Paged<MetadataTrack>,
+    ) : SearchContent
+
+    data class Cards(
+        val type: MetadataSupportedSearchType,
+        val page: Paged<MetadataBrowseItem>,
+    ) : SearchContent
 }
 
 data class SearchUiState(
@@ -92,7 +115,8 @@ data class SearchUiState(
     val content: SearchContent = SearchContent.Landing(),
     val tracks: TrackListContext = TrackListContext(),
     /** The artists of a song that has too many for its row, to pick one from. */
-    val artistChoice: List<MetadataArtist.Basic> = emptyList())
+    val artistChoice: List<MetadataArtist.Basic> = emptyList(),
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchScreenViewModel(
@@ -103,7 +127,8 @@ class SearchScreenViewModel(
     private val recentPlays: RecentPlays,
     private val items: BrowseItemActions,
     private val trackActions: SearchTrackActions,
-    private val navigation: NavigationCommands) : ViewModel() {
+    private val navigation: NavigationCommands,
+) : ViewModel() {
     private val logger = Logger.withTag("SearchScreenViewModel")
 
     private data class Model(
@@ -113,13 +138,23 @@ class SearchScreenViewModel(
         val typesError: String? = null,
         val selected: MetadataSupportedSearchType? = null,
         val categories: List<MetadataBrowseGenre> = emptyList(),
-        val artistChoice: List<MetadataArtist.Basic> = emptyList())
+        val artistChoice: List<MetadataArtist.Basic> = emptyList(),
+    )
 
-    private class Results(val query: String, val pager: Pager<MetadataBrowseItem>)
+    private class Results(
+        val query: String,
+        val pager: Pager<MetadataBrowseItem>,
+    )
 
-    private data class Page(val query: String, val paged: Paged<MetadataBrowseItem>)
+    private data class Page(
+        val query: String,
+        val paged: Paged<MetadataBrowseItem>,
+    )
 
-    private data class Landing(val searches: List<String>, val plays: List<RecentCollection>)
+    private data class Landing(
+        val searches: List<String>,
+        val plays: List<RecentCollection>,
+    )
 
     private val model = MutableStateFlow(Model())
 
@@ -128,36 +163,40 @@ class SearchScreenViewModel(
     private var queryJob: Job? = null
     private var pluginJob: Job? = null
 
-    private val page: Flow<Page?> = combine(results, model.map { it.selected }) { results, selected -> results[selected] }
-        .distinctUntilChanged()
-        .flatMapLatest { found ->
-            found?.pager?.state?.map { Page(found.query, it) } ?: flowOf(null)
+    private val page: Flow<Page?> =
+        combine(results, model.map { it.selected }) { results, selected -> results[selected] }
+            .distinctUntilChanged()
+            .flatMapLatest { found ->
+                found?.pager?.state?.map { Page(found.query, it) } ?: flowOf(null)
+            }
+
+    private val top: Flow<FeaturedItem?> =
+        combine(page, model.map { it.selected }) { page, selected ->
+            page.takeIf { selected == MetadataSupportedSearchType.ALL }?.let { findTopResult(it.query, it.paged.items) }
+        }.distinctUntilChanged().flatMapLatest { item ->
+            if (item == null) flowOf(null) else items.playback(item).map { FeaturedItem(item, it) }
         }
 
-    private val top: Flow<FeaturedItem?> = combine(page, model.map { it.selected }) { page, selected ->
-        page.takeIf { selected == MetadataSupportedSearchType.ALL }?.let { findTopResult(it.query, it.paged.items) }
-    }.distinctUntilChanged().flatMapLatest { item ->
-        if (item == null) flowOf(null) else items.playback(item).map { FeaturedItem(item, it) }
-    }
+    private val landing =
+        combine(recentSearches.searches, recentPlays.recent(MAX_RECENT_PLAYS)) { searches, plays ->
+            Landing(searches.take(MAX_RECENT_SEARCHES), plays.orEmpty())
+        }
 
-    private val landing = combine(recentSearches.searches, recentPlays.recent(MAX_RECENT_PLAYS)) { searches, plays ->
-        Landing(searches.take(MAX_RECENT_SEARCHES), plays.orEmpty())
-    }
-
-    val uiState: StateFlow<SearchUiState> = combine(
-        model, page, top, landing, trackActions.context) { model, page, top, landing, tracks ->
-        val isTyping = model.query.isNotBlank()
-        val canSearch = model.typesError == null && model.types?.isEmpty() != true
-        val isAnswered = page != null && !page.paged.isLoading && page.query == model.query.trim()
-        SearchUiState(
-            query = model.query,
-            isSearching = isTyping && canSearch && !isAnswered,
-            tabs = if (isTyping) model.types.orEmpty() else emptyList(),
-            selectedTab = model.selected,
-            content = contentOf(model, page, top, landing),
-            tracks = tracks,
-            artistChoice = model.artistChoice)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+    val uiState: StateFlow<SearchUiState> =
+        combine(model, page, top, landing, trackActions.context) { model, page, top, landing, tracks ->
+            val isTyping = model.query.isNotBlank()
+            val canSearch = model.typesError == null && model.types?.isEmpty() != true
+            val isAnswered = page != null && !page.paged.isLoading && page.query == model.query.trim()
+            SearchUiState(
+                query = model.query,
+                isSearching = isTyping && canSearch && !isAnswered,
+                tabs = if (isTyping) model.types.orEmpty() else emptyList(),
+                selectedTab = model.selected,
+                content = contentOf(model, page, top, landing),
+                tracks = tracks,
+                artistChoice = model.artistChoice,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
     init {
         viewModelScope.launch {
@@ -173,10 +212,11 @@ class SearchScreenViewModel(
             clearResults()
             return
         }
-        queryJob = viewModelScope.launch {
-            delay(QUERY_DEBOUNCE_MS)
-            search()
-        }
+        queryJob =
+            viewModelScope.launch {
+                delay(QUERY_DEBOUNCE_MS)
+                search()
+            }
     }
 
     /** The user asked for it, so it is worth remembering, unlike every pause while typing. */
@@ -215,7 +255,10 @@ class SearchScreenViewModel(
         currentResults()?.pager?.loadMore()
     }
 
-    fun onItemsVisible(lastVisibleIndex: Int?, totalItems: Int) {
+    fun onItemsVisible(
+        lastVisibleIndex: Int?,
+        totalItems: Int,
+    ) {
         currentResults()?.pager?.onItemsVisible(lastVisibleIndex, totalItems)
     }
 
@@ -237,8 +280,15 @@ class SearchScreenViewModel(
         trackActions.play(track)
     }
 
-    fun onTrackAction(track: MetadataTrack, action: TrackOptionsAction) = trackActions.handle(track, action)
-    fun onBulkAction(tracks: List<MetadataTrack>, action: BulkTrackAction) = trackActions.handleAll(tracks, action)
+    fun onTrackAction(
+        track: MetadataTrack,
+        action: TrackOptionsAction,
+    ) = trackActions.handle(track, action)
+
+    fun onBulkAction(
+        tracks: List<MetadataTrack>,
+        action: BulkTrackAction,
+    ) = trackActions.handleAll(tracks, action)
 
     fun openArtist(artistId: String) {
         dismissArtists()
@@ -252,10 +302,13 @@ class SearchScreenViewModel(
     }
 
     fun showArtists(track: MetadataTrack) = model.update { it.copy(artistChoice = track.artists) }
+
     fun dismissArtists() = model.update { it.copy(artistChoice = emptyList()) }
 
     fun openCategory(genre: MetadataBrowseGenre) = navigation.navigateTo(Routes.BrowseGenre(genre.id, genre.name))
+
     fun openRecentPlay(item: RecentCollection) = recentPlays.open(item)
+
     fun toggleRecentPlay(item: RecentCollection) = recentPlays.toggle(item)
 
     /** Starts over: another plugin, or another account, answers differently. */
@@ -263,20 +316,22 @@ class SearchScreenViewModel(
         pluginJob?.cancel()
         clearResults()
         model.update { Model(query = it.query) }
-        pluginJob = viewModelScope.launch {
-            launch {
-                val genres = attempt("load the categories") { browse.genres() }.getOrNull().orEmpty()
-                // The first one is the plugin's general page, which is Home.
-                model.update { it.copy(categories = genres.drop(1)) }
+        pluginJob =
+            viewModelScope.launch {
+                launch {
+                    val genres = attempt("load the categories") { browse.genres() }.getOrNull().orEmpty()
+                    // The first one is the plugin's general page, which is Home.
+                    model.update { it.copy(categories = genres.drop(1)) }
+                }
+                attempt("load the search types") { search.supportedTypes() }.fold(
+                    onSuccess = { supported ->
+                        val types = TAB_ORDER.filter { it in supported }
+                        model.update { it.copy(types = types, selected = types.firstOrNull()) }
+                        search()
+                    },
+                    onFailure = { e -> model.update { it.copy(typesError = e.message ?: e.toString()) } },
+                )
             }
-            attempt("load the search types") { search.supportedTypes() }.fold(
-                onSuccess = { supported ->
-                    val types = TAB_ORDER.filter { it in supported }
-                    model.update { it.copy(types = types, selected = types.firstOrNull()) }
-                    search()
-                },
-                onFailure = { e -> model.update { it.copy(typesError = e.message ?: e.toString()) } })
-        }
     }
 
     private fun search() {
@@ -286,14 +341,22 @@ class SearchScreenViewModel(
         val current = results.value[type]
         if (current?.query == query && current.pager.state.value.error == null) return
         current?.pager?.cancel()
-        val pager = Pager(
-            scope = viewModelScope,
-            key = { it.key },
-            previous = current?.pager?.state?.value?.items.orEmpty()) { page ->
-            search.search(query, type, page).also { found ->
-                trackActions.findSaved(found.items.mapNotNull { (it as? MetadataBrowseItem.Track)?.data?.id })
+        val pager =
+            Pager(
+                scope = viewModelScope,
+                key = { it.key },
+                previous =
+                    current
+                        ?.pager
+                        ?.state
+                        ?.value
+                        ?.items
+                        .orEmpty(),
+            ) { page ->
+                search.search(query, type, page).also { found ->
+                    trackActions.findSaved(found.items.mapNotNull { (it as? MetadataBrowseItem.Track)?.data?.id })
+                }
             }
-        }
         results.update { it + (type to Results(query, pager)) }
     }
 
@@ -311,23 +374,49 @@ class SearchScreenViewModel(
         viewModelScope.launch { recentSearches.add(query) }
     }
 
-    private fun contentOf(model: Model, page: Page?, top: FeaturedItem?, landing: Landing): SearchContent {
+    private fun contentOf(
+        model: Model,
+        page: Page?,
+        top: FeaturedItem?,
+        landing: Landing,
+    ): SearchContent {
         val type = model.selected
         val items = page?.paged?.items.orEmpty()
         return when {
-            model.query.isBlank() -> SearchContent.Landing(
-                recentSearches = landing.searches,
-                categories = model.categories,
-                recentlyPlayed = if (model.categories.isEmpty()) landing.plays else emptyList())
-            model.typesError != null -> SearchContent.Error(model.typesError)
-            model.types?.isEmpty() == true -> SearchContent.Unsupported
-            type == null || page == null || page.paged.isLoading && items.isEmpty() -> SearchContent.Loading(type)
-            page.paged.error != null -> SearchContent.Error(page.paged.error)
-            items.isEmpty() -> SearchContent.NoResults(
-                query = page.query,
-                type = type,
-                canSearchAll = type != MetadataSupportedSearchType.ALL &&
-                    MetadataSupportedSearchType.ALL in model.types.orEmpty())
+            model.query.isBlank() -> {
+                SearchContent.Landing(
+                    recentSearches = landing.searches,
+                    categories = model.categories,
+                    recentlyPlayed = if (model.categories.isEmpty()) landing.plays else emptyList(),
+                )
+            }
+
+            model.typesError != null -> {
+                SearchContent.Error(model.typesError)
+            }
+
+            model.types?.isEmpty() == true -> {
+                SearchContent.Unsupported
+            }
+
+            type == null || page == null || (page.paged.isLoading && items.isEmpty()) -> {
+                SearchContent.Loading(type)
+            }
+
+            page.paged.error != null -> {
+                SearchContent.Error(page.paged.error)
+            }
+
+            items.isEmpty() -> {
+                SearchContent.NoResults(
+                    query = page.query,
+                    type = type,
+                    canSearchAll =
+                        type != MetadataSupportedSearchType.ALL &&
+                            MetadataSupportedSearchType.ALL in model.types.orEmpty(),
+                )
+            }
+
             type == MetadataSupportedSearchType.ALL -> {
                 val best = findTopResult(page.query, items) ?: items.first()
                 val others = items.filter { it != best }
@@ -335,28 +424,44 @@ class SearchScreenViewModel(
                     // [top] follows the page a moment later.
                     top = top?.takeIf { it.item == best } ?: FeaturedItem(best, CollectionPlaybackState.Idle),
                     tracks = others.tracks().take(MAX_TRACKS_IN_ALL),
-                    rows = ROW_ORDER.mapNotNull { kind ->
-                        others.filter { it.type == kind }.take(MAX_CARDS_IN_ALL)
-                            .takeIf { it.isNotEmpty() }?.let { SearchRow(kind, it) }
-                    })
+                    rows =
+                        ROW_ORDER.mapNotNull { kind ->
+                            others
+                                .filter { it.type == kind }
+                                .take(MAX_CARDS_IN_ALL)
+                                .takeIf { it.isNotEmpty() }
+                                ?.let { SearchRow(kind, it) }
+                        },
+                )
             }
-            type == MetadataSupportedSearchType.TRACK -> with(page.paged) {
-                SearchContent.Tracks(Paged(items.tracks(), isLoading, error, hasMore, isLoadingMore, loadMoreFailed))
+
+            type == MetadataSupportedSearchType.TRACK -> {
+                with(page.paged) {
+                    SearchContent.Tracks(Paged(items.tracks(), isLoading, error, hasMore, isLoadingMore, loadMoreFailed))
+                }
             }
-            else -> SearchContent.Cards(type, page.paged)
+
+            else -> {
+                SearchContent.Cards(type, page.paged)
+            }
         }
     }
 
     private fun List<MetadataBrowseItem>.tracks() = mapNotNull { (it as? MetadataBrowseItem.Track)?.data }
 
-    private suspend fun <T> attempt(what: String, block: suspend () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        logger.e(e) { "Failed to $what" }
-        Result.failure(e)
-    }
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun <T> attempt(
+        what: String,
+        block: suspend () -> T,
+    ): Result<T> =
+        try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.e(e) { "Failed to $what" }
+            Result.failure(e)
+        }
 
     companion object {
         const val QUERY_DEBOUNCE_MS = 350L
@@ -364,11 +469,13 @@ class SearchScreenViewModel(
         private const val MAX_RECENT_PLAYS = 8
         private const val MAX_TRACKS_IN_ALL = 5
         private const val MAX_CARDS_IN_ALL = 12
-        private val ROW_ORDER = listOf(
-            MetadataSupportedSearchType.ARTIST,
-            MetadataSupportedSearchType.ALBUM,
-            MetadataSupportedSearchType.PLAYLIST,
-            MetadataSupportedSearchType.USER)
+        private val ROW_ORDER =
+            listOf(
+                MetadataSupportedSearchType.ARTIST,
+                MetadataSupportedSearchType.ALBUM,
+                MetadataSupportedSearchType.PLAYLIST,
+                MetadataSupportedSearchType.USER,
+            )
         private val TAB_ORDER =
             listOf(MetadataSupportedSearchType.ALL, MetadataSupportedSearchType.TRACK) + ROW_ORDER
     }

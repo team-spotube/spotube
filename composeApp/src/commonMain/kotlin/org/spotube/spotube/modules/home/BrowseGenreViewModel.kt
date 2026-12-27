@@ -30,28 +30,37 @@ import org.spotube.spotube.core.navigation.Routes
 class BrowseGenreViewModel(
     route: Routes.BrowseGenre,
     browse: BrowseSource,
-    private val navigation: NavigationCommands) : ViewModel() {
+    private val navigation: NavigationCommands,
+) : ViewModel() {
     val title = route.name
 
     // The plugin's rows have no ids: the title and what it starts with tell them apart.
-    private val pager = Pager(viewModelScope, { it.title to it.items.firstOrNull()?.key }) { page ->
-        browse.list(route.genreId, page)
-    }
+    private val pager =
+        Pager(viewModelScope, { it.title to it.items.firstOrNull()?.key }) { page ->
+            browse.list(route.genreId, page)
+        }
 
-    val uiState: StateFlow<Paged<HomeSection>> = pager.state.map { page ->
-        Paged(
-            items = page.items.toHomeSections(route.genreId),
-            isLoading = page.isLoading,
-            error = page.error,
-            hasMore = page.hasMore,
-            isLoadingMore = page.isLoadingMore,
-            loadMoreFailed = page.loadMoreFailed)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Paged())
+    val uiState: StateFlow<Paged<HomeSection>> =
+        pager.state
+            .map { page ->
+                Paged(
+                    items = page.items.toHomeSections(route.genreId),
+                    isLoading = page.isLoading,
+                    error = page.error,
+                    hasMore = page.hasMore,
+                    isLoadingMore = page.isLoadingMore,
+                    loadMoreFailed = page.loadMoreFailed,
+                )
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Paged())
 
     fun retry() = pager.load()
+
     fun loadMore() = pager.loadMore()
-    fun onItemsVisible(lastVisibleIndex: Int?, totalItems: Int) =
-        pager.onItemsVisible(lastVisibleIndex, totalItems, ahead = 2)
+
+    fun onItemsVisible(
+        lastVisibleIndex: Int?,
+        totalItems: Int,
+    ) = pager.onItemsVisible(lastVisibleIndex, totalItems, ahead = 2)
 
     fun seeAll(section: HomeSection) {
         section.seeAll?.let(navigation::navigateTo)

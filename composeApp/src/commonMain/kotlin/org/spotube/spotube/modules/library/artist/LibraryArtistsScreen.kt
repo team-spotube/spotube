@@ -38,21 +38,23 @@ import spotube.composeapp.generated.resources.*
 fun LibraryArtistsScreen(
     modifier: Modifier = Modifier,
     viewMode: LibraryViewMode = LibraryViewMode.Grid,
-    viewModel: LibraryArtistsViewModel = koinViewModel()
+    viewModel: LibraryArtistsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LibraryTabView(
         tab = LibraryTab.Artists,
         state = state,
         viewMode = viewMode,
-        events = remember(viewModel) {
-            LibraryTabEvents(
-                onItemsVisible = viewModel::onItemsVisible,
-                onLoadMore = viewModel::loadMore,
-                onRetry = viewModel::refresh,
-                onOpenPlugins = viewModel::openPlugins,
-                onClearFilter = viewModel::clearFilter)
-        },
+        events =
+            remember(viewModel) {
+                LibraryTabEvents(
+                    onItemsVisible = viewModel::onItemsVisible,
+                    onLoadMore = viewModel::loadMore,
+                    onRetry = viewModel::refresh,
+                    onOpenPlugins = viewModel::openPlugins,
+                    onClearFilter = viewModel::clearFilter,
+                )
+            },
         card = { entry, isRow ->
             when (entry) {
                 is LibraryArtistEntry.Online -> ArtistCard(entry.artist, Modifier.fillMaxWidth(), listMode = isRow)
@@ -61,8 +63,12 @@ fun LibraryArtistsScreen(
         },
         skeleton = { isRow ->
             AvatarCard(
-                stringResource(Res.string.media_preview_subtitle), stringResource(Res.string.media_artist),
-                modifier = Modifier.fillMaxWidth(), listMode = isRow)
+                stringResource(Res.string.media_preview_subtitle),
+                stringResource(Res.string.media_artist),
+                modifier = Modifier.fillMaxWidth(),
+                listMode = isRow,
+            )
         },
-        modifier = modifier)
+        modifier = modifier,
+    )
 }

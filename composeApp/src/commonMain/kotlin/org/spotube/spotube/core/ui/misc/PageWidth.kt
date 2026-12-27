@@ -32,14 +32,16 @@ import org.spotube.millennium.adaptive.WindowBreakpoints
 enum class PageWidth {
     Compact,
     Medium,
-    Expanded;
+    Expanded,
+    ;
 
     companion object {
-        fun of(width: Dp): PageWidth = when {
-            width < 600.dp -> Compact
-            width < 840.dp -> Medium
-            else -> Expanded
-        }
+        fun of(width: Dp): PageWidth =
+            when {
+                width < 600.dp -> Compact
+                width < 840.dp -> Medium
+                else -> Expanded
+            }
     }
 }
 
@@ -47,18 +49,22 @@ private val LocalPageWidth = compositionLocalOf<PageWidth?> { null }
 
 /** The width of the surrounding [MeasuredPage], or of the window outside of one. */
 @Composable
-fun currentPageWidth(): PageWidth = LocalPageWidth.current ?: run {
-    val window = currentWindowWidthBreakpoint()
-    when {
-        window isAtLeast WindowBreakpoints.Expanded -> PageWidth.Expanded
-        window isAtLeast WindowBreakpoints.Medium -> PageWidth.Medium
-        else -> PageWidth.Compact
+fun currentPageWidth(): PageWidth =
+    LocalPageWidth.current ?: run {
+        val window = currentWindowWidthBreakpoint()
+        when {
+            window isAtLeast WindowBreakpoints.Expanded -> PageWidth.Expanded
+            window isAtLeast WindowBreakpoints.Medium -> PageWidth.Medium
+            else -> PageWidth.Compact
+        }
     }
-}
 
 /** A page beside the sidebar and a docked panel is much narrower than its window; [content] asks [currentPageWidth]. */
 @Composable
-fun MeasuredPage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun MeasuredPage(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalPageWidth provides PageWidth.of(maxWidth), content = content)
     }

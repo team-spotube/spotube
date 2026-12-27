@@ -17,19 +17,18 @@
 
 package org.spotube.spotube.modules.home
 
-import org.spotube.spotube.core.ui.misc.MeasuredPage
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
 import org.jetbrains.skia.Image
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
@@ -45,6 +44,7 @@ import org.spotube.spotube.core.ui.component.cards.AvatarCard
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.image.artworkModel
 import org.spotube.spotube.core.ui.image.asArtworkModel
+import org.spotube.spotube.core.ui.misc.MeasuredPage
 import org.spotube.spotube.core.ui.theming.SpotubeTheme
 import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.spotube.core.ui.theming.engine.BuiltInThemes
@@ -63,7 +63,13 @@ import kotlin.test.assertNotNull
 
 /** Realistic data with drawn covers, and a way to render a screen in the stock and the flat theme. */
 object DiscoverRenders {
-    enum class Size(val width: Int, val height: Int) { Phone(390, 844), Desktop(1440, 900) }
+    enum class Size(
+        val width: Int,
+        val height: Int,
+    ) {
+        Phone(390, 844),
+        Desktop(1440, 900),
+    }
 
     private val artDir = File("build/tmp/redesign-art").apply { mkdirs() }
 
@@ -76,7 +82,12 @@ object DiscoverRenders {
             val g = image.createGraphics()
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             val hue = random.nextFloat()
-            fun shade(shift: Float, s: Float, b: Float) = Color.getHSBColor((hue + shift) % 1f, s, b)
+
+            fun shade(
+                shift: Float,
+                s: Float,
+                b: Float,
+            ) = Color.getHSBColor((hue + shift) % 1f, s, b)
             g.paint = GradientPaint(0f, 0f, shade(0f, 0.75f, 0.85f), 320f, 320f, shade(0.12f, 0.8f, 0.35f))
             g.fillRect(0, 0, 320, 320)
             repeat(4) {
@@ -84,7 +95,9 @@ object DiscoverRenders {
                 val r = random.nextInt(60, 200)
                 val x = random.nextInt(-40, 280)
                 val y = random.nextInt(-40, 280)
-                if (it % 2 == 0) g.fillOval(x, y, r, r) else {
+                if (it % 2 == 0) {
+                    g.fillOval(x, y, r, r)
+                } else {
                     g.stroke = BasicStroke(random.nextInt(6, 22).toFloat())
                     g.drawOval(x, y, r, r)
                 }
@@ -97,50 +110,101 @@ object DiscoverRenders {
 
     private fun thumbs(seed: Int) = listOf(Thumbnail(art(seed), 320, 320))
 
-    fun artist(seed: Int, name: String) = MetadataArtist.Basic("artist$seed", name, thumbs(seed), null)
-    fun album(seed: Int, title: String, artist: String) = MetadataAlbum.Basic(
-        "album$seed", title, null, thumbs(seed), MetadataAlbumType.Album, listOf(artist(seed + 500, artist)), null)
-    fun playlist(seed: Int, title: String, about: String? = null) = MetadataPlaylist(
-        "playlist$seed", title, about, thumbs(seed), 50, null, MetadataUser("u", "spotube", "Spotube", emptyList(), null))
-    fun track(seed: Int, title: String, artist: String) = MetadataTrack(
-        "track$seed", title, 214_000, 1, 1, listOf(artist(seed + 500, artist)), null, thumbs(seed), false, 50, null, null)
+    fun artist(
+        seed: Int,
+        name: String,
+    ) = MetadataArtist.Basic("artist$seed", name, thumbs(seed), null)
 
-    val genres = listOf("For you", "Pop", "Hip-hop", "Electronic", "Indie", "Rock", "Jazz", "Focus", "Workout", "Classical")
-        .map { MetadataBrowseGenre(it, it) }
+    fun album(
+        seed: Int,
+        title: String,
+        artist: String,
+    ) = MetadataAlbum.Basic("album$seed", title, null, thumbs(seed), MetadataAlbumType.Album, listOf(artist(seed + 500, artist)), null)
+
+    fun playlist(
+        seed: Int,
+        title: String,
+        about: String? = null,
+    ) = MetadataPlaylist("playlist$seed", title, about, thumbs(seed), 50, null, MetadataUser("u", "spotube", "Spotube", emptyList(), null))
+
+    fun track(
+        seed: Int,
+        title: String,
+        artist: String,
+    ) = MetadataTrack("track$seed", title, 214_000, 1, 1, listOf(artist(seed + 500, artist)), null, thumbs(seed), false, 50, null, null)
+
+    val genres =
+        listOf("For you", "Pop", "Hip-hop", "Electronic", "Indie", "Rock", "Jazz", "Focus", "Workout", "Classical")
+            .map { MetadataBrowseGenre(it, it) }
 
     /** The real cards need the player behind them; these look the same. */
     @Composable
-    fun Card(item: MetadataBrowseItem, modifier: Modifier) = when (item) {
-        is MetadataBrowseItem.Artist ->
+    fun Card(
+        item: MetadataBrowseItem,
+        modifier: Modifier,
+    ) = when (item) {
+        is MetadataBrowseItem.Artist -> {
             AvatarCard(item.data.name, "Artist", modifier = modifier, imageModel = item.data.thumbnails.asArtworkModel())
-        is MetadataBrowseItem.User ->
+        }
+
+        is MetadataBrowseItem.User -> {
             AvatarCard(item.title, "User", modifier = modifier, imageModel = item.data.thumbnails.asArtworkModel())
-        is MetadataBrowseItem.Album -> PlayableCard(
-            item.title, item.data.artists.joinToString { it.name }, modifier = modifier,
-            imageModel = item.data.thumbnails.asArtworkModel(), onClick = {}, onPlay = {}, onAddToQueue = {})
-        is MetadataBrowseItem.Playlist -> PlayableCard(
-            item.title, item.data.description, modifier = modifier,
-            imageModel = item.data.thumbnails.asArtworkModel(), onClick = {}, onPlay = {}, onAddToQueue = {})
-        is MetadataBrowseItem.Track -> PlayableCard(
-            item.title, item.data.artists.joinToString { it.name }, modifier = modifier,
-            imageModel = item.data.artworkModel(), onPlay = {}, onAddToQueue = {})
+        }
+
+        is MetadataBrowseItem.Album -> {
+            PlayableCard(
+                item.title,
+                item.data.artists.joinToString { it.name },
+                modifier = modifier,
+                imageModel = item.data.thumbnails.asArtworkModel(),
+                onClick = {},
+                onPlay = {},
+                onAddToQueue = {},
+            )
+        }
+
+        is MetadataBrowseItem.Playlist -> {
+            PlayableCard(
+                item.title,
+                item.data.description,
+                modifier = modifier,
+                imageModel = item.data.thumbnails.asArtworkModel(),
+                onClick = {},
+                onPlay = {},
+                onAddToQueue = {},
+            )
+        }
+
+        is MetadataBrowseItem.Track -> {
+            PlayableCard(
+                item.title,
+                item.data.artists.joinToString { it.name },
+                modifier = modifier,
+                imageModel = item.data.artworkModel(),
+                onPlay = {},
+                onAddToQueue = {},
+            )
+        }
+    }
+
+    /** A page left with 500 dp by a docked panel, in a window that is still wide. */
+    fun renderBesidePanel(
+        area: String,
+        name: String,
+        content: @Composable () -> Unit,
+    ) = render(area, "$name-beside-panel", 1100, 720, quick = true) {
+        Box(Modifier.width(500.dp).fillMaxHeight()) { MeasuredPage(content = content) }
     }
 
     /** Every combination of stock/Modern and light/dark, or only stock light and Modern dark with [quick]. */
-    /** A page left with 500 dp by a docked panel, in a window that is still wide. */
-    fun renderBesidePanel(area: String, name: String, content: @Composable () -> Unit) =
-        render(area, "$name-beside-panel", 1100, 720, quick = true) {
-            Box(Modifier.width(500.dp).fillMaxHeight()) { MeasuredPage(content = content) }
-        }
-
     fun render(
         area: String,
         name: String,
         size: Size,
         quick: Boolean = false,
         hoverAt: Offset? = null,
-        content: @Composable () -> Unit) =
-        render(area, "$name-${size.name.lowercase()}", size.width, size.height, quick, hoverAt, content)
+        content: @Composable () -> Unit,
+    ) = render(area, "$name-${size.name.lowercase()}", size.width, size.height, quick, hoverAt, content)
 
     @OptIn(ExperimentalComposeUiApi::class)
     fun render(
@@ -150,7 +214,8 @@ object DiscoverRenders {
         height: Int,
         quick: Boolean = false,
         hoverAt: Offset? = null,
-        content: @Composable () -> Unit) {
+        content: @Composable () -> Unit,
+    ) {
         val out = File("build/redesign/$area").apply { mkdirs() }
         val modern = BuiltInThemes.loadModern("build/tmp/theme-gallery-cache")
         for ((themeName, theme) in listOf("stock" to null, "modern" to modern)) {
@@ -164,9 +229,13 @@ object DiscoverRenders {
                     }
                 }.use { scene ->
                     var time = 0L
+
                     fun frame(): Image = scene.render(time).also { time += 50_000_000 }
                     // Covers are decoded off the main thread.
-                    repeat(20) { frame().close(); Thread.sleep(15) }
+                    repeat(20) {
+                        frame().close()
+                        Thread.sleep(15)
+                    }
                     if (hoverAt != null) {
                         scene.sendPointerEvent(PointerEventType.Move, hoverAt)
                         repeat(10) { frame().close() }

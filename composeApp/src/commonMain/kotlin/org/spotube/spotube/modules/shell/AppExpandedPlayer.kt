@@ -146,7 +146,7 @@ fun AppExpandedPlayer(
         lyrics = lyrics,
         lyricsClock = if (isOpen) lyricsViewModel.clock else remember { MutableStateFlow(LyricsClockAnchor()) },
         canvasUrl =
-            lyrics.canvasUrl.takeIf {
+            lyrics.nowPlayingCanvasUrl.takeIf {
                 isOpen && lyrics.trackId == (player.currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
             },
         artworkColor = artworkColor,

@@ -15,6 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+@file:Suppress("MatchingDeclarationName")
+
 package org.spotube.spotube.modules.library
 
 import androidx.compose.foundation.background
@@ -58,7 +60,8 @@ class LibraryTabEvents(
     val onOpenPlugins: () -> Unit = {},
     val onClearFilter: () -> Unit = {},
     /** Null on tabs where nothing can be made. */
-    val onCreate: (() -> Unit)? = null)
+    val onCreate: (() -> Unit)? = null,
+)
 
 /** The Playlists, Albums or Artists tab under the toolbar. Cards are drawn as a row when their last argument is true. */
 @Composable
@@ -70,43 +73,51 @@ internal fun <E : LibraryEntry> LibraryTabView(
     card: @Composable (E, Boolean) -> Unit,
     skeleton: @Composable (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    likedTracks: (@Composable (Boolean) -> Unit)? = null
+    likedTracks: (@Composable (Boolean) -> Unit)? = null,
 ) {
     val header = likedTracks.takeIf { state.showLikedTracks }
     val notice: (@Composable () -> Unit)? = state.notice?.let { notice -> { NoticeRow(tab, notice, events) } }
     when {
-        state.error != null -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            ErrorDisplay(errorMessage = state.error, onRetry = events.onRetry)
-        }
-
-        state.isEmpty && header == null -> Column(modifier.fillMaxSize()) {
-            if (notice != null) {
-                val look = AppComponents.slot(DiscoverSlots.LibraryCollection)[AppState.Default]
-                Box(Modifier.padding(top = look.verticalPadding)) { notice() }
+        state.error != null -> {
+            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                ErrorDisplay(errorMessage = state.error, onRetry = events.onRetry)
             }
-            EmptyTab(tab, state, events, Modifier.weight(1f))
         }
 
-        else -> LibraryMediaCollection(
-            items = state.items,
-            itemKey = { (if (it.isLocal) "local:" else "") + it.id },
-            viewMode = viewMode,
-            onViewportChanged = events.onItemsVisible,
-            itemContent = { entry, isRow ->
-                if (state.isPinned(entry)) PinMarked { card(entry, isRow) } else card(entry, isRow)
-            },
-            skeleton = skeleton,
-            loading = state.isLoading,
-            loadingMore = state.isLoadingMore,
-            order = Triple(state.sort, state.sourceFilter, state.query),
-            notice = notice,
-            header = header,
-            footer = when {
-                state.isEmpty -> ({ EmptyTab(tab, state, events) })
-                state.loadMoreFailed -> ({ LoadMoreFailed(events.onLoadMore) })
-                else -> null
-            },
-            modifier = modifier)
+        state.isEmpty && header == null -> {
+            Column(modifier.fillMaxSize()) {
+                if (notice != null) {
+                    val look = AppComponents.slot(DiscoverSlots.LibraryCollection)[AppState.Default]
+                    Box(Modifier.padding(top = look.verticalPadding)) { notice() }
+                }
+                EmptyTab(tab, state, events, Modifier.weight(1f))
+            }
+        }
+
+        else -> {
+            LibraryMediaCollection(
+                items = state.items,
+                itemKey = { (if (it.isLocal) "local:" else "") + it.id },
+                viewMode = viewMode,
+                onViewportChanged = events.onItemsVisible,
+                itemContent = { entry, isRow ->
+                    if (state.isPinned(entry)) PinMarked { card(entry, isRow) } else card(entry, isRow)
+                },
+                skeleton = skeleton,
+                loading = state.isLoading,
+                loadingMore = state.isLoadingMore,
+                order = Triple(state.sort, state.sourceFilter, state.query),
+                notice = notice,
+                header = header,
+                footer =
+                    when {
+                        state.isEmpty -> ({ EmptyTab(tab, state, events) })
+                        state.loadMoreFailed -> ({ LoadMoreFailed(events.onLoadMore) })
+                        else -> null
+                    },
+                modifier = modifier,
+            )
+        }
     }
 }
 
@@ -122,19 +133,25 @@ private fun PinMarked(card: @Composable () -> Unit) {
                 .size(look.size)
                 .background(look.background, look.shape)
                 .semantics { contentDescription = description },
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) { AppIcon(Lucide.Pin, contentDescription = null, modifier = Modifier.size(look.iconSize), tint = look.iconTint) }
     }
 }
 
 @Composable
-private fun EmptyTab(tab: LibraryTab, state: LibraryTabState<*>, events: LibraryTabEvents, modifier: Modifier = Modifier) {
+private fun EmptyTab(
+    tab: LibraryTab,
+    state: LibraryTabState<*>,
+    events: LibraryTabEvents,
+    modifier: Modifier = Modifier,
+) {
     if (state.query.isNotEmpty()) {
         MediaEmptyState(
             Iconsax.IconsaxSearch,
             stringResource(tab.noResults, state.query),
             modifier,
-            action = { SecondaryButton(Res.string.library_clear_filter, events.onClearFilter) })
+            action = { SecondaryButton(Res.string.library_clear_filter, events.onClearFilter) },
+        )
         return
     }
     val isLocal = state.sourceFilter == LibrarySourceFilter.Local
@@ -143,81 +160,118 @@ private fun EmptyTab(tab: LibraryTab, state: LibraryTabState<*>, events: Library
         stringResource(if (isLocal) tab.emptyLocal else tab.empty),
         modifier,
         description = stringResource(if (isLocal && tab != LibraryTab.Playlists) Res.string.library_local_media_empty_hint else tab.emptyHint),
-        action = events.onCreate?.let { create -> { SecondaryButton(Res.string.library_action_create_playlist, create) } })
+        action = events.onCreate?.let { create -> { SecondaryButton(Res.string.library_action_create_playlist, create) } },
+    )
 }
 
 private val LibraryTab.empty: StringResource
-    get() = when (this) {
-        LibraryTab.Albums -> Res.string.library_albums_empty
-        LibraryTab.Artists -> Res.string.library_artists_empty
-        else -> Res.string.library_playlists_empty
-    }
+    get() =
+        when (this) {
+            LibraryTab.Albums -> Res.string.library_albums_empty
+            LibraryTab.Artists -> Res.string.library_artists_empty
+            else -> Res.string.library_playlists_empty
+        }
 
 private val LibraryTab.emptyLocal: StringResource
-    get() = when (this) {
-        LibraryTab.Albums -> Res.string.library_albums_empty_local
-        LibraryTab.Artists -> Res.string.library_artists_empty_local
-        else -> Res.string.library_playlists_empty_local
-    }
+    get() =
+        when (this) {
+            LibraryTab.Albums -> Res.string.library_albums_empty_local
+            LibraryTab.Artists -> Res.string.library_artists_empty_local
+            else -> Res.string.library_playlists_empty_local
+        }
 
 private val LibraryTab.emptyHint: StringResource
-    get() = when (this) {
-        LibraryTab.Albums -> Res.string.library_albums_empty_hint
-        LibraryTab.Artists -> Res.string.library_artists_empty_hint
-        else -> Res.string.library_playlists_empty_hint
-    }
+    get() =
+        when (this) {
+            LibraryTab.Albums -> Res.string.library_albums_empty_hint
+            LibraryTab.Artists -> Res.string.library_artists_empty_hint
+            else -> Res.string.library_playlists_empty_hint
+        }
 
 private val LibraryTab.noResults: StringResource
-    get() = when (this) {
-        LibraryTab.Albums -> Res.string.library_albums_no_results
-        LibraryTab.Artists -> Res.string.library_artists_no_results
-        else -> Res.string.library_playlists_no_results
-    }
+    get() =
+        when (this) {
+            LibraryTab.Albums -> Res.string.library_albums_no_results
+            LibraryTab.Artists -> Res.string.library_artists_no_results
+            else -> Res.string.library_playlists_no_results
+        }
 
 @Composable
-private fun NoticeRow(tab: LibraryTab, notice: LibraryNotice, events: LibraryTabEvents) {
+private fun NoticeRow(
+    tab: LibraryTab,
+    notice: LibraryNotice,
+    events: LibraryTabEvents,
+) {
     val look = AppComponents.slot(DiscoverSlots.LibraryNotice)[AppState.Default]
     Row(
         Modifier
             .fillMaxWidth()
-            .millenniumSurface(
-                background = look.background, shape = look.shape, borderColor = look.borderColor, borderWidth = look.borderWidth)
+            .millenniumSurface(background = look.background, shape = look.shape, borderColor = look.borderColor, borderWidth = look.borderWidth)
             .padding(look.padding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(look.spacing)
+        horizontalArrangement = Arrangement.spacedBy(look.spacing),
     ) {
         AppIcon(Iconsax.IconsaxInformation, contentDescription = null, modifier = Modifier.size(look.iconSize), tint = look.iconTint)
         Text(notice.text(tab), Modifier.weight(1f), style = look.textStyle)
         when (notice) {
-            LibraryNotice.ChoosePlugin, LibraryNotice.PluginFailed, LibraryNotice.SignIn ->
+            LibraryNotice.ChoosePlugin, LibraryNotice.PluginFailed, LibraryNotice.SignIn -> {
                 SecondaryButton(Res.string.home_setup_failed_action, events.onOpenPlugins)
-            LibraryNotice.LoadFailed -> SecondaryButton(Res.string.common_retry, events.onRetry)
-            is LibraryNotice.Partial -> when (notice.progress) {
-                LibraryNotice.Partial.Progress.Loading -> Unit
-                LibraryNotice.Partial.Progress.Failed -> SecondaryButton(Res.string.common_retry, events.onLoadMore)
-                LibraryNotice.Partial.Progress.Paused -> SecondaryButton(Res.string.library_load_more, events.onLoadMore)
+            }
+
+            LibraryNotice.LoadFailed -> {
+                SecondaryButton(Res.string.common_retry, events.onRetry)
+            }
+
+            is LibraryNotice.Partial -> {
+                when (notice.progress) {
+                    LibraryNotice.Partial.Progress.Loading -> Unit
+                    LibraryNotice.Partial.Progress.Failed -> SecondaryButton(Res.string.common_retry, events.onLoadMore)
+                    LibraryNotice.Partial.Progress.Paused -> SecondaryButton(Res.string.library_load_more, events.onLoadMore)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LibraryNotice.text(tab: LibraryTab): String = when (this) {
-    LibraryNotice.ChoosePlugin -> stringResource(Res.string.library_notice_choose_plugin)
-    LibraryNotice.PluginFailed -> stringResource(Res.string.library_notice_plugin_failed)
-    LibraryNotice.LoadFailed -> stringResource(Res.string.library_notice_load_failed)
-    LibraryNotice.SignIn -> stringResource(when (tab) {
-        LibraryTab.Albums -> Res.string.library_online_hint_albums
-        LibraryTab.Artists -> Res.string.library_online_hint_artists
-        else -> Res.string.library_online_hint_playlists
-    })
-    is LibraryNotice.Partial -> stringResource(when (progress) {
-        LibraryNotice.Partial.Progress.Loading -> Res.string.library_partial_loading
-        LibraryNotice.Partial.Progress.Failed -> Res.string.library_partial_failed
-        LibraryNotice.Partial.Progress.Paused -> Res.string.library_partial_paused
-    }, loaded)
-}
+private fun LibraryNotice.text(tab: LibraryTab): String =
+    when (this) {
+        LibraryNotice.ChoosePlugin -> {
+            stringResource(Res.string.library_notice_choose_plugin)
+        }
+
+        LibraryNotice.PluginFailed -> {
+            stringResource(Res.string.library_notice_plugin_failed)
+        }
+
+        LibraryNotice.LoadFailed -> {
+            stringResource(Res.string.library_notice_load_failed)
+        }
+
+        LibraryNotice.SignIn -> {
+            stringResource(
+                when (tab) {
+                    LibraryTab.Albums -> Res.string.library_online_hint_albums
+                    LibraryTab.Artists -> Res.string.library_online_hint_artists
+                    else -> Res.string.library_online_hint_playlists
+                },
+            )
+        }
+
+        is LibraryNotice.Partial -> {
+            stringResource(
+                when (progress) {
+                    LibraryNotice.Partial.Progress.Loading -> Res.string.library_partial_loading
+                    LibraryNotice.Partial.Progress.Failed -> Res.string.library_partial_failed
+                    LibraryNotice.Partial.Progress.Paused -> Res.string.library_partial_paused
+                },
+                loaded,
+            )
+        }
+    }
 
 @Composable
-private fun SecondaryButton(label: StringResource, onClick: () -> Unit) =
-    MillenniumButton(onClick = onClick, style = MillenniumButtonStyle.Secondary) { Text(stringResource(label)) }
+private fun SecondaryButton(
+    label: StringResource,
+    onClick: () -> Unit,
+) = MillenniumButton(onClick = onClick, style = MillenniumButtonStyle.Secondary) { Text(stringResource(label)) }

@@ -28,10 +28,16 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.crash_prompt_report
 
 /** @property isError something failed that isn't the user's doing: it goes on the diagnostics timeline and can be reported. */
-data class SnackbarMessage(val text: String, val isError: Boolean = false)
+data class SnackbarMessage(
+    val text: String,
+    val isError: Boolean = false,
+)
 
 /** Shows [message] and, for an error, offers to report it. */
-suspend fun MillenniumSnackbarHostState.show(message: SnackbarMessage, issueReports: IssueReportController) {
+suspend fun MillenniumSnackbarHostState.show(
+    message: SnackbarMessage,
+    issueReports: IssueReportController,
+) {
     if (!message.isError) {
         showSnackbar(message.text)
         return
@@ -43,7 +49,10 @@ suspend fun MillenniumSnackbarHostState.show(message: SnackbarMessage, issueRepo
 }
 
 /** Shows [message]; its own action (e.g. Undo) takes the place of the Report button. */
-suspend fun MillenniumSnackbarHostState.show(message: AppMessage, issueReports: IssueReportController) {
+suspend fun MillenniumSnackbarHostState.show(
+    message: AppMessage,
+    issueReports: IssueReportController,
+) {
     val onAction = message.onAction
     if (onAction == null) {
         show(SnackbarMessage(message.text, message.isError), issueReports)

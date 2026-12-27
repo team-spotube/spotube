@@ -42,13 +42,17 @@ import org.spotube.spotube.modules.library.mapItems
 sealed interface LibraryArtistEntry : LibraryEntry {
     override fun matches(query: String) = title.contains(query, ignoreCase = true)
 
-    data class Online(val artist: MetadataArtist.Basic) : LibraryArtistEntry {
+    data class Online(
+        val artist: MetadataArtist.Basic,
+    ) : LibraryArtistEntry {
         override val id: String get() = artist.id
         override val title: String get() = artist.name
         override val isLocal: Boolean get() = false
     }
 
-    data class Local(val artist: LocalMediaArtist) : LibraryArtistEntry {
+    data class Local(
+        val artist: LocalMediaArtist,
+    ) : LibraryArtistEntry {
         override val id: String get() = artist.key
         override val title: String get() = artist.name
         override val isLocal: Boolean get() = true
@@ -61,22 +65,30 @@ class LibraryArtistsViewModel(
     private val libraryState: LibraryState,
     collections: LocalMediaCollectionsRepository,
     history: ListeningHistoryRepository,
-    private val navigation: NavigationCommands
+    private val navigation: NavigationCommands,
 ) : ViewModel() {
-    private val content = LibraryTabContent<LibraryArtistEntry>(
-        LibraryTab.Artists, viewModelScope, libraryState, source, repository.artistChanges,
-        local = collections.artists.map { artists -> artists.map(LibraryArtistEntry::Local) },
-        history = history.history,
-        pins = flowOf(emptyList())
-    ) { page ->
-        repository.savedArtists(page)?.mapItems {
-            LibraryArtistEntry.Online(MetadataArtist.Basic(it.id, it.name, it.thumbnails, it.externalUri))
+    private val content =
+        LibraryTabContent<LibraryArtistEntry>(
+            LibraryTab.Artists,
+            viewModelScope,
+            libraryState,
+            source,
+            repository.artistChanges,
+            local = collections.artists.map { artists -> artists.map(LibraryArtistEntry::Local) },
+            history = history.history,
+            pins = flowOf(emptyList()),
+        ) { page ->
+            repository.savedArtists(page)?.mapItems {
+                LibraryArtistEntry.Online(MetadataArtist.Basic(it.id, it.name, it.thumbnails, it.externalUri))
+            }
         }
-    }
 
     val uiState: StateFlow<LibraryTabState<LibraryArtistEntry>> = content.state
 
-    fun onItemsVisible(lastVisibleIndex: Int?, totalItems: Int) = content.onItemsVisible(lastVisibleIndex, totalItems)
+    fun onItemsVisible(
+        lastVisibleIndex: Int?,
+        totalItems: Int,
+    ) = content.onItemsVisible(lastVisibleIndex, totalItems)
 
     fun loadMore() = content.loadMore()
 

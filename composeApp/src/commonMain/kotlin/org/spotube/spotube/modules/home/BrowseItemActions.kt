@@ -54,15 +54,20 @@ class DefaultBrowseItemActions(
     private val playerController: PlayerController,
     private val queue: AudioPlayerQueue,
     private val player: AudioPlayerInterface,
-    private val navigation: NavigationCommands) : BrowseItemActions {
+    private val navigation: NavigationCommands,
+) : BrowseItemActions {
+    override fun playback(item: MetadataBrowseItem): Flow<CollectionPlaybackState> =
+        when (item) {
+            is MetadataBrowseItem.Track -> {
+                combine(queue.currentQueueEntryFlow, player.playerStateFlow) { current, state ->
+                    trackPlaybackState(item.data, current, state)
+                }.distinctUntilChanged()
+            }
 
-    override fun playback(item: MetadataBrowseItem): Flow<CollectionPlaybackState> = when (item) {
-        is MetadataBrowseItem.Track -> combine(
-            queue.currentQueueEntryFlow, player.playerStateFlow) { current, state ->
-            trackPlaybackState(item.data, current, state)
-        }.distinctUntilChanged()
-        else -> item.collection()?.let(collections::state) ?: flowOf(CollectionPlaybackState.Idle)
-    }
+            else -> {
+                item.collection()?.let(collections::state) ?: flowOf(CollectionPlaybackState.Idle)
+            }
+        }
 
     override fun togglePlay(item: MetadataBrowseItem) {
         if (item is MetadataBrowseItem.Track) {
@@ -84,37 +89,42 @@ class DefaultBrowseItemActions(
         }
     }
 
-    private fun MetadataBrowseItem.collection(): QueueCollectionEntry? = when (this) {
-        is MetadataBrowseItem.Album -> QueueCollectionEntry.Album(data.id)
-        is MetadataBrowseItem.Playlist -> QueueCollectionEntry.Playlist(data.id)
-        else -> null
-    }
+    private fun MetadataBrowseItem.collection(): QueueCollectionEntry? =
+        when (this) {
+            is MetadataBrowseItem.Album -> QueueCollectionEntry.Album(data.id)
+            is MetadataBrowseItem.Playlist -> QueueCollectionEntry.Playlist(data.id)
+            else -> null
+        }
 }
 
 internal fun trackPlaybackState(
     track: MetadataTrack,
     current: QueueEntry?,
-    player: PlayerState): CollectionPlaybackState = when {
-    current?.isTrack(track) != true -> CollectionPlaybackState.Idle
-    player == PlayerState.PLAYING || player == PlayerState.BUFFERING -> CollectionPlaybackState.Playing
-    else -> CollectionPlaybackState.Paused
-}
+    player: PlayerState,
+): CollectionPlaybackState =
+    when {
+        current?.isTrack(track) != true -> CollectionPlaybackState.Idle
+        player == PlayerState.PLAYING || player == PlayerState.BUFFERING -> CollectionPlaybackState.Playing
+        else -> CollectionPlaybackState.Paused
+    }
 
 val MetadataBrowseItem.title: String
-    get() = when (this) {
-        is MetadataBrowseItem.Album -> data.title
-        is MetadataBrowseItem.Artist -> data.name
-        is MetadataBrowseItem.Playlist -> data.title
-        is MetadataBrowseItem.Track -> data.title
-        is MetadataBrowseItem.User -> data.displayName ?: data.username
-    }
+    get() =
+        when (this) {
+            is MetadataBrowseItem.Album -> data.title
+            is MetadataBrowseItem.Artist -> data.name
+            is MetadataBrowseItem.Playlist -> data.title
+            is MetadataBrowseItem.Track -> data.title
+            is MetadataBrowseItem.User -> data.displayName ?: data.username
+        }
 
 /** Unique among mixed kinds, whose ids may coincide. */
 val MetadataBrowseItem.key: String
-    get() = when (this) {
-        is MetadataBrowseItem.Album -> "album:${data.id}"
-        is MetadataBrowseItem.Artist -> "artist:${data.id}"
-        is MetadataBrowseItem.Playlist -> "playlist:${data.id}"
-        is MetadataBrowseItem.Track -> "track:${data.id}"
-        is MetadataBrowseItem.User -> "user:${data.id}"
-    }
+    get() =
+        when (this) {
+            is MetadataBrowseItem.Album -> "album:${data.id}"
+            is MetadataBrowseItem.Artist -> "artist:${data.id}"
+            is MetadataBrowseItem.Playlist -> "playlist:${data.id}"
+            is MetadataBrowseItem.Track -> "track:${data.id}"
+            is MetadataBrowseItem.User -> "user:${data.id}"
+        }

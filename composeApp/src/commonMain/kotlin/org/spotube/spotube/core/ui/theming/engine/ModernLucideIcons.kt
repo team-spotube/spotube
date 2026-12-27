@@ -169,15 +169,18 @@ internal val lucideIconReplacements: Map<String, ImageVector> by lazy {
 /** Lucide only has outlines; a liked heart must differ from an unliked one by more than its colour. */
 private fun ImageVector.filled(): ImageVector {
     val source = this
-    return ImageVector.Builder("$name-filled", defaultWidth, defaultHeight, viewportWidth, viewportHeight).apply {
-        source.root.filterIsInstance<VectorPath>().forEach { path ->
-            addPath(
-                pathData = path.pathData,
-                fill = SolidColor(Color.Black),
-                stroke = path.stroke,
-                strokeLineWidth = path.strokeLineWidth,
-                strokeLineCap = path.strokeLineCap,
-                strokeLineJoin = path.strokeLineJoin)
-        }
-    }.build()
+    return ImageVector
+        .Builder("$name-filled", defaultWidth, defaultHeight, viewportWidth, viewportHeight)
+        .apply {
+            source.root.filterIsInstance<VectorPath>().forEach { path ->
+                addPath(
+                    pathData = path.pathData,
+                    fill = SolidColor(Color.Black),
+                    stroke = path.stroke,
+                    strokeLineWidth = path.strokeLineWidth,
+                    strokeLineCap = path.strokeLineCap,
+                    strokeLineJoin = path.strokeLineJoin,
+                )
+            }
+        }.build()
 }

@@ -25,9 +25,11 @@ import org.spotube.spotube.core.navigation.Routes
 /** Everything behind one of the plugin's rows ("See all"). */
 class BrowseSectionViewModel(
     route: Routes.BrowseSection,
-    browse: BrowseSource) : ViewModel() {
+    browse: BrowseSource,
+) : ViewModel() {
     val title = route.title
-    val pager = Pager(viewModelScope, MetadataBrowseItem::key) { page ->
-        browse.sublist(route.genreId, route.sectionId, page)
-    }
+    val pager =
+        Pager(viewModelScope, MetadataBrowseItem::key) { page ->
+            browse.sublist(route.genreId, route.sectionId, page)
+        }
 }

@@ -135,7 +135,7 @@ fun DesktopNowPlaying(
     DesktopNowPlayingContent(
         player = player,
         canvasUrl =
-            lyrics.canvasUrl.takeIf {
+            lyrics.nowPlayingCanvasUrl.takeIf {
                 lyrics.trackId == (player.currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
             },
         artworkColor = artworkColor,

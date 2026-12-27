@@ -29,8 +29,11 @@ import kotlin.test.assertTrue
 class CollectionPlaybackTest {
     private val album = QueueCollectionEntry.Album("1")
 
-    private fun state(current: QueueCollectionEntry?, player: PlayerState, loading: Boolean = false) =
-        collectionPlaybackState(album, current, player, loading)
+    private fun state(
+        current: QueueCollectionEntry?,
+        player: PlayerState,
+        loading: Boolean = false,
+    ) = collectionPlaybackState(album, current, player, loading)
 
     @Test
     fun pausedCollectionIsNotShownAsPlaying() {
@@ -55,7 +58,20 @@ class CollectionPlaybackTest {
         val blue = 0xFF2030C0.toInt()
         assertNull(dominantColor(IntArray(100) { grey }))
         assertNull(dominantColor(IntArray(0)))
-        val color = assertNotNull(dominantColor(IntArray(100) { if (it < 60) grey else if (it < 90) red else blue }))
+        val color =
+            assertNotNull(
+                dominantColor(
+                    IntArray(100) {
+                        if (it < 60) {
+                            grey
+                        } else if (it < 90) {
+                            red
+                        } else {
+                            blue
+                        }
+                    },
+                ),
+            )
         assertTrue(color.red > 0.6f && color.blue < 0.3f)
     }
 }

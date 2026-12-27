@@ -24,6 +24,8 @@ import org.koin.compose.koinInject
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbumType
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
+import org.spotube.spotube.core.library.CollectionKind
+import org.spotube.spotube.core.library.PinnedCollection
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.playback.CollectionPlayback
@@ -52,8 +54,10 @@ fun AlbumCard(
     val collection = QueueCollectionEntry.Album(album.id)
     val state = rememberCollectionPlaybackState(collection, collectionPlayback)
     val shareLabel = stringResource(Res.string.track_options_share)
+    val pinItem = pinMenuItem(PinnedCollection(album.id, CollectionKind.Album, album.title, album.thumbnails.asArtworkModel() as? String))
     val extraMenuItems =
         buildList {
+            add(pinItem)
             album.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
                 add(
                     AdaptiveMenuItem(

@@ -17,10 +17,10 @@
 
 package org.spotube.spotube.modules.search
 
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -80,16 +80,23 @@ internal fun SearchField(
     isSearching: Boolean,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val look = AppComponents.slot(DiscoverSlots.SearchField)[AppState.Default]
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val colors = MillenniumTheme.colors
-    val box = MillenniumTheme.textFieldTheme.states.let {
-        if (focused) it.focused else if (hovered) it.hovered else it.default
-    }
+    val box =
+        MillenniumTheme.textFieldTheme.states.let {
+            if (focused) {
+                it.focused
+            } else if (hovered) {
+                it.hovered
+            } else {
+                it.default
+            }
+        }
     val label = stringResource(Res.string.search_field_label)
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
@@ -103,11 +110,12 @@ internal fun SearchField(
 
     BasicTextField(
         state = text,
-        modifier = modifier
-            .fillMaxWidth()
-            .focusRequester(requester)
-            .hoverable(interaction)
-            .semantics { contentDescription = label },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .focusRequester(requester)
+                .hoverable(interaction)
+                .semantics { contentDescription = label },
         interactionSource = interaction,
         lineLimits = TextFieldLineLimits.SingleLine,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -115,8 +123,8 @@ internal fun SearchField(
             onSubmit()
             focus.clearFocus()
         },
-        textStyle = box.textStyle.copy(
-            color = box.foreground ?: box.textStyle.color.takeOrElse { colors.text }),
+        textStyle =
+            box.textStyle.copy(color = box.foreground ?: box.textStyle.color.takeOrElse { colors.text }),
         cursorBrush = box.cursorBrush ?: SolidColor(box.cursorColor ?: colors.accent),
         decorator = { field ->
             Row(
@@ -127,15 +135,14 @@ internal fun SearchField(
                         shape = box.shape,
                         borderColor = box.borderColor ?: if (focused || hovered) colors.accent else colors.border,
                         borderWidth = box.borderWidth,
-                        shadowElevation = box.shadowElevation)
-                    .padding(start = look.spacing),
+                        shadowElevation = box.shadowElevation,
+                    ).padding(start = look.spacing),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(look.spacing)
+                horizontalArrangement = Arrangement.spacedBy(look.spacing),
             ) {
                 Box(Modifier.size(look.iconSize), contentAlignment = Alignment.Center) {
                     if (isSearching) {
-                        MillenniumPulseLoader(
-                            size = look.iconSize, contentDescription = stringResource(Res.string.search_searching))
+                        MillenniumPulseLoader(size = look.iconSize, contentDescription = stringResource(Res.string.search_searching))
                     } else {
                         AppIcon(Iconsax.IconsaxSearch, null, modifier = Modifier.size(look.iconSize), tint = look.iconTint)
                     }
@@ -144,10 +151,14 @@ internal fun SearchField(
                     if (text.text.isEmpty()) {
                         Text(
                             stringResource(Res.string.search_placeholder),
-                            style = box.placeholderStyle.copy(
-                                color = box.placeholderColor
-                                    ?: box.placeholderStyle.color.takeOrElse { colors.muted }),
-                            maxLines = 1)
+                            style =
+                                box.placeholderStyle.copy(
+                                    color =
+                                        box.placeholderColor
+                                            ?: box.placeholderStyle.color.takeOrElse { colors.muted },
+                                ),
+                            maxLines = 1,
+                        )
                     }
                     field()
                 }
@@ -159,15 +170,17 @@ internal fun SearchField(
                                 requester.requestFocus()
                             },
                             style = MillenniumIconButtonStyle.Quiet,
-                            size = DpSize(look.clearSize, look.clearSize)
+                            size = DpSize(look.clearSize, look.clearSize),
                         ) {
                             AppIcon(
                                 Iconsax.FluentDismiss,
                                 stringResource(Res.string.search_clear_field),
-                                modifier = Modifier.size(look.clearIconSize))
+                                modifier = Modifier.size(look.clearIconSize),
+                            )
                         }
                     }
                 }
             }
-        })
+        },
+    )
 }

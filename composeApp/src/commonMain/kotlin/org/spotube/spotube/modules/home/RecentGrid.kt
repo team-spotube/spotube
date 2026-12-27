@@ -57,13 +57,13 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
-import org.spotube.spotube.core.ui.misc.PageWidth
-import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.spotube.core.history.RecentCollection
 import org.spotube.spotube.core.playback.CollectionPlaybackState
 import org.spotube.spotube.core.ui.component.cards.MediaArtwork
+import org.spotube.spotube.core.ui.misc.PageWidth
+import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
@@ -88,20 +88,21 @@ internal fun RecentGrid(
     onTogglePlay: (RecentCollection) -> Unit,
     modifier: Modifier = Modifier,
     maxRows: Int = 4,
-    padding: PaddingValues? = null
+    padding: PaddingValues? = null,
 ) {
     val look = AppComponents.slot(DiscoverSlots.RecentGrid)[AppState.Default]
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
     val width = currentPageWidth()
-    val columns = when (width) {
-        PageWidth.Compact -> look.compactColumns
-        PageWidth.Medium -> look.mediumColumns
-        PageWidth.Expanded -> look.expandedColumns
-    }
+    val columns =
+        when (width) {
+            PageWidth.Compact -> look.compactColumns
+            PageWidth.Medium -> look.mediumColumns
+            PageWidth.Expanded -> look.expandedColumns
+        }
     val rows = remember(items, columns, maxRows) { items.chunked(columns).take(maxRows).withoutStub(columns) }
     Column(
         modifier.fillMaxWidth().padding(padding ?: PaddingValues(horizontal = header.horizontalPadding)),
-        verticalArrangement = Arrangement.spacedBy(look.titleSpacing)
+        verticalArrangement = Arrangement.spacedBy(look.titleSpacing),
     ) {
         Text(stringResource(Res.string.home_recent_title), style = header.titleStyle)
         Column(verticalArrangement = Arrangement.spacedBy(look.spacing)) {
@@ -118,8 +119,7 @@ internal fun RecentGrid(
 }
 
 /** A lone tile under full rows looks like a mistake, and it is the oldest one: leave it out. */
-private fun <T> List<List<T>>.withoutStub(columns: Int): List<List<T>> =
-    if (size > 1 && columns > 1 && last().size == 1) dropLast(1) else this
+private fun <T> List<List<T>>.withoutStub(columns: Int): List<List<T>> = if (size > 1 && columns > 1 && last().size == 1) dropLast(1) else this
 
 @Composable
 internal fun RecentTile(
@@ -128,7 +128,7 @@ internal fun RecentTile(
     onTogglePlay: () -> Unit,
     modifier: Modifier = Modifier,
     /** Two tiles across a phone leave no room beside the title: the button goes on the artwork. */
-    isNarrow: Boolean = false
+    isNarrow: Boolean = false,
 ) {
     val slot = AppComponents.slot(DiscoverSlots.RecentTile)
     val look = slot[if (item.playback.isCurrent) AppState.Selected else AppState.Default]
@@ -138,12 +138,13 @@ internal fun RecentTile(
     var focusWithin by remember { mutableStateOf(false) }
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val focused = focusWithin && keyboard
-    val active = when {
-        pressed -> AppState.Pressed
-        focused -> AppState.Focused
-        hovered -> AppState.Hovered
-        else -> null
-    }
+    val active =
+        when {
+            pressed -> AppState.Pressed
+            focused -> AppState.Focused
+            hovered -> AppState.Hovered
+            else -> null
+        }
     val highlight by animateFloatAsState(if (active != null) 1f else 0f, tween(look.transitionMillis))
     val lit = slot[active ?: AppState.Hovered].highlightBackground
     val ring = if (focused) slot[AppState.Focused] else look
@@ -156,21 +157,21 @@ internal fun RecentTile(
                 background = look.background,
                 shape = look.shape,
                 borderColor = ring.borderColor,
-                borderWidth = ring.borderWidth)
-            .clip(look.shape)
+                borderWidth = ring.borderWidth,
+            ).clip(look.shape)
             .drawBehind { if (lit != null && highlight > 0f) drawRect(lit, alpha = highlight) }
             .onFocusChanged { focusWithin = it.hasFocus }
             .focusGroup()
             .hoverable(interaction)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onOpen),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(look.spacing)
+        horizontalArrangement = Arrangement.spacedBy(look.spacing),
     ) {
         val playButton: @Composable (Boolean) -> Unit = { visible ->
             AnimatedVisibility(
                 visible = visible,
                 enter = fadeIn(tween(look.transitionMillis)),
-                exit = fadeOut(tween(look.transitionMillis))
+                exit = fadeOut(tween(look.transitionMillis)),
             ) {
                 PlayToggle(item.playback, title, onTogglePlay, look.playSize, look.playIconSize)
             }
@@ -182,7 +183,8 @@ internal fun RecentTile(
                 title = title,
                 modifier = Modifier.size(look.height),
                 shape = look.artworkShape,
-                placeholderIcon = if (item.isSavedTracks) Iconsax.IconsaxHeart else Iconsax.IconsaxMusic)
+                placeholderIcon = if (item.isSavedTracks) Iconsax.IconsaxHeart else Iconsax.IconsaxMusic,
+            )
             if (isNarrow) playButton(isInPlayer || focused)
         }
         Text(
@@ -190,7 +192,8 @@ internal fun RecentTile(
             style = look.titleStyle,
             maxLines = look.titleMaxLines,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = if (isNarrow) look.spacing else 0.dp))
+            modifier = Modifier.weight(1f).padding(end = if (isNarrow) look.spacing else 0.dp),
+        )
         if (!isNarrow) {
             // Kept in the layout while hidden, so hovering never rewraps the title.
             Box(Modifier.padding(end = look.spacing).size(look.playSize), contentAlignment = Alignment.Center) {
@@ -208,18 +211,19 @@ internal fun PlayToggle(
     onClick: () -> Unit,
     size: Dp,
     iconSize: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val isPlaying = playback == CollectionPlaybackState.Playing
     MillenniumIconButton(
         onClick = onClick,
         loading = playback == CollectionPlaybackState.Loading,
         size = DpSize(size, size),
-        modifier = modifier
+        modifier = modifier,
     ) {
         AppIcon(
             imageVector = if (isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
             contentDescription = stringResource(if (isPlaying) Res.string.home_pause_item else Res.string.home_play_item, title),
-            modifier = Modifier.size(iconSize))
+            modifier = Modifier.size(iconSize),
+        )
     }
 }

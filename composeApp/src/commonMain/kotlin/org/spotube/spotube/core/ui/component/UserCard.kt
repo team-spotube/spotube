@@ -33,7 +33,8 @@ import spotube.composeapp.generated.resources.media_user
 @Composable
 fun UserCard(
     user: MetadataUser,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier,
+) {
     val uriHandler = LocalUriHandler.current
     val profile = remember(user.externalUri) { user.externalUri?.let(::safeWebUrl) }
     AvatarCard(
@@ -41,5 +42,6 @@ fun UserCard(
         subtitle = stringResource(Res.string.media_user),
         imageModel = user.thumbnails.asArtworkModel(),
         onClick = if (profile == null) null else ({ runCatching { uriHandler.openUri(profile) } }),
-        modifier = modifier)
+        modifier = modifier,
+    )
 }

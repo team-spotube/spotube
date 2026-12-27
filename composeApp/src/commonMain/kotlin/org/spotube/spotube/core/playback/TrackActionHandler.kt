@@ -57,7 +57,10 @@ import spotube.composeapp.generated.resources.track_add_to_playlist_failed
 import spotube.composeapp.generated.resources.track_added_to_playlist
 
 /** Tracks waiting for the user to pick a playlist, and who is asking (only own playlists are offered). */
-data class AddToPlaylistRequest(val tracks: List<MetadataTrack>, val currentUserId: String?)
+data class AddToPlaylistRequest(
+    val tracks: List<MetadataTrack>,
+    val currentUserId: String?,
+)
 
 /**
  * Everything a track's menu can do (Koin single). Screens pass the track and the action on; the playlist
@@ -76,46 +79,84 @@ class TrackActionHandler(
     private val jam: JamRoomService,
     private val undo: QueueUndo,
     private val messenger: AppMessenger,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
     private val logger = Logger.withTag("TrackActionHandler")
 
     private val _addToPlaylist = MutableStateFlow<AddToPlaylistRequest?>(null)
     val addToPlaylist: StateFlow<AddToPlaylistRequest?> = _addToPlaylist.asStateFlow()
 
     /** What the menus need to know about any track: queued, playing, liked, blacklisted. */
-    val optionsContext: StateFlow<TrackOptionsContext> = combine(
-        queue.queueFlow,
-        queue.currentQueueEntryFlow,
-        savedTracks.savedTracksIdsFlow,
-        blacklist.blacklistedTracks,
-        blacklist.blacklistedArtists) { entries, current, savedIds, blockedTracks, blockedArtists ->
-        TrackOptionsContext(
-            currentTrackId = (current as? QueueEntry.StreamingTrack)?.track?.id,
-            queueTrackIds = entries.mapNotNullTo(HashSet()) { (it as? QueueEntry.StreamingTrack)?.track?.id },
-            savedTrackIds = savedIds,
-            blacklistedTrackIds = blockedTracks.mapTo(HashSet()) { it.id },
-            blacklistedArtistIds = blockedArtists.mapTo(HashSet()) { it.id })
-    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), TrackOptionsContext())
+    val optionsContext: StateFlow<TrackOptionsContext> =
+        combine(
+            queue.queueFlow,
+            queue.currentQueueEntryFlow,
+            savedTracks.savedTracksIdsFlow,
+            blacklist.blacklistedTracks,
+            blacklist.blacklistedArtists,
+        ) { entries, current, savedIds, blockedTracks, blockedArtists ->
+            TrackOptionsContext(
+                currentTrackId = (current as? QueueEntry.StreamingTrack)?.track?.id,
+                queueTrackIds = entries.mapNotNullTo(HashSet()) { (it as? QueueEntry.StreamingTrack)?.track?.id },
+                savedTrackIds = savedIds,
+                blacklistedTrackIds = blockedTracks.mapTo(HashSet()) { it.id },
+                blacklistedArtistIds = blockedArtists.mapTo(HashSet()) { it.id },
+            )
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), TrackOptionsContext())
 
     /** [onRemoveFromPlaylist] is only passed by the playlist screen, the one place that offers it. */
-    fun handle(track: MetadataTrack, action: TrackOptionsAction, onRemoveFromPlaylist: () -> Unit = {}) {
+    fun handle(
+        track: MetadataTrack,
+        action: TrackOptionsAction,
+        onRemoveFromPlaylist: () -> Unit = {},
+    ) {
         when (action) {
-            TrackOptionsAction.StartRadio -> startRadio(track)
-            // The remote controller moves a track that is already queued.
-            TrackOptionsAction.PlayNext -> remote.requestTrackPlayNext(track)
-            TrackOptionsAction.AddToQueue -> remote.requestTrackAddToQueue(track)
-            TrackOptionsAction.AddToJam -> remote.addTrackToJam(track)
-            TrackOptionsAction.RemoveFromQueue -> launch("remove from queue") {
-                queue.getQueue().firstOrNull { it.isTrack(track) }?.let { queue.removeFromQueue(it) }
+            TrackOptionsAction.StartRadio -> {
+                startRadio(track)
             }
-            TrackOptionsAction.ToggleFavorite ->
+
+            // The remote controller moves a track that is already queued.
+            TrackOptionsAction.PlayNext -> {
+                remote.requestTrackPlayNext(track)
+            }
+
+            TrackOptionsAction.AddToQueue -> {
+                remote.requestTrackAddToQueue(track)
+            }
+
+            TrackOptionsAction.AddToJam -> {
+                remote.addTrackToJam(track)
+            }
+
+            TrackOptionsAction.RemoveFromQueue -> {
+                launch("remove from queue") {
+                    queue.getQueue().firstOrNull { it.isTrack(track) }?.let { queue.removeFromQueue(it) }
+                }
+            }
+
+            TrackOptionsAction.ToggleFavorite -> {
                 savedTracks.toggleSavedTrack(track.id, isSaved = track.id in savedTracks.savedTracksIdsFlow.value)
-            TrackOptionsAction.Download -> downloads.enqueue(track)
-            TrackOptionsAction.ToggleBlacklist -> launch("toggle blacklist") { blacklist.toggleTrack(track) }
-            TrackOptionsAction.Share ->
+            }
+
+            TrackOptionsAction.Download -> {
+                downloads.enqueue(track)
+            }
+
+            TrackOptionsAction.ToggleBlacklist -> {
+                launch("toggle blacklist") { blacklist.toggleTrack(track) }
+            }
+
+            TrackOptionsAction.Share -> {
                 track.externalUri?.takeIf { it.isNotBlank() }?.let { share.share(it, track.title) }
-            TrackOptionsAction.AddToPlaylist -> requestAddToPlaylist(listOf(track))
-            TrackOptionsAction.RemoveFromPlaylist -> onRemoveFromPlaylist()
+            }
+
+            TrackOptionsAction.AddToPlaylist -> {
+                requestAddToPlaylist(listOf(track))
+            }
+
+            TrackOptionsAction.RemoveFromPlaylist -> {
+                onRemoveFromPlaylist()
+            }
         }
     }
 
@@ -132,16 +173,20 @@ class TrackActionHandler(
         if (jam.role.value == JamRole.Guest) return
         scope.launch {
             messenger.show(getString(Res.string.radio_starting, track.title))
-            val similar = try {
-                plugins.selectedMetadataPlugin.value?.use {
-                    metadataTrackAPI.recommendationsBasedOnTracks(listOf(track.id), limit = RADIO_SIZE)
-                }.orEmpty().filter { it.id != track.id }.distinctBy { it.id }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logger.e(e) { "Failed to fetch radio tracks" }
-                emptyList()
-            }
+            val similar =
+                try {
+                    plugins.selectedMetadataPlugin.value
+                        ?.use {
+                            metadataTrackAPI.recommendationsBasedOnTracks(listOf(track.id), limit = RADIO_SIZE)
+                        }.orEmpty()
+                        .filter { it.id != track.id }
+                        .distinctBy { it.id }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.e(e) { "Failed to fetch radio tracks" }
+                    emptyList()
+                }
             // Fetched first: a radio that finds nothing must not cost the user their queue.
             if (similar.isEmpty()) {
                 messenger.show(AppMessage(getString(Res.string.radio_failed), isError = true))
@@ -197,14 +242,23 @@ class TrackActionHandler(
         }
     }
 
-    private suspend fun showUndo(text: String, before: QueueSnapshot) {
-        messenger.show(AppMessage(
-            text = text,
-            actionLabel = getString(Res.string.common_undo),
-            onAction = { launch("restore queue") { undo.restore(before) } }))
+    private suspend fun showUndo(
+        text: String,
+        before: QueueSnapshot,
+    ) {
+        messenger.show(
+            AppMessage(
+                text = text,
+                actionLabel = getString(Res.string.common_undo),
+                onAction = { launch("restore queue") { undo.restore(before) } },
+            ),
+        )
     }
 
-    private fun launch(what: String, block: suspend CoroutineScope.() -> Unit) = scope.launch {
+    private fun launch(
+        what: String,
+        block: suspend CoroutineScope.() -> Unit,
+    ) = scope.launch {
         try {
             block()
         } catch (e: CancellationException) {

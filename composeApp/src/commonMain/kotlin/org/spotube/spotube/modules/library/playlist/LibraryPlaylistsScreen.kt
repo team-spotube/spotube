@@ -15,10 +15,14 @@ import io.github.vinceglb.filekit.dialogs.FileKitMode
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.spotube.core.ui.component.LikedTracksCard
 import org.spotube.spotube.core.ui.component.LocalPlaylistCard
 import org.spotube.spotube.core.ui.component.PlaylistCard
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
+import org.spotube.spotube.modules.diagnostics.report.IssueReportController
 import org.spotube.spotube.modules.library.LibraryState
 import org.spotube.spotube.modules.library.LibraryTab
 import org.spotube.spotube.modules.library.LibraryTabEvents
@@ -28,11 +32,7 @@ import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkExportD
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistBulkImportDialog
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistImportDialog
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
-import org.spotube.spotube.modules.diagnostics.report.IssueReportController
 import org.spotube.spotube.modules.shell.show
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
 import spotube.composeapp.generated.resources.*
 
 @Composable
@@ -41,7 +41,7 @@ fun LibraryPlaylistsScreen(
     showCreatePlaylist: Boolean = false,
     viewMode: LibraryViewMode = LibraryViewMode.Grid,
     viewModel: LibraryPlaylistsViewModel = koinViewModel(),
-    libraryState: LibraryState = koinInject()
+    libraryState: LibraryState = koinInject(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val playlistFormState by viewModel.playlistFormState.collectAsStateWithLifecycle()
@@ -50,15 +50,17 @@ fun LibraryPlaylistsScreen(
     val bulkExportDialogState by viewModel.bulkExportDialogState.collectAsStateWithLifecycle()
     val snackbarHostState = LocalAppSnackbarHostState.current
     val issueReports: IssueReportController = koinInject()
-    val importPicker = rememberFilePickerLauncher(
-        type = FileKitType.File(extensions = listOf("m3u8", "m3u", "jspf", "json", "csv")),
-        mode = FileKitMode.Multiple()
-    ) { files ->
-        files?.let(viewModel::onImportFilesPicked)
-    }
-    val exportDirectoryPicker = rememberDirectoryPickerLauncher { directory ->
-        directory?.let(viewModel::exportSelectedPlaylistsToDirectory)
-    }
+    val importPicker =
+        rememberFilePickerLauncher(
+            type = FileKitType.File(extensions = listOf("m3u8", "m3u", "jspf", "json", "csv")),
+            mode = FileKitMode.Multiple(),
+        ) { files ->
+            files?.let(viewModel::onImportFilesPicked)
+        }
+    val exportDirectoryPicker =
+        rememberDirectoryPickerLauncher { directory ->
+            directory?.let(viewModel::exportSelectedPlaylistsToDirectory)
+        }
     LaunchedEffect(libraryState) {
         libraryState.importPlaylistRequests.collect { importPicker.launch() }
     }
@@ -70,15 +72,17 @@ fun LibraryPlaylistsScreen(
             snackbarHostState?.show(message, issueReports)
         }
     }
-    val events = remember(viewModel) {
-        LibraryTabEvents(
-            onItemsVisible = viewModel::onItemsVisible,
-            onLoadMore = viewModel::loadMore,
-            onRetry = viewModel::refresh,
-            onOpenPlugins = viewModel::openPlugins,
-            onClearFilter = viewModel::clearFilter,
-            onCreate = viewModel::showCreatePlaylist)
-    }
+    val events =
+        remember(viewModel) {
+            LibraryTabEvents(
+                onItemsVisible = viewModel::onItemsVisible,
+                onLoadMore = viewModel::loadMore,
+                onRetry = viewModel::refresh,
+                onOpenPlugins = viewModel::openPlugins,
+                onClearFilter = viewModel::clearFilter,
+                onCreate = viewModel::showCreatePlaylist,
+            )
+        }
     Column(modifier) {
         LibraryTabView(
             tab = LibraryTab.Playlists,
@@ -94,10 +98,14 @@ fun LibraryPlaylistsScreen(
             },
             skeleton = { isRow ->
                 PlayableCard(
-                    stringResource(Res.string.media_preview_title), stringResource(Res.string.media_preview_subtitle),
-                    modifier = Modifier.fillMaxWidth(), listMode = isRow)
+                    stringResource(Res.string.media_preview_title),
+                    stringResource(Res.string.media_preview_subtitle),
+                    modifier = Modifier.fillMaxWidth(),
+                    listMode = isRow,
+                )
             },
-            modifier = Modifier.weight(1f))
+            modifier = Modifier.weight(1f),
+        )
         PlaylistFormSheet(
             visible = showCreatePlaylist,
             formState = playlistFormState,
@@ -105,7 +113,7 @@ fun LibraryPlaylistsScreen(
             onSubmit = viewModel::createPlaylist,
             onImagePicked = viewModel::onPlaylistFormImagePicked,
             showSourceChoice = true,
-            defaultSource = if (state.isOnline) PlaylistFormSource.Online else PlaylistFormSource.Local
+            defaultSource = if (state.isOnline) PlaylistFormSource.Online else PlaylistFormSource.Local,
         )
         PlaylistImportDialog(
             state = importDialogState,
@@ -113,14 +121,14 @@ fun LibraryPlaylistsScreen(
             onNameChange = viewModel::updateImportName,
             onDestinationChange = viewModel::updateImportDestination,
             onDismiss = viewModel::dismissImport,
-            onConfirm = viewModel::confirmImport
+            onConfirm = viewModel::confirmImport,
         )
         PlaylistBulkImportDialog(
             state = bulkImportDialogState,
             onlineAvailable = state.isOnline,
             onDestinationChange = viewModel::updateBulkImportDestination,
             onDismiss = viewModel::dismissBulkImport,
-            onConfirm = viewModel::confirmBulkImport
+            onConfirm = viewModel::confirmBulkImport,
         )
         PlaylistBulkExportDialog(
             state = bulkExportDialogState,
@@ -128,7 +136,7 @@ fun LibraryPlaylistsScreen(
             onToggleAll = viewModel::toggleBulkExportAll,
             onFormatChange = viewModel::updateBulkExportFormat,
             onDismiss = viewModel::dismissBulkExport,
-            onConfirmChooseFolder = { exportDirectoryPicker.launch() }
+            onConfirmChooseFolder = { exportDirectoryPicker.launch() },
         )
     }
 }

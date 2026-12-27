@@ -72,20 +72,20 @@ import spotube.composeapp.generated.resources.*
 internal fun LibraryToolbarTitle(
     state: LibraryToolbarUiState,
     expandedDesktop: Boolean,
-    compactDesktop: Boolean = false
+    compactDesktop: Boolean = false,
 ) {
     if (!expandedDesktop && state.searchMode) {
         LibraryFilterField(
             state.searchState,
             state.currentTab.filterPlaceholder,
             Modifier.fillMaxWidth(),
-            autoFocus = true
+            autoFocus = true,
         )
     } else if (!expandedDesktop) {
         Text(
             stringResource(if (compactDesktop) Res.string.library_toolbar_compact_title else Res.string.library_screen_title),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -106,7 +106,7 @@ internal fun RowScope.LibraryToolbarActions(
     viewMode: LibraryViewMode = state.viewModeOverride ?: defaultLibraryViewMode(!expandedDesktop),
     compactDesktop: Boolean = false,
     /** Other actions share the bar. */
-    narrowField: Boolean = false
+    narrowField: Boolean = false,
 ) {
     val look = AppComponents.slot(DiscoverSlots.LibraryToolbar)[AppState.Default]
     val action = Modifier.size(if (compactDesktop) look.narrowActionSize else look.actionSize)
@@ -115,30 +115,43 @@ internal fun RowScope.LibraryToolbarActions(
         return
     }
     if (state.canFilter) {
-        if (expandedDesktop) LibraryFilterField(
-            state.searchState, state.currentTab.filterPlaceholder,
-            Modifier.width(if (narrowField) look.narrowFieldWidth else look.fieldWidth))
-        else QuietAction(Iconsax.IconsaxSearchBroken, Res.string.library_action_search, onOpenSearch, action)
+        if (expandedDesktop) {
+            LibraryFilterField(
+                state.searchState,
+                state.currentTab.filterPlaceholder,
+                Modifier.width(if (narrowField) look.narrowFieldWidth else look.fieldWidth),
+            )
+        } else {
+            QuietAction(Iconsax.IconsaxSearchBroken, Res.string.library_action_search, onOpenSearch, action)
+        }
     }
     if (state.canFilterSource) SourceFilterMenu(state, onFilterSource, action, expandedDesktop)
     if (state.sorts.isNotEmpty()) SortMenu(state, onSort, viewMode, onToggleView, action, expandedDesktop)
     // Without the room for one more button, the view is chosen in the sort menu.
-    if (state.canChangeView && (expandedDesktop || state.sorts.isEmpty())) QuietAction(
-        if (viewMode == LibraryViewMode.List) FeatherIcons.Grid else FeatherIcons.List,
-        if (viewMode == LibraryViewMode.List) Res.string.library_action_grid_view else Res.string.library_action_list_view,
-        onToggleView, action)
+    if (state.canChangeView && (expandedDesktop || state.sorts.isEmpty())) {
+        QuietAction(
+            if (viewMode == LibraryViewMode.List) FeatherIcons.Grid else FeatherIcons.List,
+            if (viewMode == LibraryViewMode.List) Res.string.library_action_grid_view else Res.string.library_action_list_view,
+            onToggleView,
+            action,
+        )
+    }
     if (state.canCreatePlaylist) {
         QuietAction(Iconsax.IconsaxAddSquare, Res.string.library_action_create_playlist, onCreatePlaylist, action)
         AdaptiveDropdownBottomSheet(
-            items = listOf(
-                AdaptiveMenuItem(FeatherIcons.Upload, stringResource(Res.string.playlist_transfer_import_action), onImportPlaylist),
-                AdaptiveMenuItem(FeatherIcons.Download, stringResource(Res.string.playlist_transfer_bulk_export_action), onExportPlaylists)),
+            items =
+                listOf(
+                    AdaptiveMenuItem(FeatherIcons.Upload, stringResource(Res.string.playlist_transfer_import_action), onImportPlaylist),
+                    AdaptiveMenuItem(FeatherIcons.Download, stringResource(Res.string.playlist_transfer_bulk_export_action), onExportPlaylists),
+                ),
             menuMinWidth = look.menuMinWidth,
             alignment = AnchorAlignment.End,
-            trigger = { open -> QuietAction(Iconsax.Iconsax3DotsMore, Res.string.library_more_actions, open, action) })
+            trigger = { open -> QuietAction(Iconsax.Iconsax3DotsMore, Res.string.library_more_actions, open, action) },
+        )
     }
-    if (state.canRefresh) QuietAction(
-        Iconsax.IconsaxRefreshRight, Res.string.library_action_refresh_local_tracks, onRefresh, action, loading = state.isRefreshing)
+    if (state.canRefresh) {
+        QuietAction(Iconsax.IconsaxRefreshRight, Res.string.library_action_refresh_local_tracks, onRefresh, action, loading = state.isRefreshing)
+    }
 }
 
 @Composable
@@ -146,25 +159,29 @@ private fun SourceFilterMenu(
     state: LibraryToolbarUiState,
     onSelect: (LibrarySourceFilter) -> Unit,
     action: Modifier,
-    expandedDesktop: Boolean
+    expandedDesktop: Boolean,
 ) = ToolbarMenu(
     icon = Iconsax.IconsaxFilterSearch,
     description = stringResource(Res.string.library_filter_source_content_description),
     label = stringResource(state.sourceFilter.labelResource),
     isActive = state.sourceFilter != LibrarySourceFilter.All,
     showLabel = expandedDesktop,
-    items = LibrarySourceFilter.entries.map { filter ->
-        AdaptiveMenuItem(
-            icon = when (filter) {
-                LibrarySourceFilter.All -> Iconsax.IconsaxMusic
-                LibrarySourceFilter.Online -> Iconsax.IconsaxGlobe
-                LibrarySourceFilter.Local -> Iconsax.IconsaxMusicLibrary
-            },
-            label = stringResource(filter.labelResource),
-            selected = state.sourceFilter == filter,
-            onClick = { onSelect(filter) })
-    },
-    action = action)
+    items =
+        LibrarySourceFilter.entries.map { filter ->
+            AdaptiveMenuItem(
+                icon =
+                    when (filter) {
+                        LibrarySourceFilter.All -> Iconsax.IconsaxMusic
+                        LibrarySourceFilter.Online -> Iconsax.IconsaxGlobe
+                        LibrarySourceFilter.Local -> Iconsax.IconsaxMusicLibrary
+                    },
+                label = stringResource(filter.labelResource),
+                selected = state.sourceFilter == filter,
+                onClick = { onSelect(filter) },
+            )
+        },
+    action = action,
+)
 
 @Composable
 private fun SortMenu(
@@ -173,20 +190,24 @@ private fun SortMenu(
     viewMode: LibraryViewMode,
     onToggleView: () -> Unit,
     action: Modifier,
-    expandedDesktop: Boolean
+    expandedDesktop: Boolean,
 ) {
-    val sorts = state.sorts.map { sort ->
+    val sorts =
+        state.sorts.map { sort ->
+            AdaptiveMenuItem(
+                label = stringResource(sort.label(state.currentTab)),
+                subtitle = if (sort == LibrarySort.Default) stringResource(Res.string.library_sort_default_description) else null,
+                selected = state.sort == sort,
+                onClick = { onSort(sort) },
+            )
+        }
+    val view =
         AdaptiveMenuItem(
-            label = stringResource(sort.label(state.currentTab)),
-            subtitle = if (sort == LibrarySort.Default) stringResource(Res.string.library_sort_default_description) else null,
-            selected = state.sort == sort,
-            onClick = { onSort(sort) })
-    }
-    val view = AdaptiveMenuItem(
-        icon = if (viewMode == LibraryViewMode.List) FeatherIcons.Grid else FeatherIcons.List,
-        label = stringResource(if (viewMode == LibraryViewMode.List) Res.string.library_view_grid else Res.string.library_view_list),
-        dividerBefore = true,
-        onClick = onToggleView)
+            icon = if (viewMode == LibraryViewMode.List) FeatherIcons.Grid else FeatherIcons.List,
+            label = stringResource(if (viewMode == LibraryViewMode.List) Res.string.library_view_grid else Res.string.library_view_list),
+            dividerBefore = true,
+            onClick = onToggleView,
+        )
     val withView = !expandedDesktop && state.canChangeView
     ToolbarMenu(
         icon = Iconsax.IconsaxSort,
@@ -195,7 +216,8 @@ private fun SortMenu(
         isActive = state.sort != LibrarySort.Default,
         showLabel = expandedDesktop,
         items = if (withView) sorts + view else sorts,
-        action = action)
+        action = action,
+    )
 }
 
 /** A menu that shows its choice where there is room, and is an icon where there isn't. */
@@ -208,7 +230,7 @@ private fun ToolbarMenu(
     isActive: Boolean,
     showLabel: Boolean,
     items: List<AdaptiveMenuItem>,
-    action: Modifier
+    action: Modifier,
 ) {
     val look = AppComponents.slot(DiscoverSlots.LibraryToolbar)[AppState.Default]
     AdaptiveDropdownBottomSheet(
@@ -216,22 +238,28 @@ private fun ToolbarMenu(
         menuMinWidth = look.menuMinWidth,
         alignment = AnchorAlignment.End,
         trigger = { open ->
-            if (showLabel) MillenniumButton(
-                onClick = open,
-                modifier = Modifier.padding(vertical = look.controlSpacing).semantics { contentDescription = "$description: $label" },
-                minSize = DpSize(0.dp, look.controlHeight),
-                padding = look.menuPadding,
-                style = MillenniumButtonStyle.Secondary
-            ) {
-                AppIcon(icon, null, modifier = Modifier.size(look.menuIconSize))
-                Text(label, maxLines = 1)
-            } else MillenniumIconButton(
-                icon = icon,
-                contentDescription = "$description: $label",
-                onClick = open,
-                modifier = action,
-                style = if (isActive) MillenniumIconButtonStyle.Secondary else MillenniumIconButtonStyle.Quiet)
-        })
+            if (showLabel) {
+                MillenniumButton(
+                    onClick = open,
+                    modifier = Modifier.padding(vertical = look.controlSpacing).semantics { contentDescription = "$description: $label" },
+                    minSize = DpSize(0.dp, look.controlHeight),
+                    padding = look.menuPadding,
+                    style = MillenniumButtonStyle.Secondary,
+                ) {
+                    AppIcon(icon, null, modifier = Modifier.size(look.menuIconSize))
+                    Text(label, maxLines = 1)
+                }
+            } else {
+                MillenniumIconButton(
+                    icon = icon,
+                    contentDescription = "$description: $label",
+                    onClick = open,
+                    modifier = action,
+                    style = if (isActive) MillenniumIconButtonStyle.Secondary else MillenniumIconButtonStyle.Quiet,
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -240,21 +268,22 @@ private fun QuietAction(
     description: StringResource,
     onClick: () -> Unit,
     modifier: Modifier,
-    loading: Boolean = false
+    loading: Boolean = false,
 ) = MillenniumIconButton(
     icon = icon,
     contentDescription = stringResource(description),
     onClick = onClick,
     loading = loading,
     modifier = modifier,
-    style = MillenniumIconButtonStyle.Quiet)
+    style = MillenniumIconButtonStyle.Quiet,
+)
 
 @Composable
 private fun LibraryFilterField(
     state: TextFieldState,
     placeholder: StringResource,
     modifier: Modifier,
-    autoFocus: Boolean = false
+    autoFocus: Boolean = false,
 ) {
     val look = AppComponents.slot(DiscoverSlots.LibraryToolbar)[AppState.Default]
     val focusRequester = remember { FocusRequester() }
@@ -266,6 +295,6 @@ private fun LibraryFilterField(
         placeholder = stringResource(placeholder),
         minimumHeight = look.controlHeight,
         contentPadding = look.fieldPadding,
-        modifier = modifier.padding(vertical = look.controlSpacing).focusRequester(focusRequester)
+        modifier = modifier.padding(vertical = look.controlSpacing).focusRequester(focusRequester),
     )
 }

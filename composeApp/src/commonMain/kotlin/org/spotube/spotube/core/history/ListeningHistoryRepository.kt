@@ -37,16 +37,21 @@ import org.spotube.spotube.core.db.DatabaseKeys
  */
 class ListeningHistoryRepository(
     private val store: DataStore<Preferences>,
-    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Null until the store has been read, so Home can tell "no history" from "not known yet". */
-    val history: StateFlow<ListeningHistory?> = store.data
-        .map { it.readHistory() }
-        .catch { emit(ListeningHistory()) }
-        .stateIn(scope, SharingStarted.Eagerly, null)
+    val history: StateFlow<ListeningHistory?> =
+        store.data
+            .map { it.readHistory() }
+            .catch { emit(ListeningHistory()) }
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
-    suspend fun record(track: PlayedTrack, collection: PlayedCollection?) {
+    suspend fun record(
+        track: PlayedTrack,
+        collection: PlayedCollection?,
+    ) {
         store.edit { prefs ->
             prefs[DatabaseKeys.LISTENING_HISTORY_KEY] =
                 json.encodeToString(prefs.readHistory().withPlay(track, collection))

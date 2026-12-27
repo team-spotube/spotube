@@ -75,15 +75,22 @@ internal fun BrowseSectionContent(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onItemsVisible: (Int?, Int) -> Unit,
-    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, modifier -> BrowseItemCard(item, modifier) }
+    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, modifier -> BrowseItemCard(item, modifier) },
 ) {
     when {
-        state.error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            ErrorDisplay(state.error, onRetry)
+        state.error != null -> {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                ErrorDisplay(state.error, onRetry)
+            }
         }
-        !state.isLoading && state.items.isEmpty() ->
+
+        !state.isLoading && state.items.isEmpty() -> {
             MediaEmptyState(Iconsax.IconsaxMusic, stringResource(Res.string.browse_section_empty))
-        else -> BrowseGrid(state, onLoadMore, onItemsVisible, card)
+        }
+
+        else -> {
+            BrowseGrid(state, onLoadMore, onItemsVisible, card)
+        }
     }
 }
 
@@ -93,7 +100,7 @@ internal fun BrowseGrid(
     page: Paged<MetadataBrowseItem>,
     onLoadMore: () -> Unit,
     onItemsVisible: (Int?, Int) -> Unit,
-    card: @Composable (MetadataBrowseItem, Modifier) -> Unit
+    card: @Composable (MetadataBrowseItem, Modifier) -> Unit,
 ) {
     val look = AppComponents.slot(DiscoverSlots.BrowseGrid)[AppState.Default]
     val gridState = rememberLazyGridState()
@@ -107,11 +114,15 @@ internal fun BrowseGrid(
         columns = GridCells.Adaptive(look.minCellSize),
         state = gridState,
         modifier = Modifier.fillMaxSize().verticalScrollbar(gridState),
-        contentPadding = PaddingValues(
-            start = look.padding, end = look.padding, top = look.padding,
-            bottom = look.padding + LocalAppShellBottomInset.current),
+        contentPadding =
+            PaddingValues(
+                start = look.padding,
+                end = look.padding,
+                top = look.padding,
+                bottom = look.padding + LocalAppShellBottomInset.current,
+            ),
         horizontalArrangement = Arrangement.spacedBy(look.spacing),
-        verticalArrangement = Arrangement.spacedBy(look.spacing)
+        verticalArrangement = Arrangement.spacedBy(look.spacing),
     ) {
         if (page.isLoading && page.items.isEmpty()) {
             items(SKELETONS) { CardSkeleton() }
@@ -131,7 +142,8 @@ internal fun CardSkeleton(modifier: Modifier = Modifier.fillMaxWidth()) {
         PlayableCard(
             title = stringResource(Res.string.media_preview_title),
             subtitle = stringResource(Res.string.media_preview_subtitle),
-            modifier = modifier)
+            modifier = modifier,
+        )
     }
 }
 

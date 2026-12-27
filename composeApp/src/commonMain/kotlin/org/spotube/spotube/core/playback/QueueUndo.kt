@@ -33,22 +33,28 @@ data class QueueSnapshot(
     val currentIndex: Int,
     val position: Duration,
     val wasPlaying: Boolean,
-    val collection: QueueCollectionEntry?)
+    val collection: QueueCollectionEntry?,
+)
 
 /** Takes and restores [QueueSnapshot]s. */
 class QueueUndo(
     private val queue: AudioPlayerQueue,
-    private val player: AudioPlayerInterface) {
+    private val player: AudioPlayerInterface,
+) {
     /** Null when the queue is empty, so there is nothing to put back. */
     suspend fun snapshot(): QueueSnapshot? {
         val entries = queue.getQueue().ifEmpty { return null }
         val currentUrl = player.currentMediaItemFlow.value?.url
         return QueueSnapshot(
             entries = entries,
-            currentIndex = player.playlistFlow.value.indexOfFirst { it.url == currentUrl }.coerceAtLeast(0),
+            currentIndex =
+                player.playlistFlow.value
+                    .indexOfFirst { it.url == currentUrl }
+                    .coerceAtLeast(0),
             position = player.positionFlow.value,
             wasPlaying = player.playerStateFlow.value.let { it == PlayerState.PLAYING || it == PlayerState.BUFFERING },
-            collection = queue.currentCollectionEntryFlow.value)
+            collection = queue.currentCollectionEntryFlow.value,
+        )
     }
 
     suspend fun restore(snapshot: QueueSnapshot) {
@@ -56,7 +62,8 @@ class QueueUndo(
             entries = snapshot.entries,
             autoPlay = snapshot.wasPlaying,
             startPosition = snapshot.currentIndex,
-            collectionEntry = snapshot.collection)
+            collectionEntry = snapshot.collection,
+        )
         if (snapshot.position > Duration.ZERO) player.seekTo(snapshot.position)
     }
 }

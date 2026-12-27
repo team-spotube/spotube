@@ -45,7 +45,9 @@ enum class CollectionPlaybackState {
     Playing,
 
     /** Its tracks are in the player but paused: the button resumes. */
-    Paused;
+    Paused,
+
+    ;
 
     /** The collection is what the player is on, playing or not. */
     val isCurrent: Boolean get() = this == Playing || this == Paused
@@ -55,12 +57,14 @@ internal fun collectionPlaybackState(
     collection: QueueCollectionEntry,
     current: QueueCollectionEntry?,
     player: PlayerState,
-    isLoading: Boolean): CollectionPlaybackState = when {
-    isLoading -> CollectionPlaybackState.Loading
-    current != collection -> CollectionPlaybackState.Idle
-    player == PlayerState.PLAYING || player == PlayerState.BUFFERING -> CollectionPlaybackState.Playing
-    else -> CollectionPlaybackState.Paused
-}
+    isLoading: Boolean,
+): CollectionPlaybackState =
+    when {
+        isLoading -> CollectionPlaybackState.Loading
+        current != collection -> CollectionPlaybackState.Idle
+        player == PlayerState.PLAYING || player == PlayerState.BUFFERING -> CollectionPlaybackState.Playing
+        else -> CollectionPlaybackState.Paused
+    }
 
 /**
  * The one place that decides what a collection's play button does (Koin single): play it, or pause and
@@ -71,44 +75,66 @@ class CollectionPlayback(
     private val queue: AudioPlayerQueue,
     private val player: AudioPlayerInterface,
     private val remote: RemotePlaybackController,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
+    fun state(collection: QueueCollectionEntry): Flow<CollectionPlaybackState> =
+        combine(
+            queue.currentCollectionEntryFlow,
+            player.playerStateFlow,
+            remote.busyCollections,
+        ) { current, playerState, busy ->
+            collectionPlaybackState(collection, current, playerState, isLoading = collection.playKey() in busy)
+        }.distinctUntilChanged()
 
-    fun state(collection: QueueCollectionEntry): Flow<CollectionPlaybackState> = combine(
-        queue.currentCollectionEntryFlow,
-        player.playerStateFlow,
-        remote.busyCollections) { current, playerState, busy ->
-        collectionPlaybackState(collection, current, playerState, isLoading = collection.playKey() in busy)
-    }.distinctUntilChanged()
-
-    fun currentState(collection: QueueCollectionEntry): CollectionPlaybackState = collectionPlaybackState(
-        collection,
-        queue.currentCollectionEntryFlow.value,
-        player.playerStateFlow.value,
-        isLoading = collection.playKey() in remote.busyCollections.value)
+    fun currentState(collection: QueueCollectionEntry): CollectionPlaybackState =
+        collectionPlaybackState(
+            collection,
+            queue.currentCollectionEntryFlow.value,
+            player.playerStateFlow.value,
+            isLoading = collection.playKey() in remote.busyCollections.value,
+        )
 
     /** Plays, pauses or resumes an online [collection]. [title] labels the "play on" picker. */
-    fun toggle(collection: QueueCollectionEntry, title: String) = toggle(collection) {
+    fun toggle(
+        collection: QueueCollectionEntry,
+        title: String,
+    ) = toggle(collection) {
         remote.requestCollectionPlay(collection.remoteType(), collection.id, title)
     }
 
     /** Same for a collection the caller loads itself (on-device playlists and albums). */
-    fun toggle(collection: QueueCollectionEntry, play: suspend () -> Unit) {
+    fun toggle(
+        collection: QueueCollectionEntry,
+        play: suspend () -> Unit,
+    ) {
         when (currentState(collection)) {
-            CollectionPlaybackState.Loading -> Unit
-            CollectionPlaybackState.Playing -> scope.launch { player.pause() }
-            CollectionPlaybackState.Paused -> scope.launch {
-                // A queue that played to its end has nothing to resume: start it over.
-                if (player.playerStateFlow.value == PlayerState.COMPLETED) queue.jumpTo(0) else player.play()
+            CollectionPlaybackState.Loading -> {
+                Unit
             }
-            CollectionPlaybackState.Idle -> scope.launch { play() }
+
+            CollectionPlaybackState.Playing -> {
+                scope.launch { player.pause() }
+            }
+
+            CollectionPlaybackState.Paused -> {
+                scope.launch {
+                    // A queue that played to its end has nothing to resume: start it over.
+                    if (player.playerStateFlow.value == PlayerState.COMPLETED) queue.jumpTo(0) else player.play()
+                }
+            }
+
+            CollectionPlaybackState.Idle -> {
+                scope.launch { play() }
+            }
         }
     }
 
     private fun QueueCollectionEntry.playKey() = CollectionPlaybackKey(remoteType(), id, PlaybackDestinationAction.Play)
 
-    private fun QueueCollectionEntry.remoteType(): RemoteCollectionType = when (this) {
-        is QueueCollectionEntry.Playlist -> RemoteCollectionType.Playlist
-        is QueueCollectionEntry.Album -> RemoteCollectionType.Album
-        QueueCollectionEntry.SavedTracks -> RemoteCollectionType.SavedTracks
-    }
+    private fun QueueCollectionEntry.remoteType(): RemoteCollectionType =
+        when (this) {
+            is QueueCollectionEntry.Playlist -> RemoteCollectionType.Playlist
+            is QueueCollectionEntry.Album -> RemoteCollectionType.Album
+            QueueCollectionEntry.SavedTracks -> RemoteCollectionType.SavedTracks
+        }
 }

@@ -49,8 +49,8 @@ data class RecentCollection(
     val title: String = played.title,
     /** A link, or the cover bytes of an on-device collection. */
     val artwork: Any? = played.artworkUrl,
-    val playback: CollectionPlaybackState = CollectionPlaybackState.Idle) {
-
+    val playback: CollectionPlaybackState = CollectionPlaybackState.Idle,
+) {
     /** The liked songs have no title of their own: the screen names them. */
     val isSavedTracks: Boolean get() = played.collection == QueueCollectionEntry.SavedTracks
 
@@ -61,7 +61,9 @@ data class RecentCollection(
 interface RecentPlays {
     /** Null until the history has been read. */
     fun recent(limit: Int): Flow<List<RecentCollection>?>
+
     fun open(item: RecentCollection)
+
     fun toggle(item: RecentCollection)
 }
 
@@ -77,21 +79,24 @@ class RecentCollections(
     private val queue: AudioPlayerQueue,
     private val playback: CollectionPlayback,
     private val navigation: NavigationCommands,
-    private val source: Flow<MetadataSource>) : RecentPlays {
-
-    override fun recent(limit: Int): Flow<List<RecentCollection>?> = combine(
-        history.history.map { it?.collections }.distinctUntilChanged(),
-        source.map { it.pluginId }.distinctUntilChanged(),
-        localPlaylists.playlistsFlow.distinctUntilChanged(),
-        localCollections.albums,
-        localCollections.tracks) { played, pluginId, playlists, albums, tracks ->
-        played?.let { showableCollections(it, pluginId, playlists, albums, tracks).take(limit) }
-    }.distinctUntilChanged().flatMapLatest { items ->
-        if (items.isNullOrEmpty()) return@flatMapLatest flowOf(items)
-        combine(items.map { playback.state(it.played.collection) }) { states ->
-            items.mapIndexed { i, item -> item.copy(playback = states[i]) }
-        }
-    }.flowOn(Dispatchers.Default)
+    private val source: Flow<MetadataSource>,
+) : RecentPlays {
+    override fun recent(limit: Int): Flow<List<RecentCollection>?> =
+        combine(
+            history.history.map { it?.collections }.distinctUntilChanged(),
+            source.map { it.pluginId }.distinctUntilChanged(),
+            localPlaylists.playlistsFlow.distinctUntilChanged(),
+            localCollections.albums,
+            localCollections.tracks,
+        ) { played, pluginId, playlists, albums, tracks ->
+            played?.let { showableCollections(it, pluginId, playlists, albums, tracks).take(limit) }
+        }.distinctUntilChanged()
+            .flatMapLatest { items ->
+                if (items.isNullOrEmpty()) return@flatMapLatest flowOf(items)
+                combine(items.map { playback.state(it.played.collection) }) { states ->
+                    items.mapIndexed { i, item -> item.copy(playback = states[i]) }
+                }
+            }.flowOn(Dispatchers.Default)
 
     override fun open(item: RecentCollection) {
         navigation.navigateTo(item.played.route())
@@ -109,22 +114,41 @@ class RecentCollections(
         }
     }
 
-    private suspend fun localTracks(collection: QueueCollectionEntry): List<LocalMediaTrack> = when (collection) {
-        is QueueCollectionEntry.Album -> localCollections.findAlbum(collection.id)?.tracks.orEmpty()
-        is QueueCollectionEntry.Playlist -> {
-            val index = localCollections.tracks.value.indexByReferencePath()
-            localPlaylists.playlistsFlow.first().firstOrNull { it.id == collection.id }?.trackPaths.orEmpty().mapNotNull { index[it] }
-        }
-        QueueCollectionEntry.SavedTracks -> emptyList()
-    }
+    private suspend fun localTracks(collection: QueueCollectionEntry): List<LocalMediaTrack> =
+        when (collection) {
+            is QueueCollectionEntry.Album -> {
+                localCollections.findAlbum(collection.id)?.tracks.orEmpty()
+            }
 
-    private fun PlayedCollection.route(): Routes = when (collection) {
-        is QueueCollectionEntry.Playlist ->
-            if (isLocal) Routes.LocalPlaylist(collection.id) else Routes.Playlist(collection.id)
-        is QueueCollectionEntry.Album ->
-            if (isLocal) Routes.LocalAlbum(collection.id) else Routes.Album(collection.id)
-        QueueCollectionEntry.SavedTracks -> Routes.SavedTracks
-    }
+            is QueueCollectionEntry.Playlist -> {
+                val index = localCollections.tracks.value.indexByReferencePath()
+                localPlaylists.playlistsFlow
+                    .first()
+                    .firstOrNull { it.id == collection.id }
+                    ?.trackPaths
+                    .orEmpty()
+                    .mapNotNull { index[it] }
+            }
+
+            QueueCollectionEntry.SavedTracks -> {
+                emptyList()
+            }
+        }
+
+    private fun PlayedCollection.route(): Routes =
+        when (collection) {
+            is QueueCollectionEntry.Playlist -> {
+                if (isLocal) Routes.LocalPlaylist(collection.id) else Routes.Playlist(collection.id)
+            }
+
+            is QueueCollectionEntry.Album -> {
+                if (isLocal) Routes.LocalAlbum(collection.id) else Routes.Album(collection.id)
+            }
+
+            QueueCollectionEntry.SavedTracks -> {
+                Routes.SavedTracks
+            }
+        }
 }
 
 internal fun showableCollections(
@@ -132,33 +156,46 @@ internal fun showableCollections(
     pluginId: String?,
     playlists: List<LocalPlaylist>,
     albums: List<LocalMediaAlbum>,
-    tracks: List<LocalMediaTrack>): List<RecentCollection> = played.mapNotNull { item ->
-    when {
-        !item.isLocal -> RecentCollection(item).takeIf { pluginId != null && item.pluginId == pluginId }
-        item.collection is QueueCollectionEntry.Playlist ->
-            playlists.firstOrNull { it.id == item.collection.id }?.let { playlist ->
-                RecentCollection(item, title = playlist.name, artwork = playlist.cover(tracks))
+    tracks: List<LocalMediaTrack>,
+): List<RecentCollection> =
+    played.mapNotNull { item ->
+        when {
+            !item.isLocal -> {
+                RecentCollection(item).takeIf { pluginId != null && item.pluginId == pluginId }
             }
-        else -> {
-            val album = albums.firstOrNull { it.key == item.collection.id }
-            // An empty index is one that hasn't been read yet, not one that lost the album.
-            if (album == null && albums.isNotEmpty()) null
-            else RecentCollection(item, title = album?.name ?: item.title, artwork = album?.coverBytes)
+
+            item.collection is QueueCollectionEntry.Playlist -> {
+                playlists.firstOrNull { it.id == item.collection.id }?.let { playlist ->
+                    RecentCollection(item, title = playlist.name, artwork = playlist.cover(tracks))
+                }
+            }
+
+            else -> {
+                val album = albums.firstOrNull { it.key == item.collection.id }
+                // An empty index is one that hasn't been read yet, not one that lost the album.
+                if (album == null && albums.isNotEmpty()) {
+                    null
+                } else {
+                    RecentCollection(item, title = album?.name ?: item.title, artwork = album?.coverBytes)
+                }
+            }
         }
     }
-}
 
 private fun LocalPlaylist.cover(tracks: List<LocalMediaTrack>): ByteArray? {
     decodeLocalCoverBase64(coverBase64)?.let { return it }
     val paths = trackPaths.toSet()
-    return tracks.firstOrNull { track -> track.coverBytes?.isNotEmpty() == true && track.referencePaths.any { it in paths } }
+    return tracks
+        .firstOrNull { track -> track.coverBytes?.isNotEmpty() == true && track.referencePaths.any { it in paths } }
         ?.coverBytes
 }
 
-private fun LocalMediaTrack.toQueueEntry() = QueueEntry.LocalTrack(
-    name = name,
-    artists = artists,
-    duration = durationMs,
-    album = album,
-    coverBytes = coverBytes,
-    url = path)
+private fun LocalMediaTrack.toQueueEntry() =
+    QueueEntry.LocalTrack(
+        name = name,
+        artists = artists,
+        duration = durationMs,
+        album = album,
+        coverBytes = coverBytes,
+        url = path,
+    )

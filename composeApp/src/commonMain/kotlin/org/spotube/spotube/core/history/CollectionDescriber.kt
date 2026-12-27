@@ -33,7 +33,10 @@ import org.spotube.spotube.modules.playlist.PlaylistRepository
 
 /** Finds the title, subtitle and artwork behind the bare id a queue remembers. Null when it can't be told. */
 fun interface CollectionDescriber {
-    suspend fun describe(collection: QueueCollectionEntry, playing: QueueEntry): PlayedCollection?
+    suspend fun describe(
+        collection: QueueCollectionEntry,
+        playing: QueueEntry,
+    ): PlayedCollection?
 }
 
 /**
@@ -44,15 +47,26 @@ class LibraryCollectionDescriber(
     private val playlists: PlaylistRepository,
     private val albums: AlbumRepository,
     private val localPlaylists: LocalPlaylistRepository,
-    private val localCollections: LocalMediaCollectionsRepository) : CollectionDescriber {
-
-    override suspend fun describe(collection: QueueCollectionEntry, playing: QueueEntry): PlayedCollection? =
+    private val localCollections: LocalMediaCollectionsRepository,
+) : CollectionDescriber {
+    override suspend fun describe(
+        collection: QueueCollectionEntry,
+        playing: QueueEntry,
+    ): PlayedCollection? =
         when (collection) {
-            QueueCollectionEntry.SavedTracks -> PlayedCollection(collection, title = "")
-            is QueueCollectionEntry.Playlist -> describePlaylist(collection)
-            is QueueCollectionEntry.Album -> when (playing) {
-                is QueueEntry.LocalTrack -> describeLocalAlbum(collection, playing)
-                is QueueEntry.StreamingTrack -> describeAlbum(collection, playing)
+            QueueCollectionEntry.SavedTracks -> {
+                PlayedCollection(collection, title = "")
+            }
+
+            is QueueCollectionEntry.Playlist -> {
+                describePlaylist(collection)
+            }
+
+            is QueueCollectionEntry.Album -> {
+                when (playing) {
+                    is QueueEntry.LocalTrack -> describeLocalAlbum(collection, playing)
+                    is QueueEntry.StreamingTrack -> describeAlbum(collection, playing)
+                }
             }
         }
 
@@ -66,40 +80,47 @@ class LibraryCollectionDescriber(
             collection = collection,
             title = playlist.title,
             subtitle = playlist.owner?.let { it.displayName ?: it.username },
-            artworkUrl = playlist.thumbnails.tileUrl())
+            artworkUrl = playlist.thumbnails.tileUrl(),
+        )
     }
 
     private fun describeLocalAlbum(
         collection: QueueCollectionEntry.Album,
-        playing: QueueEntry.LocalTrack): PlayedCollection {
+        playing: QueueEntry.LocalTrack,
+    ): PlayedCollection {
         val album = localCollections.findAlbum(collection.id)
         return PlayedCollection(
             collection = collection,
             title = album?.name ?: playing.album ?: collection.id,
             subtitle = playing.artists.firstOrNull(),
-            isLocal = true)
+            isLocal = true,
+        )
     }
 
     private suspend fun describeAlbum(
         collection: QueueCollectionEntry.Album,
-        playing: QueueEntry.StreamingTrack): PlayedCollection? {
-        val album = playing.track.album?.takeIf { it.id == collection.id && it.title.isNotBlank() }
-            ?: fetch { albums.getAlbumInfo(collection.id)?.first }
-            ?: return null
+        playing: QueueEntry.StreamingTrack,
+    ): PlayedCollection? {
+        val album =
+            playing.track.album?.takeIf { it.id == collection.id && it.title.isNotBlank() }
+                ?: fetch { albums.getAlbumInfo(collection.id)?.first }
+                ?: return null
         return PlayedCollection(
             collection = collection,
             title = album.title,
             subtitle = album.artists.joinToString { it.name }.ifBlank { null },
-            artworkUrl = album.thumbnails.tileUrl() ?: playing.artworkUrl)
+            artworkUrl = album.thumbnails.tileUrl() ?: playing.artworkUrl,
+        )
     }
 
-    private suspend fun <T> fetch(block: suspend () -> T?): T? = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
+    private suspend fun <T> fetch(block: suspend () -> T?): T? =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 }
 
 /** One link has to do for good, so it is picked for the largest place history artwork is drawn at. */

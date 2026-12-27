@@ -48,15 +48,24 @@ enum class BulkTrackAction { Download, AddToQueue, PlayNext, AddToPlaylist, AddT
 data class TrackListContext(
     val options: TrackOptionsContext = TrackOptionsContext(),
     val isPlaying: Boolean = false,
-    val jamRole: JamRole? = null)
+    val jamRole: JamRole? = null,
+)
 
 /** What can be done with the songs Search finds. */
 interface SearchTrackActions {
     val context: Flow<TrackListContext>
 
     fun play(track: MetadataTrack)
-    fun handle(track: MetadataTrack, action: TrackOptionsAction)
-    fun handleAll(tracks: List<MetadataTrack>, action: BulkTrackAction)
+
+    fun handle(
+        track: MetadataTrack,
+        action: TrackOptionsAction,
+    )
+
+    fun handleAll(
+        tracks: List<MetadataTrack>,
+        action: BulkTrackAction,
+    )
 
     /** Looks up which of [ids] the user has liked, for [context]. */
     fun findSaved(ids: List<String>)
@@ -68,32 +77,54 @@ class DefaultSearchTrackActions(
     private val downloads: DownloadManager,
     private val savedTracks: SavedTracksRepository,
     player: AudioPlayerInterface,
-    jam: JamRoomService) : SearchTrackActions {
+    jam: JamRoomService,
+) : SearchTrackActions {
     private val logger = Logger.withTag("SearchTrackActions")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    override val context: Flow<TrackListContext> = combine(
-        actions.optionsContext,
-        player.playerStateFlow.map { it == PlayerState.PLAYING }.distinctUntilChanged(),
-        jam.role,
-        ::TrackListContext)
+    override val context: Flow<TrackListContext> =
+        combine(
+            actions.optionsContext,
+            player.playerStateFlow.map { it == PlayerState.PLAYING }.distinctUntilChanged(),
+            jam.role,
+            ::TrackListContext,
+        )
 
     override fun play(track: MetadataTrack) = actions.play(track)
 
-    override fun handle(track: MetadataTrack, action: TrackOptionsAction) = actions.handle(track, action)
+    override fun handle(
+        track: MetadataTrack,
+        action: TrackOptionsAction,
+    ) = actions.handle(track, action)
 
-    override fun handleAll(tracks: List<MetadataTrack>, action: BulkTrackAction) {
+    override fun handleAll(
+        tracks: List<MetadataTrack>,
+        action: BulkTrackAction,
+    ) {
         when (action) {
-            BulkTrackAction.Download -> tracks.forEach(downloads::enqueue)
-            BulkTrackAction.AddToPlaylist -> actions.requestAddToPlaylist(tracks)
-            BulkTrackAction.AddToJam -> remote.addTracksToJam(tracks)
-            BulkTrackAction.AddToQueue ->
+            BulkTrackAction.Download -> {
+                tracks.forEach(downloads::enqueue)
+            }
+
+            BulkTrackAction.AddToPlaylist -> {
+                actions.requestAddToPlaylist(tracks)
+            }
+
+            BulkTrackAction.AddToJam -> {
+                remote.addTracksToJam(tracks)
+            }
+
+            BulkTrackAction.AddToQueue -> {
                 scope.launch { remote.requestTracksAddToQueue(tracks, getString(Res.string.search_results_title)) }
-            BulkTrackAction.PlayNext ->
+            }
+
+            BulkTrackAction.PlayNext -> {
                 scope.launch { remote.requestTracksPlayNext(tracks, getString(Res.string.search_results_title)) }
+            }
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     override fun findSaved(ids: List<String>) {
         if (ids.isEmpty()) return
         scope.launch {

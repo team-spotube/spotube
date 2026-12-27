@@ -34,6 +34,7 @@ private const val SAMPLE_SIZE = 32
 private const val HUE_BUCKETS = 24
 private const val MIN_SATURATION = 0.18f
 private const val MIN_VALUE = 0.12f
+
 /** Share of the picture that must be colourful before it counts as having a colour at all. */
 private const val MIN_COLOURFUL_SHARE = 0.04f
 
@@ -54,16 +55,21 @@ internal expect fun ImageRequest.Builder.readablePixels(): ImageRequest.Builder
 fun rememberArtworkColor(model: Any?): State<Color?> {
     val context = LocalPlatformContext.current
     return produceState<Color?>(null, model) {
-        value = if (model == null) null else {
-            val request = ImageRequest.Builder(context)
-                .data(model)
-                .size(SAMPLE_SIZE)
-                .scale(Scale.FILL)
-                .readablePixels()
-                .build()
-            val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image
-            image?.let { withContext(Dispatchers.Default) { runCatching { dominantColor(it.argbPixels()) }.getOrNull() } }
-        }
+        value =
+            if (model == null) {
+                null
+            } else {
+                val request =
+                    ImageRequest
+                        .Builder(context)
+                        .data(model)
+                        .size(SAMPLE_SIZE)
+                        .scale(Scale.FILL)
+                        .readablePixels()
+                        .build()
+                val image = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image
+                image?.let { withContext(Dispatchers.Default) { runCatching { dominantColor(it.argbPixels()) }.getOrNull() } }
+            }
     }
 }
 
@@ -87,11 +93,12 @@ internal fun dominantColor(pixels: IntArray): Color? {
         val saturation = if (max == 0f) 0f else delta / max
         if (saturation < MIN_SATURATION || max < MIN_VALUE) continue
         colourful++
-        val sector = when (max) {
-            r -> ((g - b) / delta + 6f) % 6f
-            g -> (b - r) / delta + 2f
-            else -> (r - g) / delta + 4f
-        }
+        val sector =
+            when (max) {
+                r -> ((g - b) / delta + 6f) % 6f
+                g -> (b - r) / delta + 2f
+                else -> (r - g) / delta + 4f
+            }
         val bucket = (sector / 6f * HUE_BUCKETS).toInt().coerceIn(0, HUE_BUCKETS - 1)
         val w = saturation * max
         weight[bucket] += w

@@ -41,26 +41,30 @@ import org.spotube.spotube.modules.library.mapItems
 
 /** An album saved with the plugin, or one put together from on-device tracks. */
 sealed interface LibraryAlbumEntry : LibraryEntry {
-    data class Online(val album: MetadataAlbum.Detailed) : LibraryAlbumEntry {
+    data class Online(
+        val album: MetadataAlbum.Detailed,
+    ) : LibraryAlbumEntry {
         override val id: String get() = album.id
         override val title: String get() = album.title
         override val artistName: String? get() = album.artists.firstOrNull()?.name
         override val isLocal: Boolean get() = false
         override val kind get() = CollectionKind.Album
 
-        override fun matches(query: String) =
-            title.contains(query, ignoreCase = true) || album.artists.any { it.name.contains(query, ignoreCase = true) }
+        override fun matches(query: String) = title.contains(query, ignoreCase = true) || album.artists.any { it.name.contains(query, ignoreCase = true) }
     }
 
-    data class Local(val album: LocalMediaAlbum) : LibraryAlbumEntry {
+    data class Local(
+        val album: LocalMediaAlbum,
+    ) : LibraryAlbumEntry {
         override val id: String get() = album.key
         override val title: String get() = album.name
         override val artistName: String? get() = album.tracks.firstNotNullOfOrNull { it.artists.firstOrNull() }
         override val isLocal: Boolean get() = true
         override val kind get() = CollectionKind.LocalAlbum
 
-        override fun matches(query: String) = title.contains(query, ignoreCase = true) ||
-            album.tracks.any { track -> track.artists.any { it.contains(query, ignoreCase = true) } }
+        override fun matches(query: String) =
+            title.contains(query, ignoreCase = true) ||
+                album.tracks.any { track -> track.artists.any { it.contains(query, ignoreCase = true) } }
     }
 }
 
@@ -71,18 +75,26 @@ class LibraryAlbumsViewModel(
     collections: LocalMediaCollectionsRepository,
     history: ListeningHistoryRepository,
     pins: PinnedCollectionsRepository,
-    private val navigation: NavigationCommands
+    private val navigation: NavigationCommands,
 ) : ViewModel() {
-    private val content = LibraryTabContent<LibraryAlbumEntry>(
-        LibraryTab.Albums, viewModelScope, libraryState, source, repository.albumChanges,
-        local = collections.albums.map { albums -> albums.map(LibraryAlbumEntry::Local) },
-        history = history.history,
-        pins = pins.pins
-    ) { page -> repository.savedAlbums(page)?.mapItems(LibraryAlbumEntry::Online) }
+    private val content =
+        LibraryTabContent<LibraryAlbumEntry>(
+            LibraryTab.Albums,
+            viewModelScope,
+            libraryState,
+            source,
+            repository.albumChanges,
+            local = collections.albums.map { albums -> albums.map(LibraryAlbumEntry::Local) },
+            history = history.history,
+            pins = pins.pins,
+        ) { page -> repository.savedAlbums(page)?.mapItems(LibraryAlbumEntry::Online) }
 
     val uiState: StateFlow<LibraryTabState<LibraryAlbumEntry>> = content.state
 
-    fun onItemsVisible(lastVisibleIndex: Int?, totalItems: Int) = content.onItemsVisible(lastVisibleIndex, totalItems)
+    fun onItemsVisible(
+        lastVisibleIndex: Int?,
+        totalItems: Int,
+    ) = content.onItemsVisible(lastVisibleIndex, totalItems)
 
     fun loadMore() = content.loadMore()
 

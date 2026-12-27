@@ -82,10 +82,10 @@ class SearchViewModelTest {
 
     private fun TestScope.viewModel(): SearchScreenViewModel {
         val dir = Files.createTempDirectory("recent-searches").toString()
-        recent = RecentSearches(
-            PreferenceDataStoreFactory.createWithPath(scope = backgroundScope) { "$dir/s.preferences_pb".toPath() })
-        val viewModel = SearchScreenViewModel(
-            search, browse, source, recent, FakeRecents(flowOf(played)), NoActions, tracks, NavigationCommands())
+        recent =
+            RecentSearches(PreferenceDataStoreFactory.createWithPath(scope = backgroundScope) { "$dir/s.preferences_pb".toPath() })
+        val viewModel =
+            SearchScreenViewModel(search, browse, source, recent, FakeRecents(flowOf(played)), NoActions, tracks, NavigationCommands())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         runCurrent()
         return viewModel
@@ -95,155 +95,171 @@ class SearchViewModelTest {
 
     private val SearchScreenViewModel.content get() = uiState.value.content
 
-    private fun TestScope.type(viewModel: SearchScreenViewModel, query: String) {
+    private fun TestScope.type(
+        viewModel: SearchScreenViewModel,
+        query: String,
+    ) {
         viewModel.onQueryChange(query)
         advanceTimeBy(SearchScreenViewModel.QUERY_DEBOUNCE_MS + 1)
         runCurrent()
     }
 
     @Test
-    fun landingOffersCategoriesWithoutTheGeneralOne() = test {
-        val landing = assertIs<SearchContent.Landing>(viewModel().content)
-        assertEquals(listOf("pop", "rock"), landing.categories.map { it.id })
-        assertEquals(emptyList(), landing.recentlyPlayed)
-    }
+    fun landingOffersCategoriesWithoutTheGeneralOne() =
+        test {
+            val landing = assertIs<SearchContent.Landing>(viewModel().content)
+            assertEquals(listOf("pop", "rock"), landing.categories.map { it.id })
+            assertEquals(emptyList(), landing.recentlyPlayed)
+        }
 
     @Test
-    fun landingFallsBackToWhatWasPlayed() = test {
-        browse.genreIds = listOf("all")
-        assertEquals(played, assertIs<SearchContent.Landing>(viewModel().content).recentlyPlayed)
-    }
+    fun landingFallsBackToWhatWasPlayed() =
+        test {
+            browse.genreIds = listOf("all")
+            assertEquals(played, assertIs<SearchContent.Landing>(viewModel().content).recentlyPlayed)
+        }
 
     @Test
-    fun typingSearchesOnceAndIsNotRemembered() = test {
-        val viewModel = viewModel()
-        for (query in listOf("d", "du", "dua")) viewModel.onQueryChange(query)
-        assertTrue(viewModel.uiState.value.isSearching)
-        type(viewModel, "dua l")
-        assertEquals(listOf("dua l"), search.queries)
-        assertEquals(emptyList(), recent.searches.first())
-    }
+    fun typingSearchesOnceAndIsNotRemembered() =
+        test {
+            val viewModel = viewModel()
+            for (query in listOf("d", "du", "dua")) viewModel.onQueryChange(query)
+            assertTrue(viewModel.uiState.value.isSearching)
+            type(viewModel, "dua l")
+            assertEquals(listOf("dua l"), search.queries)
+            assertEquals(emptyList(), recent.searches.first())
+        }
 
     @Test
-    fun submittingAndOpeningAResultAreRemembered() = test {
-        val viewModel = viewModel()
-        type(viewModel, "dua")
-        viewModel.onSubmit()
-        assertEquals(listOf("dua"), recent.searches.first { it.isNotEmpty() })
-        type(viewModel, "abba")
-        viewModel.onResultOpened()
-        assertEquals(listOf("abba", "dua"), recent.searches.first { it.size == 2 })
-        // The same search in another case moves up instead of appearing twice.
-        recent.add("DUA ")
-        assertEquals(listOf("DUA", "abba"), recent.searches.first())
-        recent.remove("abba")
-        assertEquals(listOf("DUA"), recent.searches.first())
-    }
+    fun submittingAndOpeningAResultAreRemembered() =
+        test {
+            val viewModel = viewModel()
+            type(viewModel, "dua")
+            viewModel.onSubmit()
+            assertEquals(listOf("dua"), recent.searches.first { it.isNotEmpty() })
+            type(viewModel, "abba")
+            viewModel.onResultOpened()
+            assertEquals(listOf("abba", "dua"), recent.searches.first { it.size == 2 })
+            // The same search in another case moves up instead of appearing twice.
+            recent.add("DUA ")
+            assertEquals(listOf("DUA", "abba"), recent.searches.first())
+            recent.remove("abba")
+            assertEquals(listOf("DUA"), recent.searches.first())
+        }
 
     @Test
-    fun aSongPlaysThroughTheHandlerThatKeepsTheQueue() = test {
-        val viewModel = viewModel()
-        type(viewModel, "dua")
-        val song = track(1, "Levitating", "Dua Lipa")
-        viewModel.playTrack(song)
-        assertEquals(listOf(song), tracks.played)
-    }
+    fun aSongPlaysThroughTheHandlerThatKeepsTheQueue() =
+        test {
+            val viewModel = viewModel()
+            type(viewModel, "dua")
+            val song = track(1, "Levitating", "Dua Lipa")
+            viewModel.playTrack(song)
+            assertEquals(listOf(song), tracks.played)
+        }
 
     @Test
-    fun aSlowAnswerNeverReplacesANewerOne() = test {
-        val viewModel = viewModel()
-        // Ignores being cancelled, as a plugin call does.
-        val slow = CompletableDeferred<Unit>()
-        search.gates["slow"] = slow
-        type(viewModel, "slow")
-        type(viewModel, "fast")
-        slow.complete(Unit)
-        runCurrent()
-        assertEquals("fast", assertIs<SearchContent.All>(viewModel.content).top.item.title)
-        assertEquals(false, viewModel.uiState.value.isSearching)
-    }
+    fun aSlowAnswerNeverReplacesANewerOne() =
+        test {
+            val viewModel = viewModel()
+            // Ignores being cancelled, as a plugin call does.
+            val slow = CompletableDeferred<Unit>()
+            search.gates["slow"] = slow
+            type(viewModel, "slow")
+            type(viewModel, "fast")
+            slow.complete(Unit)
+            runCurrent()
+            assertEquals("fast", assertIs<SearchContent.All>(viewModel.content).top.item.title)
+            assertEquals(false, viewModel.uiState.value.isSearching)
+        }
 
     @Test
-    fun olderResultsStayWhileTypingOn() = test {
-        val viewModel = viewModel()
-        type(viewModel, "one")
-        val slow = CompletableDeferred<Unit>()
-        search.gates["one two"] = slow
-        type(viewModel, "one two")
-        assertEquals("one", assertIs<SearchContent.All>(viewModel.content).top.item.title)
-        assertTrue(viewModel.uiState.value.isSearching)
-        // But another tab doesn't show what it found for an older search.
-        viewModel.selectTab(TRACK)
-        assertIs<SearchContent.Loading>(viewModel.content)
-    }
+    fun olderResultsStayWhileTypingOn() =
+        test {
+            val viewModel = viewModel()
+            type(viewModel, "one")
+            val slow = CompletableDeferred<Unit>()
+            search.gates["one two"] = slow
+            type(viewModel, "one two")
+            assertEquals("one", assertIs<SearchContent.All>(viewModel.content).top.item.title)
+            assertTrue(viewModel.uiState.value.isSearching)
+            // But another tab doesn't show what it found for an older search.
+            viewModel.selectTab(TRACK)
+            assertIs<SearchContent.Loading>(viewModel.content)
+        }
 
     @Test
-    fun aFailedSearchCanBeRetried() = test {
-        val viewModel = viewModel()
-        search.failure = IllegalStateException("offline")
-        type(viewModel, "dua")
-        assertEquals(SearchContent.Error("offline"), viewModel.content)
-        search.failure = null
-        viewModel.retry()
-        assertIs<SearchContent.All>(viewModel.content)
-    }
+    fun aFailedSearchCanBeRetried() =
+        test {
+            val viewModel = viewModel()
+            search.failure = IllegalStateException("offline")
+            type(viewModel, "dua")
+            assertEquals(SearchContent.Error("offline"), viewModel.content)
+            search.failure = null
+            viewModel.retry()
+            assertIs<SearchContent.All>(viewModel.content)
+        }
 
     @Test
-    fun failingToLearnTheTypesCanBeRetriedToo() = test {
-        search.failure = IllegalStateException("offline")
-        val viewModel = viewModel()
-        type(viewModel, "dua")
-        assertEquals(SearchContent.Error("offline"), viewModel.content)
-        search.failure = null
-        viewModel.retry()
-        assertIs<SearchContent.All>(viewModel.content)
-    }
+    fun failingToLearnTheTypesCanBeRetriedToo() =
+        test {
+            search.failure = IllegalStateException("offline")
+            val viewModel = viewModel()
+            type(viewModel, "dua")
+            assertEquals(SearchContent.Error("offline"), viewModel.content)
+            search.failure = null
+            viewModel.retry()
+            assertIs<SearchContent.All>(viewModel.content)
+        }
 
     @Test
-    fun noResultsNamesTheAnsweredSearch() = test {
-        val viewModel = viewModel()
-        search.isEmpty = true
-        type(viewModel, "zzz")
-        assertEquals(SearchContent.NoResults("zzz", ALL, canSearchAll = false), viewModel.content)
-        viewModel.selectTab(ALBUM)
-        assertEquals(SearchContent.NoResults("zzz", ALBUM, canSearchAll = true), viewModel.content)
-    }
+    fun noResultsNamesTheAnsweredSearch() =
+        test {
+            val viewModel = viewModel()
+            search.isEmpty = true
+            type(viewModel, "zzz")
+            assertEquals(SearchContent.NoResults("zzz", ALL, canSearchAll = false), viewModel.content)
+            viewModel.selectTab(ALBUM)
+            assertEquals(SearchContent.NoResults("zzz", ALBUM, canSearchAll = true), viewModel.content)
+        }
 
     @Test
-    fun aFailedPageKeepsTheResultsAndWaitsForRetry() = test {
-        val viewModel = viewModel()
-        search.next = PaginationStrategy.Offset(20, 20)
-        type(viewModel, "dua")
-        viewModel.selectTab(TRACK)
-        search.failure = IllegalStateException("offline")
-        viewModel.onItemsVisible(0, 1)
-        val page = assertIs<SearchContent.Tracks>(viewModel.content).page
-        assertEquals(1, page.items.size)
-        assertTrue(page.loadMoreFailed)
-        val calls = search.queries.size
-        viewModel.onItemsVisible(0, 1)
-        assertEquals(calls, search.queries.size)
-    }
+    fun aFailedPageKeepsTheResultsAndWaitsForRetry() =
+        test {
+            val viewModel = viewModel()
+            search.next = PaginationStrategy.Offset(20, 20)
+            type(viewModel, "dua")
+            viewModel.selectTab(TRACK)
+            search.failure = IllegalStateException("offline")
+            viewModel.onItemsVisible(0, 1)
+            val page = assertIs<SearchContent.Tracks>(viewModel.content).page
+            assertEquals(1, page.items.size)
+            assertTrue(page.loadMoreFailed)
+            val calls = search.queries.size
+            viewModel.onItemsVisible(0, 1)
+            assertEquals(calls, search.queries.size)
+        }
 
     @Test
-    fun clearingTheFieldReturnsToTheLandingAndForgetsTheResults() = test {
-        val viewModel = viewModel()
-        type(viewModel, "dua")
-        viewModel.onQueryChange("")
-        assertIs<SearchContent.Landing>(viewModel.content)
-        assertEquals(emptyList(), viewModel.uiState.value.tabs)
-        viewModel.onQueryChange("abba")
-        assertIs<SearchContent.Loading>(viewModel.content)
-    }
+    fun clearingTheFieldReturnsToTheLandingAndForgetsTheResults() =
+        test {
+            val viewModel = viewModel()
+            type(viewModel, "dua")
+            viewModel.onQueryChange("")
+            assertIs<SearchContent.Landing>(viewModel.content)
+            assertEquals(emptyList(), viewModel.uiState.value.tabs)
+            viewModel.onQueryChange("abba")
+            assertIs<SearchContent.Loading>(viewModel.content)
+        }
 
     @Test
-    fun switchingPluginsSearchesAgain() = test {
-        val viewModel = viewModel()
-        type(viewModel, "dua")
-        source.value = MetadataSource.Ready("q", isLoggedIn = false)
-        runCurrent()
-        assertEquals(listOf("dua", "dua"), search.queries)
-    }
+    fun switchingPluginsSearchesAgain() =
+        test {
+            val viewModel = viewModel()
+            type(viewModel, "dua")
+            source.value = MetadataSource.Ready("q", isLoggedIn = false)
+            runCurrent()
+            assertEquals(listOf("dua", "dua"), search.queries)
+        }
 
     @Test
     fun theTopResultIsTheOneMeant() {
@@ -269,19 +285,23 @@ class SearchViewModelTest {
         var isEmpty = false
         var next: PaginationStrategy? = null
 
-        override suspend fun supportedTypes(): List<MetadataSupportedSearchType> =
-            failure?.let { throw it } ?: listOf(TRACK, ALBUM, ALL)
+        override suspend fun supportedTypes(): List<MetadataSupportedSearchType> = failure?.let { throw it } ?: listOf(TRACK, ALBUM, ALL)
 
         override suspend fun search(
             query: String,
             type: MetadataSupportedSearchType,
-            pagination: PaginationStrategy?): PaginationResult<MetadataBrowseItem> {
+            pagination: PaginationStrategy?,
+        ): PaginationResult<MetadataBrowseItem> {
             queries += query
             withContext(NonCancellable) { gates[query]?.await() }
             failure?.let { throw it }
             if (isEmpty) return PaginationResult(emptyList(), 0, null)
-            val found = if (type == ALBUM) MetadataBrowseItem.Album(album(1, query, "x")) else
-                MetadataBrowseItem.Track(track(1, query, "x"))
+            val found =
+                if (type == ALBUM) {
+                    MetadataBrowseItem.Album(album(1, query, "x"))
+                } else {
+                    MetadataBrowseItem.Track(track(1, query, "x"))
+                }
             return PaginationResult(listOf(found), 1, next.takeIf { type != ALL })
         }
     }
@@ -289,9 +309,21 @@ class SearchViewModelTest {
     private class FakeTrackActions : SearchTrackActions {
         val played = mutableListOf<MetadataTrack>()
         override val context = flowOf(TrackListContext())
-        override fun play(track: MetadataTrack) { played += track }
-        override fun handle(track: MetadataTrack, action: TrackOptionsAction) = Unit
-        override fun handleAll(tracks: List<MetadataTrack>, action: BulkTrackAction) = Unit
+
+        override fun play(track: MetadataTrack) {
+            played += track
+        }
+
+        override fun handle(
+            track: MetadataTrack,
+            action: TrackOptionsAction,
+        ) = Unit
+
+        override fun handleAll(
+            tracks: List<MetadataTrack>,
+            action: BulkTrackAction,
+        ) = Unit
+
         override fun findSaved(ids: List<String>) = Unit
     }
 }

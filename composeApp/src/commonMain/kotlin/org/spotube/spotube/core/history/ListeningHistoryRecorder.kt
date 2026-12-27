@@ -47,10 +47,15 @@ class ListeningHistoryRecorder(
     private val settings: UserSettingsSource,
     private val plugins: PluginProvider,
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
     private val logger = Logger.withTag("ListeningHistory")
 
-    private class Play(val entry: QueueEntry, val collection: QueueCollectionEntry?, val pluginId: String?)
+    private class Play(
+        val entry: QueueEntry,
+        val collection: QueueCollectionEntry?,
+        val pluginId: String?,
+    )
 
     /** One writer, so looking up a slow collection never lets a later play be filed before an earlier one. */
     private val plays = Channel<Play>(Channel.UNLIMITED)
@@ -67,13 +72,19 @@ class ListeningHistoryRecorder(
                 queue.currentQueueEntryFlow,
                 player.playerStateFlow,
                 player.positionFlow,
-                player.durationFlow) { entry, state, position, duration ->
+                player.durationFlow,
+            ) { entry, state, position, duration ->
                 onTick(entry, state, position.inWholeMilliseconds, duration.inWholeMilliseconds)
             }.collect {}
         }
     }
 
-    private fun onTick(entry: QueueEntry?, state: PlayerState, positionMs: Long, playerDurationMs: Long) {
+    private fun onTick(
+        entry: QueueEntry?,
+        state: PlayerState,
+        positionMs: Long,
+        playerDurationMs: Long,
+    ) {
         val key = entry?.historyKey()
         if (entry == null || key != trackKey) {
             trackKey = key
@@ -104,6 +115,7 @@ class ListeningHistoryRecorder(
         isRecorded = false
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun record(play: Play) {
         try {
             val playedAt = nowEpochMs()
@@ -111,13 +123,18 @@ class ListeningHistoryRecorder(
             // Turned off while the collection was being looked up.
             if (!settings.userSettings.value.listeningHistoryEnabled) return
             history.record(
-                track = PlayedTrack(
-                    entry = play.entry.forHistory(),
-                    pluginId = play.pluginId.takeIf { play.entry is QueueEntry.StreamingTrack },
-                    playedAtEpochMs = playedAt),
-                collection = collection?.copy(
-                    pluginId = play.pluginId.takeUnless { collection.isLocal },
-                    playedAtEpochMs = playedAt))
+                track =
+                    PlayedTrack(
+                        entry = play.entry.forHistory(),
+                        pluginId = play.pluginId.takeIf { play.entry is QueueEntry.StreamingTrack },
+                        playedAtEpochMs = playedAt,
+                    ),
+                collection =
+                    collection?.copy(
+                        pluginId = play.pluginId.takeUnless { collection.isLocal },
+                        playedAtEpochMs = playedAt,
+                    ),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -125,22 +142,23 @@ class ListeningHistoryRecorder(
         }
     }
 
-    private fun QueueEntry.historyKey(): String = when (this) {
-        is QueueEntry.StreamingTrack -> track.id
-        is QueueEntry.LocalTrack -> url
-    }
+    private fun QueueEntry.historyKey(): String =
+        when (this) {
+            is QueueEntry.StreamingTrack -> track.id
+            is QueueEntry.LocalTrack -> url
+        }
 
-    private fun QueueEntry.durationMs(): Long = when (this) {
-        is QueueEntry.StreamingTrack -> track.durationMs
-        is QueueEntry.LocalTrack -> duration
-    }
+    private fun QueueEntry.durationMs(): Long =
+        when (this) {
+            is QueueEntry.StreamingTrack -> track.durationMs
+            is QueueEntry.LocalTrack -> duration
+        }
 
     internal companion object {
         const val LISTENED_MS = 30_000L
         private const val MAX_TICK_MS = 2_000L
         private const val RESTART_POSITION_MS = 5_000L
 
-        fun thresholdMs(durationMs: Long): Long =
-            if (durationMs > 0) minOf(durationMs / 2, LISTENED_MS) else LISTENED_MS
+        fun thresholdMs(durationMs: Long): Long = if (durationMs > 0) minOf(durationMs / 2, LISTENED_MS) else LISTENED_MS
     }
 }

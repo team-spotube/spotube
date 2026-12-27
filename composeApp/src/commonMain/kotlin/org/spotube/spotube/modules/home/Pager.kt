@@ -39,7 +39,8 @@ data class Paged<T>(
     val error: String? = null,
     val hasMore: Boolean = false,
     val isLoadingMore: Boolean = false,
-    val loadMoreFailed: Boolean = false)
+    val loadMoreFailed: Boolean = false,
+)
 
 /**
  * Loads a plugin's list page by page. Some plugins promise another page forever or repeat the one they gave, so a
@@ -51,7 +52,8 @@ class Pager<T>(
     private val scope: CoroutineScope,
     private val key: (T) -> Any,
     previous: List<T> = emptyList(),
-    private val fetch: suspend (PaginationStrategy?) -> PaginationResult<T>?) {
+    private val fetch: suspend (PaginationStrategy?) -> PaginationResult<T>?,
+) {
     private val logger = Logger.withTag("Pager")
     private val _state = MutableStateFlow(Paged(previous))
     val state: StateFlow<Paged<T>> = _state.asStateFlow()
@@ -78,25 +80,31 @@ class Pager<T>(
     private fun load(atLeast: Int) {
         job?.cancel()
         _state.update { it.copy(isLoading = true, error = null, isLoadingMore = false, loadMoreFailed = false) }
-        job = scope.launch {
-            val items = LinkedHashMap<Any, T>()
-            var page: PaginationStrategy? = null
-            do {
-                val result = fetchPage(page).getOrElse { failure ->
-                    next = page
-                    _state.value = if (page == null) Paged(isLoading = false, error = failure.message ?: failure.toString())
-                    else Paged(items.values.toList(), isLoading = false, hasMore = true, loadMoreFailed = true)
-                    return@launch
-                }
-                val known = items.size
-                result?.items.orEmpty().forEach { item -> items.getOrPut(key(item)) { item } }
-                val following = result?.nextPagination.takeIf { items.size > known && it != page }
-                page = following
-            } while (page != null && items.size < atLeast)
-            next = page
-            _state.value = Paged(items.values.toList(), isLoading = false, hasMore = next != null)
-            loadTowardsTarget()
-        }
+        job =
+            scope.launch {
+                val items = LinkedHashMap<Any, T>()
+                var page: PaginationStrategy? = null
+                do {
+                    val result =
+                        fetchPage(page).getOrElse { failure ->
+                            next = page
+                            _state.value =
+                                if (page == null) {
+                                    Paged(isLoading = false, error = failure.message ?: failure.toString())
+                                } else {
+                                    Paged(items.values.toList(), isLoading = false, hasMore = true, loadMoreFailed = true)
+                                }
+                            return@launch
+                        }
+                    val known = items.size
+                    result?.items.orEmpty().forEach { item -> items.getOrPut(key(item)) { item } }
+                    val following = result?.nextPagination.takeIf { items.size > known && it != page }
+                    page = following
+                } while (page != null && items.size < atLeast)
+                next = page
+                _state.value = Paged(items.values.toList(), isLoading = false, hasMore = next != null)
+                loadTowardsTarget()
+            }
     }
 
     private fun loadTowardsTarget() {
@@ -104,7 +112,11 @@ class Pager<T>(
     }
 
     /** Loads on when the end comes near. A failed page waits for the user's retry ([loadMore]). */
-    fun onItemsVisible(lastVisibleIndex: Int?, totalItems: Int, ahead: Int = PRELOAD_ITEMS) {
+    fun onItemsVisible(
+        lastVisibleIndex: Int?,
+        totalItems: Int,
+        ahead: Int = PRELOAD_ITEMS,
+    ) {
         if (lastVisibleIndex == null || totalItems == 0 || lastVisibleIndex < totalItems - ahead) return
         if (!_state.value.loadMoreFailed) loadMore()
     }
@@ -114,32 +126,36 @@ class Pager<T>(
         val current = _state.value
         if (current.isLoading || current.isLoadingMore) return
         _state.update { it.copy(isLoadingMore = true, loadMoreFailed = false) }
-        job = scope.launch {
-            fetchPage(page).fold(
-                onSuccess = { result ->
-                    val known = _state.value.items.mapTo(HashSet(), key)
-                    val added = result?.items.orEmpty().filter { known.add(key(it)) }
-                    next = result?.nextPagination.takeIf { added.isNotEmpty() && it != page }
-                    _state.update { it.copy(items = it.items + added, isLoadingMore = false, hasMore = next != null) }
-                    loadTowardsTarget()
-                },
-                onFailure = { _state.update { it.copy(isLoadingMore = false, loadMoreFailed = true) } })
-        }
+        job =
+            scope.launch {
+                fetchPage(page).fold(
+                    onSuccess = { result ->
+                        val known = _state.value.items.mapTo(HashSet(), key)
+                        val added = result?.items.orEmpty().filter { known.add(key(it)) }
+                        next = result?.nextPagination.takeIf { added.isNotEmpty() && it != page }
+                        _state.update { it.copy(items = it.items + added, isLoadingMore = false, hasMore = next != null) }
+                        loadTowardsTarget()
+                    },
+                    onFailure = { _state.update { it.copy(isLoadingMore = false, loadMoreFailed = true) } },
+                )
+            }
     }
 
     fun cancel() {
         job?.cancel()
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun fetchPage(page: PaginationStrategy?): Result<PaginationResult<T>?> {
-        val result = try {
-            Result.success(fetch(page))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logger.e(e) { "Failed to load a page" }
-            Result.failure(e)
-        }
+        val result =
+            try {
+                Result.success(fetch(page))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to load a page" }
+                Result.failure(e)
+            }
         // Plugin calls may finish although cancelled; that answer is no longer wanted.
         currentCoroutineContext().ensureActive()
         return result

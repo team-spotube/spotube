@@ -48,7 +48,10 @@ import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.playback.CollectionPlaybackState
 
 /** Something playable, with what the player is doing with it. */
-data class FeaturedItem(val item: MetadataBrowseItem, val playback: CollectionPlaybackState)
+data class FeaturedItem(
+    val item: MetadataBrowseItem,
+    val playback: CollectionPlaybackState,
+)
 
 data class HomeSection(
     val key: String,
@@ -56,15 +59,21 @@ data class HomeSection(
     val description: String?,
     val items: List<MetadataBrowseItem>,
     /** Where "See all" leads; null when the plugin has nothing more behind this row. */
-    val seeAll: Routes.BrowseSection?)
+    val seeAll: Routes.BrowseSection?,
+)
 
 sealed interface HomeBrowse {
     data object Loading : HomeBrowse
 
     /** No plugin to browse with. [didNotStart] is one that is selected but failed. */
-    data class NoPlugin(val hasInstalledPlugins: Boolean, val didNotStart: Boolean = false) : HomeBrowse
+    data class NoPlugin(
+        val hasInstalledPlugins: Boolean,
+        val didNotStart: Boolean = false,
+    ) : HomeBrowse
 
-    data class Error(val message: String) : HomeBrowse
+    data class Error(
+        val message: String,
+    ) : HomeBrowse
 
     data class Data(
         val featured: List<FeaturedItem> = emptyList(),
@@ -76,14 +85,16 @@ sealed interface HomeBrowse {
         val carouselAfter: Int? = null,
         val genreError: String? = null,
         val isLoadingMore: Boolean = false,
-        val loadMoreFailed: Boolean = false) : HomeBrowse
+        val loadMoreFailed: Boolean = false,
+    ) : HomeBrowse
 }
 
 data class HomeUiState(
     /** Null until the history has been read. */
     val recent: List<RecentCollection>? = null,
     val browse: HomeBrowse = HomeBrowse.Loading,
-    val isRefreshing: Boolean = false)
+    val isRefreshing: Boolean = false,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeScreenViewModel(
@@ -91,7 +102,8 @@ class HomeScreenViewModel(
     private val source: Flow<MetadataSource>,
     private val recents: RecentPlays,
     private val actions: BrowseItemActions,
-    private val navigation: NavigationCommands) : ViewModel() {
+    private val navigation: NavigationCommands,
+) : ViewModel() {
     private val logger = Logger.withTag("HomeScreenViewModel")
 
     private data class GenrePage(
@@ -99,35 +111,45 @@ class HomeScreenViewModel(
         val next: PaginationStrategy? = null,
         val error: String? = null,
         val isLoadingMore: Boolean = false,
-        val loadMoreFailed: Boolean = false)
+        val loadMoreFailed: Boolean = false,
+    )
 
     private sealed interface Pages {
         data object Loading : Pages
-        data class NoPlugin(val state: HomeBrowse.NoPlugin) : Pages
-        data class Error(val message: String) : Pages
+
+        data class NoPlugin(
+            val state: HomeBrowse.NoPlugin,
+        ) : Pages
+
+        data class Error(
+            val message: String,
+        ) : Pages
+
         data class Loaded(
             val featured: List<MetadataBrowseItem>,
             val genres: List<MetadataBrowseGenre>,
             val selectedGenreId: String?,
-            val byGenre: Map<String, GenrePage>) : Pages
+            val byGenre: Map<String, GenrePage>,
+        ) : Pages
     }
 
     private val pages = MutableStateFlow<Pages>(Pages.Loading)
     private val isRefreshing = MutableStateFlow(false)
     private var loadJob: Job? = null
 
-    private val featured: Flow<List<FeaturedItem>> = pages
-        .map { (it as? Pages.Loaded)?.featured.orEmpty() }
-        .distinctUntilChanged()
-        .flatMapLatest { items ->
-            if (items.isEmpty()) return@flatMapLatest flowOf(emptyList())
-            combine(items.map(actions::playback)) { states -> items.mapIndexed { i, item -> FeaturedItem(item, states[i]) } }
-        }
+    private val featured: Flow<List<FeaturedItem>> =
+        pages
+            .map { (it as? Pages.Loaded)?.featured.orEmpty() }
+            .distinctUntilChanged()
+            .flatMapLatest { items ->
+                if (items.isEmpty()) return@flatMapLatest flowOf(emptyList())
+                combine(items.map(actions::playback)) { states -> items.mapIndexed { i, item -> FeaturedItem(item, states[i]) } }
+            }
 
-    val uiState: StateFlow<HomeUiState> = combine(
-        recents.recent(MAX_RECENT), pages, featured, isRefreshing) { recent, pages, featured, refreshing ->
-        HomeUiState(recent, pages.toBrowse(featured, hasHistory = !recent.isNullOrEmpty()), refreshing)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+    val uiState: StateFlow<HomeUiState> =
+        combine(recents.recent(MAX_RECENT), pages, featured, isRefreshing) { recent, pages, featured, refreshing ->
+            HomeUiState(recent, pages.toBrowse(featured, hasHistory = !recent.isNullOrEmpty()), refreshing)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     init {
         viewModelScope.launch {
@@ -136,12 +158,21 @@ class HomeScreenViewModel(
                 isRefreshing.value = false
                 pages.value = Pages.Loading
                 when (source) {
-                    is MetadataSource.Starting -> Unit
-                    is MetadataSource.Missing ->
+                    is MetadataSource.Starting -> {
+                        Unit
+                    }
+
+                    is MetadataSource.Missing -> {
                         pages.value = Pages.NoPlugin(HomeBrowse.NoPlugin(source.hasInstalledPlugins))
-                    is MetadataSource.Failed ->
+                    }
+
+                    is MetadataSource.Failed -> {
                         pages.value = Pages.NoPlugin(HomeBrowse.NoPlugin(hasInstalledPlugins = true, didNotStart = true))
-                    is MetadataSource.Ready -> load()
+                    }
+
+                    is MetadataSource.Ready -> {
+                        load()
+                    }
                 }
             }
         }
@@ -170,7 +201,10 @@ class HomeScreenViewModel(
         (pages.value as? Pages.Loaded)?.selectedGenreId?.let(::loadGenre)
     }
 
-    fun onItemsVisible(lastVisibleIndex: Int?, totalItems: Int) {
+    fun onItemsVisible(
+        lastVisibleIndex: Int?,
+        totalItems: Int,
+    ) {
         if (lastVisibleIndex == null || totalItems == 0 || lastVisibleIndex < totalItems - PRELOAD_ROWS) return
         val loaded = pages.value as? Pages.Loaded ?: return
         // A failed page waits for the user's retry instead of failing again on every scroll.
@@ -196,17 +230,23 @@ class HomeScreenViewModel(
                         current.copy(
                             sections = current.sections.orEmpty() + added,
                             next = more?.nextPagination.takeIf { added.isNotEmpty() && it != next },
-                            isLoadingMore = false)
+                            isLoadingMore = false,
+                        )
                     },
-                    onFailure = { current.copy(isLoadingMore = false, loadMoreFailed = true) })
+                    onFailure = { current.copy(isLoadingMore = false, loadMoreFailed = true) },
+                )
             }
         }
     }
 
     fun openRecent(item: RecentCollection) = recents.open(item)
+
     fun toggleRecent(item: RecentCollection) = recents.toggle(item)
+
     fun openFeatured(item: FeaturedItem) = actions.open(item.item)
+
     fun toggleFeatured(item: FeaturedItem) = actions.togglePlay(item.item)
+
     fun seeAll(section: HomeSection) {
         section.seeAll?.let(navigation::navigateTo)
     }
@@ -217,28 +257,33 @@ class HomeScreenViewModel(
         loadJob?.cancel()
         val selected = (pages.value as? Pages.Loaded)?.selectedGenreId
         if (keepShown) isRefreshing.value = true else pages.value = Pages.Loading
-        loadJob = viewModelScope.launch {
-            val result = attempt("load Home") {
-                coroutineScope {
-                    val featured = async { browse.featuredItems().orEmpty() }
-                    val genres = browse.genres().orEmpty()
-                    val genreId = genres.firstOrNull { it.id == selected }?.id ?: genres.firstOrNull()?.id
-                    val page = genreId?.let { browse.list(it) }
-                    Pages.Loaded(
-                        featured = featured.await().filter { it.isPlayable() }.distinctBy { it.key },
-                        genres = genres,
-                        selectedGenreId = genreId,
-                        byGenre = if (genreId == null) {
-                            emptyMap()
-                        } else {
-                            mapOf(genreId to GenrePage(page?.items.orEmpty(), page?.nextPagination))
-                        })
-                }
+        loadJob =
+            viewModelScope.launch {
+                val result =
+                    attempt("load Home") {
+                        coroutineScope {
+                            val featured = async { browse.featuredItems().orEmpty() }
+                            val genres = browse.genres().orEmpty()
+                            val genreId = genres.firstOrNull { it.id == selected }?.id ?: genres.firstOrNull()?.id
+                            val page = genreId?.let { browse.list(it) }
+                            Pages.Loaded(
+                                featured = featured.await().filter { it.isPlayable() }.distinctBy { it.key },
+                                genres = genres,
+                                selectedGenreId = genreId,
+                                byGenre =
+                                    if (genreId == null) {
+                                        emptyMap()
+                                    } else {
+                                        mapOf(genreId to GenrePage(page?.items.orEmpty(), page?.nextPagination))
+                                    },
+                            )
+                        }
+                    }
+                result
+                    .onSuccess { pages.value = it }
+                    .onFailure { pages.value = Pages.Error(it.message ?: it.toString()) }
+                isRefreshing.value = false
             }
-            result.onSuccess { pages.value = it }
-                .onFailure { pages.value = Pages.Error(it.message ?: it.toString()) }
-            isRefreshing.value = false
-        }
     }
 
     private fun loadGenre(genreId: String) {
@@ -248,52 +293,78 @@ class HomeScreenViewModel(
             updateGenre(genreId) {
                 result.fold(
                     onSuccess = { page -> GenrePage(page?.items.orEmpty(), page?.nextPagination) },
-                    onFailure = { e -> GenrePage(error = e.message ?: e.toString()) })
+                    onFailure = { e -> GenrePage(error = e.message ?: e.toString()) },
+                )
             }
         }
     }
 
-    private fun updateGenre(genreId: String, change: (GenrePage) -> GenrePage) = pages.update { current ->
+    private fun updateGenre(
+        genreId: String,
+        change: (GenrePage) -> GenrePage,
+    ) = pages.update { current ->
         if (current !is Pages.Loaded) return@update current
         current.copy(byGenre = current.byGenre + (genreId to change(current.byGenre[genreId] ?: GenrePage())))
     }
 
-    private suspend fun <T> attempt(what: String, block: suspend () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        logger.e(e) { "Failed to $what" }
-        Result.failure(e)
-    }
-
-    private fun Pages.toBrowse(featured: List<FeaturedItem>, hasHistory: Boolean): HomeBrowse = when (this) {
-        Pages.Loading -> HomeBrowse.Loading
-        is Pages.NoPlugin -> state
-        is Pages.Error -> HomeBrowse.Error(message)
-        is Pages.Loaded -> {
-            val page = byGenre[selectedGenreId]
-            val sections = if (selectedGenreId == null) emptyList() else page?.sections?.toHomeSections(selectedGenreId)
-            HomeBrowse.Data(
-                featured = featured,
-                genres = genres,
-                selectedGenreId = selectedGenreId,
-                sections = sections,
-                carouselAfter = when {
-                    featured.isEmpty() -> null
-                    !hasHistory -> 0
-                    // It isn't about the genre, so it only joins the rows of the general one.
-                    selectedGenreId != genres.firstOrNull()?.id -> null
-                    else -> minOf(ROWS_BEFORE_CAROUSEL, sections?.size ?: ROWS_BEFORE_CAROUSEL)
-                },
-                genreError = page?.error,
-                isLoadingMore = page?.isLoadingMore == true,
-                loadMoreFailed = page?.loadMoreFailed == true)
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun <T> attempt(
+        what: String,
+        block: suspend () -> T,
+    ): Result<T> =
+        try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.e(e) { "Failed to $what" }
+            Result.failure(e)
         }
-    }
 
-    private fun MetadataBrowseItem.isPlayable() =
-        this is MetadataBrowseItem.Album || this is MetadataBrowseItem.Playlist || this is MetadataBrowseItem.Track
+    private fun Pages.toBrowse(
+        featured: List<FeaturedItem>,
+        hasHistory: Boolean,
+    ): HomeBrowse =
+        when (this) {
+            Pages.Loading -> {
+                HomeBrowse.Loading
+            }
+
+            is Pages.NoPlugin -> {
+                state
+            }
+
+            is Pages.Error -> {
+                HomeBrowse.Error(message)
+            }
+
+            is Pages.Loaded -> {
+                val page = byGenre[selectedGenreId]
+                val sections = if (selectedGenreId == null) emptyList() else page?.sections?.toHomeSections(selectedGenreId)
+                HomeBrowse.Data(
+                    featured = featured,
+                    genres = genres,
+                    selectedGenreId = selectedGenreId,
+                    sections = sections,
+                    carouselAfter =
+                        when {
+                            featured.isEmpty() -> null
+
+                            !hasHistory -> 0
+
+                            // It isn't about the genre, so it only joins the rows of the general one.
+                            selectedGenreId != genres.firstOrNull()?.id -> null
+
+                            else -> minOf(ROWS_BEFORE_CAROUSEL, sections?.size ?: ROWS_BEFORE_CAROUSEL)
+                        },
+                    genreError = page?.error,
+                    isLoadingMore = page?.isLoadingMore == true,
+                    loadMoreFailed = page?.loadMoreFailed == true,
+                )
+            }
+        }
+
+    private fun MetadataBrowseItem.isPlayable() = this is MetadataBrowseItem.Album || this is MetadataBrowseItem.Playlist || this is MetadataBrowseItem.Track
 
     companion object {
         const val MAX_RECENT = 8
@@ -310,6 +381,9 @@ internal fun List<MetadataBrowseSection>.toHomeSections(genreId: String): List<H
             title = section.title,
             description = section.description?.takeIf { it.isNotBlank() },
             items = section.items,
-            seeAll = section.moreLink?.takeIf { it.isNotBlank() }
-                ?.let { Routes.BrowseSection(genreId = genreId, sectionId = it, title = section.title) })
+            seeAll =
+                section.moreLink
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { Routes.BrowseSection(genreId = genreId, sectionId = it, title = section.title) },
+        )
     }

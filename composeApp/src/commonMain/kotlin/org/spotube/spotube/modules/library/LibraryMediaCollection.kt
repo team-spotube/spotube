@@ -66,7 +66,7 @@ internal fun <T> LibraryMediaCollection(
     notice: (@Composable () -> Unit)? = null,
     header: (@Composable (Boolean) -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val look = AppComponents.slot(DiscoverSlots.LibraryCollection)[AppState.Default]
     val gridState = rememberLazyGridState()
@@ -74,11 +74,16 @@ internal fun <T> LibraryMediaCollection(
     val reportViewport by rememberUpdatedState(onViewportChanged)
     val padding = PaddingValues(top = look.verticalPadding, bottom = LocalAppShellBottomInset.current + look.verticalPadding)
     LaunchedEffect(viewMode, gridState, listState) {
-        val positions = if (viewMode == LibraryViewMode.List) snapshotFlow {
-            listState.layoutInfo.let { it.visibleItemsInfo.lastOrNull()?.index to it.totalItemsCount }
-        } else snapshotFlow {
-            gridState.layoutInfo.let { it.visibleItemsInfo.lastOrNull()?.index to it.totalItemsCount }
-        }
+        val positions =
+            if (viewMode == LibraryViewMode.List) {
+                snapshotFlow {
+                    listState.layoutInfo.let { it.visibleItemsInfo.lastOrNull()?.index to it.totalItemsCount }
+                }
+            } else {
+                snapshotFlow {
+                    gridState.layoutInfo.let { it.visibleItemsInfo.lastOrNull()?.index to it.totalItemsCount }
+                }
+            }
         positions.distinctUntilChanged().collect { (last, total) -> reportViewport(last, total) }
     }
     // A lazy list holds on to its first visible item, so what is sorted in above it would push it out of sight.
@@ -90,13 +95,16 @@ internal fun <T> LibraryMediaCollection(
     }
     if (viewMode == LibraryViewMode.List) {
         LazyColumn(
-            modifier.fillMaxSize().verticalScrollbar(listState), state = listState, contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(look.listSpacing)
+            modifier.fillMaxSize().verticalScrollbar(listState),
+            state = listState,
+            contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(look.listSpacing),
         ) {
             if (notice != null) item(key = "library_notice") { notice() }
             if (header != null) item(key = "library_header") { header(true) }
-            if (loading) items(SKELETONS) { SkeletonTree(true) { skeleton(true) } }
-            else {
+            if (loading) {
+                items(SKELETONS) { SkeletonTree(true) { skeleton(true) } }
+            } else {
                 itemsWithUniqueKeys(items, id = itemKey, keyPrefix = "media:") { itemContent(it, true) }
                 if (loadingMore) items(MORE_SKELETONS) { SkeletonTree(true) { skeleton(true) } }
                 if (footer != null) item(key = "library_footer") { footer() }
@@ -104,14 +112,18 @@ internal fun <T> LibraryMediaCollection(
         }
     } else {
         LazyVerticalGrid(
-            GridCells.Adaptive(look.minCellSize), modifier.fillMaxSize().verticalScrollbar(gridState), state = gridState,
-            contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(look.gridSpacing),
-            verticalArrangement = Arrangement.spacedBy(look.gridSpacing)
+            GridCells.Adaptive(look.minCellSize),
+            modifier.fillMaxSize().verticalScrollbar(gridState),
+            state = gridState,
+            contentPadding = padding,
+            horizontalArrangement = Arrangement.spacedBy(look.gridSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.gridSpacing),
         ) {
             if (notice != null) item(key = "library_notice", span = { GridItemSpan(maxLineSpan) }) { notice() }
             if (header != null) item(key = "library_header") { header(false) }
-            if (loading) items(SKELETONS) { SkeletonTree(true) { skeleton(false) } }
-            else {
+            if (loading) {
+                items(SKELETONS) { SkeletonTree(true) { skeleton(false) } }
+            } else {
                 itemsWithUniqueKeys(items, id = itemKey, keyPrefix = "media:") { itemContent(it, false) }
                 if (loadingMore) items(MORE_SKELETONS) { SkeletonTree(true) { skeleton(false) } }
                 if (footer != null) item(key = "library_footer", span = { GridItemSpan(maxLineSpan) }) { footer() }
@@ -122,7 +134,13 @@ internal fun <T> LibraryMediaCollection(
 
 /** Stays at the top while [items] change above it, and goes back there when [order] changes. */
 @Composable
-private fun KeepAtTop(state: ScrollableState, order: Any?, items: List<*>, isAtTop: () -> Boolean, scrollToTop: () -> Unit) {
+private fun KeepAtTop(
+    state: ScrollableState,
+    order: Any?,
+    items: List<*>,
+    isAtTop: () -> Boolean,
+    scrollToTop: () -> Unit,
+) {
     val last = remember(state) { arrayOf(order, items) }
     if (last[0] != order || last[1] !== items) {
         val changedOrder = last[0] != order

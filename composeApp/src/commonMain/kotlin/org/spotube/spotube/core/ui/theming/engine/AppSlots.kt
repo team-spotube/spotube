@@ -116,165 +116,187 @@ data class FloatingPlayerInfoProps(
 )
 
 object AppSlots {
-    val MediaCardRoot = AppSlot(
-        component = "mediaCard", variant = "root",
-        defaults = { b, st ->
-            val c = b.colors
-            // Hover, press and focus share the lit look; `error` (blacklisted) is a red plate. Focus gets the accent ring.
-            val lit = st == AppState.Hovered || st == AppState.Focused || st == AppState.Pressed
-            MediaCardRootProps(
-                width = 160.dp,
-                background = if (st == AppState.Error) SolidColor(c.danger.copy(alpha = 0.12f)) else null,
-                highlightBackground = when {
-                    !lit -> null
-                    b.flat -> SolidColor(c.raised)
-                    else -> Brush.verticalGradient(listOf(c.raised, c.surface))
-                },
-                shape = RoundedCornerShape(10.dp),
-                borderColor = when {
-                    st == AppState.Focused -> c.accent
-                    lit -> c.border
-                    else -> c.border.copy(alpha = 0f)
-                },
-                borderWidth = if (st == AppState.Focused) 2.dp else 1.dp,
-                shadowElevation = if (lit) 4.dp else 0.dp,
-                innerGlowColor = if (lit) c.highlight.copy(alpha = 0.4f) else c.highlight.copy(alpha = 0f),
-                scale = if (st == AppState.Pressed) 0.985f else 1f,
-                transitionMillis = 140,
-                scaleMillis = 100,
-            )
-        },
-        apply = { p, r ->
-            p.copy(
-                width = r.dp("width", p.width),
-                background = r.brush("background", p.background),
-                highlightBackground = r.brush("highlightBackground", p.highlightBackground),
-                shape = r.shape("shape", p.shape),
-                borderColor = r.color("borderColor", p.borderColor) ?: p.borderColor,
-                borderWidth = r.dp("borderWidth", p.borderWidth),
-                shadowElevation = r.dp("shadowElevation", p.shadowElevation),
-                innerGlowColor = r.color("innerGlowColor", p.innerGlowColor) ?: p.innerGlowColor,
-                scale = r.float("scale", p.scale),
-                transitionMillis = r.int("transitionMillis", p.transitionMillis).coerceIn(0, 2000),
-                scaleMillis = r.int("scaleMillis", p.scaleMillis).coerceIn(0, 2000),
-            )
-        },
-    )
+    val MediaCardRoot =
+        AppSlot(
+            component = "mediaCard",
+            variant = "root",
+            defaults = { b, st ->
+                val c = b.colors
+                // Hover, press and focus share the lit look; `error` (blacklisted) is a red plate. Focus gets the accent ring.
+                val lit = st == AppState.Hovered || st == AppState.Focused || st == AppState.Pressed
+                MediaCardRootProps(
+                    width = 160.dp,
+                    background = if (st == AppState.Error) SolidColor(c.danger.copy(alpha = 0.12f)) else null,
+                    highlightBackground =
+                        when {
+                            !lit -> null
+                            b.flat -> SolidColor(c.raised)
+                            else -> Brush.verticalGradient(listOf(c.raised, c.surface))
+                        },
+                    shape = RoundedCornerShape(10.dp),
+                    borderColor =
+                        when {
+                            st == AppState.Focused -> c.accent
+                            lit -> c.border
+                            else -> c.border.copy(alpha = 0f)
+                        },
+                    borderWidth = if (st == AppState.Focused) 2.dp else 1.dp,
+                    shadowElevation = if (lit) 4.dp else 0.dp,
+                    innerGlowColor = if (lit) c.highlight.copy(alpha = 0.4f) else c.highlight.copy(alpha = 0f),
+                    scale = if (st == AppState.Pressed) 0.985f else 1f,
+                    transitionMillis = 140,
+                    scaleMillis = 100,
+                )
+            },
+            apply = { p, r ->
+                p.copy(
+                    width = r.dp("width", p.width),
+                    background = r.brush("background", p.background),
+                    highlightBackground = r.brush("highlightBackground", p.highlightBackground),
+                    shape = r.shape("shape", p.shape),
+                    borderColor = r.color("borderColor", p.borderColor) ?: p.borderColor,
+                    borderWidth = r.dp("borderWidth", p.borderWidth),
+                    shadowElevation = r.dp("shadowElevation", p.shadowElevation),
+                    innerGlowColor = r.color("innerGlowColor", p.innerGlowColor) ?: p.innerGlowColor,
+                    scale = r.float("scale", p.scale),
+                    transitionMillis = r.int("transitionMillis", p.transitionMillis).coerceIn(0, 2000),
+                    scaleMillis = r.int("scaleMillis", p.scaleMillis).coerceIn(0, 2000),
+                )
+            },
+        )
 
-    val MediaCardArtwork = AppSlot(
-        component = "mediaCard", variant = "artwork",
-        defaults = { _, _ ->
-            MediaCardArtworkProps(shape = RoundedCornerShape(8.dp), actionPadding = 6.dp, actionSize = 44.dp, actionSpacing = 8.dp)
-        },
-        apply = { p, r ->
-            p.copy(
-                shape = r.shape("shape", p.shape),
-                actionPadding = r.dp("actionPadding", p.actionPadding),
-                actionSize = r.dp("actionSize", p.actionSize),
-                actionSpacing = r.dp("actionSpacing", p.actionSpacing),
-            )
-        },
-    )
+    val MediaCardArtwork =
+        AppSlot(
+            component = "mediaCard",
+            variant = "artwork",
+            defaults = { _, _ ->
+                MediaCardArtworkProps(shape = RoundedCornerShape(8.dp), actionPadding = 6.dp, actionSize = 44.dp, actionSpacing = 8.dp)
+            },
+            apply = { p, r ->
+                p.copy(
+                    shape = r.shape("shape", p.shape),
+                    actionPadding = r.dp("actionPadding", p.actionPadding),
+                    actionSize = r.dp("actionSize", p.actionSize),
+                    actionSpacing = r.dp("actionSpacing", p.actionSpacing),
+                )
+            },
+        )
 
-    val MediaCardInfo = AppSlot(
-        component = "mediaCard", variant = "info",
-        // `selected` is the card whose collection the player is on.
-        defaults = { b, st ->
-            MediaCardInfoProps(
-                padding = PaddingValues(12.dp),
-                spacing = 4.dp,
-                titleStyle = if (st == AppState.Selected) b.typography.titleSmall.copy(color = b.colors.accent)
-                else b.typography.titleSmall,
-                subtitleStyle = b.typography.bodySmall.copy(color = b.colors.muted),
-            )
-        },
-        apply = { p, r ->
-            p.copy(
-                padding = r.padding("padding", p.padding),
-                spacing = r.dp("spacing", p.spacing),
-                titleStyle = r.textStyle("titleStyle", p.titleStyle),
-                subtitleStyle = r.textStyle("subtitleStyle", p.subtitleStyle),
-            )
-        },
-    )
+    val MediaCardInfo =
+        AppSlot(
+            component = "mediaCard",
+            variant = "info",
+            // `selected` is the card whose collection the player is on.
+            defaults = { b, st ->
+                MediaCardInfoProps(
+                    padding = PaddingValues(12.dp),
+                    spacing = 4.dp,
+                    titleStyle =
+                        if (st == AppState.Selected) {
+                            b.typography.titleSmall.copy(color = b.colors.accent)
+                        } else {
+                            b.typography.titleSmall
+                        },
+                    subtitleStyle = b.typography.bodySmall.copy(color = b.colors.muted),
+                )
+            },
+            apply = { p, r ->
+                p.copy(
+                    padding = r.padding("padding", p.padding),
+                    spacing = r.dp("spacing", p.spacing),
+                    titleStyle = r.textStyle("titleStyle", p.titleStyle),
+                    subtitleStyle = r.textStyle("subtitleStyle", p.subtitleStyle),
+                )
+            },
+        )
 
-    val FloatingPlayerRoot = AppSlot(
-        component = "floatingPlayer", variant = "root",
-        defaults = { b, _ ->
-            FloatingPlayerRootProps(
-                background = b.panel,
-                shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
-                borderColor = b.colors.border,
-                borderWidth = 1.dp,
-                shadowElevation = 0.dp,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalMargin = 0.dp,
-                progressHeight = 2.dp,
-                progressSpacing = 10.dp,
-                controlsSpacing = 8.dp,
-            )
-        },
-        apply = { p, r ->
-            p.copy(
-                background = r.brush("background", p.background) ?: p.background,
-                shape = r.shape("shape", p.shape),
-                borderColor = r.color("borderColor", p.borderColor) ?: p.borderColor,
-                borderWidth = r.dp("borderWidth", p.borderWidth),
-                shadowElevation = r.dp("shadowElevation", p.shadowElevation),
-                contentPadding = r.padding("contentPadding", p.contentPadding),
-                horizontalMargin = r.dp("horizontalMargin", p.horizontalMargin),
-                progressHeight = r.dp("progressHeight", p.progressHeight),
-                progressSpacing = r.dp("progressSpacing", p.progressSpacing),
-                controlsSpacing = r.dp("controlsSpacing", p.controlsSpacing),
-            )
-        },
-    )
+    val FloatingPlayerRoot =
+        AppSlot(
+            component = "floatingPlayer",
+            variant = "root",
+            defaults = { b, _ ->
+                FloatingPlayerRootProps(
+                    background = b.panel,
+                    shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                    borderColor = b.colors.border,
+                    borderWidth = 1.dp,
+                    shadowElevation = 0.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalMargin = 0.dp,
+                    progressHeight = 2.dp,
+                    progressSpacing = 10.dp,
+                    controlsSpacing = 8.dp,
+                )
+            },
+            apply = { p, r ->
+                p.copy(
+                    background = r.brush("background", p.background) ?: p.background,
+                    shape = r.shape("shape", p.shape),
+                    borderColor = r.color("borderColor", p.borderColor) ?: p.borderColor,
+                    borderWidth = r.dp("borderWidth", p.borderWidth),
+                    shadowElevation = r.dp("shadowElevation", p.shadowElevation),
+                    contentPadding = r.padding("contentPadding", p.contentPadding),
+                    horizontalMargin = r.dp("horizontalMargin", p.horizontalMargin),
+                    progressHeight = r.dp("progressHeight", p.progressHeight),
+                    progressSpacing = r.dp("progressSpacing", p.progressSpacing),
+                    controlsSpacing = r.dp("controlsSpacing", p.controlsSpacing),
+                )
+            },
+        )
 
-    val FloatingPlayerArtwork = AppSlot(
-        component = "floatingPlayer", variant = "artwork",
-        defaults = { b, _ ->
-            FloatingPlayerArtworkProps(
-                size = 42.dp,
-                shape = RoundedCornerShape(6.dp),
-                background = b.colors.text.copy(alpha = 0.12f),
-                placeholderSize = 22.dp,
-                placeholderTint = b.colors.muted,
-                spacing = 10.dp,
-            )
-        },
-        apply = { p, r ->
-            p.copy(
-                size = r.dp("size", p.size),
-                shape = r.shape("shape", p.shape),
-                background = r.color("background", p.background) ?: p.background,
-                placeholderSize = r.dp("placeholderSize", p.placeholderSize),
-                placeholderTint = r.color("placeholderTint", p.placeholderTint) ?: p.placeholderTint,
-                spacing = r.dp("spacing", p.spacing),
-            )
-        },
-    )
+    val FloatingPlayerArtwork =
+        AppSlot(
+            component = "floatingPlayer",
+            variant = "artwork",
+            defaults = { b, _ ->
+                FloatingPlayerArtworkProps(
+                    size = 42.dp,
+                    shape = RoundedCornerShape(6.dp),
+                    background = b.colors.text.copy(alpha = 0.12f),
+                    placeholderSize = 22.dp,
+                    placeholderTint = b.colors.muted,
+                    spacing = 10.dp,
+                )
+            },
+            apply = { p, r ->
+                p.copy(
+                    size = r.dp("size", p.size),
+                    shape = r.shape("shape", p.shape),
+                    background = r.color("background", p.background) ?: p.background,
+                    placeholderSize = r.dp("placeholderSize", p.placeholderSize),
+                    placeholderTint = r.color("placeholderTint", p.placeholderTint) ?: p.placeholderTint,
+                    spacing = r.dp("spacing", p.spacing),
+                )
+            },
+        )
 
-    val FloatingPlayerInfo = AppSlot(
-        component = "floatingPlayer", variant = "info",
-        defaults = { b, _ ->
-            FloatingPlayerInfoProps(
-                titleStyle = b.typography.bodyMedium.copy(color = b.colors.text),
-                subtitleStyle = b.typography.bodySmall.copy(color = b.colors.muted),
-            )
-        },
-        apply = { p, r ->
-            p.copy(
-                titleStyle = r.textStyle("titleStyle", p.titleStyle),
-                subtitleStyle = r.textStyle("subtitleStyle", p.subtitleStyle),
-            )
-        },
-    )
+    val FloatingPlayerInfo =
+        AppSlot(
+            component = "floatingPlayer",
+            variant = "info",
+            defaults = { b, _ ->
+                FloatingPlayerInfoProps(
+                    titleStyle = b.typography.bodyMedium.copy(color = b.colors.text),
+                    subtitleStyle = b.typography.bodySmall.copy(color = b.colors.muted),
+                )
+            },
+            apply = { p, r ->
+                p.copy(
+                    titleStyle = r.textStyle("titleStyle", p.titleStyle),
+                    subtitleStyle = r.textStyle("subtitleStyle", p.subtitleStyle),
+                )
+            },
+        )
 
     /** Every slot the compiler resolves. A slot missing here fails fast on first lookup. */
     val all: List<AppSlot<*>> by lazy {
         listOf(
-            MediaCardRoot, MediaCardArtwork, MediaCardInfo,
-            FloatingPlayerRoot, FloatingPlayerArtwork, FloatingPlayerInfo,
+            MediaCardRoot,
+            MediaCardArtwork,
+            MediaCardInfo,
+            FloatingPlayerRoot,
+            FloatingPlayerArtwork,
+            FloatingPlayerInfo,
         ) + PlayersSlots.all + ContentSlots.all + ScreensSlots.all +
             NowPlayingSlots.all + DesktopSlots.all + DiscoverSlots.all + CollectionsSlots.all
     }

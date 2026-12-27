@@ -86,6 +86,8 @@ data class LyricsUiState(
     val attribution: LyricsAttribution? = null,
     /** Canvas video of the current track (https only), shown according to [settings]. */
     val canvasUrl: String? = null,
+    /** The same video for the players' Now Playing, or null while the user has it switched off there. */
+    val nowPlayingCanvasUrl: String? = null,
     val settings: LyricsSettings = LyricsSettings(),
 )
 
@@ -120,6 +122,11 @@ class LyricsViewModel(
     private val lyricsSettings =
         settingsStore.userSettings
             .map { it.lyrics }
+            .distinctUntilChanged()
+
+    private val showsNowPlayingCanvas =
+        settingsStore.userSettings
+            .map { it.nowPlayingCanvas }
             .distinctUntilChanged()
 
     /** Lyrics time from the player's last report, offset by the user's setting. */
@@ -162,7 +169,8 @@ class LyricsViewModel(
             header,
             lyricsSettings,
             cursor,
-        ) { lyrics, head, settings, cursor ->
+            showsNowPlayingCanvas,
+        ) { lyrics, head, settings, cursor, showsCanvas ->
             LyricsUiState(
                 lines = lyrics.lines,
                 trackId = lyrics.trackId,
@@ -179,6 +187,7 @@ class LyricsViewModel(
                 songwriters = lyrics.songwriters,
                 attribution = lyrics.attribution,
                 canvasUrl = lyrics.canvasUrl,
+                nowPlayingCanvasUrl = lyrics.canvasUrl.takeIf { showsCanvas },
                 settings = settings,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricsUiState())

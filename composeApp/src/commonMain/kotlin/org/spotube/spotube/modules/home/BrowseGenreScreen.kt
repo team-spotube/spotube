@@ -67,7 +67,7 @@ internal fun BrowseGenreContent(
     onLoadMore: () -> Unit,
     onItemsVisible: (Int?, Int) -> Unit,
     onSeeAll: (HomeSection) -> Unit,
-    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, modifier -> BrowseItemCard(item, modifier) }
+    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, modifier -> BrowseItemCard(item, modifier) },
 ) {
     if (state.error != null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ErrorDisplay(state.error, onRetry) }
@@ -88,9 +88,9 @@ internal fun BrowseGenreContent(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
-        contentPadding = PaddingValues(
-            top = screen.topPadding, bottom = screen.bottomPadding + LocalAppShellBottomInset.current),
-        verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing)
+        contentPadding =
+            PaddingValues(top = screen.topPadding, bottom = screen.bottomPadding + LocalAppShellBottomInset.current),
+        verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing),
     ) {
         if (state.isLoading) items(SKELETON_ROWS) { RowSkeleton() }
         items(state.items.size, key = { state.items[it].key }) { index ->
@@ -100,7 +100,8 @@ internal fun BrowseGenreContent(
                 items = section.items,
                 subtitle = section.description,
                 onSeeAll = if (section.seeAll == null) null else ({ onSeeAll(section) }),
-                card = card)
+                card = card,
+            )
         }
         if (state.isLoadingMore) item(key = "more") { RowSkeleton() }
         if (state.loadMoreFailed) item(key = "more-failed") { LoadMoreFailed(onLoadMore) }

@@ -15,6 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+@file:Suppress("MatchingDeclarationName")
+
 package org.spotube.spotube.modules.search
 
 import androidx.compose.foundation.clickable
@@ -62,9 +64,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.adaptive.WindowBreakpoints
-import org.spotube.spotube.core.ui.misc.MeasuredPage
-import org.spotube.spotube.core.ui.misc.PageWidth
-import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.theme.millenniumSurface
@@ -86,6 +85,9 @@ import org.spotube.spotube.core.ui.component.cards.MediaArtwork
 import org.spotube.spotube.core.ui.component.cards.MediaEmptyState
 import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.image.asArtworkModel
+import org.spotube.spotube.core.ui.misc.MeasuredPage
+import org.spotube.spotube.core.ui.misc.PageWidth
+import org.spotube.spotube.core.ui.misc.currentPageWidth
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
@@ -158,36 +160,39 @@ internal class SearchEvents(
     val onOpenArtist: (String) -> Unit = {},
     val onOpenAlbum: (String) -> Unit = {},
     val onShowArtists: (MetadataTrack) -> Unit = {},
-    val onDismissArtists: () -> Unit = {})
+    val onDismissArtists: () -> Unit = {},
+)
 
 @Composable
 fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val events = remember(viewModel) {
-        SearchEvents(
-            onQueryChange = viewModel::onQueryChange,
-            onSubmit = viewModel::onSubmit,
-            onRecentSearchClick = viewModel::onRecentSearchClick,
-            onRemoveRecentSearch = viewModel::removeRecentSearch,
-            onClearRecentSearches = viewModel::clearRecentSearches,
-            onOpenCategory = viewModel::openCategory,
-            onOpenRecentPlay = viewModel::openRecentPlay,
-            onToggleRecentPlay = viewModel::toggleRecentPlay,
-            onSelectTab = viewModel::selectTab,
-            onRetry = viewModel::retry,
-            onLoadMore = viewModel::loadMore,
-            onItemsVisible = viewModel::onItemsVisible,
-            onResultOpened = viewModel::onResultOpened,
-            onOpenTop = viewModel::openTopResult,
-            onToggleTop = viewModel::toggleTopResult,
-            onPlayTrack = viewModel::playTrack,
-            onTrackAction = viewModel::onTrackAction,
-            onBulkAction = viewModel::onBulkAction,
-            onOpenArtist = viewModel::openArtist,
-            onOpenAlbum = viewModel::openAlbum,
-            onShowArtists = viewModel::showArtists,
-            onDismissArtists = viewModel::dismissArtists)
-    }
+    val events =
+        remember(viewModel) {
+            SearchEvents(
+                onQueryChange = viewModel::onQueryChange,
+                onSubmit = viewModel::onSubmit,
+                onRecentSearchClick = viewModel::onRecentSearchClick,
+                onRemoveRecentSearch = viewModel::removeRecentSearch,
+                onClearRecentSearches = viewModel::clearRecentSearches,
+                onOpenCategory = viewModel::openCategory,
+                onOpenRecentPlay = viewModel::openRecentPlay,
+                onToggleRecentPlay = viewModel::toggleRecentPlay,
+                onSelectTab = viewModel::selectTab,
+                onRetry = viewModel::retry,
+                onLoadMore = viewModel::loadMore,
+                onItemsVisible = viewModel::onItemsVisible,
+                onResultOpened = viewModel::onResultOpened,
+                onOpenTop = viewModel::openTopResult,
+                onToggleTop = viewModel::toggleTopResult,
+                onPlayTrack = viewModel::playTrack,
+                onTrackAction = viewModel::onTrackAction,
+                onBulkAction = viewModel::onBulkAction,
+                onOpenArtist = viewModel::openArtist,
+                onOpenAlbum = viewModel::openAlbum,
+                onShowArtists = viewModel::showArtists,
+                onDismissArtists = viewModel::dismissArtists,
+            )
+        }
     val hasTitleBar = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Expanded && getPlatform().isDesktop()
     Column(Modifier.fillMaxSize().appBackground().windowInsetsPadding(WindowInsets.statusBars)) {
         if (hasTitleBar) ApplicationMainBar(backButton = false)
@@ -199,7 +204,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
 internal fun SearchPageContent(
     state: SearchUiState,
     events: SearchEvents,
-    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, modifier -> BrowseItemCard(item, modifier) }
+    card: @Composable (MetadataBrowseItem, Modifier) -> Unit = { item, modifier -> BrowseItemCard(item, modifier) },
 ) {
     val page = AppComponents.slot(DiscoverSlots.SearchPage)[AppState.Default]
     // The cards open and play by themselves, so the search is remembered from outside.
@@ -212,7 +217,8 @@ internal fun SearchPageContent(
             isSearching = state.isSearching,
             onQueryChange = events.onQueryChange,
             onSubmit = events.onSubmit,
-            modifier = Modifier.padding(page.fieldPadding).widthIn(max = page.fieldMaxWidth))
+            modifier = Modifier.padding(page.fieldPadding).widthIn(max = page.fieldMaxWidth),
+        )
         if (state.tabs.size > 1) {
             TabStrip(
                 tabs = state.tabs,
@@ -220,26 +226,50 @@ internal fun SearchPageContent(
                 label = { stringResource(it.tabTitle) },
                 onSelect = events.onSelectTab,
                 padding = page.tabsPadding,
-                spacing = page.tabsSpacing)
+                spacing = page.tabsSpacing,
+            )
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             // A list of its own per tab, so none opens at another one's scroll position.
             key(state.selectedTab, state.content::class) {
                 when (val content = state.content) {
-                    is SearchContent.Landing -> SearchLanding(content, events)
-                    is SearchContent.Loading -> SearchSkeleton(content.type)
-                    is SearchContent.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        ErrorDisplay(content.message, events.onRetry)
+                    is SearchContent.Landing -> {
+                        SearchLanding(content, events)
                     }
-                    SearchContent.Unsupported -> MediaEmptyState(
-                        Iconsax.IconsaxSearch,
-                        stringResource(Res.string.search_unsupported_title),
-                        description = stringResource(Res.string.search_unsupported_message))
-                    is SearchContent.NoResults -> NoResults(content, events)
-                    is SearchContent.All -> AllResults(content, state.tracks, events, resultCard)
-                    is SearchContent.Tracks -> TrackResults(content.page, state.tracks, events)
-                    is SearchContent.Cards ->
+
+                    is SearchContent.Loading -> {
+                        SearchSkeleton(content.type)
+                    }
+
+                    is SearchContent.Error -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            ErrorDisplay(content.message, events.onRetry)
+                        }
+                    }
+
+                    SearchContent.Unsupported -> {
+                        MediaEmptyState(
+                            Iconsax.IconsaxSearch,
+                            stringResource(Res.string.search_unsupported_title),
+                            description = stringResource(Res.string.search_unsupported_message),
+                        )
+                    }
+
+                    is SearchContent.NoResults -> {
+                        NoResults(content, events)
+                    }
+
+                    is SearchContent.All -> {
+                        AllResults(content, state.tracks, events, resultCard)
+                    }
+
+                    is SearchContent.Tracks -> {
+                        TrackResults(content.page, state.tracks, events)
+                    }
+
+                    is SearchContent.Cards -> {
                         BrowseGrid(content.page, events.onLoadMore, events.onItemsVisible, resultCard)
+                    }
                 }
             }
         }
@@ -250,19 +280,26 @@ internal fun SearchPageContent(
 }
 
 @Composable
-private fun NoResults(state: SearchContent.NoResults, events: SearchEvents) {
+private fun NoResults(
+    state: SearchContent.NoResults,
+    events: SearchEvents,
+) {
     MediaEmptyState(
         Iconsax.IconsaxSearch,
         stringResource(state.type.emptyTitle, state.query),
         description = if (state.canSearchAll) null else stringResource(Res.string.search_nothing_hint),
-        action = if (!state.canSearchAll) null else {
-            {
-                MillenniumButton(
-                    onClick = { events.onSelectTab(MetadataSupportedSearchType.ALL) },
-                    style = MillenniumButtonStyle.Secondary
-                ) { Text(stringResource(Res.string.search_everything)) }
-            }
-        })
+        action =
+            if (!state.canSearchAll) {
+                null
+            } else {
+                {
+                    MillenniumButton(
+                        onClick = { events.onSelectTab(MetadataSupportedSearchType.ALL) },
+                        style = MillenniumButtonStyle.Secondary,
+                    ) { Text(stringResource(Res.string.search_everything)) }
+                }
+            },
+    )
 }
 
 @Composable
@@ -270,7 +307,7 @@ private fun AllResults(
     results: SearchContent.All,
     context: TrackListContext,
     events: SearchEvents,
-    card: @Composable (MetadataBrowseItem, Modifier) -> Unit
+    card: @Composable (MetadataBrowseItem, Modifier) -> Unit,
 ) {
     val page = AppComponents.slot(DiscoverSlots.SearchPage)[AppState.Default]
     val listState = rememberLazyListState()
@@ -279,9 +316,9 @@ private fun AllResults(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
-        contentPadding = PaddingValues(
-            top = page.sectionSpacing / 2, bottom = page.sectionSpacing + LocalAppShellBottomInset.current),
-        verticalArrangement = Arrangement.spacedBy(page.sectionSpacing)
+        contentPadding =
+            PaddingValues(top = page.sectionSpacing / 2, bottom = page.sectionSpacing + LocalAppShellBottomInset.current),
+        verticalArrangement = Arrangement.spacedBy(page.sectionSpacing),
     ) {
         if (sideBySide && results.tracks.isNotEmpty()) {
             item(key = "top") {
@@ -302,13 +339,18 @@ private fun AllResults(
                 title = stringResource(row.type.tabTitle),
                 items = row.items,
                 onSeeAll = { events.onSelectTab(row.type) },
-                card = card)
+                card = card,
+            )
         }
     }
 }
 
 @Composable
-private fun TopSection(item: FeaturedItem, events: SearchEvents, modifier: Modifier = Modifier) {
+private fun TopSection(
+    item: FeaturedItem,
+    events: SearchEvents,
+    modifier: Modifier = Modifier,
+) {
     val page = AppComponents.slot(DiscoverSlots.SearchPage)[AppState.Default]
     val action = AppComponents.slot(DiscoverSlots.SectionAction)[AppState.Default]
     Column(modifier, verticalArrangement = Arrangement.spacedBy(page.titleSpacing)) {
@@ -316,13 +358,21 @@ private fun TopSection(item: FeaturedItem, events: SearchEvents, modifier: Modif
             SectionTitle(stringResource(Res.string.search_top_result))
         }
         TopResult(
-            item, { events.onOpenTop(item) }, { events.onToggleTop(item) },
-            Modifier.padding(horizontal = page.horizontalPadding))
+            item,
+            { events.onOpenTop(item) },
+            { events.onToggleTop(item) },
+            Modifier.padding(horizontal = page.horizontalPadding),
+        )
     }
 }
 
 @Composable
-private fun TopResult(item: FeaturedItem, onOpen: () -> Unit, onTogglePlay: () -> Unit, modifier: Modifier = Modifier) {
+private fun TopResult(
+    item: FeaturedItem,
+    onOpen: () -> Unit,
+    onTogglePlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val interaction = remember { MutableInteractionSource() }
     val look = AppComponents.slot(DiscoverSlots.TopResult)[interaction.appState(item.playback.isCurrent)]
     val isPerson = item.item is MetadataBrowseItem.Artist || item.item is MetadataBrowseItem.User
@@ -332,22 +382,28 @@ private fun TopResult(item: FeaturedItem, onOpen: () -> Unit, onTogglePlay: () -
             .widthIn(max = look.maxWidth)
             .fillMaxWidth()
             .millenniumSurface(
-                background = look.background, shape = look.shape,
-                borderColor = look.borderColor, borderWidth = look.borderWidth)
-            .clip(look.shape)
+                background = look.background,
+                shape = look.shape,
+                borderColor = look.borderColor,
+                borderWidth = look.borderWidth,
+            ).clip(look.shape)
             .then(
-                if (!canOpen) Modifier
-                else Modifier.clickable(interaction, indication = null, role = Role.Button, onClick = onOpen))
-            .padding(look.padding),
+                if (!canOpen) {
+                    Modifier
+                } else {
+                    Modifier.clickable(interaction, indication = null, role = Role.Button, onClick = onOpen)
+                },
+            ).padding(look.padding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(look.spacing)
+        horizontalArrangement = Arrangement.spacedBy(look.spacing),
     ) {
         MediaArtwork(
             model = item.item.artwork(),
             title = item.item.title,
             modifier = Modifier.size(look.artworkSize),
             shape = if (isPerson) CircleShape else look.artworkShape,
-            placeholderIcon = if (isPerson) Iconsax.User else Iconsax.IconsaxMusic)
+            placeholderIcon = if (isPerson) Iconsax.User else Iconsax.IconsaxMusic,
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(look.textSpacing)) {
             Text(item.item.title, style = look.titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(item.item.kindAndArtists(), style = look.subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -364,7 +420,7 @@ private fun TracksSection(
     context: TrackListContext,
     events: SearchEvents,
     onSeeAll: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
         SectionTitle(stringResource(Res.string.search_section_tracks), onAction = onSeeAll)
@@ -373,15 +429,18 @@ private fun TracksSection(
 }
 
 @Composable
-private fun TrackResults(page: Paged<MetadataTrack>, context: TrackListContext, events: SearchEvents) =
-    SearchTrackList(page, context, events, scrollable = true)
+private fun TrackResults(
+    page: Paged<MetadataTrack>,
+    context: TrackListContext,
+    events: SearchEvents,
+) = SearchTrackList(page, context, events, scrollable = true)
 
 @Composable
 private fun SearchTrackList(
     page: Paged<MetadataTrack>,
     context: TrackListContext,
     events: SearchEvents,
-    scrollable: Boolean
+    scrollable: Boolean,
 ) {
     TrackList(
         tracks = page.items,
@@ -406,92 +465,112 @@ private fun SearchTrackList(
         isCurrentTrackPlaying = context.isPlaying,
         trackOptionsState = context.options::stateFor,
         simplified = true,
-        scrollable = scrollable)
+        scrollable = scrollable,
+    )
 }
 
 @Composable
 private fun SearchSkeleton(type: MetadataSupportedSearchType?) {
     val page = AppComponents.slot(DiscoverSlots.SearchPage)[AppState.Default]
     when (type) {
-        null, MetadataSupportedSearchType.ALL -> Column(
-            Modifier.fillMaxSize().padding(top = page.sectionSpacing / 2),
-            verticalArrangement = Arrangement.spacedBy(page.sectionSpacing)
-        ) {
-            TrackList(isLoading = true, simplified = true, scrollable = false)
-            RowSkeleton()
+        null, MetadataSupportedSearchType.ALL -> {
+            Column(
+                Modifier.fillMaxSize().padding(top = page.sectionSpacing / 2),
+                verticalArrangement = Arrangement.spacedBy(page.sectionSpacing),
+            ) {
+                TrackList(isLoading = true, simplified = true, scrollable = false)
+                RowSkeleton()
+            }
         }
-        MetadataSupportedSearchType.TRACK -> TrackList(isLoading = true, simplified = true)
-        else -> BrowseGrid(Paged(), {}, { _, _ -> }, card = { _, _ -> })
+
+        MetadataSupportedSearchType.TRACK -> {
+            TrackList(isLoading = true, simplified = true)
+        }
+
+        else -> {
+            BrowseGrid(Paged(), {}, { _, _ -> }, card = { _, _ -> })
+        }
     }
 }
 
 /** Songs with more artists than their row can show. */
 @Composable
-private fun ArtistChoice(artists: List<MetadataArtist.Basic>, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+private fun ArtistChoice(
+    artists: List<MetadataArtist.Basic>,
+    onOpen: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val title = stringResource(Res.string.search_artists_title)
     AdaptiveDialogBottomSheet(
         onDismiss = onDismiss,
         title = { Text(title, style = AppTheme.typography.titleMedium) },
-        dialogTitle = title
+        dialogTitle = title,
     ) {
         Column {
             for (artist in artists) {
                 AvatarListTile(
                     title = artist.name,
                     imageModel = artist.thumbnails.asArtworkModel(),
-                    onClick = { onOpen(artist.id) })
+                    onClick = { onOpen(artist.id) },
+                )
             }
         }
     }
 }
 
 /** Tells that what is inside was tapped or pressed, without getting in its way. */
-private fun Modifier.onActivated(action: () -> Unit): Modifier = this
-    .pointerInput(action) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (waitForUpOrCancellation(PointerEventPass.Initial) != null) action()
+private fun Modifier.onActivated(action: () -> Unit): Modifier =
+    this
+        .pointerInput(action) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (waitForUpOrCancellation(PointerEventPass.Initial) != null) action()
+            }
+        }.onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyUp && (event.key == Key.Enter || event.key == Key.Spacebar)) action()
+            false
         }
-    }
-    .onPreviewKeyEvent { event ->
-        if (event.type == KeyEventType.KeyUp && (event.key == Key.Enter || event.key == Key.Spacebar)) action()
-        false
-    }
 
 @Composable
 private fun MetadataBrowseItem.kindAndArtists(): String {
-    val kind = stringResource(when (this) {
-        is MetadataBrowseItem.Album -> Res.string.search_kind_album
-        is MetadataBrowseItem.Artist -> Res.string.media_artist
-        is MetadataBrowseItem.Playlist -> Res.string.media_playlist
-        is MetadataBrowseItem.Track -> Res.string.search_kind_track
-        is MetadataBrowseItem.User -> Res.string.media_user
-    })
-    val by = when (this) {
-        is MetadataBrowseItem.Album -> data.artists.joinToString { it.name }
-        is MetadataBrowseItem.Track -> data.artists.joinToString { it.name }
-        is MetadataBrowseItem.Playlist -> data.owner?.let { it.displayName ?: it.username }.orEmpty()
-        is MetadataBrowseItem.Artist, is MetadataBrowseItem.User -> ""
-    }
+    val kind =
+        stringResource(
+            when (this) {
+                is MetadataBrowseItem.Album -> Res.string.search_kind_album
+                is MetadataBrowseItem.Artist -> Res.string.media_artist
+                is MetadataBrowseItem.Playlist -> Res.string.media_playlist
+                is MetadataBrowseItem.Track -> Res.string.search_kind_track
+                is MetadataBrowseItem.User -> Res.string.media_user
+            },
+        )
+    val by =
+        when (this) {
+            is MetadataBrowseItem.Album -> data.artists.joinToString { it.name }
+            is MetadataBrowseItem.Track -> data.artists.joinToString { it.name }
+            is MetadataBrowseItem.Playlist -> data.owner?.let { it.displayName ?: it.username }.orEmpty()
+            is MetadataBrowseItem.Artist, is MetadataBrowseItem.User -> ""
+        }
     return if (by.isBlank()) kind else stringResource(Res.string.search_kind_by, kind, by)
 }
 
 private val MetadataSupportedSearchType.tabTitle: StringResource
-    get() = when (this) {
-        MetadataSupportedSearchType.ALL -> Res.string.search_tab_all
-        MetadataSupportedSearchType.TRACK -> Res.string.search_section_tracks
-        MetadataSupportedSearchType.PLAYLIST -> Res.string.library_tab_playlists
-        MetadataSupportedSearchType.ALBUM -> Res.string.library_tab_albums
-        MetadataSupportedSearchType.ARTIST -> Res.string.library_tab_artists
-        MetadataSupportedSearchType.USER -> Res.string.search_section_users
-    }
+    get() =
+        when (this) {
+            MetadataSupportedSearchType.ALL -> Res.string.search_tab_all
+            MetadataSupportedSearchType.TRACK -> Res.string.search_section_tracks
+            MetadataSupportedSearchType.PLAYLIST -> Res.string.library_tab_playlists
+            MetadataSupportedSearchType.ALBUM -> Res.string.library_tab_albums
+            MetadataSupportedSearchType.ARTIST -> Res.string.library_tab_artists
+            MetadataSupportedSearchType.USER -> Res.string.search_section_users
+        }
 
 private val MetadataSupportedSearchType.emptyTitle: StringResource
-    get() = when (this) {
-        MetadataSupportedSearchType.ALL -> Res.string.search_nothing_for
-        MetadataSupportedSearchType.TRACK -> Res.string.search_no_tracks_for
-        MetadataSupportedSearchType.PLAYLIST -> Res.string.search_no_playlists_for
-        MetadataSupportedSearchType.ALBUM -> Res.string.search_no_albums_for
-        MetadataSupportedSearchType.ARTIST -> Res.string.search_no_artists_for
-        MetadataSupportedSearchType.USER -> Res.string.search_no_users_for
-    }
+    get() =
+        when (this) {
+            MetadataSupportedSearchType.ALL -> Res.string.search_nothing_for
+            MetadataSupportedSearchType.TRACK -> Res.string.search_no_tracks_for
+            MetadataSupportedSearchType.PLAYLIST -> Res.string.search_no_playlists_for
+            MetadataSupportedSearchType.ALBUM -> Res.string.search_no_albums_for
+            MetadataSupportedSearchType.ARTIST -> Res.string.search_no_artists_for
+            MetadataSupportedSearchType.USER -> Res.string.search_no_users_for
+        }

@@ -32,17 +32,24 @@ import kotlin.test.assertTrue
 
 /** In-house component theming: slots resolve per state at compile time, defaults keep today's look. */
 class AppComponentsTest {
-    private fun compile(json: String?, dark: Boolean = true): CompiledTheme {
+    private fun compile(
+        json: String?,
+        dark: Boolean = true,
+    ): CompiledTheme {
         val problems = LinkedHashSet<String>()
         return compileTheme(
-            doc = json?.let { parseThemeDocument(it, problems) }, env = ThemeEnv(dark, false),
+            doc = json?.let { parseThemeDocument(it, problems) },
+            env = ThemeEnv(dark, false),
             baseColors = MillenniumColorSchemes().resolve(MillenniumPalette.Blue, dark),
-            baseComponents = MillenniumDarkThemeComponents, parseProblems = problems,
+            baseComponents = MillenniumDarkThemeComponents,
+            parseProblems = problems,
         )
     }
 
-    private fun theme(components: String, extra: String = "") =
-        """{"id":"t","name":"t","version":"1.0.0","author":"a","schema":"1.0.0"$extra,"components":{$components}}"""
+    private fun theme(
+        components: String,
+        extra: String = "",
+    ) = """{"id":"t","name":"t","version":"1.0.0","author":"a","schema":"1.0.0"$extra,"components":{$components}}"""
 
     @Test
     fun everySlotIsRegisteredOnceAndResolvesForEveryState() {
@@ -63,13 +70,14 @@ class AppComponentsTest {
 
     @Test
     fun statesAndVariantsCascadeLikeMillenniumComponents() {
-        val t = compile(
-            theme(
-                """"mediaCard":{"variants":{"root":{"base":{"width":200,"shape":6},
+        val t =
+            compile(
+                theme(
+                    """"mediaCard":{"variants":{"root":{"base":{"width":200,"shape":6},
                     "states":{"hovered":{"shadowElevation":9,"borderColor":"#FF0000"}}},
                     "info":{"base":{"spacing":2}}}}""",
-            ),
-        )
+                ),
+            )
         val root = t.appComponents[AppSlots.MediaCardRoot]
         assertEquals(200.dp, root[AppState.Default].width)
         assertEquals(200.dp, root[AppState.Hovered].width)
@@ -85,15 +93,21 @@ class AppComponentsTest {
 
     @Test
     fun rulesVarsAndPaletteReferencesWork() {
-        val t = compile(
-            theme(
-                """"floatingPlayer":{"vars":{"gap":{"type":"number","default":3}},
+        val t =
+            compile(
+                theme(
+                    """"floatingPlayer":{"vars":{"gap":{"type":"number","default":3}},
                     "variants":{"artwork":{"base":{"size":"{vars.gap}","background":["alpha","{palette.accent}",0.5]}}}}""",
-            ),
-        )
+                ),
+            )
         val art = t.appComponents[AppSlots.FloatingPlayerArtwork][AppState.Default]
         assertEquals(3.dp, art.size)
-        assertEquals(t.colors.accent.copy(alpha = 0.5f).value, art.background.value)
+        assertEquals(
+            t.colors.accent
+                .copy(alpha = 0.5f)
+                .value,
+            art.background.value,
+        )
     }
 
     @Test

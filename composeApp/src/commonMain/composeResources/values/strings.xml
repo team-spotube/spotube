@@ -1649,8 +1649,8 @@
     <string name="player_open_mini_window">Mini player</string>
     <string name="player_close_mini_window">Back to the main window</string>
     <string name="sidebar_your_library">Your library</string>
-    <string name="sidebar_pin">Pin to sidebar</string>
-    <string name="sidebar_unpin">Unpin from sidebar</string>
+    <string name="sidebar_pin">Pin</string>
+    <string name="sidebar_unpin">Unpin</string>
     <string name="sidebar_pinned">Pinned</string>
     <string name="sidebar_playing">Playing</string>
     <string name="sidebar_kind_playlist">Playlist</string>
@@ -1772,6 +1772,8 @@
     <string name="error_connection_description">The request didn't get through. Check your connection, or try again in a moment.</string>
     <string name="error_show_details">Details</string>
     <string name="error_hide_details">Hide details</string>
+    <string name="settings_now_playing_canvas_title">Canvas videos in Now Playing</string>
+    <string name="settings_now_playing_canvas_subtitle">Short looping videos instead of the cover, when a track has one. Uses more data and battery; off while motion is reduced</string>
     <string name="settings_reduced_motion_title">Reduce motion</string>
     <string name="settings_reduced_motion_subtitle">Plain fades instead of animations and moving artwork</string>
 </resources>

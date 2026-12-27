@@ -35,8 +35,9 @@ interface SettingsProvider {
 class SettingsViewModel(
     private val repository: SettingsRepository,
     private val paths: Paths,
-    private val listeningHistory: ListeningHistoryRepository
-) : ViewModel(), SettingsProvider {
+    private val listeningHistory: ListeningHistoryRepository,
+) : ViewModel(),
+    SettingsProvider {
     override val settingsState = repository.userSettings
 
     private val _isEqualizerOpen = MutableStateFlow(false)
