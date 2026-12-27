@@ -58,7 +58,14 @@ enum class ShortcutAction {
     ToggleQueue,
     ToggleNowPlaying,
     ToggleMiniPlayer,
-    Back
+    Back;
+
+    /** Acts on the main window's pages and panels rather than on playback. */
+    val opensSomething: Boolean
+        get() = when (this) {
+            OpenSettings, OpenSearch, OpenHome, OpenLibrary, OpenLyrics, ToggleQueue, ToggleNowPlaying, Back -> true
+            else -> false
+        }
 }
 
 /**
@@ -116,9 +123,10 @@ class AppShortcuts(
 
     /**
      * Returns true when [event] was a shortcut and has been handled. Unmodified keys are
-     * ignored while [textInputActive], so typing and moving the caret keep working.
+     * ignored while [textInputActive], so typing and moving the caret keep working. With
+     * [playerOnly], the ones that open a page or a panel are ignored.
      */
-    fun onKeyEvent(event: KeyEvent, textInputActive: Boolean = false): Boolean {
+    fun onKeyEvent(event: KeyEvent, textInputActive: Boolean = false, playerOnly: Boolean = false): Boolean {
         if (event.isTypedSpace()) {
             if (textInputActive) return false
             logger.d { "Shortcut ${ShortcutAction.PlayPause}" }
@@ -133,6 +141,7 @@ class AppShortcuts(
             ctrl = ctrl,
             shift = event.isShiftPressed,
             alt = event.isAltPressed) ?: return false
+        if (playerOnly && action.opensSomething) return false
         logger.d { "Shortcut $action" }
         perform(action)
         return true

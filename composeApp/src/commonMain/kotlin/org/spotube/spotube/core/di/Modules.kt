@@ -127,6 +127,7 @@ import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
 import org.spotube.spotube.core.library.PinnedCollectionsRepository
 import org.spotube.spotube.modules.shell.AppShellViewModel
 import org.spotube.spotube.modules.shell.desktop.DesktopShellState
+import org.spotube.spotube.modules.shell.desktop.SidebarLibraryViewModel
 import org.spotube.spotube.modules.shell.desktop.TrackPanelViewModel
 import org.spotube.spotube.modules.shell.PlayerOptionsViewModel
 import org.spotube.spotube.modules.shell.output.AudioOutputViewModel
@@ -163,6 +164,7 @@ val sharedModules = module {
     viewModelOf(::AppShellViewModel)
     single { DesktopShellState(get<Database>().windowStateDataStore) }
     viewModelOf(::TrackPanelViewModel)
+    viewModelOf(::SidebarLibraryViewModel)
     viewModelOf(::PlayerOptionsViewModel)
     viewModelOf(::EqualizerViewModel)
     viewModelOf(::AudioOutputViewModel)

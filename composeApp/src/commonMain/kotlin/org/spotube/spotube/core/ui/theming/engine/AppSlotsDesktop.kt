@@ -504,7 +504,7 @@ object DesktopSlots {
         defaults = { b, _ ->
             MiniPlayerRootProps(
                 background = SolidColor(b.colors.surface),
-                width = 380.dp,
+                width = 400.dp,
                 height = 148.dp,
                 contentPadding = PaddingValues(12.dp),
                 spacing = 14.dp,

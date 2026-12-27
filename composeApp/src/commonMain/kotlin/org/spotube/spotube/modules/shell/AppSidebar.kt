@@ -41,13 +41,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,15 +59,26 @@ import org.spotube.spotube.core.navigation.NavigationState
 import org.spotube.spotube.core.navigation.Navigator
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.ui.theming.AppTheme
-import org.spotube.spotube.modules.library.LibraryState
-import org.spotube.spotube.modules.library.LibraryTab
 import org.spotube.spotube.modules.support.LocalSupportPrompt
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxHeart2
 import org.spotube.spotube.resources.iconsax.IconsaxSetting2
 import org.spotube.spotube.resources.iconsax.IconsaxSidebarLeftBroken
 import org.spotube.spotube.resources.iconsax.IconsaxSidebarRightBroken
+import org.spotube.spotube.sidebarFooterTabs
 import org.spotube.spotube.sidebarTabs
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.navigation3.runtime.NavKey
+import org.spotube.spotube.core.ui.theming.engine.AppComponents
+import org.spotube.spotube.core.ui.theming.engine.AppState
+import org.spotube.spotube.core.ui.theming.engine.DesktopSlots
+import org.spotube.spotube.modules.shell.desktop.DesktopShellState
+import org.spotube.spotube.modules.shell.desktop.SidebarCollection
+import org.spotube.spotube.modules.shell.desktop.SidebarLibraryHeading
+import org.spotube.spotube.modules.shell.desktop.SidebarLibraryList
+import org.spotube.spotube.modules.shell.desktop.SidebarLibraryViewModel
+import org.spotube.spotube.modules.shell.desktop.sidebarKeyOf
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -80,12 +87,8 @@ import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumSidebar
 import org.spotube.millennium.composables.MillenniumSidebarContent
 import org.spotube.millennium.composables.MillenniumSidebarFooter
-import org.spotube.millennium.composables.MillenniumSidebarGroup
-import org.spotube.millennium.composables.MillenniumSidebarGroupContent
-import org.spotube.millennium.composables.MillenniumSidebarGroupLabel
 import org.spotube.millennium.composables.MillenniumSidebarHeader
 import org.spotube.millennium.composables.MillenniumSidebarItem
-import org.spotube.millennium.composables.MillenniumSidebarMenu
 import org.spotube.millennium.composables.MillenniumSidebarTrigger
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.cookie_regular
@@ -122,22 +125,59 @@ fun AppSidebar(
     navigator: Navigator,
     navigationState: NavigationState,
     modifier: Modifier = Modifier,
-    libraryState: LibraryState = koinInject(),
+    shell: DesktopShellState = koinInject(),
+    libraryViewModel: SidebarLibraryViewModel = koinViewModel(),
     connectStatusViewModel: ConnectStatusViewModel = koinViewModel()
 ) {
     val connectStatus by connectStatusViewModel.uiState.collectAsStateWithLifecycle()
-    val remoteStatus = connectStatus.remote?.let { remoteStatusLabel(it) }
-    val jamStatus = connectStatus.jam?.let { jamStatusLabel(it) }
-    var expanded by rememberSaveable { mutableStateOf(true) }
-    val groupExpansion = remember { mutableStateMapOf<String, Boolean>() }
-    val currentLibraryTab by libraryState.currentTab.collectAsState()
-    val openSupport = LocalSupportPrompt.current
+    val shellState by shell.uiState.collectAsStateWithLifecycle()
+    val library by libraryViewModel.items.collectAsStateWithLifecycle()
+    AppSidebarContent(
+        expanded = shellState.layout.sidebarExpanded,
+        onExpandedChange = shell::setSidebarExpanded,
+        topLevelRoute = navigationState.topLevelRoute,
+        currentRoute = navigationState.backStacks[navigationState.topLevelRoute]?.lastOrNull(),
+        library = library,
+        remoteStatus = connectStatus.remote?.let { remoteStatusLabel(it) },
+        jamStatus = connectStatus.jam?.let { jamStatusLabel(it) },
+        onNavigate = { route ->
+            // Also when that page is already open, underneath.
+            shell.onNavigated()
+            navigator.navigate(route)
+        },
+        onSupport = LocalSupportPrompt.current,
+        onOpen = libraryViewModel::open,
+        onTogglePin = libraryViewModel::togglePin,
+        onTogglePlayback = libraryViewModel::togglePlayback,
+        modifier = modifier)
+}
+
+@Composable
+internal fun AppSidebarContent(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    topLevelRoute: NavKey,
+    currentRoute: NavKey?,
+    library: List<SidebarCollection>,
+    remoteStatus: String?,
+    jamStatus: String?,
+    onNavigate: (Routes) -> Unit,
+    onSupport: () -> Unit,
+    onOpen: (SidebarCollection) -> Unit,
+    onTogglePin: (SidebarCollection) -> Unit,
+    onTogglePlayback: (SidebarCollection) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Exactly one thing is marked as open: a listed playlist or album, a footer page, or the section it is under.
+    val selectedKey = sidebarKeyOf(currentRoute)?.takeIf { key -> library.any { it.key == key } }
+    val footerRoute = sidebarFooterTabs.firstOrNull { it.route == currentRoute }?.route
+    val contentPadding = MillenniumTheme.sidebarTheme.content.resolve(MillenniumControlState.Default).contentPadding
 
     MillenniumSidebar(
         modifier = modifier,
         collapsed = !expanded,
         shape = RectangleShape,
-        onCollapsedChange = { expanded = !it },
+        onCollapsedChange = { onExpandedChange(!it) },
     ) {
         MillenniumSidebarHeader {
             Row(
@@ -166,72 +206,46 @@ fun AppSidebar(
                 }
             }
         }
-        SidebarMenuArea {
-            sidebarTabs.forEach { entry ->
-                when (entry) {
-                    is NavigationItem.Group<*> -> {
-                        val isGroupExpanded = groupExpansion[entry.title.key] ?: true
-                        MillenniumSidebarGroup(
-                            expanded = isGroupExpanded,
-                            collapsible = true,
-                            groupSpacing = 0.dp,
-                            onExpandedChange = { groupExpansion[entry.title.key] = it }) {
-                            MillenniumSidebarGroupLabel(stringResource(entry.title))
-                            MillenniumSidebarGroupContent(
-                                contentSpacing = 0.dp
-                            ) {
-                                MillenniumSidebarMenu(contentSpacing = 0.dp) {
-                                    entry.items.forEach { item ->
-                                        val selected =
-                                            navigationState.topLevelRoute == item.route &&
-                                                    (item.route != Routes.Library || currentLibraryTab == item.data)
-                                        SidebarNavItem(
-                                            item = item,
-                                            selected = selected,
-                                            status = when (item.route) {
-                                                Routes.Devices -> remoteStatus
-                                                Routes.Jam -> jamStatus
-                                                else -> null
-                                            },
-                                            onClick = {
-                                                if (item.route == Routes.Library) {
-                                                    (item.data as? LibraryTab)?.let {
-                                                        libraryState.currentTab.value = it
-                                                    }
-                                                }
-                                                navigator.navigate(item.route)
-                                            })
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    is NavigationItem.Tab<*> -> {
-                        SidebarNavItem(
-                            item = entry,
-                            selected = navigationState.topLevelRoute == entry.route,
-                            onClick = { navigator.navigate(entry.route) })
-                    }
-                }
+        val section = AppComponents.slot(DesktopSlots.SidebarLibrarySection)[AppState.Default]
+        Column(Modifier.fillMaxWidth().padding(contentPadding)) {
+            sidebarTabs.forEach { tab ->
+                SidebarNavItem(
+                    item = tab,
+                    selected = topLevelRoute == tab.route && selectedKey == null && footerRoute == null,
+                    onClick = { onNavigate(tab.route) })
             }
+        }
+        if (expanded && library.isNotEmpty()) {
+            Box(Modifier.padding(start = contentPadding.calculateStartPadding(LocalLayoutDirection.current), top = section.topSpacing)) {
+                SidebarLibraryHeading()
+            }
+        }
+        SidebarMenuArea {
+            SidebarLibraryList(library, selectedKey, collapsed = !expanded, onOpen, onTogglePin, onTogglePlayback)
         }
         // Compact the footer chrome only (padding + gap between items); items keep their size.
         MillenniumSidebarFooter(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
             contentSpacing = 2.dp
         ) {
+            sidebarFooterTabs.forEach { tab ->
+                SidebarNavItem(
+                    item = tab,
+                    selected = footerRoute == tab.route,
+                    status = if (tab.route == Routes.Devices) remoteStatus else jamStatus,
+                    onClick = { onNavigate(tab.route) })
+            }
             val supportLabel = stringResource(Res.string.support_button_label)
             MillenniumSidebarItem(
                 label = supportLabel,
-                onClick = { openSupport() },
+                onClick = onSupport,
                 contentDescription = supportLabel,
                 icon = Iconsax.IconsaxHeart2
             )
             MillenniumSidebarItem(
                 label = stringResource(Res.string.settings_screen_title),
-                onClick = { navigator.navigate(Routes.Settings) },
-                selected = navigationState.topLevelRoute == Routes.Settings,
+                onClick = { onNavigate(Routes.Settings) },
+                selected = topLevelRoute == Routes.Settings && selectedKey == null && footerRoute == null,
                 contentDescription = stringResource(Res.string.settings_screen_title),
                 icon = Iconsax.IconsaxSetting2
             )

@@ -24,6 +24,9 @@ import org.spotube.millennium.composables.MillenniumTopAppBar
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.Modifier
 
 @Composable
 actual fun ApplicationMainBar(
@@ -46,3 +49,11 @@ actual fun ApplicationMainBar(
         }
     )
 }
+
+actual val WindowControlsHeight: Dp = 0.dp
+
+@Composable
+actual fun WindowControlButtons(modifier: Modifier) = Unit
+
+@Composable
+actual fun Modifier.movesWindow(): Modifier = this

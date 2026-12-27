@@ -97,6 +97,12 @@ import org.spotube.spotube.modules.lyrics.LyricsScreen
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackContent
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackContentViewModel
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackSheet
+import org.spotube.spotube.modules.shell.desktop.DesktopShellScaffold
+import org.spotube.spotube.modules.shell.desktop.DesktopShellState
+import org.spotube.spotube.modules.shell.desktop.LyricsPanel
+import org.spotube.spotube.modules.shell.desktop.SidePanelTab
+import org.spotube.spotube.modules.shell.desktop.TrackPanel
+import org.spotube.spotube.modules.shell.nowplaying.DesktopNowPlaying
 import org.spotube.spotube.modules.shell.player_queue.PlayerQueueContent
 import org.spotube.spotube.modules.shell.player_queue.PlayerQueueContentViewModel
 import org.spotube.spotube.modules.shell.player_queue.QueueSheet
@@ -141,10 +147,13 @@ fun AppShell(
     val isQueueVisible by queueViewModel.isQueueVisible.collectAsState()
     val isAlternativeVisible by alternativeViewModel.isAlternativeVisible.collectAsState()
     val isLyricsOverlayVisible by viewModel.isLyricsOverlayVisible.collectAsState()
+    val desktopShell: DesktopShellState = koinInject()
+    val shellState by desktopShell.uiState.collectAsState()
 
     LaunchedEffect(navigatorCommands, navigator) {
         launch {
             navigatorCommands.navigationCommandFlow.collect { route ->
+                desktopShell.onNavigated()
                 navigator.navigate(route)
             }
         }
@@ -203,6 +212,10 @@ fun AppShell(
                     viewModel.hideLyricsOverlay()
                     true
                 }
+                shellState.nowPlayingOpen && event.key == Key.Escape && event.type == KeyEventType.KeyDown -> {
+                    desktopShell.closeNowPlaying()
+                    true
+                }
                 textInputActive -> false
                 // Desktop delivers Space as a typed-character event; others as a key-down.
                 event.isTypedSpace() -> appShortcuts.onKeyEvent(event)
@@ -238,76 +251,39 @@ fun AppShell(
             LocalAppShellViewModel provides viewModel,
             LocalAppSnackbarHostState provides snackbarHostState
         ) {
+            if (!useSidebar) {
+                LaunchedEffect(Unit) { desktopShell.onLayoutChanged(active = false, docked = false) }
+            }
             if (useSidebar) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .appBackground()
-                    )
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Row(modifier = Modifier.weight(1f)) {
-                            AppSidebar(
-                                navigator = navigator,
-                                navigationState = navigationState
-                            )
-                            MillenniumSeparator(
-                                modifier = Modifier.fillMaxHeight(),
-                                vertical = true
-                            )
-                            Box(
-                                modifier = Modifier.weight(1f).fillMaxHeight()
-                            ) {
-                                content()
+                DesktopShellScaffold(
+                    state = shellState,
+                    shell = desktopShell,
+                    route = navigationState.backStacks[navigationState.topLevelRoute]?.lastOrNull(),
+                    sidebar = { AppSidebar(navigator = navigator, navigationState = navigationState) },
+                    player = {
+                        AppLargePlayer(Modifier.fillMaxWidth().onSizeChanged {
+                            viewModel.onLargePlayerMeasured(with(density) { it.height.toDp() })
+                        })
+                    },
+                    nowPlaying = { DesktopNowPlaying(onClose = desktopShell::closeNowPlaying, modifier = Modifier.fillMaxSize()) },
+                    panel = { tab ->
+                        when (tab) {
+                            SidePanelTab.Queue -> PlayerQueueContent(
+                                viewModel = queueViewModel, modifier = Modifier.fillMaxSize(), showTitle = false)
+                            SidePanelTab.Lyrics -> LyricsPanel(
+                                onOpenFullScreen = { navigatorCommands.navigateTo(Routes.Lyrics) })
+                            SidePanelTab.Track -> if (shellState.choosingSource) {
+                                AlternativeTrackContent(
+                                    viewModel = alternativeViewModel,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onBack = desktopShell::stopChoosingSource,
+                                    onSourceSelected = desktopShell::stopChoosingSource)
+                            } else {
+                                TrackPanel(onChangeSource = desktopShell::chooseSource)
                             }
                         }
-                        AppLargePlayer(
-                            modifier = Modifier.fillMaxWidth(),
-                            onQueue = queueViewModel::toggleQueueVisibility,
-                            onAlternativeSource = alternativeViewModel::toggleAlternativeVisibility,
-                            onLyrics = { navigatorCommands.navigateTo(Routes.Lyrics) })
-                    }
-
-                    if (isQueueVisible) {
-                        Box(
-                            modifier = Modifier.fillMaxSize().clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { queueViewModel.setQueueVisibility(false) })
-                        )
-                    }
-
-                    if (isAlternativeVisible) {
-                        Box(
-                            modifier = Modifier.fillMaxSize().clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { alternativeViewModel.setAlternativeVisibility(false) })
-                        )
-                    }
-
-                    QueueSheet(
-                        isVisible = isQueueVisible,
-                        onDismiss = { queueViewModel.setQueueVisibility(false) },
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        PlayerQueueContent(
-                            viewModel = queueViewModel,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-
-                    AlternativeTrackSheet(
-                        isVisible = isAlternativeVisible,
-                        onDismiss = { alternativeViewModel.setAlternativeVisibility(false) },
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        AlternativeTrackContent(
-                            viewModel = alternativeViewModel,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
+                    },
+                    page = content)
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Box(

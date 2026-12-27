@@ -24,6 +24,9 @@ import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import androidx.compose.foundation.layout.RowScope
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.resources.iconsax.ArrowLeft3
 import org.spotube.spotube.resources.iconsax.Iconsax
@@ -46,6 +49,29 @@ fun ApplicationBackButton() {
         )
     }
 }
+
+/** Who draws the window's own buttons (minimize, maximize, close), which sit at the end of the top bar. */
+enum class WindowControlsPlacement {
+    /** The page's bar does. */
+    InBar,
+    /** The shell does, over this bar's end: the bar leaves room for them. */
+    OverBar,
+    /** The shell does, and something else is between this bar and the window's edge. */
+    Elsewhere
+}
+
+val LocalWindowControlsPlacement = compositionLocalOf { WindowControlsPlacement.InBar }
+
+/** Zero where windows have no buttons of their own. */
+expect val WindowControlsHeight: Dp
+
+/** The window's buttons, for the shell to put in the window's top corner; nothing on phones. */
+@Composable
+expect fun WindowControlButtons(modifier: Modifier = Modifier)
+
+/** Lets the window be moved by this area on the desktop. */
+@Composable
+expect fun Modifier.movesWindow(): Modifier
 
 @Composable
 expect fun ApplicationMainBar(

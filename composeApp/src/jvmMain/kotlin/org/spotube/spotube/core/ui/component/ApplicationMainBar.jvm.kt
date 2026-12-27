@@ -41,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.WindowPlacement
@@ -67,6 +68,24 @@ import spotube.composeapp.generated.resources.app_window_restore
 
 private val WindowControlsReservedWidth = 132.dp
 
+actual val WindowControlsHeight: Dp = 48.dp
+
+@Composable
+actual fun WindowControlButtons(modifier: Modifier) {
+    // Nucleus defaults LocalIsDarkTheme to true and LocalTitleBarStyle to its dark style,
+    // which draws white caption glyphs. Follow the app's actual appearance so the Windows
+    // controls (which pick glyph color from LocalIsDarkTheme) stay visible on light chrome.
+    NucleusDecoratedWindowTheme(isDark = !isLightAppearance()) {
+        LocalWindowScope.current.WindowControls(
+            modifier = modifier.heightIn(max = WindowControlsHeight).zIndex(1f),
+            renderer = WindowControlsRenderer.Platform, // default
+        )
+    }
+}
+
+@Composable
+actual fun Modifier.movesWindow(): Modifier = windowDragArea(doubleClickAction = WindowDoubleClickAction.ToggleMaximize)
+
 @Composable
 actual fun ApplicationMainBar(
     title: @Composable (() -> Unit),
@@ -74,10 +93,11 @@ actual fun ApplicationMainBar(
     actions: @Composable (RowScope.() -> Unit),
     backButton: Boolean,
     transparent: Boolean) {
+    val controls = LocalWindowControlsPlacement.current
     Box(
         modifier = Modifier.fillMaxWidth()
             .zIndex(1f)
-            .windowDragArea(doubleClickAction = WindowDoubleClickAction.ToggleMaximize)
+            .movesWindow()
     ) {
         MillenniumTopAppBar(
             title = title,
@@ -85,7 +105,7 @@ actual fun ApplicationMainBar(
                 actions()
                 // Reserve room for the platform window controls instead of shrinking the
                 // whole bar, so it spans the full width with no seam under the controls.
-                Spacer(Modifier.width(WindowControlsReservedWidth))
+                if (controls != WindowControlsPlacement.Elsewhere) Spacer(Modifier.width(WindowControlsReservedWidth))
             },
             navigationIcon = {
                 if (backButton) {
@@ -97,16 +117,7 @@ actual fun ApplicationMainBar(
             separatorColor = if (transparent) Color.Transparent else null,
             modifier = Modifier.fillMaxWidth()
         )
-        // Nucleus defaults LocalIsDarkTheme to true and LocalTitleBarStyle to its dark style,
-        // which draws white caption glyphs. Follow the app's actual appearance so the Windows
-        // controls (which pick glyph color from LocalIsDarkTheme) stay visible on light chrome.
-        val isLight = isLightAppearance()
-        NucleusDecoratedWindowTheme(isDark = !isLight) {
-            LocalWindowScope.current.WindowControls(
-                modifier = Modifier.align(Alignment.TopEnd).heightIn(max = 48.dp).zIndex(1f),
-                renderer = WindowControlsRenderer.Platform, // default
-            )
-        }
+        if (controls == WindowControlsPlacement.InBar) WindowControlButtons(Modifier.align(Alignment.TopEnd))
     }
 }
 

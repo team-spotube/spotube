@@ -44,6 +44,7 @@ data class LyricsOverlayState(
 
 data class CompactChromeUiState(
     val measuredBottomBarHeight: Dp? = null,
+    val measuredLargePlayerHeight: Dp? = null,
     val hideFloatingPlayer: Boolean = false
 )
 
@@ -62,6 +63,11 @@ class AppShellViewModel : ViewModel() {
 
     fun onBottomBarMeasured(height: Dp) {
         if (height > 0.dp) compactChrome.update { it.copy(measuredBottomBarHeight = height) }
+    }
+
+    /** [height] includes the navigation bar inset the player pads itself by. */
+    fun onLargePlayerMeasured(height: Dp) {
+        if (height > 0.dp) compactChrome.update { it.copy(measuredLargePlayerHeight = height) }
     }
 
     fun setCompactPlayerHidden(hidden: Boolean) {
@@ -83,7 +89,7 @@ class AppShellViewModel : ViewModel() {
         navigationBarInset: Dp,
         chrome: CompactChromeUiState
     ): Dp =
-        if (useSidebar) largePlayerInset + navigationBarInset
+        if (useSidebar) chrome.measuredLargePlayerHeight ?: (largePlayerInset + navigationBarInset)
         else (chrome.measuredBottomBarHeight ?: (bottomBarHeight + navigationBarInset)) +
                 if (chrome.hideFloatingPlayer) 0.dp else floatingPlayerHeight
 

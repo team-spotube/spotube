@@ -25,10 +25,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -36,12 +34,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
@@ -75,8 +76,11 @@ import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.theme.collectIsKeyboardFocusedAsState
 import org.spotube.spotube.core.shortcuts.ShortcutTooltip
 import org.spotube.spotube.core.ui.component.HorizontalResizePointerIcon
+import org.spotube.spotube.core.ui.component.WindowControlsHeight
+import org.spotube.spotube.core.ui.component.movesWindow
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
@@ -103,9 +107,9 @@ internal fun sidePanelMetrics(available: Dp, wanted: Dp?, theme: SidePanelRootPr
 
 /** The state a slot is read at. Selection outranks hovering, so the current item never loses its look. */
 @Composable
-internal fun InteractionSource.collectAppState(selected: Boolean = false): AppState {
+internal fun MutableInteractionSource.collectAppState(selected: Boolean = false): AppState {
     val pressed by collectIsPressedAsState()
-    val focused by collectIsFocusedAsState()
+    val focused by collectIsKeyboardFocusedAsState()
     val hovered by collectIsHoveredAsState()
     return when {
         pressed -> AppState.Pressed
@@ -130,7 +134,9 @@ internal fun DesktopSidePanel(
     val root = AppComponents.slot(DesktopSlots.SidePanelRoot)[AppState.Default]
     Row(modifier.width(metrics.width).fillMaxHeight().background(root.background)) {
         ResizeHandle(metrics, root.minWidth, onResize)
-        Column(Modifier.weight(1f).fillMaxHeight()) {
+        Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars)) {
+            // The window's buttons lie over the panel's corner, so the tabs start below them.
+            if (WindowControlsHeight > 0.dp) Spacer(Modifier.fillMaxWidth().height(WindowControlsHeight).movesWindow())
             PanelHeader(tab, onSelectTab, onClose)
             Box(Modifier.weight(1f).fillMaxWidth().padding(root.contentPadding)) { content(tab) }
         }
