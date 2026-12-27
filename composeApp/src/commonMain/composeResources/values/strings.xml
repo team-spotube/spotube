@@ -1132,8 +1132,8 @@
     <string name="login_required_action">Sign in</string>
 
     <!-- Error display -->
-    <string name="error_title">We're Truly Sorry</string>
-    <string name="error_description">Something isn't working right now. Your experience matters to us, and we're doing our best to fix this. Please try again or check the error details below.</string>
+    <string name="error_title">Something went wrong</string>
+    <string name="error_description">This couldn't be loaded. Try again; if it keeps happening, the details below help to report it.</string>
     <string name="error_details">Error Details</string>
     <string name="error_copy_to_clipboard">Copy to clipboard</string>
     <string name="error_view_full_log">View full log</string>
@@ -1622,4 +1622,45 @@
     <!-- Home, Search and Library -->
 
     <!-- Collection pages, track rows and errors -->
+    <string name="collection_type_album">Album</string>
+    <string name="collection_type_single">Single</string>
+    <string name="collection_type_compilation">Compilation</string>
+    <string name="collection_type_playlist">Playlist</string>
+    <string name="collection_type_artist">Artist</string>
+    <plurals name="collection_song_count">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="collection_length_hours">%1$d hr %2$d min</string>
+    <string name="collection_length_minutes">%1$d min</string>
+    <string name="collection_more_options">More options</string>
+    <string name="artist_discography">Discography</string>
+    <string name="artist_about">About</string>
+    <string name="collection_save">Save to your library</string>
+    <string name="collection_unsave">Remove from your library</string>
+    <string name="track_explicit">Explicit</string>
+    <string name="track_explicit_letter">E</string>
+    <string name="track_row_playing">Playing</string>
+    <string name="track_row_paused">Paused</string>
+    <string name="track_disc_header">Disc %1$d</string>
+    <string name="track_select">Select</string>
+    <string name="track_select_tracks">Select tracks</string>
+    <string name="track_select_all">Select all</string>
+    <string name="track_select_none">Clear selection</string>
+    <string name="track_selection_close">Stop selecting</string>
+    <plurals name="track_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="track_all_artists">Show all artists</string>
+    <string name="track_options_go_to_named_artist">Go to %1$s</string>
+    <string name="track_load_more_failed">Couldn't load more songs</string>
+    <string name="error_offline_title">You're offline</string>
+    <string name="error_offline_description">Check your internet connection, then try again.</string>
+    <string name="error_connection_title">Couldn't reach the server</string>
+    <string name="error_connection_description">The request didn't get through. Check your connection, or try again in a moment.</string>
+    <string name="error_show_details">Details</string>
+    <string name="error_hide_details">Hide details</string>
+    <string name="settings_reduced_motion_title">Reduce motion</string>
+    <string name="settings_reduced_motion_subtitle">Plain fades instead of animations and moving artwork</string>
 </resources>

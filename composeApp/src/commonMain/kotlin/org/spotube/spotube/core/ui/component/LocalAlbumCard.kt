@@ -18,10 +18,8 @@
 package org.spotube.spotube.core.ui.component
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.koin.compose.koinInject
@@ -30,6 +28,8 @@ import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.core.playback.CollectionPlayback
+import org.spotube.spotube.core.playback.CollectionPlaybackState
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.modules.library.local.LocalMediaAlbum
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
@@ -49,31 +49,34 @@ fun LocalAlbumCard(
     audioPlayerQueue: AudioPlayerQueue = koinInject(),
     collectionsRepository: LocalMediaCollectionsRepository = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
-    listMode: Boolean = false
+    listMode: Boolean = false,
+    collectionPlayback: CollectionPlayback = koinInject(),
 ) {
-    val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val collection = QueueCollectionEntry.Album(album.key)
+    val state = rememberCollectionPlaybackState(collection, collectionPlayback)
 
     PlayableCard(
         title = album.name,
-        subtitle = pluralStringResource(
-            Res.plurals.library_local_tracks_count,
-            album.trackCount,
-            album.trackCount
-        ),
+        subtitle =
+            pluralStringResource(
+                Res.plurals.library_local_tracks_count,
+                album.trackCount,
+                album.trackCount,
+            ),
         imageModel = album.coverBytes,
-        isPlaying = currentCollectionEntry?.id == album.key,
+        isPlaying = state == CollectionPlaybackState.Playing,
+        isCurrent = state.isCurrent,
         onClick = {
             navigationCommands.navigateTo(Routes.LocalAlbum(album.key))
         },
         onPlay = {
-            if (currentCollectionEntry?.id == album.key) return@PlayableCard
-            scope.launch {
+            collectionPlayback.toggle(collection) {
                 audioPlayerQueue.load(
                     entries = album.tracks.map { it.toQueueEntry() },
                     autoPlay = true,
                     startPosition = 0,
-                    collectionEntry = QueueCollectionEntry.Album(album.key)
+                    collectionEntry = collection,
                 )
             }
         },
@@ -84,15 +87,16 @@ fun LocalAlbumCard(
         },
         modifier = modifier,
         sharedElementKey = "local_album_art_${album.key}",
-        listMode = listMode
+        listMode = listMode,
     )
 }
 
-private fun LocalMediaTrack.toQueueEntry() = QueueEntry.LocalTrack(
-    name = name,
-    artists = artists,
-    duration = durationMs,
-    album = album,
-    coverBytes = coverBytes,
-    url = path
-)
+private fun LocalMediaTrack.toQueueEntry() =
+    QueueEntry.LocalTrack(
+        name = name,
+        artists = artists,
+        duration = durationMs,
+        album = album,
+        coverBytes = coverBytes,
+        url = path,
+    )

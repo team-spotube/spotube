@@ -164,7 +164,7 @@ object AppSlots {
     val MediaCardArtwork = AppSlot(
         component = "mediaCard", variant = "artwork",
         defaults = { _, _ ->
-            MediaCardArtworkProps(shape = RoundedCornerShape(8.dp), actionPadding = 8.dp, actionSize = 34.dp, actionSpacing = 8.dp)
+            MediaCardArtworkProps(shape = RoundedCornerShape(8.dp), actionPadding = 6.dp, actionSize = 44.dp, actionSpacing = 8.dp)
         },
         apply = { p, r ->
             p.copy(
@@ -178,11 +178,13 @@ object AppSlots {
 
     val MediaCardInfo = AppSlot(
         component = "mediaCard", variant = "info",
-        defaults = { b, _ ->
+        // `selected` is the card whose collection the player is on.
+        defaults = { b, st ->
             MediaCardInfoProps(
                 padding = PaddingValues(12.dp),
                 spacing = 4.dp,
-                titleStyle = b.typography.titleSmall,
+                titleStyle = if (st == AppState.Selected) b.typography.titleSmall.copy(color = b.colors.accent)
+                else b.typography.titleSmall,
                 subtitleStyle = b.typography.bodySmall.copy(color = b.colors.muted),
             )
         },

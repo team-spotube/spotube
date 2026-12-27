@@ -17,25 +17,13 @@
 
 package org.spotube.spotube.core.ui.component
 
-
-
-import org.spotube.spotube.core.ui.theming.engine.AppComponents
-import org.spotube.spotube.core.ui.theming.engine.AppState
-import org.spotube.spotube.core.ui.theming.engine.ContentSlots
-import org.spotube.spotube.core.ui.theming.engine.TrackRowProps
-import org.spotube.spotube.core.ui.theming.appBackground
-import com.composeunstyled.currentWindowWidthBreakpoint
-import org.spotube.millennium.adaptive.WindowBreakpoints
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -43,40 +31,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.ui.state.ToggleableState
-import org.spotube.millennium.composables.MillenniumCard
-import org.spotube.millennium.composables.MillenniumCheckbox
-import org.spotube.spotube.core.ui.theming.AppIcon
-import org.spotube.millennium.composables.MillenniumIconButton
-import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import org.spotube.millennium.composables.MillenniumListTile
-import org.spotube.millennium.composables.MillenniumSeparator
-import org.spotube.millennium.composables.MillenniumTextField
-import org.spotube.millennium.composables.MillenniumTriStateCheckbox
-
-import org.spotube.spotube.core.ui.theming.AppTheme
-import org.spotube.spotube.core.ui.theming.engine.ThemeItemScope
-import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,65 +62,93 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import coil3.compose.AsyncImage
-import org.spotube.spotube.core.ui.image.artworkModel
-import coil3.request.crossfade
+import com.composeunstyled.Text
+import com.composeunstyled.currentWindowWidthBreakpoint
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.CheckSquare
+import compose.icons.feathericons.X
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import org.spotube.millennium.adaptive.WindowBreakpoints
+import org.spotube.millennium.composables.MillenniumCheckbox
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.composables.MillenniumListTile
+import org.spotube.millennium.composables.MillenniumSeparator
+import org.spotube.millennium.composables.MillenniumTextField
+import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbumType
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.Thumbnail
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.ui.image.artworkModel
 import org.spotube.spotube.core.ui.misc.SkeletonTree
-import org.spotube.spotube.core.ui.misc.uniqueLazyKeys
 import org.spotube.spotube.core.ui.misc.TextWithShimmer
 import org.spotube.spotube.core.ui.misc.shimmerApply
+import org.spotube.spotube.core.ui.misc.uniqueLazyKeys
+import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.core.ui.theming.appBackground
+import org.spotube.spotube.core.ui.theming.appRowWash
+import org.spotube.spotube.core.ui.theming.engine.AppComponents
+import org.spotube.spotube.core.ui.theming.engine.AppState
+import org.spotube.spotube.core.ui.theming.engine.CollectionsSlots
+import org.spotube.spotube.core.ui.theming.engine.ContentSlots
+import org.spotube.spotube.core.ui.theming.engine.ThemeItemScope
+import org.spotube.spotube.core.ui.theming.engine.TrackRowProps
 import org.spotube.spotube.getPlatform
 import org.spotube.spotube.isDesktop
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
+import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
-import org.spotube.spotube.resources.iconsax.IconsaxFilterSearch
+import org.spotube.spotube.resources.iconsax.IconsaxMusic
 import org.spotube.spotube.resources.iconsax.IconsaxMusicPlaylist
 import org.spotube.spotube.resources.iconsax.IconsaxNext
 import org.spotube.spotube.resources.iconsax.IconsaxPause
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.spotube.spotube.resources.iconsax.IconsaxSort
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
+import org.spotube.spotube.resources.iconsax.User
 import spotube.composeapp.generated.resources.*
+import kotlin.math.roundToInt
 
-private val CompactTrackListBreakpoint = 600.dp
-private val LargeTrackListBreakpoint = 840.dp
-private const val ShimmerRowCount = 6
+private const val SHIMMER_ROW_COUNT = 6
 
-private const val TrackCardTopKey = "track-card-top"
-private const val TrackCardRowKeyPrefix = "track-card-row:"
-private const val TrackCardFooterKey = "track-card-footer"
-private const val TrackCardBottomKey = "track-card-bottom"
+private const val TRACK_CARD_TOP_KEY = "track-card-top"
+private const val TRACK_CARD_ROW_KEY_PREFIX = "track-card-row:"
+private const val TRACK_CARD_DISC_KEY_PREFIX = "track-card-disc:"
+private const val TRACK_CARD_FOOTER_KEY = "track-card-footer"
+private const val TRACK_CARD_BOTTOM_KEY = "track-card-bottom"
 
 private fun Any.isTrackCardKey() = this is String && startsWith("track-card-")
 
 /**
- * Sizes the card drawn behind a [TrackList]'s rows to the rows the list has laid out. Edges that
- * are scrolled away are pushed a few viewports past the screen, far enough that the card's rounded
+ * Sizes the panel drawn behind a [TrackList]'s rows to the rows the list has laid out. Edges that
+ * are scrolled away are pushed a few viewports past the screen, far enough that the panel's rounded
  * corners, shadow and edge gradient stay off-screen, while the height stays bounded for huge lists.
  */
-private fun Modifier.trackCardBounds(listState: LazyListState, edgeInsetPx: Int): Modifier =
+private fun Modifier.trackCardBounds(
+    listState: LazyListState,
+    edgeInsetPx: Int,
+): Modifier =
     layout { measurable, constraints ->
         val info = listState.layoutInfo
         val cardItems = info.visibleItemsInfo.filter { it.key.isTrackCardKey() }
@@ -155,17 +160,22 @@ private fun Modifier.trackCardBounds(listState: LazyListState, edgeInsetPx: Int)
         val overscan = viewport * 3
         val first = cardItems.first()
         val last = cardItems.last()
-        val top = if (first.key == TrackCardTopKey) first.offset + toLocal + edgeInsetPx else -overscan
-        val bottom = if (last.key == TrackCardBottomKey) {
-            last.offset + last.size + toLocal - edgeInsetPx
-        } else viewport + overscan
+        val top = if (first.key == TRACK_CARD_TOP_KEY) first.offset + toLocal + edgeInsetPx else -overscan
+        val bottom =
+            if (last.key == TRACK_CARD_BOTTOM_KEY) {
+                last.offset + last.size + toLocal - edgeInsetPx
+            } else {
+                viewport + overscan
+            }
         val height = (bottom - top).coerceAtLeast(0)
-        val placeable = measurable.measure(
-            constraints.copy(minHeight = height, maxHeight = height))
+        val placeable =
+            measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
         layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
     }
 
-enum class TrackSortOption(val label: StringResource) {
+enum class TrackSortOption(
+    val label: StringResource,
+) {
     None(Res.string.track_list_sort_original),
     Title(Res.string.track_list_sort_title),
     Artist(Res.string.track_list_sort_artist),
@@ -173,7 +183,128 @@ enum class TrackSortOption(val label: StringResource) {
     Duration(Res.string.track_list_sort_duration),
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** What a track list shows. */
+@Immutable
+data class TrackListState(
+    val tracks: List<MetadataTrack> = emptyList(),
+    val error: String? = null,
+    val hasMore: Boolean = false,
+    val isLoading: Boolean = false,
+    val isLoadingNextPage: Boolean = false,
+    val currentTrackId: String? = null,
+    val isCurrentTrackPlaying: Boolean = false,
+    val isInJam: Boolean = false,
+    val isJamGuest: Boolean = false,
+)
+
+/** What a track list can ask for. */
+data class TrackListActions(
+    val onTrackClick: (MetadataTrack) -> Unit = {},
+    val onTrackOptionsAction: (MetadataTrack, TrackOptionsAction) -> Unit = { _, _ -> },
+    val onArtistClick: (MetadataArtist.Basic) -> Unit = {},
+    val onAlbumClick: (MetadataAlbum.Detailed) -> Unit = {},
+    val onLoadNextPage: () -> Unit = {},
+    val onBulkDownload: (List<MetadataTrack>) -> Unit = {},
+    val onBulkAddToQueue: (List<MetadataTrack>) -> Unit = {},
+    val onBulkPlayNext: (List<MetadataTrack>) -> Unit = {},
+    val onBulkAddToPlaylist: (List<MetadataTrack>) -> Unit = {},
+    val onBulkAddToJam: (List<MetadataTrack>) -> Unit = {},
+    /** Pauses or resumes from the playing row; null hides that control. */
+    val onTogglePlayback: (() -> Unit)? = null,
+    /** Offered next to [TrackListState.error]; null shows the message alone. */
+    val onRetry: (() -> Unit)? = null,
+)
+
+/** How a track list is put together. */
+@Immutable
+data class TrackListLayout(
+    /** No filter, sort and select bar. */
+    val simplified: Boolean = false,
+    /** False when the list sits inside another scrolling container. */
+    val scrollable: Boolean = true,
+    val showEmptyMessage: Boolean = true,
+    /** An album's own page: rows carry the track number instead of the shared cover, grouped by disc. */
+    val albumPage: Boolean = false,
+)
+
+/** One lazy item of a track list. */
+internal sealed interface TrackListItem {
+    data class Disc(
+        val number: Int,
+    ) : TrackListItem
+
+    data class Row(
+        val track: MetadataTrack,
+        val position: Int,
+    ) : TrackListItem
+}
+
+/** Rows in order; with [groupByDisc], a header wherever the disc changes, if there is more than one disc. */
+internal fun trackListItems(
+    tracks: List<MetadataTrack>,
+    groupByDisc: Boolean,
+): List<TrackListItem> {
+    val multiDisc = groupByDisc && tracks.mapNotNullTo(HashSet()) { it.discNumber }.size > 1
+    val items = ArrayList<TrackListItem>(tracks.size + 2)
+    var disc: Int? = null
+    tracks.forEachIndexed { index, track ->
+        if (multiDisc && track.discNumber != null && track.discNumber != disc) {
+            disc = track.discNumber
+            items += TrackListItem.Disc(track.discNumber!!)
+        }
+        items += TrackListItem.Row(track, index + 1)
+    }
+    return items
+}
+
+internal fun filterAndSortTracks(
+    tracks: List<MetadataTrack>,
+    query: String,
+    sortBy: TrackSortOption,
+): List<MetadataTrack> {
+    val needle = query.trim().lowercase()
+    val filtered =
+        if (needle.isEmpty()) {
+            tracks
+        } else {
+            tracks.filter { track ->
+                buildString {
+                    append(track.title).append(' ')
+                    append(track.album?.title.orEmpty()).append(' ')
+                    append(track.artists.joinToString(" ") { it.name })
+                }.lowercase().contains(needle)
+            }
+        }
+    return when (sortBy) {
+        TrackSortOption.None -> {
+            filtered
+        }
+
+        TrackSortOption.Title -> {
+            filtered.sortedBy { it.title.lowercase() }
+        }
+
+        TrackSortOption.Artist -> {
+            filtered.sortedBy {
+                it.artists
+                    .firstOrNull()
+                    ?.name
+                    ?.lowercase()
+                    .orEmpty()
+            }
+        }
+
+        TrackSortOption.Album -> {
+            filtered.sortedBy { it.album?.title?.lowercase() }
+        }
+
+        TrackSortOption.Duration -> {
+            filtered.sortedBy { it.durationMs }
+        }
+    }
+}
+
+/** Convenience over the [TrackListState] form for screens that keep their values apart. */
 @Composable
 fun TrackList(
     tracks: List<MetadataTrack> = emptyList(),
@@ -189,6 +320,7 @@ fun TrackList(
     onTrackOptionsAction: (MetadataTrack, TrackOptionsAction) -> Unit = { _, _ -> },
     onArtistClick: (MetadataArtist.Basic) -> Unit = {},
     onAlbumClick: (MetadataAlbum.Detailed) -> Unit = {},
+    /** Unused: "+N more" opens a menu of the artists, which report through [onArtistClick]. */
     onArtistsOverflowClick: (MetadataTrack) -> Unit = {},
     onBulkDownload: (List<MetadataTrack>) -> Unit = {},
     onBulkAddToQueue: (List<MetadataTrack>) -> Unit = {},
@@ -204,449 +336,588 @@ fun TrackList(
     contentPadding: PaddingValues = PaddingValues(bottom = LocalAppShellBottomInset.current),
     simplified: Boolean = false,
     scrollable: Boolean = true,
-    state: LazyListState? = null) {
+    state: LazyListState? = null,
+) {
+    TrackList(
+        list =
+            TrackListState(
+                tracks = tracks,
+                error = error,
+                hasMore = hasMore,
+                isLoading = isLoading,
+                isLoadingNextPage = isLoadingNextPage,
+                currentTrackId = currentTrackId,
+                isCurrentTrackPlaying = isCurrentTrackPlaying,
+                isInJam = isInJam,
+                isJamGuest = isJamGuest,
+            ),
+        actions =
+            TrackListActions(
+                onTrackClick = onTrackClick,
+                onTrackOptionsAction = onTrackOptionsAction,
+                onArtistClick = onArtistClick,
+                onAlbumClick = onAlbumClick,
+                onLoadNextPage = onLoadNextPage,
+                onBulkDownload = onBulkDownload,
+                onBulkAddToQueue = onBulkAddToQueue,
+                onBulkPlayNext = onBulkPlayNext,
+                onBulkAddToPlaylist = onBulkAddToPlaylist,
+                onBulkAddToJam = onBulkAddToJam,
+            ),
+        modifier = modifier,
+        layout = TrackListLayout(simplified = simplified, scrollable = scrollable, showEmptyMessage = showEmptyMessage),
+        trackOptionsState = trackOptionsState,
+        headerContent = headerContent,
+        footerContent = footerContent,
+        contentPadding = contentPadding,
+        listState = state,
+    )
+}
+
+/** Which of a row's columns exist, decided once per list. */
+private data class RowColumns(
+    val number: Boolean,
+    val artwork: Boolean,
+    val album: Boolean,
+    val duration: Boolean,
+    val albumPage: Boolean,
+    val dropdownMenu: Boolean,
+)
+
+@Composable
+fun TrackList(
+    list: TrackListState,
+    actions: TrackListActions,
+    modifier: Modifier = Modifier,
+    layout: TrackListLayout = TrackListLayout(),
+    trackOptionsState: (MetadataTrack) -> TrackOptionsState = { TrackOptionsState() },
+    headerContent: (@Composable () -> Unit)? = null,
+    footerContent: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(bottom = LocalAppShellBottomInset.current),
+    listState: LazyListState? = null,
+) {
+    val tracks = list.tracks
     val filterState = rememberTextFieldState()
     val filterQuery = filterState.text.toString()
     var sortBy by rememberSaveable { mutableStateOf(TrackSortOption.None) }
-    var selectedTrackForOptions by remember { mutableStateOf<MetadataTrack?>(null) }
+    var sheetTrack by remember { mutableStateOf<MetadataTrack?>(null) }
     var isSelectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedTrackIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
 
-    val normalizedQuery = remember(filterQuery) { filterQuery.trim().lowercase() }
-    val visibleTracks = remember(tracks, normalizedQuery, sortBy) {
-        val filtered = if (normalizedQuery.isBlank()) {
-            tracks
-        } else {
-            tracks.filter { track ->
-                val searchableText = buildString {
-                    append(track.title).append(' ')
-                    append(track.album?.title.orEmpty()).append(' ')
-                    append(track.artists.joinToString(" ") { it.name })
-                }.lowercase()
-                searchableText.contains(normalizedQuery)
-            }
-        }
+    val visibleTracks = remember(tracks, filterQuery, sortBy) { filterAndSortTracks(tracks, filterQuery, sortBy) }
+    val grouped = layout.albumPage && sortBy == TrackSortOption.None && filterQuery.isBlank()
+    val items = remember(visibleTracks, grouped) { trackListItems(visibleTracks, grouped) }
+    // Ids of tracks a filter hides stay selected; only the visible ones are acted on.
+    val selected = if (isSelectionMode) visibleTracks.filter { it.id in selectedTrackIds } else emptyList()
 
-        when (sortBy) {
-            TrackSortOption.None -> filtered
-            TrackSortOption.Title -> filtered.sortedBy { it.title.lowercase() }
-            TrackSortOption.Artist -> filtered.sortedBy {
-                it.artists.firstOrNull()?.name?.lowercase().orEmpty()
-            }
-
-            TrackSortOption.Album -> filtered.sortedBy { it.album?.title?.lowercase() }
-            TrackSortOption.Duration -> filtered.sortedBy { it.durationMs }
-        }
+    val exitSelection = {
+        isSelectionMode = false
+        selectedTrackIds = emptySet()
+    }
+    val select = { track: MetadataTrack ->
+        isSelectionMode = true
+        selectedTrackIds =
+            if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
     }
 
-    val listState = state ?: rememberLazyListState()
+    val lazyState = listState ?: rememberLazyListState()
     val density = LocalDensity.current
-    val shouldLoadMore = remember(density) {
-        derivedStateOf {
-            val loadMoreThreshold = with(density) { 200.dp.toPx() }
-            val cardItem = listState.layoutInfo.visibleItemsInfo.find { it.key == TrackCardBottomKey }
-            // Trigger when the bottom of the track card is close to/inside the viewport,
-            // which means the user has scrolled through (or is about to scroll through)
-            // all loaded tracks.
-            cardItem != null && cardItem.offset + cardItem.size <= listState.layoutInfo.viewportEndOffset + loadMoreThreshold
+    val shouldLoadMore =
+        remember(density) {
+            derivedStateOf {
+                val loadMoreThreshold = with(density) { 200.dp.toPx() }
+                val cardItem = lazyState.layoutInfo.visibleItemsInfo.find { it.key == TRACK_CARD_BOTTOM_KEY }
+                // Trigger when the bottom of the rows is close to/inside the viewport, which means the user has
+                // scrolled through (or is about to scroll through) all loaded tracks.
+                cardItem != null && cardItem.offset + cardItem.size <= lazyState.layoutInfo.viewportEndOffset + loadMoreThreshold
+            }
         }
-    }
 
     LaunchedEffect(shouldLoadMore.value) {
-        if (shouldLoadMore.value && hasMore && !isLoading && !isLoadingNextPage) {
-            onLoadNextPage()
+        val idle = !list.isLoading && !list.isLoadingNextPage
+        if (shouldLoadMore.value && list.hasMore && idle) {
+            actions.onLoadNextPage()
         }
     }
 
     val widthBreakpoint = currentWindowWidthBreakpoint()
     val isCompact = widthBreakpoint isBelow WindowBreakpoints.Medium
     val isDesktop = remember { getPlatform().isDesktop() }
-    val showIndex = widthBreakpoint isAtLeast WindowBreakpoints.Expanded
-    val showAlbum = !isCompact
-    val useDropdownForOptions = isDesktop && !isCompact
+    val columns =
+        RowColumns(
+            number = layout.albumPage || widthBreakpoint isAtLeast WindowBreakpoints.Expanded,
+            artwork = !layout.albumPage,
+            album = !layout.albumPage && !isCompact,
+            duration = !isCompact || layout.albumPage,
+            albumPage = layout.albumPage,
+            dropdownMenu = isDesktop && !isCompact,
+        )
     val cardLook = AppComponents.slot(ContentSlots.TrackListCard)[AppState.Default]
+    val surface = AppComponents.slot(CollectionsSlots.TrackSurface)[AppState.Default]
+    val sidePadding = if (isCompact) surface.compactHorizontalPadding else surface.horizontalPadding
 
-    val trackRow: @Composable (Int, MetadataTrack) -> Unit = { displayedIndex, track ->
-        val isCurrent = track.id == currentTrackId
+    val trackRow: @Composable (TrackListItem.Row) -> Unit = { item ->
+        val track = item.track
+        val isCurrent = track.id == list.currentTrackId
+        val isPlaying = isCurrent && list.isCurrentTrackPlaying
         // Lets JSON themes style the current row (`ctx.item.current` / `ctx.item.playing`); free when unused.
-        val itemContext = remember(isCurrent, isCurrent && isCurrentTrackPlaying) {
-            mapOf("current" to isCurrent, "playing" to (isCurrent && isCurrentTrackPlaying))
-        }
+        val itemContext = remember(isCurrent, isPlaying) { mapOf("current" to isCurrent, "playing" to isPlaying) }
         ThemeItemScope(itemContext) {
             TrackListRow(
-                index = displayedIndex + 1,
+                number = if (layout.albumPage) track.trackNumber ?: item.position else item.position,
                 track = track,
-                showIndex = showIndex,
-                showAlbum = showAlbum,
-                useDropdownForOptions = useDropdownForOptions,
-                isCurrentTrack = track.id == currentTrackId,
+                columns = columns,
+                isCurrentTrack = isCurrent,
                 // Only the current row depends on it, so play/pause/buffering flips don't recompose every row.
-                isCurrentTrackPlaying = isCurrentTrackPlaying && track.id == currentTrackId,
+                isCurrentTrackPlaying = isPlaying,
                 isSelectionMode = isSelectionMode,
-                isSelected = selectedTrackIds.contains(track.id),
+                isSelected = isSelectionMode && track.id in selectedTrackIds,
                 onTrackClick = {
-                    if (isSelectionMode) {
-                        selectedTrackIds =
-                            if (selectedTrackIds.contains(track.id)) {
-                                selectedTrackIds - track.id
-                            } else {
-                                selectedTrackIds + track.id
-                            }
-                    } else if (isJamGuest) {
-                        onTrackOptionsAction(track, TrackOptionsAction.AddToJam)
-                    } else {
-                        onTrackClick(track)
+                    when {
+                        isSelectionMode -> select(track)
+                        list.isJamGuest -> actions.onTrackOptionsAction(track, TrackOptionsAction.AddToJam)
+                        else -> actions.onTrackClick(track)
                     }
                 },
-                onLongClick = {
-                    if (!isSelectionMode) {
-                        isSelectionMode = true
-                        selectedTrackIds = setOf(track.id)
-                    } else {
-                        selectedTrackIds = if (selectedTrackIds.contains(track.id)) {
-                            selectedTrackIds - track.id
-                        } else {
-                            selectedTrackIds + track.id
-                        }
-                    }
-                },
-                onSelectionToggle = { checked ->
-                    isSelectionMode = true
-                    selectedTrackIds = if (checked) {
-                        selectedTrackIds + track.id
-                    } else {
-                        selectedTrackIds - track.id
-                    }
-                },
-                onTrackOptionsAction = { action ->
-                    onTrackOptionsAction(
-                        track,
-                        action
-                    )
-                },
+                onSelect = { select(track) },
+                onTogglePlayback = actions.onTogglePlayback,
+                onTrackOptionsAction = { actions.onTrackOptionsAction(track, it) },
                 trackOptionsState = trackOptionsState(track),
-                isInJam = isInJam,
-                isJamGuest = isJamGuest,
-                onShowOptionsClick = { selectedTrackForOptions = track },
-                onArtistClick = onArtistClick,
-                onAlbumClick = onAlbumClick,
-                onArtistsOverflowClick = { onArtistsOverflowClick(track) })
+                isInJam = list.isInJam,
+                isJamGuest = list.isJamGuest,
+                onShowOptionsClick = { sheetTrack = track },
+                onArtistClick = actions.onArtistClick,
+                onAlbumClick = actions.onAlbumClick,
+            )
         }
     }
 
-    // Shimmer, error, empty and next-page rows at the end of the card.
-    val trackCardFooter: @Composable () -> Unit = {
-        if (isLoading && tracks.isEmpty()) {
-            repeat(ShimmerRowCount) { shimmerIndex ->
-                if (visibleTracks.isNotEmpty() || shimmerIndex > 0) {
-                    MillenniumSeparator(
-                        modifier = Modifier.padding(horizontal = cardLook.separatorInset))
-                }
-                ShimmerTrackListRow(
-                    index = shimmerIndex + 1,
-                    showIndex = showIndex,
-                    showAlbum = showAlbum,
-                    useDropdownForOptions = useDropdownForOptions)
-            }
+    // Shimmer, error, empty and next-page rows after the tracks.
+    val trackFooter: @Composable () -> Unit = {
+        if (list.isLoading && tracks.isEmpty()) {
+            repeat(SHIMMER_ROW_COUNT) { ShimmerTrackListRow(it + 1, columns) }
         }
-
-        if (error != null) {
-            if (visibleTracks.isNotEmpty()) {
-                MillenniumSeparator(
-                    modifier = Modifier.padding(horizontal = cardLook.separatorInset))
-            }
-            TrackListFeedbackRow(
-                message = error,
-                isError = true)
-        }
-
-        if (showEmptyMessage && !isLoading && visibleTracks.isEmpty() && error == null) {
+        list.error?.let { TrackListError(it, actions.onRetry) }
+        val isEmpty = !list.isLoading && visibleTracks.isEmpty() && list.error == null
+        if (layout.showEmptyMessage && isEmpty) {
             TrackListFeedbackRow(stringResource(Res.string.track_list_no_tracks))
         }
+        if (list.isLoadingNextPage) ShimmerTrackListRow(visibleTracks.size + 1, columns)
+    }
 
-        if (isLoadingNextPage) {
-            if (visibleTracks.isNotEmpty()) {
-                MillenniumSeparator(
-                    modifier = Modifier.padding(horizontal = cardLook.separatorInset))
-            }
-            ShimmerTrackListRow(
-                index = visibleTracks.size + 1,
-                showIndex = showIndex,
-                showAlbum = showAlbum,
-                useDropdownForOptions = useDropdownForOptions)
+    // Its actions need tracks; while they load it keeps its place as part of the skeleton.
+    val loadingFirstPage = list.isLoading && tracks.isEmpty()
+    val showToolbar = !layout.simplified && (tracks.isNotEmpty() || loadingFirstPage)
+    val toolbar: @Composable () -> Unit = {
+        SkeletonTree(loadingFirstPage) {
+            TrackToolbar(
+                filterState = filterState,
+                sortBy = sortBy,
+                onSortChange = { sortBy = it },
+                isSelectionMode = isSelectionMode,
+                onToggleSelectionMode = { if (isSelectionMode) exitSelection() else isSelectionMode = true },
+                bulkItems = {
+                    bulkMenuItems(
+                        targets = selected.ifEmpty { visibleTracks },
+                        isAll = selected.isEmpty() || selected.size == visibleTracks.size,
+                        isInJam = list.isInJam,
+                        isJamGuest = list.isJamGuest,
+                        actions = actions,
+                    )
+                },
+            )
         }
     }
 
-    val trackCardContent: @Composable () -> Unit = {
-        MillenniumCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = cardLook.outerPadding),
-            contentPadding = PaddingValues(0.dp)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = cardLook.innerPadding, bottom = cardLook.innerPadding)
-            ) {
-                visibleTracks.forEachIndexed { displayedIndex, track ->
-                    if (displayedIndex > 0) {
-                        MillenniumSeparator()
-                    }
-                    trackRow(displayedIndex, track)
-                }
-                trackCardFooter()
-            }
-        }
-    }
-
-    val filterSortRow: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                .heightIn(max = 60.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-            if (showIndex || isSelectionMode) {
-                val allSelected =
-                    visibleTracks.isNotEmpty() && selectedTrackIds.size == visibleTracks.size
-                val anySelected = selectedTrackIds.isNotEmpty()
-                val headerState = when {
-                    allSelected -> ToggleableState.On
-                    anySelected -> ToggleableState.Indeterminate
-                    else -> ToggleableState.Off
-                }
-                MillenniumTriStateCheckbox(
-                    value = headerState,
-                    onClick = {
-                        if (allSelected) {
-                            isSelectionMode = false
-                            selectedTrackIds = emptySet()
-                        } else {
-                            isSelectionMode = true
-                            selectedTrackIds = visibleTracks.map { it.id }.toSet()
-                        }
-                    },
-                    label = "")
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-            ) {
-                MillenniumTextField(
-                    state = filterState,
-                    label = "",
-                    placeholder = stringResource(Res.string.track_list_filter_placeholder),
-                    modifier = Modifier
-                        .widthIn(max = 400.dp)
-                        .align(Alignment.CenterEnd))
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    contentAlignment = Alignment.Center) {
-                    AdaptiveDropdownBottomSheet(
-                        items = TrackSortOption.entries.map { option ->
-                            AdaptiveMenuItem(
-                                label = stringResource(option.label),
-                                onClick = { sortBy = option },
-                                selected = sortBy == option)
-                        },
-                        trigger = { onClick ->
-                            MillenniumIconButton(
-                                onClick = onClick,
-                                style = MillenniumIconButtonStyle.Quiet) {
-                                AppIcon(
-                                    imageVector = Iconsax.IconsaxSort,
-                                    contentDescription = stringResource(Res.string.track_list_sort))
-                            }
-                        })
-                }
-                MillenniumSeparator(modifier = Modifier.height(24.dp), vertical = true)
-                Box(
-                    contentAlignment = Alignment.Center) {
-                    val targetTracks = if (selectedTrackIds.isNotEmpty()) {
-                        visibleTracks.filter { selectedTrackIds.contains(it.id) }
-                    } else {
-                        visibleTracks
-                    }
-                    val trackCount = targetTracks.size
-                    val isAll =
-                        selectedTrackIds.isEmpty() || trackCount == visibleTracks.size
-                    AdaptiveDropdownBottomSheet(
-                        items = buildList {
-                            add(
-                                AdaptiveMenuItem(
-                                    icon = Iconsax.IconsaxDirectboxReceive,
-                                    label = if (isAll) stringResource(Res.string.track_list_download_all) else stringResource(Res.string.track_list_download_count, trackCount),
-                                    onClick = { onBulkDownload(targetTracks) }))
-                            if (!isJamGuest) {
-                                add(
-                                    AdaptiveMenuItem(
-                                        icon = Iconsax.IconsaxAddSquare,
-                                        label = if (isAll) stringResource(Res.string.track_list_add_all_to_queue) else stringResource(Res.string.track_list_add_count_to_queue, trackCount),
-                                        onClick = { onBulkAddToQueue(targetTracks) }))
-                                add(
-                                    AdaptiveMenuItem(
-                                        icon = Iconsax.IconsaxNext,
-                                        label = if (isAll) stringResource(Res.string.track_list_play_all_next) else stringResource(Res.string.track_list_play_count_next, trackCount),
-                                        onClick = { onBulkPlayNext(targetTracks) }))
-                            }
-                            add(
-                                AdaptiveMenuItem(
-                                    icon = Iconsax.IconsaxMusicPlaylist,
-                                    label = if (isAll) stringResource(Res.string.track_list_add_all_to_playlist) else stringResource(Res.string.track_list_add_count_to_playlist, trackCount),
-                                    onClick = { onBulkAddToPlaylist(targetTracks) }))
-                        } + if (isInJam) {
-                            listOf(
-                                AdaptiveMenuItem(
-                                    icon = Iconsax.IconsaxAddSquare,
-                                    label = if (isAll) stringResource(Res.string.track_list_add_all_to_jam) else stringResource(Res.string.track_list_add_count_to_jam, trackCount),
-                                    onClick = { onBulkAddToJam(targetTracks) }))
-                        } else {
-                            emptyList()
-                        },
-                        trigger = { onClick ->
-                            MillenniumIconButton(
-                                onClick = onClick,
-                                style = MillenniumIconButtonStyle.Quiet) {
-                                AppIcon(
-                                    imageVector = Iconsax.Iconsax3DotsMore,
-                                    contentDescription = stringResource(Res.string.track_list_bulk_actions))
-                            }
-                        })
-                }
-            }
-        }
-    }
-
-    if (scrollable) {
-        val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-        val listContentPadding = PaddingValues(
-            start = contentPadding.calculateLeftPadding(layoutDirection),
-            top = contentPadding.calculateTopPadding() + 8.dp,
-            end = contentPadding.calculateRightPadding(layoutDirection),
-            bottom = contentPadding.calculateBottomPadding()
+    val selectionBar: @Composable () -> Unit = {
+        SelectionBar(
+            selected = selected,
+            allSelected = visibleTracks.isNotEmpty() && selected.size == visibleTracks.size,
+            onToggleAll = {
+                selectedTrackIds =
+                    if (selected.size == visibleTracks.size) emptySet() else visibleTracks.mapTo(HashSet()) { it.id }
+            },
+            onClose = exitSelection,
+            isCompact = isCompact,
+            isInJam = list.isInJam,
+            isJamGuest = list.isJamGuest,
+            actions = actions,
         )
-        Box(modifier = modifier.fillMaxWidth().clipToBounds()) {
-          Box(
-              modifier = Modifier
-                  .widthIn(max = 1280.dp)
-                  .align(Alignment.TopCenter)
-                  .clipToBounds()
-                  .padding(horizontal = if (isCompact) 6.dp else 16.dp)) {
-            // Rows are separate lazy items (only on-screen ones are composed, #3200), so the card
-            // they sit on is drawn once behind the list, spanning the card's laid-out items.
-            MillenniumCard(
-                modifier = Modifier
-                    .matchParentSize()
-                    .trackCardBounds(listState, with(density) { cardLook.outerPadding.roundToPx() }),
-                contentPadding = PaddingValues(0.dp)) {}
-            // No arrangement spacing: it would also open gaps between the card's rows. The 2.dp
-            // gaps around the card are applied to the items before and after it instead.
-            LazyColumn(
-                modifier = Modifier.verticalScrollbar(listState),
-                state = listState,
-                contentPadding = listContentPadding) {
-                if (headerContent != null) {
-                    item {
-                        Box(Modifier.padding(bottom = 2.dp)) { headerContent() }
-                    }
-                }
-                if (!simplified) {
-                    item { Box(Modifier.padding(bottom = 2.dp)) { filterSortRow() } }
-                }
-                item(key = TrackCardTopKey) {
-                    Spacer(Modifier.fillMaxWidth().height(cardLook.outerPadding + cardLook.innerPadding))
-                }
-                // Plugin ids can repeat (the same track twice in a playlist).
-                val rowKeys = uniqueLazyKeys(visibleTracks) { it.id }
-                items(visibleTracks.size, key = { TrackCardRowKeyPrefix + rowKeys[it] }) { displayedIndex ->
-                    Column(Modifier.fillMaxWidth()) {
-                        if (displayedIndex > 0) {
-                            MillenniumSeparator()
-                        }
-                        trackRow(displayedIndex, visibleTracks[displayedIndex])
-                    }
-                }
-                item(key = TrackCardFooterKey) {
-                    Column(Modifier.fillMaxWidth()) { trackCardFooter() }
-                }
-                item(key = TrackCardBottomKey) {
-                    Spacer(Modifier.fillMaxWidth().height(cardLook.innerPadding + cardLook.outerPadding))
-                }
-                if (footerContent != null) {
-                    item {
-                        Box(Modifier.padding(top = 2.dp)) { footerContent() }
-                    }
-                }
-            }
-          }
+    }
 
-            if (!useDropdownForOptions) {
-                selectedTrackForOptions?.let { track ->
-                    TrackOptionsBottomSheet(
-                        track = track,
-                        state = trackOptionsState(track),
-                        onDismiss = { selectedTrackForOptions = null },
-                        onAction = { action ->
-                            onTrackOptionsAction(track, action)
-                            selectedTrackForOptions = null
-                        },
-                        onAlbumClick = { track.album?.let { onAlbumClick(it) } },
-                        isInJam = isInJam,
-                        isJamGuest = isJamGuest)
-                }
-            }
-        }
-    } else {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = if (isCompact) 6.dp else 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (headerContent != null) {
-                headerContent()
-            }
-            if (!simplified) {
-                filterSortRow()
-            }
-            trackCardContent()
-            if (footerContent != null) {
-                footerContent()
-            }
-        }
-
-        if (!useDropdownForOptions) {
-            selectedTrackForOptions?.let { track ->
+    val optionsSheet: @Composable () -> Unit = {
+        if (!columns.dropdownMenu) {
+            sheetTrack?.let { track ->
                 TrackOptionsBottomSheet(
                     track = track,
                     state = trackOptionsState(track),
-                    onDismiss = { selectedTrackForOptions = null },
+                    onDismiss = { sheetTrack = null },
                     onAction = { action ->
-                        onTrackOptionsAction(track, action)
-                        selectedTrackForOptions = null
+                        actions.onTrackOptionsAction(track, action)
+                        sheetTrack = null
                     },
-                    onAlbumClick = { track.album?.let { onAlbumClick(it) } })
+                    onAlbumClick = { track.album?.let(actions.onAlbumClick) },
+                    isInJam = list.isInJam,
+                    isJamGuest = list.isJamGuest,
+                    onArtistClick = actions.onArtistClick,
+                    onSelect = { select(track) },
+                    showGoToAlbum = !layout.albumPage,
+                )
+            }
+        }
+    }
+
+    val rowKeys = uniqueLazyKeys(visibleTracks) { it.id }
+    val separated: @Composable (Int) -> Unit = { index ->
+        if (index > 0 && surface.separatorColor.alpha > 0f) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = cardLook.separatorInset)
+                    .height(1.dp)
+                    .background(surface.separatorColor),
+            )
+        }
+    }
+    val discRow: @Composable (TrackListItem.Disc) -> Unit = { DiscHeader(it.number) }
+
+    if (layout.scrollable) {
+        val layoutDirection = LocalLayoutDirection.current
+        val listContentPadding =
+            PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection),
+                top = contentPadding.calculateTopPadding(),
+                end = contentPadding.calculateEndPadding(layoutDirection),
+                bottom = contentPadding.calculateBottomPadding(),
+            )
+        Box(modifier = modifier.fillMaxWidth().clipToBounds()) {
+            Box(
+                modifier =
+                    Modifier
+                        .widthIn(max = surface.maxWidth)
+                        .align(Alignment.TopCenter)
+                        .clipToBounds()
+                        .padding(horizontal = sidePadding),
+            ) {
+                // Rows are separate lazy items (only on-screen ones are composed, #3200), so a theme's panel
+                // is drawn once behind the list, spanning the laid-out rows.
+                if (surface.background != null || surface.borderWidth > 0.dp) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .trackCardBounds(lazyState, with(density) { cardLook.outerPadding.roundToPx() })
+                            .millenniumSurface(
+                                background =
+                                    surface.background ?: androidx.compose.ui.graphics
+                                        .SolidColor(Color.Transparent),
+                                shape = surface.shape,
+                                borderColor = surface.borderColor,
+                                borderWidth = surface.borderWidth,
+                            ),
+                    )
+                }
+                // No arrangement spacing: it would also open gaps inside a theme's panel.
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().verticalScrollbar(lazyState),
+                    state = lazyState,
+                    contentPadding = listContentPadding,
+                ) {
+                    if (headerContent != null) item { headerContent() }
+                    if (showToolbar) item { toolbar() }
+                    item(key = TRACK_CARD_TOP_KEY) {
+                        Spacer(Modifier.fillMaxWidth().height(cardLook.outerPadding))
+                    }
+                    items(items.size, key = { index ->
+                        when (val item = items[index]) {
+                            // Plugin ids can repeat (the same track twice in a playlist).
+                            is TrackListItem.Row -> TRACK_CARD_ROW_KEY_PREFIX + rowKeys[item.position - 1]
+
+                            is TrackListItem.Disc -> TRACK_CARD_DISC_KEY_PREFIX + index
+                        }
+                    }) { index ->
+                        when (val item = items[index]) {
+                            is TrackListItem.Disc -> {
+                                discRow(item)
+                            }
+
+                            is TrackListItem.Row -> {
+                                Column(Modifier.fillMaxWidth()) {
+                                    separated(index)
+                                    trackRow(item)
+                                }
+                            }
+                        }
+                    }
+                    item(key = TRACK_CARD_FOOTER_KEY) {
+                        Column(Modifier.fillMaxWidth()) { trackFooter() }
+                    }
+                    item(key = TRACK_CARD_BOTTOM_KEY) {
+                        Spacer(Modifier.fillMaxWidth().height(cardLook.outerPadding + cardLook.innerPadding))
+                    }
+                    if (footerContent != null) item { footerContent() }
+                    // Room to scroll the last rows out from under the selection bar.
+                    if (isSelectionMode) item { Spacer(Modifier.height(72.dp)) }
+                }
+            }
+
+            if (isSelectionMode) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = contentPadding.calculateBottomPadding()),
+                ) { selectionBar() }
+            }
+            optionsSheet()
+        }
+    } else {
+        Column(modifier = modifier.fillMaxWidth().padding(horizontal = sidePadding)) {
+            headerContent?.invoke()
+            if (showToolbar) toolbar()
+            if (isSelectionMode) selectionBar()
+            items.forEachIndexed { index, item ->
+                when (item) {
+                    is TrackListItem.Disc -> {
+                        discRow(item)
+                    }
+
+                    is TrackListItem.Row -> {
+                        separated(index)
+                        trackRow(item)
+                    }
+                }
+            }
+            trackFooter()
+            footerContent?.invoke()
+        }
+        optionsSheet()
+    }
+}
+
+@Composable
+private fun TrackToolbar(
+    filterState: androidx.compose.foundation.text.input.TextFieldState,
+    sortBy: TrackSortOption,
+    onSortChange: (TrackSortOption) -> Unit,
+    isSelectionMode: Boolean,
+    onToggleSelectionMode: () -> Unit,
+    bulkItems: @Composable () -> List<AdaptiveMenuItem>,
+) {
+    val look = AppComponents.slot(CollectionsSlots.TrackToolbar)[AppState.Default]
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(look.padding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(look.spacing),
+    ) {
+        Box(Modifier.weight(1f)) {
+            MillenniumTextField(
+                state = filterState,
+                label = "",
+                placeholder = stringResource(Res.string.track_list_filter_placeholder),
+                modifier = Modifier.widthIn(max = look.fieldMaxWidth).fillMaxWidth(),
+            )
+        }
+        AdaptiveDropdownBottomSheet(
+            items =
+                TrackSortOption.entries.map { option ->
+                    AdaptiveMenuItem(
+                        label = stringResource(option.label),
+                        onClick = { onSortChange(option) },
+                        selected = sortBy == option,
+                    )
+                },
+            trigger = { onClick ->
+                MillenniumIconButton(onClick = onClick, style = MillenniumIconButtonStyle.Quiet) {
+                    AppIcon(
+                        imageVector = Iconsax.IconsaxSort,
+                        contentDescription = stringResource(Res.string.track_list_sort),
+                    )
+                }
+            },
+        )
+        MillenniumIconButton(onClick = onToggleSelectionMode, style = MillenniumIconButtonStyle.Quiet) {
+            AppIcon(
+                imageVector = FeatherIcons.CheckSquare,
+                contentDescription =
+                    stringResource(if (isSelectionMode) Res.string.track_selection_close else Res.string.track_select_tracks),
+                tint = if (isSelectionMode) AppTheme.colors.primary else null,
+            )
+        }
+        AdaptiveDropdownBottomSheet(
+            items = bulkItems(),
+            trigger = { onClick ->
+                MillenniumIconButton(onClick = onClick, style = MillenniumIconButtonStyle.Quiet) {
+                    AppIcon(
+                        imageVector = Iconsax.Iconsax3DotsMore,
+                        contentDescription = stringResource(Res.string.track_list_bulk_actions),
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun bulkMenuItems(
+    targets: List<MetadataTrack>,
+    isAll: Boolean,
+    isInJam: Boolean,
+    isJamGuest: Boolean,
+    actions: TrackListActions,
+): List<AdaptiveMenuItem> =
+    buildList {
+        val count = targets.size
+        if (!isJamGuest) {
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.IconsaxNext,
+                    label =
+                        if (isAll) {
+                            stringResource(Res.string.track_list_play_all_next)
+                        } else {
+                            stringResource(Res.string.track_list_play_count_next, count)
+                        },
+                    onClick = { actions.onBulkPlayNext(targets) },
+                ),
+            )
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.IconsaxAddSquare,
+                    label =
+                        if (isAll) {
+                            stringResource(Res.string.track_list_add_all_to_queue)
+                        } else {
+                            stringResource(Res.string.track_list_add_count_to_queue, count)
+                        },
+                    onClick = { actions.onBulkAddToQueue(targets) },
+                ),
+            )
+        }
+        if (isInJam) {
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.IconsaxAddSquare,
+                    label =
+                        if (isAll) {
+                            stringResource(Res.string.track_list_add_all_to_jam)
+                        } else {
+                            stringResource(Res.string.track_list_add_count_to_jam, count)
+                        },
+                    onClick = { actions.onBulkAddToJam(targets) },
+                ),
+            )
+        }
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxMusicPlaylist,
+                label =
+                    if (isAll) {
+                        stringResource(Res.string.track_list_add_all_to_playlist)
+                    } else {
+                        stringResource(Res.string.track_list_add_count_to_playlist, count)
+                    },
+                onClick = { actions.onBulkAddToPlaylist(targets) },
+            ),
+        )
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxDirectboxReceive,
+                label =
+                    if (isAll) {
+                        stringResource(Res.string.track_list_download_all)
+                    } else {
+                        stringResource(Res.string.track_list_download_count, count)
+                    },
+                onClick = { actions.onBulkDownload(targets) },
+            ),
+        )
+    }
+
+@Composable
+private fun SelectionBar(
+    selected: List<MetadataTrack>,
+    allSelected: Boolean,
+    onToggleAll: () -> Unit,
+    onClose: () -> Unit,
+    isCompact: Boolean,
+    isInJam: Boolean,
+    isJamGuest: Boolean,
+    actions: TrackListActions,
+) {
+    val look = AppComponents.slot(CollectionsSlots.SelectionBar)[AppState.Default]
+    val items =
+        if (selected.isEmpty()) {
+            emptyList()
+        } else {
+            bulkMenuItems(selected, isAll = false, isInJam, isJamGuest, actions)
+        }
+    Row(
+        modifier =
+            Modifier
+                .padding(look.margin)
+                .widthIn(max = look.maxWidth)
+                .fillMaxWidth()
+                .millenniumSurface(
+                    background = look.background,
+                    shape = look.shape,
+                    borderColor = look.borderColor,
+                    borderWidth = look.borderWidth,
+                    shadowElevation = look.shadowElevation,
+                ).padding(look.padding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(look.spacing),
+    ) {
+        MillenniumIconButton(onClick = onClose, style = MillenniumIconButtonStyle.Quiet) {
+            AppIcon(FeatherIcons.X, stringResource(Res.string.track_selection_close))
+        }
+        Text(
+            text = pluralStringResource(Res.plurals.track_selected_count, selected.size, selected.size),
+            style = look.textStyle,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        MillenniumCheckbox(
+            checked = allSelected,
+            onCheckedChange = { onToggleAll() },
+            label = "",
+            modifier =
+                Modifier.semantics { }.withDescription(stringResource(if (allSelected) Res.string.track_select_none else Res.string.track_select_all)),
+        )
+        if (items.isNotEmpty()) {
+            if (!isCompact) {
+                items.forEach { item ->
+                    MillenniumIconButton(onClick = item.onClick, style = MillenniumIconButtonStyle.Quiet) {
+                        AppIcon(item.icon ?: Iconsax.IconsaxMusic, item.label)
+                    }
+                }
+            } else {
+                AdaptiveDropdownBottomSheet(
+                    items = items,
+                    trigger = { onClick ->
+                        MillenniumIconButton(onClick = onClick, style = MillenniumIconButtonStyle.Quiet) {
+                            AppIcon(Iconsax.Iconsax3DotsMore, stringResource(Res.string.track_list_bulk_actions))
+                        }
+                    },
+                )
             }
         }
     }
 }
 
+private fun Modifier.withDescription(description: String) = semantics { contentDescription = description }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrackListRow(
-    index: Int,
+    number: Int,
     track: MetadataTrack,
-    showIndex: Boolean,
-    showAlbum: Boolean,
-    useDropdownForOptions: Boolean,
+    columns: RowColumns,
     isCurrentTrack: Boolean,
     isCurrentTrackPlaying: Boolean,
     isSelectionMode: Boolean,
     isSelected: Boolean,
     onTrackClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onSelectionToggle: (Boolean) -> Unit,
+    onSelect: () -> Unit,
+    onTogglePlayback: (() -> Unit)?,
     onTrackOptionsAction: (TrackOptionsAction) -> Unit,
     trackOptionsState: TrackOptionsState,
     isInJam: Boolean,
@@ -654,203 +925,304 @@ private fun TrackListRow(
     onShowOptionsClick: () -> Unit,
     onArtistClick: (MetadataArtist.Basic) -> Unit,
     onAlbumClick: (MetadataAlbum.Detailed) -> Unit,
-    onArtistsOverflowClick: () -> Unit,
-    modifier: Modifier = Modifier) {
-    val artworkInteractionSource = remember { MutableInteractionSource() }
-    val isArtworkHovered by artworkInteractionSource.collectIsHoveredAsState()
-    val rowInteractionSource = remember { MutableInteractionSource() }
-    val isRowHovered by rowInteractionSource.collectIsHoveredAsState()
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val isHovered by interaction.collectIsHoveredAsState()
+    val isPressed by interaction.collectIsPressedAsState()
+    val isFocused by interaction.collectIsFocusedAsState()
     // One precompiled lookup per row (rows sit in a ThemeItemScope, so `ctx.item.*` rules apply to it).
-    val look = AppComponents.slot(ContentSlots.TrackRow)[
-        when {
-            isSelected || isCurrentTrack -> AppState.Selected
-            trackOptionsState.isBlacklisted -> AppState.Error
-            else -> AppState.Default
-        }
-    ]
+    val look =
+        AppComponents.slot(ContentSlots.TrackRow)[
+            when {
+                isSelected || isCurrentTrack -> AppState.Selected
+                trackOptionsState.isBlacklisted -> AppState.Error
+                else -> AppState.Default
+            },
+        ]
+    val surface = AppComponents.slot(CollectionsSlots.TrackSurface)[AppState.Default]
+    val wash =
+        appRowWash(
+            amount =
+                when {
+                    isPressed -> surface.pressWash
+                    isHovered || isFocused -> surface.hoverWash
+                    else -> 0f
+                },
+            pressed = isPressed,
+        )
+    // The tile only remembers the first lambda; the row's track can change under the same key.
+    val click by rememberUpdatedState(onTrackClick)
+    val longClick by rememberUpdatedState(onSelect)
 
-    var contextMenuOpen by remember { mutableStateOf(false) }
     var contextMenuOffset by remember { mutableStateOf<Offset?>(null) }
+    val active = isHovered || isFocused
 
     Box(modifier = modifier) {
         MillenniumListTile(
-            modifier = Modifier.combinedClickable(
-                interactionSource = rowInteractionSource,
-                indication = null,
-                onClick = onTrackClick,
-                onLongClick = onLongClick
-            ),
-            selected = isSelected || isCurrentTrack,
-            background = look.background,
+            modifier =
+                Modifier.combinedClickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = { click() },
+                    onLongClick = { longClick() },
+                ),
+            selected = isSelected,
+            background =
+                wash.takeIf { !isSelected }
+                    ?: look.background
+                    ?: look.selectedBackground.takeIf { isCurrentTrack && !isSelected },
             selectedBackground = look.selectedBackground,
             onClick = null,
-            onRightClick = { point ->
-                contextMenuOffset = point
-                contextMenuOpen = true
+            onRightClick = { contextMenuOffset = it },
+            title = {
+                TextWithShimmer(
+                    text = track.title,
+                    style = look.titleStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             },
-        title = {
-            TextWithShimmer(
-                text = track.title,
-                style = look.titleStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-        },
-        subtitle = {
-            ArtistChips(
-                look = look,
-                artists = track.artists,
-                onArtistClick = onArtistClick,
-                onArtistsOverflowClick = onArtistsOverflowClick)
-        },
-        leading = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(look.leadingSpacing)) {
-                if (isSelectionMode) {
-                    MillenniumCheckbox(
-                        checked = isSelected,
-                        onCheckedChange = { onSelectionToggle(it) },
-                        label = "",
-                        modifier = Modifier.shimmerApply())
-                } else if (showIndex) {
-                    Box(
-                        modifier = Modifier.width(look.indexWidth),
-                        contentAlignment = Alignment.Center) {
-                        AnimatedContent(
-                            targetState = isRowHovered,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            label = "index-checkbox") { hovered ->
-                            if (hovered) {
-                                MillenniumCheckbox(
-                                    checked = isSelected,
-                                    onCheckedChange = { onSelectionToggle(it) },
-                                    label = "",
-                                    modifier = Modifier.shimmerApply())
+            subtitle = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (track.explicit == true) ExplicitBadge()
+                    ArtistChips(look = look, artists = track.artists, onArtistClick = onArtistClick)
+                }
+            },
+            leading = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.leadingSpacing),
+                ) {
+                    if (isSelectionMode) {
+                        Box(Modifier.width(look.indexWidth), contentAlignment = Alignment.Center) {
+                            MillenniumCheckbox(
+                                checked = isSelected,
+                                onCheckedChange = { onSelect() },
+                                label = "",
+                                modifier = Modifier.withDescription(track.title),
+                            )
+                        }
+                    } else if (columns.number) {
+                        Box(Modifier.width(look.indexWidth).height(look.artworkSize), contentAlignment = Alignment.Center) {
+                            when {
+                                active && !isJamGuest && (!isCurrentTrack || onTogglePlayback != null) -> {
+                                    RowPlayButton(
+                                        pause = isCurrentTrack && isCurrentTrackPlaying,
+                                        tint = null,
+                                        look = look,
+                                        onClick = if (isCurrentTrack) onTogglePlayback!! else onTrackClick,
+                                    )
+                                }
+
+                                isCurrentTrack -> {
+                                    PlayingIndicator(isCurrentTrackPlaying)
+                                }
+
+                                else -> {
+                                    TextWithShimmer(
+                                        text = number.toString(),
+                                        style = look.indexStyle,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (columns.artwork) {
+                        Box(
+                            modifier = Modifier.size(look.artworkSize).clip(look.artworkShape).shimmerApply(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val model = track.artworkModel()
+                            if (model == null) {
+                                AppIcon(
+                                    imageVector = Iconsax.IconsaxMusic,
+                                    contentDescription = null,
+                                    tint = AppTheme.colors.onSurfaceVariant,
+                                    modifier = Modifier.size(look.overlayIconSize),
+                                )
                             } else {
-                                TextWithShimmer(
-                                    text = index.toString(),
-                                    style = look.indexStyle,
-                                    textAlign = TextAlign.Center)
+                                AsyncImage(
+                                    model = model,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            // Without a number column the artwork carries the playing mark.
+                            if (!columns.number && isCurrentTrack) {
+                                Box(
+                                    Modifier.fillMaxSize().background(look.artworkOverlay),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    PlayingIndicator(isCurrentTrackPlaying, color = look.overlayIconTint)
+                                }
                             }
                         }
                     }
                 }
+            },
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.trailingSpacing),
+                ) {
+                    if (columns.album) {
+                        Box(Modifier.width(look.albumMaxWidth)) {
+                            track.album?.let { AlbumLink(it, look, onAlbumClick) }
+                        }
+                    }
+                    if (columns.duration) {
+                        TextWithShimmer(
+                            text = track.durationMs.toDurationString(),
+                            style = look.durationStyle,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(look.durationWidth),
+                        )
+                    }
+                    when {
+                        isSelectionMode -> {
+                            Unit
+                        }
 
-                Box(
-                    modifier = Modifier
-                        .size(look.artworkSize)
-                        .clip(look.artworkShape)
-                        .hoverable(interactionSource = artworkInteractionSource),
-                    contentAlignment = Alignment.Center) {
-                    AsyncImage(
-                        model = track.artworkModel(),
-                        contentDescription = track.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().shimmerApply())
+                        columns.dropdownMenu -> {
+                            TrackOptions(
+                                track = track,
+                                state = trackOptionsState,
+                                onAction = onTrackOptionsAction,
+                                onAlbumClick = { track.album?.let(onAlbumClick) },
+                                isInJam = isInJam,
+                                isJamGuest = isJamGuest,
+                                onArtistClick = onArtistClick,
+                                onSelect = onSelect,
+                                showGoToAlbum = !columns.albumPage,
+                            )
+                        }
 
-                    if (isArtworkHovered || isCurrentTrack) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(look.artworkOverlay),
-                            contentAlignment = Alignment.Center) {
-                            AppIcon(
-                                imageVector = if (isCurrentTrack && isCurrentTrackPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                                contentDescription = if (isCurrentTrack && isCurrentTrackPlaying) stringResource(Res.string.player_pause_content_description) else stringResource(Res.string.player_play_content_description),
-                                tint = look.overlayIconTint,
-                                modifier = Modifier.size(look.overlayIconSize).shimmerApply())
+                        else -> {
+                            MillenniumIconButton(
+                                onClick = onShowOptionsClick,
+                                style = MillenniumIconButtonStyle.Quiet,
+                            ) {
+                                AppIcon(
+                                    imageVector = Iconsax.Iconsax3DotsMore,
+                                    contentDescription = stringResource(Res.string.track_options_title),
+                                    tint = AppTheme.colors.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
-            }
-        },
-        trailing = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(look.trailingSpacing)) {
-                if (showAlbum && track.album != null) {
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val isHovered by interactionSource.collectIsHoveredAsState()
-                    val isPressed by interactionSource.collectIsPressedAsState()
-                    val underlineColor = look.albumStyle.color.takeIf { it != Color.Unspecified } ?: AppTheme.colors.primary
-
-                    TextWithShimmer(
-                        text = track.album!!.title,
-                        style = look.albumStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .widthIn(max = look.albumMaxWidth)
-                            .hoverable(interactionSource)
-                            .clickable(
-                                indication = null,
-                                interactionSource = interactionSource) { onAlbumClick(track.album!!) }
-                            .then(
-                                if (isHovered || isPressed) {
-                                    Modifier.drawWithCache {
-                                        val underlineHeight = 1.dp.toPx()
-                                        onDrawWithContent {
-                                            drawContent()
-                                            drawLine(
-                                                color = underlineColor,
-                                                start = Offset(0f, size.height - underlineHeight),
-                                                end = Offset(size.width, size.height - underlineHeight),
-                                                strokeWidth = underlineHeight)
-                                        }
-                                    }
-                                } else {
-                                    Modifier
-                                }))
-                }
-
-                TextWithShimmer(
-                    text = track.durationMs.toDurationString(),
-                    style = look.durationStyle,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(look.durationWidth))
-
-                if (useDropdownForOptions) {
-                    TrackOptions(
-                        track = track,
-                        state = trackOptionsState,
-                        onAction = onTrackOptionsAction,
-                        onAlbumClick = { track.album?.let { onAlbumClick(it) } },
-                        isInJam = isInJam,
-                        isJamGuest = isJamGuest)
-                } else {
-                    MillenniumIconButton(
-                        onClick = onShowOptionsClick,
-                        style = MillenniumIconButtonStyle.Quiet) {
-                        AppIcon(
-                            imageVector = Iconsax.Iconsax3DotsMore,
-                            contentDescription = stringResource(Res.string.track_options_title))
-                    }
-                }
-            }
-        })
+            },
+        )
 
         contextMenuOffset?.let { point ->
             AdaptiveDropdownBottomSheet(
-                expanded = contextMenuOpen,
-                onExpandedChange = {
-                    contextMenuOpen = it
-                    if (!it) contextMenuOffset = null
-                },
-                items = buildTrackMenuItems(
-                    track = track,
-                    state = trackOptionsState,
-                    onAction = onTrackOptionsAction,
-                    onAlbumClick = { track.album?.let { onAlbumClick(it) } },
-                    isInJam = isInJam,
-                    isJamGuest = isJamGuest
-                ),
+                expanded = true,
+                onExpandedChange = { if (!it) contextMenuOffset = null },
+                items =
+                    buildTrackMenuItems(
+                        track = track,
+                        state = trackOptionsState,
+                        onAction = onTrackOptionsAction,
+                        onAlbumClick = { track.album?.let(onAlbumClick) },
+                        isInJam = isInJam,
+                        isJamGuest = isJamGuest,
+                        onArtistClick = onArtistClick,
+                        onSelect = onSelect,
+                        showGoToAlbum = !columns.albumPage,
+                    ),
                 headerDisplayMode = HeaderDisplayMode.OnlyInBottomSheet,
+                menuMinWidth = surface.menuWidth,
                 header = { TrackOptionsSheetHeader(track = track) },
                 passThroughOutsideClicks = true,
                 modifier = Modifier.offset { IntOffset(point.x.roundToInt(), point.y.roundToInt()) },
-                trigger = { Spacer(Modifier.size(1.dp)) }
+                trigger = { Spacer(Modifier.size(1.dp)) },
             )
         }
+    }
+}
+
+/** Play (or pause) where the track number was, while the row is hovered or focused. */
+@Composable
+private fun RowPlayButton(
+    pause: Boolean,
+    tint: Color?,
+    look: TrackRowProps,
+    onClick: () -> Unit,
+) {
+    val description =
+        stringResource(if (pause) Res.string.player_pause_content_description else Res.string.player_play_content_description)
+    Box(
+        Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        AppIcon(
+            imageVector = if (pause) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(look.overlayIconSize),
+        )
+    }
+}
+
+@Composable
+private fun AlbumLink(
+    album: MetadataAlbum.Detailed,
+    look: TrackRowProps,
+    onAlbumClick: (MetadataAlbum.Detailed) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val isHovered by interaction.collectIsHoveredAsState()
+    val isPressed by interaction.collectIsPressedAsState()
+    val underlineColor = look.albumStyle.color.takeIf { it != Color.Unspecified } ?: AppTheme.colors.onSurfaceVariant
+    TextWithShimmer(
+        text = album.title,
+        style = look.albumStyle,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier =
+            Modifier
+                .hoverable(interaction)
+                .clickable(indication = null, interactionSource = interaction) { onAlbumClick(album) }
+                .then(
+                    if (isHovered || isPressed) {
+                        Modifier.drawWithCache {
+                            val height = 1.dp.toPx()
+                            onDrawWithContent {
+                                drawContent()
+                                drawLine(
+                                    color = underlineColor,
+                                    start = Offset(0f, size.height - height),
+                                    end = Offset(size.width, size.height - height),
+                                    strokeWidth = height,
+                                )
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
+    )
+}
+
+@Composable
+private fun ExplicitBadge() {
+    val look = AppComponents.slot(CollectionsSlots.ExplicitBadge)[AppState.Default]
+    val description = stringResource(Res.string.track_explicit)
+    Box(
+        Modifier
+            .padding(end = look.spacing)
+            .size(look.size)
+            .clip(look.shape)
+            .background(look.background)
+            .shimmerApply()
+            .withDescription(description),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = stringResource(Res.string.track_explicit_letter), style = look.textStyle)
     }
 }
 
@@ -859,72 +1231,95 @@ private fun ArtistChips(
     look: TrackRowProps,
     artists: List<MetadataArtist.Basic>,
     onArtistClick: (MetadataArtist.Basic) -> Unit,
-    onArtistsOverflowClick: () -> Unit) {
+) {
     val visibleArtists = artists.take(2)
+    val remaining = artists.size - visibleArtists.size
     Row(
         horizontalArrangement = Arrangement.spacedBy(look.artistSpacing),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()) {
+    ) {
         visibleArtists.forEachIndexed { index, artist ->
+            val last = index == visibleArtists.lastIndex
             Row(
-                verticalAlignment = Alignment.CenterVertically) {
-                val interactionSource = remember { MutableInteractionSource() }
-                val isHovered by interactionSource.collectIsHoveredAsState()
-                val isPressed by interactionSource.collectIsPressedAsState()
-
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false),
+            ) {
+                val interaction = remember { MutableInteractionSource() }
+                val isHovered by interaction.collectIsHoveredAsState()
+                val isPressed by interaction.collectIsPressedAsState()
                 TextWithShimmer(
                     text = artist.name,
                     style = look.artistStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (isHovered || isPressed) TextDecoration.Underline else null,
-                    modifier = Modifier
-                        .clickable(
-                        indication = null,
-                        interactionSource = interactionSource
-                    ) { onArtistClick(artist) }
-                    )
-                if (index < visibleArtists.size - 1)
-                    Text(
-                        ",",
-                        style = look.artistSeparatorStyle
-                    )
+                    modifier =
+                        Modifier
+                            .weight(1f, fill = false)
+                            .clickable(indication = null, interactionSource = interaction) { onArtistClick(artist) },
+                )
+                if (!last) Text(",", style = look.artistSeparatorStyle)
             }
         }
 
-        val remaining = artists.size - visibleArtists.size
         if (remaining > 0) {
-            TextWithShimmer(
-                text = stringResource(Res.string.track_list_more_artists, remaining),
-                style = look.artistStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable(onClick = onArtistsOverflowClick))
+            val description = stringResource(Res.string.track_all_artists)
+            AdaptiveDropdownBottomSheet(
+                items =
+                    artists.map { artist ->
+                        AdaptiveMenuItem(icon = Iconsax.User, label = artist.name, onClick = { onArtistClick(artist) })
+                    },
+                trigger = { onClick ->
+                    TextWithShimmer(
+                        text = stringResource(Res.string.track_list_more_artists, remaining),
+                        style = look.artistStyle,
+                        maxLines = 1,
+                        modifier =
+                            Modifier
+                                .clickable(onClickLabel = description, onClick = onClick),
+                    )
+                },
+            )
         }
+    }
+}
+
+@Composable
+private fun DiscHeader(number: Int) {
+    val look = AppComponents.slot(CollectionsSlots.DiscHeader)[AppState.Default]
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(look.padding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(look.spacing),
+    ) {
+        AppIcon(
+            imageVector = Iconsax.IconsaxCd,
+            contentDescription = null,
+            tint = look.iconTint,
+            modifier = Modifier.size(look.iconSize),
+        )
+        Text(text = stringResource(Res.string.track_disc_header, number), style = look.textStyle)
     }
 }
 
 @Composable
 private fun ShimmerTrackListRow(
     index: Int,
-    showIndex: Boolean,
-    showAlbum: Boolean,
-    useDropdownForOptions: Boolean) {
+    columns: RowColumns,
+) {
     val dummyTrack = remember(index) { dummyTrackForShimmer(index) }
     SkeletonTree(true) {
         TrackListRow(
-            index = index,
+            number = index,
             track = dummyTrack,
-            showIndex = showIndex,
-            showAlbum = showAlbum,
-            useDropdownForOptions = useDropdownForOptions,
+            columns = columns,
             isCurrentTrack = false,
             isCurrentTrackPlaying = false,
             isSelectionMode = false,
             isSelected = false,
             onTrackClick = {},
-            onLongClick = {},
-            onSelectionToggle = {},
+            onSelect = {},
+            onTogglePlayback = null,
             onTrackOptionsAction = {},
             trackOptionsState = TrackOptionsState(),
             isInJam = false,
@@ -932,59 +1327,89 @@ private fun ShimmerTrackListRow(
             onShowOptionsClick = {},
             onArtistClick = {},
             onAlbumClick = {},
-            onArtistsOverflowClick = {})
+        )
     }
 }
 
 private fun dummyTrackForShimmer(index: Int): MetadataTrack {
-    val artist = MetadataArtist.Basic(
-        id = "shimmer_artist_$index",
-        name = "Artist Name",
-        thumbnails = emptyList(),
-        externalUri = null)
+    val artist =
+        MetadataArtist.Basic(id = "shimmer_artist_$index", name = "Artist Name", thumbnails = emptyList(), externalUri = null)
     return MetadataTrack(
         id = "shimmer_track_$index",
         title = "Track Title Here",
         durationMs = 210_000,
         trackNumber = index,
         discNumber = 1,
-        artists = listOf(
-            artist,
-            artist.copy(id = "shimmer_artist_${index}_2", name = "Another Artist")
-        ),
-        album = MetadataAlbum.Detailed(
-            releaseDate = null,
-            genres = emptyList(),
-            trackCount = 10,
-            id = "shimmer_album_$index",
-            title = "Album Name",
-            description = null,
-            thumbnails = emptyList(),
-            albumType = MetadataAlbumType.Album,
-            artists = listOf(artist),
-            externalUri = null),
+        artists = listOf(artist),
+        album =
+            MetadataAlbum.Detailed(
+                releaseDate = null,
+                genres = emptyList(),
+                trackCount = 10,
+                id = "shimmer_album_$index",
+                title = "Album Name",
+                description = null,
+                thumbnails = emptyList(),
+                albumType = MetadataAlbumType.Album,
+                artists = listOf(artist),
+                externalUri = null,
+            ),
         thumbnails = null,
         explicit = false,
         popularity = 0,
         isrcCode = null,
-        externalUri = null)
+        externalUri = null,
+    )
+}
+
+@Composable
+private fun TrackListError(
+    message: String,
+    onRetry: (() -> Unit)?,
+) {
+    val look = AppComponents.slot(ContentSlots.TrackListCard)[AppState.Default]
+    if (onRetry == null) {
+        TrackListFeedbackRow(message, isError = true)
+        return
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(look.feedbackPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(Res.string.track_load_more_failed),
+            style = look.feedbackStyle,
+            color = look.errorColor,
+            modifier = Modifier.weight(1f),
+        )
+        org.spotube.millennium.composables.MillenniumButton(
+            onClick = onRetry,
+            style = org.spotube.millennium.composables.MillenniumButtonStyle.Secondary,
+        ) {
+            Text(stringResource(Res.string.common_retry))
+        }
+    }
 }
 
 @Composable
 private fun TrackListFeedbackRow(
     message: String,
-    isError: Boolean = false) {
+    isError: Boolean = false,
+) {
     val look = AppComponents.slot(ContentSlots.TrackListCard)[AppState.Default]
     TextWithShimmer(
         text = message,
         color = if (isError) look.errorColor else Color.Unspecified,
         style = look.feedbackStyle,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(look.feedbackPadding))
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(look.feedbackPadding),
+    )
 }
 
-private fun Long.toDurationString(): String {
+internal fun Long.toDurationString(): String {
     val totalSeconds = (this / 1000).coerceAtLeast(0)
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
@@ -992,80 +1417,40 @@ private fun Long.toDurationString(): String {
 }
 
 fun previewTracks(): List<MetadataTrack> {
-    val artists = listOf(
-        MetadataArtist.Basic(
-            id = "artist_1",
-            name = "Aria Vale",
-            thumbnails = emptyList(),
-            externalUri = null),
-        MetadataArtist.Basic(
-            id = "artist_2",
-            name = "Neon Harbor",
-            thumbnails = emptyList(),
-            externalUri = null),
-        MetadataArtist.Basic(
-            id = "artist_3",
-            name = "Echo Drift",
-            thumbnails = emptyList(),
-            externalUri = null))
+    val artists =
+        listOf("Aria Vale", "Neon Harbor", "Echo Drift").mapIndexed { index, name ->
+            MetadataArtist.Basic(id = "artist_${index + 1}", name = name, thumbnails = emptyList(), externalUri = null)
+        }
+    val album =
+        MetadataAlbum.Detailed(
+            releaseDate = null,
+            genres = emptyList(),
+            trackCount = 10,
+            id = "album_1",
+            title = "Night Drive Archives",
+            description = null,
+            thumbnails = listOf(Thumbnail(url = "https://picsum.photos/120", width = 120, height = 120)),
+            albumType = MetadataAlbumType.Album,
+            artists = artists.take(2),
+            externalUri = null,
+        )
 
-    val album = MetadataAlbum.Detailed(
-        releaseDate = null,
-        genres = emptyList(),
-        trackCount = 10,
-        id = "album_1",
-        title = "Night Drive Archives",
-        description = null,
-        thumbnails = listOf(
-            Thumbnail(
-                url = "https://picsum.photos/120",
-                width = 120,
-                height = 120)
-        ),
-        albumType = MetadataAlbumType.Album,
-        artists = artists.take(2),
-        externalUri = null)
-
-    return listOf(
+    return listOf("Signal Bloom", "Static Horizon", "Last Train Echo").mapIndexed { index, title ->
         MetadataTrack(
-            id = "track_1",
-            title = "Signal Bloom",
-            durationMs = 198_000,
-            trackNumber = 1,
+            id = "track_${index + 1}",
+            title = title,
+            durationMs = 198_000L + index * 24_000L,
+            trackNumber = index + 1,
             discNumber = 1,
-            artists = artists,
+            artists = artists.take(3 - index),
             album = album,
             thumbnails = null,
-            explicit = false,
-            popularity = 92,
-            isrcCode = null,
-            externalUri = null),
-        MetadataTrack(
-            id = "track_2",
-            title = "Static Horizon",
-            durationMs = 224_000,
-            trackNumber = 2,
-            discNumber = 1,
-            artists = artists.take(2),
-            album = album.copy(id = "album_2", title = "City Pulse"),
-            explicit = false,
+            explicit = index == 1,
             popularity = 80,
             isrcCode = null,
             externalUri = null,
-            thumbnails = null),
-        MetadataTrack(
-            id = "track_3",
-            title = "Last Train Echo",
-            durationMs = 246_000,
-            trackNumber = 3,
-            discNumber = 1,
-            artists = artists.take(1),
-            album = album.copy(id = "album_3", title = "Afterlight"),
-            explicit = false,
-            popularity = 77,
-            isrcCode = null,
-            externalUri = null,
-            thumbnails = null))
+        )
+    }
 }
 
 @Composable
@@ -1075,6 +1460,7 @@ private fun TrackListPreview() {
         TrackList(
             tracks = previewTracks(),
             hasMore = true,
-            isLoadingNextPage = true)
+            isLoadingNextPage = true,
+        )
     }
 }
