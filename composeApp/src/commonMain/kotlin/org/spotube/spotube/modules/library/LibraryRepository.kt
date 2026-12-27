@@ -35,6 +35,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -47,11 +49,11 @@ class LibraryRepository(
         get() = pluginManager.selectedMetadataPlugin.value
 
     private val playlistCache =
-        Cache.Builder<PaginationStrategy, PaginationResult<MetadataPlaylist>>().maximumCacheSize(64).build()
+        Cache.Builder<PageKey, PaginationResult<MetadataPlaylist>>().maximumCacheSize(64).build()
     private val albumCache =
-        Cache.Builder<PaginationStrategy, PaginationResult<MetadataAlbum.Detailed>>().maximumCacheSize(64).build()
+        Cache.Builder<PageKey, PaginationResult<MetadataAlbum.Detailed>>().maximumCacheSize(64).build()
     private val artistCache =
-        Cache.Builder<PaginationStrategy, PaginationResult<MetadataArtist.Detailed>>().maximumCacheSize(64).build()
+        Cache.Builder<PageKey, PaginationResult<MetadataArtist.Detailed>>().maximumCacheSize(64).build()
 
     private val savedPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
     val savedPlaylistIdsFlow: StateFlow<Set<String>> = savedPlaylistIds.asStateFlow()
@@ -62,22 +64,32 @@ class LibraryRepository(
     private val savedArtistIds = MutableStateFlow<Set<String>>(emptySet())
     val savedArtistIdsFlow: StateFlow<Set<String>> = savedArtistIds.asStateFlow()
 
+    private val _playlistChanges = MutableStateFlow(0)
+    private val _albumChanges = MutableStateFlow(0)
+    private val _artistChanges = MutableStateFlow(0)
+
+    /**
+     * Counted up when the saved playlists are no longer what was loaded. [savedPlaylistIdsFlow] can't tell: it also
+     * grows with every page that is loaded.
+     */
+    val playlistChanges: StateFlow<Int> = _playlistChanges.asStateFlow()
+    val albumChanges: StateFlow<Int> = _albumChanges.asStateFlow()
+    val artistChanges: StateFlow<Int> = _artistChanges.asStateFlow()
+
     init {
         scope.launch {
             pluginManager.selectedMetadataPlugin
                 .filterNotNull()
-                .flatMapLatest { it.loggedInFlow }
+                .flatMapLatest { plugin -> plugin.loggedInFlow.map { plugin.pluginId to it } }
                 .distinctUntilChanged()
-                .collect { loggedIn ->
-                    isLoggedIn = loggedIn
-                    invalidateCaches()
-                }
+                .collect { invalidateCaches() }
         }
     }
 
-    private var isLoggedIn: Boolean = false
+    private val authPlugin get() = plugin?.takeIf { it.loggedInFlow.value }
 
-    private val authPlugin get() = if (isLoggedIn) plugin else null
+    /** Page tokens mean something else to every plugin. */
+    private data class PageKey(val pluginId: String, val page: PaginationStrategy)
 
     fun invalidateCaches() {
         playlistCache.invalidateAll()
@@ -86,12 +98,15 @@ class LibraryRepository(
         savedPlaylistIds.value = emptySet()
         savedAlbumIds.value = emptySet()
         savedArtistIds.value = emptySet()
+        _playlistChanges.update { it + 1 }
+        _albumChanges.update { it + 1 }
+        _artistChanges.update { it + 1 }
     }
 
     suspend fun savedPlaylists(paginationStrategy: PaginationStrategy? = null) =
         authPlugin?.let { plugin ->
             playlistCache.get(
-                key = paginationStrategy ?: PaginationStrategy.Offset(0, 20)
+                key = PageKey(plugin.pluginId, paginationStrategy ?: PaginationStrategy.Offset(0, 20))
             ) {
                 pluginManager.withScope {
                     plugin.use {
@@ -106,7 +121,7 @@ class LibraryRepository(
     suspend fun savedAlbums(paginationStrategy: PaginationStrategy? = null) =
         authPlugin?.let { plugin ->
             albumCache.get(
-                key = paginationStrategy ?: PaginationStrategy.Offset(0, 20)
+                key = PageKey(plugin.pluginId, paginationStrategy ?: PaginationStrategy.Offset(0, 20))
             ) {
                 pluginManager.withScope {
                     plugin.use {
@@ -121,7 +136,7 @@ class LibraryRepository(
     suspend fun savedArtists(paginationStrategy: PaginationStrategy? = null) =
         authPlugin?.let { plugin ->
             artistCache.get(
-                key = paginationStrategy ?: PaginationStrategy.Offset(0, 20)
+                key = PageKey(plugin.pluginId, paginationStrategy ?: PaginationStrategy.Offset(0, 20))
             ) {
                 pluginManager.withScope {
                     plugin.use {
@@ -168,6 +183,7 @@ class LibraryRepository(
             }
             playlistCache.invalidateAll()
             savedPlaylistIds.value += ids.toSet()
+            _playlistChanges.update { it + 1 }
         }
     }
 
@@ -180,6 +196,7 @@ class LibraryRepository(
             }
             playlistCache.invalidateAll()
             savedPlaylistIds.value -= ids.toSet()
+            _playlistChanges.update { it + 1 }
         }
     }
 
@@ -218,6 +235,7 @@ class LibraryRepository(
             }
             albumCache.invalidateAll()
             savedAlbumIds.value += ids.toSet()
+            _albumChanges.update { it + 1 }
         }
     }
 
@@ -230,6 +248,7 @@ class LibraryRepository(
             }
             albumCache.invalidateAll()
             savedAlbumIds.value -= ids.toSet()
+            _albumChanges.update { it + 1 }
         }
     }
 
@@ -268,6 +287,7 @@ class LibraryRepository(
             }
             artistCache.invalidateAll()
             savedArtistIds.value += ids.toSet()
+            _artistChanges.update { it + 1 }
         }
     }
 
@@ -280,6 +300,7 @@ class LibraryRepository(
             }
             artistCache.invalidateAll()
             savedArtistIds.value -= ids.toSet()
+            _artistChanges.update { it + 1 }
         }
     }
 
@@ -312,6 +333,7 @@ class LibraryRepository(
                         trackIds = trackIds)
                     playlistCache.invalidateAll()
                     savedPlaylistIds.value += result.id
+                    _playlistChanges.update { it + 1 }
                     result
                 }
             }
@@ -338,6 +360,7 @@ class LibraryRepository(
                         imageBase64 = imageBase64,
                         trackIds = trackIds)
                     playlistCache.invalidateAll()
+                    _playlistChanges.update { it + 1 }
                     result
                 }
             }

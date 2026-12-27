@@ -30,6 +30,7 @@ import org.spotube.spotube.core.audioplayer.analysis.TrackAnalysisService
 import org.spotube.spotube.core.audioplayer.analysis.NormalizationService
 import org.spotube.spotube.core.audioplayer.recovery.PlaybackRecoveryService
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.core.module.dsl.onClose
 import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
@@ -197,7 +198,11 @@ val sharedModules = module {
     }
 
     // Library
-    singleOf(::LibraryState)
+    single {
+        LibraryState(
+            get<Database>().settingsDataStore,
+            hasHistory = get<ListeningHistoryRepository>().history.map { it?.isEmpty == false }.distinctUntilChanged())
+    }
     singleOf(::LibraryRepository)
     singleOf(::PlaylistTransferService)
     singleOf(::LocalMediaCacheRepository)
@@ -205,9 +210,9 @@ val sharedModules = module {
     singleOf(::LocalMediaLibraryCoordinator)
     singleOf(::LocalMediaCollectionsRepository)
     single { LocalPlaylistRepository(get<Database>().localPlaylistsDataStore) }
-    viewModelOf(::LibraryPlaylistsViewModel)
-    viewModelOf(::LibraryAlbumsViewModel)
-    viewModelOf(::LibraryArtistsViewModel)
+    viewModel { LibraryPlaylistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get()) }
+    viewModel { LibraryAlbumsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get()) }
+    viewModel { LibraryArtistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get()) }
     viewModelOf(::LibraryLocalTracksViewModel)
     viewModel { (folderPath: String) -> LocalFolderViewModel(folderPath, get(), get()) }
     viewModel { (playlistId: String) ->

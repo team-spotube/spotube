@@ -1666,6 +1666,28 @@
     <string name="search_kind_album">Album</string>
     <string name="search_kind_by">%1$s • %2$s</string>
     <string name="search_artists_title">Artists</string>
+    <string name="library_sort_action">Sort by</string>
+    <string name="library_sort_and_view_action">Sort and view</string>
+    <string name="library_sort_default">Default order</string>
+    <string name="library_sort_default_description">Online first, as your music service sends it</string>
+    <string name="library_sort_title">Title</string>
+    <string name="library_sort_name">Name</string>
+    <string name="library_sort_artist">Artist</string>
+    <string name="library_view_grid">Grid view</string>
+    <string name="library_view_list">List view</string>
+    <string name="library_more_actions">More library actions</string>
+    <string name="library_clear_filter">Clear filter</string>
+    <string name="library_notice_choose_plugin">Only music on this device is shown. Choose a metadata plugin to see your online library too.</string>
+    <string name="library_notice_plugin_failed">Your plugin didn't start, so only music on this device is shown.</string>
+    <string name="library_notice_load_failed">Couldn't load your online library, so only music on this device is shown.</string>
+    <string name="library_partial_loading">Loading the rest of your online library… %1$d so far</string>
+    <string name="library_partial_failed">Couldn't load the rest of your online library. This covers the first %1$d items.</string>
+    <string name="library_partial_paused">This covers the first %1$d items of your online library.</string>
+    <string name="library_load_more">Load more</string>
+    <string name="library_playlists_empty_hint">Make one here, or save playlists you find.</string>
+    <string name="library_albums_empty_hint">Albums you save show up here.</string>
+    <string name="library_artists_empty_hint">Artists you follow show up here.</string>
+    <string name="library_local_media_empty_hint">Albums and artists come from the tags of the music in your folders.</string>
 
     <!-- Collection pages, track rows and errors -->
 </resources>

@@ -58,23 +58,49 @@ class Pager<T>(
 
     private var next: PaginationStrategy? = null
     private var job: Job? = null
+    private var target = 0
 
     init {
         load()
     }
 
-    fun load() {
+    fun load() = load(atLeast = 0)
+
+    /** Loads everything again as far as it was loaded, showing the old items until then. */
+    fun reload() = load(atLeast = _state.value.items.size)
+
+    /** Loads page after page until there are [count] items, without waiting for anyone to scroll. */
+    fun loadUpTo(count: Int) {
+        target = count
+        loadTowardsTarget()
+    }
+
+    private fun load(atLeast: Int) {
         job?.cancel()
         _state.update { it.copy(isLoading = true, error = null, isLoadingMore = false, loadMoreFailed = false) }
         job = scope.launch {
-            fetchPage(null).fold(
-                onSuccess = { page ->
-                    val items = page?.items.orEmpty().distinctBy(key)
-                    next = page?.nextPagination.takeIf { items.isNotEmpty() }
-                    _state.value = Paged(items, isLoading = false, hasMore = next != null)
-                },
-                onFailure = { _state.value = Paged(isLoading = false, error = it.message ?: it.toString()) })
+            val items = LinkedHashMap<Any, T>()
+            var page: PaginationStrategy? = null
+            do {
+                val result = fetchPage(page).getOrElse { failure ->
+                    next = page
+                    _state.value = if (page == null) Paged(isLoading = false, error = failure.message ?: failure.toString())
+                    else Paged(items.values.toList(), isLoading = false, hasMore = true, loadMoreFailed = true)
+                    return@launch
+                }
+                val known = items.size
+                result?.items.orEmpty().forEach { item -> items.getOrPut(key(item)) { item } }
+                val following = result?.nextPagination.takeIf { items.size > known && it != page }
+                page = following
+            } while (page != null && items.size < atLeast)
+            next = page
+            _state.value = Paged(items.values.toList(), isLoading = false, hasMore = next != null)
+            loadTowardsTarget()
         }
+    }
+
+    private fun loadTowardsTarget() {
+        if (_state.value.items.size < target && !_state.value.loadMoreFailed) loadMore()
     }
 
     /** Loads on when the end comes near. A failed page waits for the user's retry ([loadMore]). */
@@ -95,6 +121,7 @@ class Pager<T>(
                     val added = result?.items.orEmpty().filter { known.add(key(it)) }
                     next = result?.nextPagination.takeIf { added.isNotEmpty() && it != page }
                     _state.update { it.copy(items = it.items + added, isLoadingMore = false, hasMore = next != null) }
+                    loadTowardsTarget()
                 },
                 onFailure = { _state.update { it.copy(isLoadingMore = false, loadMoreFailed = true) } })
         }

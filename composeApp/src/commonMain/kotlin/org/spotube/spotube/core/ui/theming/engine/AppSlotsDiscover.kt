@@ -191,6 +191,25 @@ data class LibraryCollectionProps(
     val tabsSpacing: Dp,
 )
 
+/** The Library's title bar: the filter field, the menus and the icon buttons. */
+@Immutable
+data class LibraryToolbarProps(
+    /** Of an icon button, on touch layouts and in a wide window. */
+    val actionSize: Dp,
+    /** The same in a narrow desktop window, where the window controls need room too. */
+    val narrowActionSize: Dp,
+    val controlHeight: Dp,
+    /** Space above and under the controls. */
+    val controlSpacing: Dp,
+    val fieldWidth: Dp,
+    /** While file actions share the bar. */
+    val narrowFieldWidth: Dp,
+    val fieldPadding: PaddingValues,
+    val menuPadding: PaddingValues,
+    val menuIconSize: Dp,
+    val menuMinWidth: Dp,
+)
+
 /** The quiet notices above the Library's items: sign in, or how far a sort reaches. */
 @Immutable
 data class LibraryNoticeProps(
@@ -526,6 +545,38 @@ object DiscoverSlots {
         },
     )
 
+    val LibraryToolbar = AppSlot(
+        component = "libraryPage", variant = "toolbar",
+        defaults = { _, _ ->
+            LibraryToolbarProps(
+                actionSize = 44.dp,
+                narrowActionSize = 32.dp,
+                controlHeight = 36.dp,
+                controlSpacing = 4.dp,
+                fieldWidth = 280.dp,
+                narrowFieldWidth = 160.dp,
+                fieldPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                menuPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                menuIconSize = 16.dp,
+                menuMinWidth = 220.dp,
+            )
+        },
+        apply = { p, r ->
+            p.copy(
+                actionSize = r.dp("actionSize", p.actionSize),
+                narrowActionSize = r.dp("narrowActionSize", p.narrowActionSize),
+                controlHeight = r.dp("controlHeight", p.controlHeight),
+                controlSpacing = r.dp("controlSpacing", p.controlSpacing),
+                fieldWidth = r.dp("fieldWidth", p.fieldWidth),
+                narrowFieldWidth = r.dp("narrowFieldWidth", p.narrowFieldWidth),
+                fieldPadding = r.padding("fieldPadding", p.fieldPadding),
+                menuPadding = r.padding("menuPadding", p.menuPadding),
+                menuIconSize = r.dp("menuIconSize", p.menuIconSize),
+                menuMinWidth = r.dp("menuMinWidth", p.menuMinWidth),
+            )
+        },
+    )
+
     val LibraryNotice = AppSlot(
         component = "libraryPage", variant = "notice",
         defaults = { b, _ ->
@@ -560,7 +611,7 @@ object DiscoverSlots {
         listOf(
             RecentGrid, RecentTile, SectionAction, GenreTabs, SetupCard, BrowseGrid,
             SearchPage, SearchField, RecentSearchRow, SearchCategory, TopResult,
-            LibraryCollection, LibraryNotice,
+            LibraryCollection, LibraryToolbar, LibraryNotice,
         )
     }
 }
