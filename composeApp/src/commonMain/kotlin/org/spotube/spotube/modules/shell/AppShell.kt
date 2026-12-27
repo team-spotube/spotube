@@ -21,15 +21,12 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -54,10 +51,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -78,10 +71,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-import org.spotube.millennium.composables.MillenniumSeparator
 import org.spotube.millennium.composables.MillenniumSnackbarHost
 import org.spotube.millennium.composables.MillenniumSnackbarHostState
-import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.messages.AppMessenger
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.NavigationState
@@ -95,7 +86,6 @@ import org.spotube.spotube.core.shortcuts.isPlainSpaceKey
 import org.spotube.spotube.core.shortcuts.isTypedSpace
 import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
-import org.spotube.spotube.core.ui.theming.engine.AppSlots
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.ScreensSlots
 import org.spotube.spotube.modules.devices.PlayDestinationPickerHost
@@ -109,8 +99,8 @@ import org.spotube.spotube.modules.shell.desktop.DesktopShellScaffold
 import org.spotube.spotube.modules.shell.desktop.DesktopShellState
 import org.spotube.spotube.modules.shell.desktop.LyricsPanel
 import org.spotube.spotube.modules.shell.desktop.SidePanelTab
+import org.spotube.spotube.modules.shell.desktop.SourcePanel
 import org.spotube.spotube.modules.shell.desktop.TrackPanel
-import org.spotube.spotube.modules.shell.nowplaying.DesktopNowPlaying
 import org.spotube.spotube.modules.shell.player_queue.PlayerQueueContent
 import org.spotube.spotube.modules.shell.player_queue.PlayerQueueContentViewModel
 import org.spotube.spotube.modules.shell.player_queue.QueueSheet
@@ -154,6 +144,8 @@ fun AppShell(
         launch {
             navigatorCommands.navigationCommandFlow.collect { route ->
                 desktopShell.onNavigated()
+                // The lyrics page is the full-screen view: it gets the panel's room too.
+                if (route == Routes.Lyrics) desktopShell.closePanel()
                 navigator.navigate(route)
             }
         }
@@ -218,11 +210,6 @@ fun AppShell(
                                 true
                             }
 
-                            shellState.nowPlayingOpen && event.key == Key.Escape && event.type == KeyEventType.KeyDown -> {
-                                desktopShell.closeNowPlaying()
-                                true
-                            }
-
                             textInputActive -> {
                                 false
                             }
@@ -280,12 +267,13 @@ fun AppShell(
                         sidebar = { AppSidebar(navigator = navigator, navigationState = navigationState) },
                         player = {
                             AppLargePlayer(
-                                Modifier.fillMaxWidth().onSizeChanged {
-                                    viewModel.onLargePlayerMeasured(with(density) { it.height.toDp() })
-                                },
+                                onLyrics = { navigatorCommands.navigateTo(Routes.Lyrics) },
+                                modifier =
+                                    Modifier.fillMaxWidth().onSizeChanged {
+                                        viewModel.onLargePlayerMeasured(with(density) { it.height.toDp() })
+                                    },
                             )
                         },
-                        nowPlaying = { DesktopNowPlaying(onClose = desktopShell::closeNowPlaying, modifier = Modifier.fillMaxSize()) },
                         panel = { tab ->
                             when (tab) {
                                 SidePanelTab.Queue -> {
@@ -297,15 +285,12 @@ fun AppShell(
                                 }
 
                                 SidePanelTab.Track -> {
-                                    if (shellState.choosingSource) {
-                                        AlternativeTrackContent(
-                                            viewModel = alternativeViewModel,
-                                            modifier = Modifier.fillMaxSize(),
-                                            onBack = desktopShell::stopChoosingSource,
-                                            onSourceSelected = desktopShell::stopChoosingSource,
-                                        )
-                                    } else {
-                                        TrackPanel(onChangeSource = desktopShell::chooseSource)
+                                    TrackPanel()
+                                }
+
+                                SidePanelTab.Source -> {
+                                    SourcePanel {
+                                        AlternativeTrackContent(viewModel = alternativeViewModel, modifier = Modifier.fillMaxSize(), showTitle = false)
                                     }
                                 }
                             }

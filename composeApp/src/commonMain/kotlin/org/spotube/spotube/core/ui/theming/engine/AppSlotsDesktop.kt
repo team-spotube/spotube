@@ -18,7 +18,6 @@
 package org.spotube.spotube.core.ui.theming.engine
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -111,18 +110,7 @@ data class PlayerQueueSectionProps(
 
 @Immutable
 data class LargePlayerControlsProps(
-    val playSize: Dp,
-    val playIconSize: Dp,
-    val controlSpacing: Dp,
     val centerWeight: Float,
-    val centerMaxWidth: Dp,
-    val columnSpacing: Dp,
-    val timelineHeight: Dp,
-    val timelineSpacing: Dp,
-    /** The volume slider takes `transport.volumeWidthFraction` of this. */
-    val volumeRowWidth: Dp,
-    /** The buttons and volume on the right never get less than this; the title and the timeline give way first. */
-    val actionsMinWidth: Dp,
     /** The lyrics and queue buttons; `selected` while their panel is open. */
     val actionTint: Color,
     val actionBackground: Brush?,
@@ -130,56 +118,7 @@ data class LargePlayerControlsProps(
     val menuMaxHeight: Dp,
 )
 
-/** The "open Now Playing" hint over the bar's artwork, and what stands in for a missing picture. */
-@Immutable
-data class LargePlayerArtworkHintProps(
-    val scrim: Color,
-    val iconTint: Color,
-    val iconSize: Dp,
-    val alpha: Float,
-    val transitionMillis: Int,
-    val placeholderSize: Dp,
-    val placeholderTint: Color,
-)
-
 // ---- sidebar collections ---------------------------------------------------------------------
-
-@Immutable
-data class SidebarLibrarySectionProps(
-    val textStyle: TextStyle,
-    val padding: PaddingValues,
-    /** Around the whole list, and between its rows. */
-    val listPadding: PaddingValues,
-    val spacing: Dp,
-    /** Between the pages above and this list. */
-    val topSpacing: Dp,
-    /** In a sidebar shorter than this the pages at the bottom become a row of icons, to leave room for the list. */
-    val compactFooterBelow: Dp,
-)
-
-/** One playlist or album; `selected` is the open page. */
-@Immutable
-data class SidebarLibraryRowProps(
-    val background: Brush?,
-    val shape: Shape,
-    val borderColor: Color,
-    val borderWidth: Dp,
-    val height: Dp,
-    val padding: PaddingValues,
-    val spacing: Dp,
-    val artworkSize: Dp,
-    val artworkShape: Shape,
-    val artworkBackground: Brush,
-    val placeholderSize: Dp,
-    val placeholderTint: Color,
-    val titleStyle: TextStyle,
-    val playingTitleStyle: TextStyle,
-    val subtitleStyle: TextStyle,
-    val playingTint: Color,
-    val indicatorSize: Dp,
-    val pinTint: Color,
-    val pinSize: Dp,
-)
 
 // ---- mini window -----------------------------------------------------------------------------
 
@@ -408,16 +347,7 @@ object DesktopSlots {
             variant = "controls",
             defaults = { b, st ->
                 LargePlayerControlsProps(
-                    playSize = 46.dp,
-                    playIconSize = 22.dp,
-                    controlSpacing = 10.dp,
-                    centerWeight = 1.35f,
-                    centerMaxWidth = 640.dp,
-                    columnSpacing = 16.dp,
-                    timelineHeight = 26.dp,
-                    timelineSpacing = 8.dp,
-                    volumeRowWidth = 180.dp,
-                    actionsMinWidth = 296.dp,
+                    centerWeight = 1.1f,
                     actionTint = if (st == AppState.Selected) b.colors.accent else b.colors.text,
                     actionBackground = if (st == AppState.Selected) SolidColor(b.colors.accent.copy(alpha = 0.16f)) else null,
                     menuWidth = 220.dp,
@@ -426,133 +356,11 @@ object DesktopSlots {
             },
             apply = { p, r ->
                 p.copy(
-                    playSize = r.dp("playSize", p.playSize),
-                    playIconSize = r.dp("playIconSize", p.playIconSize),
-                    controlSpacing = r.dp("controlSpacing", p.controlSpacing),
                     centerWeight = r.float("centerWeight", p.centerWeight).coerceIn(0.5f, 4f),
-                    centerMaxWidth = r.dp("centerMaxWidth", p.centerMaxWidth),
-                    columnSpacing = r.dp("columnSpacing", p.columnSpacing),
-                    timelineHeight = r.dp("timelineHeight", p.timelineHeight),
-                    timelineSpacing = r.dp("timelineSpacing", p.timelineSpacing),
-                    volumeRowWidth = r.dp("volumeRowWidth", p.volumeRowWidth),
-                    actionsMinWidth = r.dp("actionsMinWidth", p.actionsMinWidth),
                     actionTint = r.color("actionTint", p.actionTint) ?: p.actionTint,
                     actionBackground = r.brush("actionBackground", p.actionBackground),
                     menuWidth = r.dp("menuWidth", p.menuWidth),
                     menuMaxHeight = r.dp("menuMaxHeight", p.menuMaxHeight),
-                )
-            },
-        )
-
-    val LargePlayerArtworkHint =
-        AppSlot(
-            component = "largePlayer",
-            variant = "artworkHint",
-            defaults = { b, st ->
-                LargePlayerArtworkHintProps(
-                    scrim = b.colors.scrim.copy(alpha = 0.55f),
-                    iconTint = b.colors.onAccent,
-                    iconSize = 22.dp,
-                    alpha = if (st == AppState.Hovered || st == AppState.Focused || st == AppState.Pressed) 1f else 0f,
-                    transitionMillis = 140,
-                    placeholderSize = 22.dp,
-                    placeholderTint = b.colors.muted,
-                )
-            },
-            apply = { p, r ->
-                p.copy(
-                    scrim = r.color("scrim", p.scrim) ?: p.scrim,
-                    iconTint = r.color("iconTint", p.iconTint) ?: p.iconTint,
-                    iconSize = r.dp("iconSize", p.iconSize),
-                    alpha = r.float("alpha", p.alpha).coerceIn(0f, 1f),
-                    transitionMillis = r.int("transitionMillis", p.transitionMillis).coerceIn(0, 2000),
-                    placeholderSize = r.dp("placeholderSize", p.placeholderSize),
-                    placeholderTint = r.color("placeholderTint", p.placeholderTint) ?: p.placeholderTint,
-                )
-            },
-        )
-
-    val SidebarLibrarySection =
-        AppSlot(
-            component = "sidebarLibrary",
-            variant = "section",
-            defaults = { b, _ ->
-                SidebarLibrarySectionProps(
-                    textStyle = b.typography.labelMedium.copy(color = b.colors.muted, fontWeight = FontWeight.SemiBold),
-                    padding = PaddingValues(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 6.dp),
-                    listPadding = PaddingValues(bottom = 8.dp),
-                    spacing = 2.dp,
-                    topSpacing = 16.dp,
-                    compactFooterBelow = 780.dp,
-                )
-            },
-            apply = { p, r ->
-                p.copy(
-                    textStyle = r.textStyle("textStyle", p.textStyle),
-                    padding = r.padding("padding", p.padding),
-                    listPadding = r.padding("listPadding", p.listPadding),
-                    spacing = r.dp("spacing", p.spacing),
-                    topSpacing = r.dp("topSpacing", p.topSpacing),
-                    compactFooterBelow = r.dp("compactFooterBelow", p.compactFooterBelow),
-                )
-            },
-        )
-
-    val SidebarLibraryRow =
-        AppSlot(
-            component = "sidebarLibrary",
-            variant = "row",
-            defaults = { b, st ->
-                val c = b.colors
-                SidebarLibraryRowProps(
-                    background =
-                        when (st) {
-                            AppState.Selected -> SolidColor(c.accent.copy(alpha = 0.14f))
-                            AppState.Hovered -> SolidColor(c.text.copy(alpha = 0.06f))
-                            AppState.Pressed -> SolidColor(c.text.copy(alpha = 0.10f))
-                            else -> null
-                        },
-                    shape = b.shapes.small,
-                    borderColor = if (st == AppState.Focused) c.accent else c.accent.copy(alpha = 0f),
-                    borderWidth = 2.dp,
-                    height = 48.dp,
-                    padding = PaddingValues(horizontal = 6.dp),
-                    spacing = 10.dp,
-                    artworkSize = 36.dp,
-                    artworkShape = RoundedCornerShape(6.dp),
-                    artworkBackground = b.bevel,
-                    placeholderSize = 18.dp,
-                    placeholderTint = c.muted,
-                    titleStyle = b.typography.bodyMedium.copy(color = c.text),
-                    playingTitleStyle = b.typography.bodyMedium.copy(color = c.accent, fontWeight = FontWeight.SemiBold),
-                    subtitleStyle = b.typography.labelSmall.copy(color = c.muted),
-                    playingTint = c.accent,
-                    indicatorSize = 14.dp,
-                    pinTint = c.muted,
-                    pinSize = 12.dp,
-                )
-            },
-            apply = { p, r ->
-                p.copy(
-                    background = r.brush("background", p.background),
-                    shape = r.shape("shape", p.shape),
-                    borderColor = r.color("borderColor", p.borderColor) ?: p.borderColor,
-                    borderWidth = r.dp("borderWidth", p.borderWidth),
-                    height = r.dp("height", p.height),
-                    padding = r.padding("padding", p.padding),
-                    spacing = r.dp("spacing", p.spacing),
-                    artworkSize = r.dp("artworkSize", p.artworkSize),
-                    artworkShape = r.shape("artworkShape", p.artworkShape),
-                    artworkBackground = r.brush("artworkBackground", p.artworkBackground) ?: p.artworkBackground,
-                    placeholderSize = r.dp("placeholderSize", p.placeholderSize),
-                    placeholderTint = r.color("placeholderTint", p.placeholderTint) ?: p.placeholderTint,
-                    titleStyle = r.textStyle("titleStyle", p.titleStyle),
-                    playingTitleStyle = r.textStyle("playingTitleStyle", p.playingTitleStyle),
-                    subtitleStyle = r.textStyle("subtitleStyle", p.subtitleStyle),
-                    playingTint = r.color("playingTint", p.playingTint) ?: p.playingTint,
-                    indicatorSize = r.dp("indicatorSize", p.indicatorSize),
-                    pinTint = r.color("pinTint", p.pinTint) ?: p.pinTint,
-                    pinSize = r.dp("pinSize", p.pinSize),
                 )
             },
         )
@@ -668,9 +476,6 @@ object DesktopSlots {
             SidePanelLyrics,
             PlayerQueueSection,
             LargePlayerControls,
-            LargePlayerArtworkHint,
-            SidebarLibrarySection,
-            SidebarLibraryRow,
             MiniPlayerRoot,
             MiniPlayerArtwork,
             MiniPlayerInfo,

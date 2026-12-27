@@ -72,26 +72,10 @@ class DesktopShellStateTest {
         }
 
     @Test
-    fun nowPlayingMakesWayForThePanelAndForPages() =
-        runTest {
-            val shell = shell()
-            shell.togglePanel(SidePanelTab.Queue)
-            shell.toggleNowPlaying()
-            shell.togglePanel(SidePanelTab.Queue)
-            assertFalse(shell.uiState.value.nowPlayingOpen)
-            assertTrue(shell.uiState.value.isShowing(SidePanelTab.Queue))
-            shell.toggleNowPlaying()
-            shell.onNavigated()
-            assertFalse(shell.uiState.value.nowPlayingOpen)
-            assertTrue(shell.uiState.value.isPanelVisible)
-        }
-
-    @Test
     fun phonesHaveNoPanel() =
         runTest {
             val shell = DesktopShellState(store(), backgroundScope)
             assertFalse(shell.togglePanel(SidePanelTab.Lyrics))
-            assertFalse(shell.toggleNowPlaying())
             assertFalse(shell.uiState.value.isPanelVisible)
         }
 

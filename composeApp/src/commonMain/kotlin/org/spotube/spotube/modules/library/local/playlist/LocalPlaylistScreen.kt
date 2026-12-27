@@ -35,7 +35,6 @@ import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
-import org.spotube.spotube.modules.diagnostics.report.IssueReportController
 import org.spotube.spotube.modules.library.local.LocalCollectionScreen
 import org.spotube.spotube.modules.library.local.decodeLocalCoverBase64
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
@@ -45,6 +44,7 @@ import org.spotube.spotube.modules.library.playlist.PlaylistFormUiState
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistExportDialog
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
 import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
+import org.spotube.spotube.modules.diagnostics.report.IssueReportController
 import org.spotube.spotube.modules.shell.show
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
@@ -56,41 +56,34 @@ import spotube.composeapp.generated.resources.*
 fun LocalPlaylistScreen(
     playlistId: String,
     viewModel: LocalPlaylistViewModel,
-    navigationCommands: NavigationCommands,
+    navigationCommands: NavigationCommands
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     when (val current = state) {
-        LocalPlaylistUiState.Loading -> {
-            Column {
-                ApplicationMainBar(backButton = true)
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MillenniumCircularProgress(size = 40.dp) }
+        LocalPlaylistUiState.Loading -> Column {
+            ApplicationMainBar(backButton = true)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MillenniumCircularProgress(size = 40.dp) }
+        }
+        LocalPlaylistUiState.NotFound -> Column {
+            ApplicationMainBar(backButton = true)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(stringResource(Res.string.local_playlist_not_found))
             }
         }
-
-        LocalPlaylistUiState.NotFound -> {
-            Column {
-                ApplicationMainBar(backButton = true)
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(Res.string.local_playlist_not_found))
-                }
-            }
-        }
-
         is LocalPlaylistUiState.Loaded -> {
             val playlist = current.playlist
             val showExportDialog by viewModel.showExportDialog.collectAsStateWithLifecycle()
             val snackbarHostState = LocalAppSnackbarHostState.current
             val issueReports: IssueReportController = koinInject()
-            val fileSaver =
-                rememberFileSaverLauncher(
-                    dialogSettings = FileKitDialogSettings.createDefault(),
-                    onResult = viewModel::onExportFileSelected,
-                )
+            val fileSaver = rememberFileSaverLauncher(
+                dialogSettings = FileKitDialogSettings.createDefault(),
+                onResult = viewModel::onExportFileSelected
+            )
             LaunchedEffect(viewModel) {
                 viewModel.exportSaveRequests.collect { request ->
                     fileSaver.launch(
                         suggestedName = request.suggestedName,
-                        defaultExtension = request.extension,
+                        defaultExtension = request.extension
                     )
                 }
             }
@@ -101,15 +94,12 @@ fun LocalPlaylistScreen(
             }
             LocalCollectionScreen(
                 title = playlist.name,
-                description =
-                    playlist.description?.takeIf { it.isNotBlank() }
-                        ?: pluralStringResource(Res.plurals.library_local_tracks_count, current.tracks.size, current.tracks.size),
-                artwork =
-                    decodeLocalCoverBase64(playlist.coverBase64)
-                        ?: current.tracks.firstOrNull { it.artwork != null }?.artwork,
+                description = playlist.description?.takeIf { it.isNotBlank() }
+                    ?: pluralStringResource(Res.plurals.library_local_tracks_count, current.tracks.size, current.tracks.size),
+                artwork = decodeLocalCoverBase64(playlist.coverBase64)
+                    ?: current.tracks.firstOrNull { it.artwork != null }?.artwork,
                 placeholderIcon = Iconsax.IconsaxMusic,
                 tracks = current.tracks,
-                currentTrack = current.currentTrack,
                 isPlaying = current.isPlaying,
                 onPlay = viewModel::play,
                 onShuffle = viewModel::shufflePlay,
@@ -121,7 +111,7 @@ fun LocalPlaylistScreen(
                 extraActions = {
                     MillenniumIconButton(
                         onClick = viewModel::showExport,
-                        style = MillenniumIconButtonStyle.Quiet,
+                        style = MillenniumIconButtonStyle.Quiet
                     ) {
                         AppIcon(FeatherIcons.Download, stringResource(Res.string.playlist_transfer_export_action))
                     }
@@ -141,17 +131,17 @@ fun LocalPlaylistScreen(
                         Text(
                             stringResource(Res.string.local_playlist_empty_hint),
                             style = AppTheme.typography.bodySmall,
-                            color = AppTheme.colors.onSurfaceVariant,
+                            color = AppTheme.colors.onSurfaceVariant
                         )
                     }
-                },
+                }
             )
             PlaylistExportDialog(
                 visible = showExportDialog,
                 playlistTitle = playlist.name,
                 formats = listOf(PlaylistTransferFormat.M3U8, PlaylistTransferFormat.JSPF, PlaylistTransferFormat.CSV),
                 onDismiss = viewModel::dismissExport,
-                onFormatSelected = viewModel::requestExport,
+                onFormatSelected = viewModel::requestExport
             )
             PlaylistFormSheet(
                 visible = current.showEditForm,
@@ -160,34 +150,31 @@ fun LocalPlaylistScreen(
                 onSubmit = viewModel::updatePlaylist,
                 onImagePicked = viewModel::onEditImagePicked,
                 isEditing = true,
-                initialData =
-                    PlaylistFormData(
-                        name = playlist.name,
-                        description = playlist.description.orEmpty(),
-                        imageBase64 = playlist.coverBase64.orEmpty(),
-                        source = PlaylistFormSource.Local,
-                    ),
+                initialData = PlaylistFormData(
+                    name = playlist.name,
+                    description = playlist.description.orEmpty(),
+                    imageBase64 = playlist.coverBase64.orEmpty(),
+                    source = PlaylistFormSource.Local
+                )
             )
             LocalTrackPickerSheet(
                 state = current.addTracksState,
                 onQueryChange = viewModel::onAddTracksQueryChange,
                 onToggle = viewModel::toggleAddTrack,
                 onSubmit = viewModel::addSelectedTracks,
-                onDismiss = viewModel::dismissAddTracks,
+                onDismiss = viewModel::dismissAddTracks
             )
-            if (current.showDeleteConfirm) {
-                MillenniumAlertDialog(
-                    visible = true,
-                    onDismissRequest = viewModel::cancelDelete,
-                    title = { Text(stringResource(Res.string.local_playlist_delete_title)) },
-                    description = { Text(stringResource(Res.string.local_playlist_delete_message, playlist.name)) },
-                ) {
-                    MillenniumButton(onClick = viewModel::cancelDelete, style = MillenniumButtonStyle.Secondary) {
-                        Text(stringResource(Res.string.common_cancel))
-                    }
-                    MillenniumButton(onClick = viewModel::deletePlaylist, style = MillenniumButtonStyle.Danger) {
-                        Text(stringResource(Res.string.local_playlist_delete))
-                    }
+            if (current.showDeleteConfirm) MillenniumAlertDialog(
+                visible = true,
+                onDismissRequest = viewModel::cancelDelete,
+                title = { Text(stringResource(Res.string.local_playlist_delete_title)) },
+                description = { Text(stringResource(Res.string.local_playlist_delete_message, playlist.name)) }
+            ) {
+                MillenniumButton(onClick = viewModel::cancelDelete, style = MillenniumButtonStyle.Secondary) {
+                    Text(stringResource(Res.string.common_cancel))
+                }
+                MillenniumButton(onClick = viewModel::deletePlaylist, style = MillenniumButtonStyle.Danger) {
+                    Text(stringResource(Res.string.local_playlist_delete))
                 }
             }
         }

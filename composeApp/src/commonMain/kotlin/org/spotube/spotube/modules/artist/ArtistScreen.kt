@@ -17,303 +17,411 @@
 
 package org.spotube.spotube.modules.artist
 
+
+import org.spotube.spotube.core.ui.theming.appBackground
+import org.spotube.spotube.core.ui.misc.itemsWithUniqueKeys
+import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.composables.MillenniumCard
+import org.spotube.millennium.composables.MillenniumTooltip
+import org.spotube.millennium.theme.MillenniumTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.composeunstyled.currentWindowWidthBreakpoint
+import org.spotube.millennium.adaptive.WindowBreakpoints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+
+import org.spotube.spotube.core.ui.theming.AppTheme
+import com.composeunstyled.Text
+import com.composeunstyled.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.composeunstyled.Text
-import com.composeunstyled.currentWindowWidthBreakpoint
-import compose.icons.FeatherIcons
-import compose.icons.feathericons.Share2
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import org.jetbrains.compose.resources.pluralStringResource
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
-import org.spotube.millennium.adaptive.WindowBreakpoints
+import coil3.compose.AsyncImage
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.PlayerState
+import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.core.playback.CollectionPlaybackState
-import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
+import org.koin.compose.koinInject
 import org.spotube.spotube.core.ui.component.AlbumCard
+import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.ArtistCard
-import org.spotube.spotube.core.ui.component.CollectionDetails
-import org.spotube.spotube.core.ui.component.CollectionPageScaffold
-import org.spotube.spotube.core.ui.component.CollectionTopBar
-import org.spotube.spotube.core.ui.component.DefaultCollectionTopBar
-import org.spotube.spotube.core.ui.component.ErrorDisplay
 import org.spotube.spotube.core.ui.component.PlaylistCard
 import org.spotube.spotube.core.ui.component.TrackList
-import org.spotube.spotube.core.ui.component.TrackListActions
-import org.spotube.spotube.core.ui.component.TrackListLayout
-import org.spotube.spotube.core.ui.component.TrackListState
-import org.spotube.spotube.core.ui.component.TrackOptionsState
-import org.spotube.spotube.core.ui.component.albumTypeLabel
+import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.component.dragScrollable
-import org.spotube.spotube.core.ui.component.releaseYear
 import org.spotube.spotube.core.ui.component.verticalScrollbar
-import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.spotube.spotube.core.ui.misc.SkeletonTree
-import org.spotube.spotube.core.ui.misc.itemsWithUniqueKeys
-import org.spotube.spotube.core.ui.theming.engine.AppComponents
-import org.spotube.spotube.core.ui.theming.engine.AppState
-import org.spotube.spotube.core.ui.theming.engine.CollectionsSlots
-import org.spotube.spotube.core.ui.theming.engine.ContentSlots
-import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
+import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
+import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.spotube.spotube.resources.iconsax.IconsaxUserRemove
 import org.spotube.spotube.resources.iconsax.User
-import spotube.composeapp.generated.resources.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import spotube.composeapp.generated.resources.*
 
 @Composable
 fun ArtistScreen(
     viewModel: ArtistViewModel,
+    audioPlayerQueue: AudioPlayerQueue,
     audioPlayer: AudioPlayerInterface,
-    navigationCommands: NavigationCommands,
+    navigationCommands: NavigationCommands
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val playback by viewModel.playback.collectAsStateWithLifecycle()
     val playbackUiState by viewModel.playbackUiState.collectAsStateWithLifecycle()
     val jamRoomService: JamRoomService = koinInject()
-    val jamRole by jamRoomService.role.collectAsStateWithLifecycle()
+    val jamActive by jamRoomService.role.map { it != null }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val currentQueueEntry by audioPlayerQueue.currentQueueEntryFlow.collectAsStateWithLifecycle()
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     val savedArtistIds by viewModel.savedArtistIds.collectAsStateWithLifecycle()
     val blacklistedArtistIds by viewModel.blacklistedArtistIds.collectAsStateWithLifecycle()
+    val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
     val trackOptionsContext by viewModel.trackOptionsContext.collectAsStateWithLifecycle()
+    val showAddToPlaylistPicker by viewModel.showAddToPlaylistPicker.collectAsStateWithLifecycle()
 
-    val loaded = state as? ArtistScreenState.Loaded
-    val artistId = loaded?.artist?.id
+    val listState = rememberLazyListState()
 
-    ArtistPage(
-        state = state,
-        playback = playback,
-        isSaved = artistId in savedArtistIds,
-        isBlacklisted = artistId in blacklistedArtistIds,
-        isShuffleLoading = playbackUiState.isShuffleLoading,
-        isAddToQueueLoading = playbackUiState.isAddToQueueLoading,
-        list =
-            TrackListState(
-                tracks = loaded?.topTracks.orEmpty(),
-                isLoading = state is ArtistScreenState.Loading,
-                currentTrackId = trackOptionsContext.currentTrackId,
-                isCurrentTrackPlaying = playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING,
-                isInJam = jamRole != null,
-                isJamGuest = jamRole == JamRole.Guest,
-            ),
-        listActions =
-            TrackListActions(
-                onTrackClick = viewModel::playTopTracksFromTrack,
-                onTrackOptionsAction = viewModel::handleTrackOptionsAction,
-                onArtistClick = { navigationCommands.navigateTo(Routes.Artist(it.id)) },
-                onAlbumClick = { navigationCommands.navigateTo(Routes.Album(it.id)) },
-                onBulkDownload = viewModel::downloadTracks,
-                onBulkAddToQueue = viewModel::addTracksToQueue,
-                onBulkPlayNext = viewModel::playTracksNext,
-                onBulkAddToPlaylist = viewModel::addToPlaylist,
-                onBulkAddToJam = viewModel::addTracksToJam,
-                onTogglePlayback = viewModel::togglePlayback,
-            ),
-        actions =
-            ArtistPageActions(
-                onPlay = viewModel::playTopTracks,
-                onShuffle = viewModel::shuffleTopTracks,
-                onAddToQueue = viewModel::addTopTracksToQueue,
-                onToggleSaved = viewModel::toggleSavedArtist,
-                onToggleBlacklist = { loaded?.artist?.let(viewModel::toggleArtistBlacklist) },
-                onShare = viewModel::share,
-                onRetry = viewModel::refresh,
-                onAddToJam = { viewModel.addTracksToJam(loaded?.topTracks.orEmpty()) },
-                onMoreAlbums = viewModel::loadMoreAlbums,
-                onMoreRelatedArtists = viewModel::loadMoreRelatedArtists,
-                onMorePlaylists = viewModel::loadMoreFeaturedPlaylists,
-            ),
-        trackOptionsState = trackOptionsContext::stateFor,
-    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .appBackground()
+    ) {
+        ApplicationMainBar()
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            when (val currentState = state) {
+                is ArtistScreenState.Loading -> {
+                    ArtistLoadingContent()
+                }
+
+                is ArtistScreenState.Error -> {
+                    ArtistErrorContent(
+                        message = currentState.message,
+                        onRetry = { viewModel.refresh() }
+                    )
+                }
+
+                is ArtistScreenState.Loaded -> {
+                    val bottomInset = org.spotube.spotube.modules.shell.LocalAppShellBottomInset.current
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScrollbar(listState),
+                        contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(24.dp)
+                    ) {
+                        item {
+                            ArtistHeaderCard(
+                                artist = currentState.artist,
+                                isSaved = savedArtistIds.contains(currentState.artist.id),
+                                isSaving = currentState.isSaving,
+                                onFollowClick = viewModel::toggleSavedArtist,
+                                isBlacklisted = currentState.artist.id in blacklistedArtistIds,
+                                onBlacklistClick = { viewModel.toggleArtistBlacklist(currentState.artist) })
+                        }
+
+                        item {
+                            TopTracksHeader(
+                                onPlay = viewModel::playTopTracks,
+                                onAddToQueue = viewModel::addTopTracksToQueue,
+                                isPlayLoading = playbackUiState.isPlayLoading,
+                                isAddToQueueLoading = playbackUiState.isAddToQueueLoading
+                            )
+                        }
+
+                        item {
+                            TrackList(
+                                tracks = currentState.topTracks,
+                                error = null,
+                                hasMore = false,
+                                isLoading = false,
+                                isLoadingNextPage = false,
+                                currentTrackId = (currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id,
+                                isCurrentTrackPlaying = playerState == PlayerState.PLAYING,
+                                onTrackClick = viewModel::playTopTracksFromTrack,
+                                onTrackOptionsAction = viewModel::handleTrackOptionsAction,
+                                trackOptionsState = trackOptionsContext::stateFor,
+                                onArtistClick = { trackArtist ->
+                                    navigationCommands.navigateTo(
+                                        Routes.Artist(
+                                            trackArtist.id
+                                        )
+                                    )
+                                },
+                                onAlbumClick = { album ->
+                                    navigationCommands.navigateTo(
+                                        Routes.Album(
+                                            album.id
+                                        )
+                                    )
+                                },
+                                onLoadNextPage = {},
+                                simplified = true,
+                                scrollable = false,
+                                onBulkDownload = viewModel::downloadTracks,
+                                onBulkAddToQueue = viewModel::addTracksToQueue,
+                                onBulkPlayNext = viewModel::playTracksNext,
+                                onBulkAddToPlaylist = viewModel::showAddToPlaylistPicker,
+                                onBulkAddToJam = viewModel::addTracksToJam,
+                                isInJam = jamActive,
+                                isJamGuest = isJamGuest
+                            )
+                        }
+
+                        if (currentState.albums.isNotEmpty() || currentState.albumsNextPagination != null) {
+                            item {
+                                AlbumsSection(
+                                    albums = currentState.albums,
+                                    onAlbumClick = { album ->
+                                        navigationCommands.navigateTo(
+                                            Routes.Album(
+                                                album.id
+                                            )
+                                        )
+                                    },
+                                    onLoadMore = { viewModel.loadMoreAlbums() })
+                            }
+                        }
+
+                        if (currentState.relatedArtists.isNotEmpty() || currentState.relatedArtistsNextPagination != null) {
+                            item {
+                                RelatedArtistsSection(
+                                    artists = currentState.relatedArtists,
+                                    onArtistClick = { artist ->
+                                        navigationCommands.navigateTo(
+                                            Routes.Artist(
+                                                artist.id
+                                            )
+                                        )
+                                    },
+                                    onLoadMore = { viewModel.loadMoreRelatedArtists() })
+                            }
+                        }
+
+                        if (currentState.featuredPlaylists.isNotEmpty() || currentState.featuredPlaylistsNextPagination != null) {
+                            item {
+                                FeaturedPlaylistsSection(
+                                    playlists = currentState.featuredPlaylists,
+                                    onPlaylistClick = { playlist ->
+                                        navigationCommands.navigateTo(
+                                            Routes.Playlist(
+                                                playlist.id
+                                            )
+                                        )
+                                    },
+                                    onLoadMore = { viewModel.loadMoreFeaturedPlaylists() })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        AddToPlaylistPicker(
+            visible = showAddToPlaylistPicker,
+            currentUserId = currentUserId,
+            onDismiss = viewModel::dismissAddToPlaylistPicker,
+            onPlaylistSelected = viewModel::addTracksToPlaylist
+        )
+    }
 }
 
-internal data class ArtistPageActions(
-    val onPlay: () -> Unit = {},
-    val onShuffle: () -> Unit = {},
-    val onAddToQueue: () -> Unit = {},
-    val onToggleSaved: () -> Unit = {},
-    val onToggleBlacklist: () -> Unit = {},
-    val onShare: () -> Unit = {},
-    val onRetry: () -> Unit = {},
-    val onAddToJam: () -> Unit = {},
-    val onMoreAlbums: () -> Unit = {},
-    val onMoreRelatedArtists: () -> Unit = {},
-    val onMorePlaylists: () -> Unit = {},
-)
-
-/** The artist page without its view model. The cards are passed in so headless renders can draw plain ones. */
 @Composable
-internal fun ArtistPage(
-    state: ArtistScreenState,
-    playback: CollectionPlaybackState,
-    isSaved: Boolean,
-    isBlacklisted: Boolean,
-    list: TrackListState,
-    listActions: TrackListActions,
-    actions: ArtistPageActions,
-    trackOptionsState: (MetadataTrack) -> TrackOptionsState,
-    isShuffleLoading: Boolean = false,
-    isAddToQueueLoading: Boolean = false,
-    listState: LazyListState = rememberLazyListState(),
-    topBar: CollectionTopBar = DefaultCollectionTopBar,
-    albumCard: @Composable (MetadataAlbum.Detailed, String) -> Unit = { album, subtitle ->
-        AlbumCard(album = album, subtitle = subtitle)
-    },
-    artistCard: @Composable (MetadataArtist.Basic) -> Unit = { ArtistCard(artist = it) },
-    playlistCard: @Composable (MetadataPlaylist) -> Unit = { PlaylistCard(playlist = it) },
-) {
-    val loaded = state as? ArtistScreenState.Loaded
-    val artist = loaded?.artist
-    val artwork = artist?.thumbnails.asArtworkModel()
-
-    CollectionPageScaffold(
-        title = artist?.name.orEmpty(),
-        artworkModel = artwork,
-        playback = playback,
-        onPlay = actions.onPlay,
-        showPlay = !list.isJamGuest && artist != null,
-        listState = listState,
-        topBar = topBar,
-    ) { onHeaderSize ->
-        if (state is ArtistScreenState.Error) {
-            ErrorDisplay(errorMessage = state.message, onRetry = actions.onRetry, modifier = Modifier.fillMaxSize())
-            return@CollectionPageScaffold
-        }
-        val page = AppComponents.slot(CollectionsSlots.PageHeader)[AppState.Default]
-        val surface = AppComponents.slot(CollectionsSlots.TrackSurface)[AppState.Default]
-        val look = AppComponents.slot(ContentSlots.CollectionHeader)[AppState.Default]
-        val compact = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Medium
-        val direction = LocalLayoutDirection.current
-        // Section titles line up with the text in the header and the rows.
-        val inset =
-            if (compact) {
-                surface.compactHorizontalPadding + page.compactPadding.calculateStartPadding(direction)
-            } else {
-                surface.horizontalPadding + page.padding.calculateStartPadding(direction)
-            }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(bottom = LocalAppShellBottomInset.current + page.sectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(page.sectionSpacing),
-        ) {
-            item(key = "header") {
+private fun ArtistLoadingContent() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        SkeletonTree(true) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
                 Box(
-                    Modifier
-                        .widthIn(max = surface.maxWidth)
-                        .padding(horizontal = if (compact) surface.compactHorizontalPadding else surface.horizontalPadding)
-                        .onSizeChanged { onHeaderSize(it.height) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                 ) {
-                    SkeletonTree(artist == null) {
-                        ArtistHeader(
-                            artist,
-                            artwork,
-                            playback,
-                            isSaved,
-                            isBlacklisted,
-                            list.isJamGuest,
-                            isShuffleLoading,
-                            isAddToQueueLoading,
-                            loaded?.isSaving == true,
-                            actions,
+                    Box(
+                        modifier = Modifier
+                            .size(200.dp)
+                            .clip(CircleShape)
+                            .background(AppTheme.colors.surfaceContainerHighest)
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
                         )
                     }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp)
+                    ) {
+                        items(4) {
+                            PlayableCard(
+                                title = "Item Title",
+                                subtitle = "Subtitle",
+                                imageURL = "https://placehold.co/600x400"
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
 
-            if (artist == null || !loaded.topTracks.isEmpty()) {
-                item(key = "top_tracks") {
-                    Column(Modifier.widthIn(max = surface.maxWidth)) {
-                        SectionTitle(stringResource(Res.string.artist_top_tracks), inset)
-                        TrackList(
-                            list = list,
-                            actions = listActions,
-                            layout = TrackListLayout(simplified = true, scrollable = false, showEmptyMessage = false),
-                            trackOptionsState = trackOptionsState,
+@Composable
+private fun ArtistErrorContent(
+    message: String,
+    onRetry: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = message,
+                color = AppTheme.colors.error,
+                style = AppTheme.typography.bodyLarge
+            )
+            MillenniumButton(onClick = onRetry) {
+                Text(stringResource(Res.string.common_retry))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistHeaderCard(
+    artist: MetadataArtist.Detailed,
+    isSaved: Boolean,
+    isSaving: Boolean,
+    onFollowClick: () -> Unit,
+    isBlacklisted: Boolean,
+    onBlacklistClick: () -> Unit
+) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        val isCompact = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Medium
+
+        MillenniumCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            if (isCompact) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    ArtistAvatar(
+                        artist = artist,
+                        size = 180.dp
+                    )
+
+                    ArtistMeta(
+                        artist = artist,
+                        isCompact = true
+                    )
+
+                    ArtistHeaderActions(
+                        isSaved = isSaved,
+                        isSaving = isSaving,
+                        onFollowClick = onFollowClick,
+                        isBlacklisted = isBlacklisted,
+                        onBlacklistClick = onBlacklistClick
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    ArtistAvatar(
+                        artist = artist,
+                        size = 220.dp
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        ArtistMeta(
+                            artist = artist,
+                            isCompact = false
                         )
-                    }
-                }
-            }
 
-            if (loaded == null) return@LazyColumn
-
-            if (loaded.albums.isNotEmpty() || loaded.albumsNextPagination != null) {
-                cardRow("albums", Res.string.artist_discography, inset, surface.maxWidth, actions.onMoreAlbums) {
-                    itemsWithUniqueKeys(loaded.albums, id = { it.id }) { album ->
-                        val type = albumTypeLabel(album.albumType)
-                        albumCard(album, listOfNotNull(releaseYear(album.releaseDate), type).joinToString(" · "))
-                    }
-                }
-            }
-            if (loaded.relatedArtists.isNotEmpty() || loaded.relatedArtistsNextPagination != null) {
-                cardRow(
-                    "related",
-                    Res.string.artist_related_artists,
-                    inset,
-                    surface.maxWidth,
-                    actions.onMoreRelatedArtists,
-                ) {
-                    itemsWithUniqueKeys(loaded.relatedArtists, id = { it.id }) { artistCard(it) }
-                }
-            }
-            if (loaded.featuredPlaylists.isNotEmpty() || loaded.featuredPlaylistsNextPagination != null) {
-                cardRow(
-                    "playlists",
-                    Res.string.artist_featured_playlists,
-                    inset,
-                    surface.maxWidth,
-                    actions.onMorePlaylists,
-                ) {
-                    itemsWithUniqueKeys(loaded.featuredPlaylists, id = { it.id }) { playlistCard(it) }
-                }
-            }
-            loaded.artist.biography?.takeIf { it.isNotBlank() }?.let { biography ->
-                item(key = "about") {
-                    Column(Modifier.widthIn(max = surface.maxWidth).fillMaxWidth()) {
-                        SectionTitle(stringResource(Res.string.artist_about), inset)
-                        Text(
-                            text = biography,
-                            style = look.descriptionStyle,
-                            modifier = Modifier.widthIn(max = page.aboutMaxWidth).padding(horizontal = inset),
+                        ArtistHeaderActions(
+                            isSaved = isSaved,
+                            isSaving = isSaving,
+                            onFollowClick = onFollowClick,
+                            isBlacklisted = isBlacklisted,
+                            onBlacklistClick = onBlacklistClick
                         )
                     }
                 }
@@ -323,118 +431,309 @@ internal fun ArtistPage(
 }
 
 @Composable
-private fun ArtistHeader(
-    artist: MetadataArtist.Detailed?,
-    artwork: Any?,
-    playback: CollectionPlaybackState,
-    isSaved: Boolean,
-    isBlacklisted: Boolean,
-    isJamGuest: Boolean,
-    isShuffleLoading: Boolean,
-    isAddToQueueLoading: Boolean,
-    isSaving: Boolean,
-    actions: ArtistPageActions,
+private fun ArtistAvatar(
+    artist: MetadataArtist.Detailed,
+    size: androidx.compose.ui.unit.Dp
 ) {
-    val page = AppComponents.slot(CollectionsSlots.PageHeader)[AppState.Default]
-    val addToQueue = stringResource(Res.string.artist_add_top_tracks_to_queue)
-    val share = stringResource(Res.string.track_options_share)
-    val blacklist =
-        stringResource(if (isBlacklisted) Res.string.blacklist_remove else Res.string.blacklist_add)
-    val menu =
-        buildList {
-            if (!isJamGuest) {
-                add(
-                    AdaptiveMenuItem(Iconsax.IconsaxAddSquare, addToQueue, actions.onAddToQueue, enabled = !isAddToQueueLoading),
-                )
-            }
-            if (!artist?.externalUri.isNullOrBlank()) add(AdaptiveMenuItem(FeatherIcons.Share2, share, actions.onShare))
-            add(AdaptiveMenuItem(Iconsax.IconsaxUserRemove, blacklist, actions.onToggleBlacklist))
-        }
-    val followers = artist?.followersCount?.let { formatFollowers(it) }
-    val genres = artist?.genres?.joinToString(", ")?.takeIf { it.isNotBlank() }
-    val blocked = stringResource(Res.string.media_blacklisted).takeIf { isBlacklisted }
-
-    CollectionDetails(
-        title = artist?.name ?: stringResource(Res.string.common_loading),
-        description = genres.orEmpty(),
-        imageURL = "",
-        imageModel = artwork,
-        placeholderIcon = Iconsax.User,
-        artworkShape = page.roundArtworkShape,
-        typeLabel = stringResource(Res.string.collection_type_artist),
-        meta = listOfNotNull(followers, blocked),
-        ownerName = "",
-        ownerImageURL = null,
-        onOwnerClick = null,
-        onPlay = actions.onPlay,
-        onShufflePlay = actions.onShuffle,
-        isPlaying = playback == CollectionPlaybackState.Playing,
-        isCurrent = playback.isCurrent,
-        isPlayLoading = playback == CollectionPlaybackState.Loading,
-        isShuffleLoading = isShuffleLoading,
-        isAddToQueueLoading = isAddToQueueLoading,
-        isFollowing = isSaved,
-        isFollowLoading = isSaving,
-        onFollowClick = actions.onToggleSaved,
-        followLabel = stringResource(Res.string.collection_details_follow),
-        unfollowLabel = stringResource(Res.string.collection_details_unfollow),
-        menuItems = menu,
-        isJamGuest = isJamGuest,
-        onAddToJam = actions.onAddToJam,
-    )
-}
-
-@Composable
-private fun SectionTitle(
-    title: String,
-    inset: Dp,
-) {
-    val page = AppComponents.slot(CollectionsSlots.PageHeader)[AppState.Default]
-    Text(
-        text = title,
-        style = page.sectionTitleStyle,
-        modifier =
-            Modifier
-                .padding(start = inset, end = inset, bottom = page.actionSpacing * 2)
-                .semantics { heading() },
-    )
-}
-
-/** A titled row of cards that asks for more as its end comes into view. */
-private fun LazyListScope.cardRow(
-    key: String,
-    title: org.jetbrains.compose.resources.StringResource,
-    inset: Dp,
-    maxWidth: Dp,
-    onLoadMore: () -> Unit,
-    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
-) {
-    item(key = key) {
-        val rowState = rememberLazyListState()
-        val loadMore by rememberUpdatedState(onLoadMore)
-        val look = AppComponents.slot(ContentSlots.CollectionHeader)[AppState.Default]
-
-        LaunchedEffect(rowState) {
-            snapshotFlow { rowState.layoutInfo }
-                .map { it.visibleItemsInfo.lastOrNull()?.index to it.totalItemsCount }
-                .distinctUntilChanged()
-                .collect { (lastVisible, total) ->
-                    if (lastVisible != null && total > 0 && lastVisible >= total - 2) loadMore()
-                }
-        }
-
-        Column(Modifier.widthIn(max = maxWidth).fillMaxWidth()) {
-            SectionTitle(stringResource(title), inset)
-            LazyRow(
-                state = rowState,
-                modifier = Modifier.dragScrollable(rowState),
-                contentPadding = PaddingValues(horizontal = inset),
-                horizontalArrangement = Arrangement.spacedBy(look.compactSpacing),
-                verticalAlignment = Alignment.Top,
-                content = content,
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(AppTheme.colors.surfaceContainerHighest),
+        contentAlignment = Alignment.Center
+    ) {
+        val imageUrl = artist.thumbnails.firstOrNull()?.url.orEmpty()
+        if (imageUrl.isNotBlank()) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = artist.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            AppIcon(
+                imageVector = Iconsax.User,
+                contentDescription = artist.name,
+                tint = AppTheme.colors.onSurfaceVariant,
+                modifier = Modifier.size(size * 0.4f)
             )
         }
     }
+}
+
+@Composable
+private fun ArtistMeta(
+    artist: MetadataArtist.Detailed,
+    isCompact: Boolean
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (isCompact) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = artist.name,
+            style = if (isCompact) AppTheme.typography.headlineSmall else AppTheme.typography.headlineLarge,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = if (isCompact) TextAlign.Center else TextAlign.Start,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Text(
+            text = buildString {
+                append(formatFollowers(artist.followersCount))
+                if (artist.genres.isNotEmpty()) {
+                    append(" • ")
+                    append(artist.genres.joinToString(", "))
+                }
+            },
+            style = AppTheme.typography.bodyMedium,
+            color = AppTheme.colors.onSurfaceVariant,
+            textAlign = if (isCompact) TextAlign.Center else TextAlign.Start
+        )
+
+        artist.biography?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                text = it,
+                style = AppTheme.typography.bodyMedium,
+                color = AppTheme.colors.onSurfaceVariant,
+                maxLines = if (isCompact) 4 else 6,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (isCompact) TextAlign.Center else TextAlign.Start
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArtistHeaderActions(
+    isSaved: Boolean,
+    isSaving: Boolean,
+    onFollowClick: () -> Unit,
+    isBlacklisted: Boolean,
+    onBlacklistClick: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isSaved) {
+            MillenniumButton(
+                onClick = onFollowClick,
+                loading = isSaving,
+                style = MillenniumButtonStyle.Secondary
+            ) {
+                Text(
+                    stringResource(Res.string.artist_following),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            MillenniumButton(onClick = onFollowClick, loading = isSaving) {
+                Text(stringResource(Res.string.collection_details_follow), modifier = Modifier.width(65.dp), textAlign = TextAlign.Center)
+            }
+        }
+
+        MillenniumTooltip(
+            text = if (isBlacklisted) stringResource(Res.string.blacklist_remove) else stringResource(Res.string.blacklist_add)
+        ) {
+            if (isBlacklisted) {
+                MillenniumIconButton(
+                    onClick = onBlacklistClick,
+                    style = MillenniumIconButtonStyle.Secondary
+                ) {
+                    AppIcon(
+                        imageVector = Iconsax.IconsaxUserRemove,
+                        contentDescription = stringResource(Res.string.blacklist_remove),
+                        tint = AppTheme.colors.error
+                    )
+                }
+            } else {
+                MillenniumIconButton(
+                    onClick = onBlacklistClick,
+                    style = MillenniumIconButtonStyle.Secondary
+                ) {
+                    AppIcon(
+                        imageVector = Iconsax.IconsaxUserRemove,
+                        contentDescription = stringResource(Res.string.blacklist_add)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopTracksHeader(
+    onPlay: () -> Unit,
+    onAddToQueue: () -> Unit,
+    isPlayLoading: Boolean = false,
+    isAddToQueueLoading: Boolean = false
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = stringResource(Res.string.artist_top_tracks),
+            style = AppTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MillenniumIconButton(
+                onClick = onPlay,
+                loading = isPlayLoading,
+                style = MillenniumIconButtonStyle.Primary
+            ) {
+                AppIcon(
+                    imageVector = Iconsax.IconsaxPlay,
+                    contentDescription = stringResource(Res.string.artist_play_top_tracks),
+                    tint = LocalTextStyle.current.color
+                )
+            }
+            MillenniumIconButton(
+                onClick = onAddToQueue,
+                loading = isAddToQueueLoading,
+                style = MillenniumIconButtonStyle.Secondary
+            ) {
+                AppIcon(
+                    imageVector = Iconsax.IconsaxAddSquare,
+                    contentDescription = stringResource(Res.string.artist_add_top_tracks_to_queue)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumsSection(
+    albums: List<MetadataAlbum.Detailed>,
+    onAlbumClick: (MetadataAlbum.Detailed) -> Unit,
+    onLoadMore: () -> Unit
+) {
+    val rowState = rememberLazyListState()
+
+    LaunchedEffect(rowState) {
+        snapshotFlow { rowState.layoutInfo }
+            .map { layoutInfo ->
+                val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                val totalItems = layoutInfo.totalItemsCount
+                Pair(lastVisibleIndex, totalItems)
+            }
+            .distinctUntilChanged()
+            .collect { (lastVisibleIndex, totalItems) ->
+                if (lastVisibleIndex != null && totalItems > 0 && lastVisibleIndex >= totalItems - 2) {
+                    onLoadMore()
+                }
+            }
+    }
+
+    SectionHeader(title = stringResource(Res.string.library_tab_albums))
+    Spacer(modifier = Modifier.size(8.dp))
+    LazyRow(
+        state = rowState,
+        modifier = Modifier.dragScrollable(rowState),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        itemsWithUniqueKeys(albums, id = { it.id }) { album ->
+            AlbumCard(album = album)
+        }
+    }
+}
+
+@Composable
+private fun RelatedArtistsSection(
+    artists: List<MetadataArtist.Basic>,
+    onArtistClick: (MetadataArtist.Basic) -> Unit,
+    onLoadMore: () -> Unit
+) {
+    val rowState = rememberLazyListState()
+
+    LaunchedEffect(rowState) {
+        snapshotFlow { rowState.layoutInfo }
+            .map { layoutInfo ->
+                val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                val totalItems = layoutInfo.totalItemsCount
+                Pair(lastVisibleIndex, totalItems)
+            }
+            .distinctUntilChanged()
+            .collect { (lastVisibleIndex, totalItems) ->
+                if (lastVisibleIndex != null && totalItems > 0 && lastVisibleIndex >= totalItems - 2) {
+                    onLoadMore()
+                }
+            }
+    }
+
+    SectionHeader(title = stringResource(Res.string.artist_related_artists))
+    Spacer(modifier = Modifier.size(8.dp))
+    LazyRow(
+        state = rowState,
+        modifier = Modifier.dragScrollable(rowState),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        itemsWithUniqueKeys(artists, id = { it.id }) { artist ->
+            ArtistCard(artist = artist)
+        }
+    }
+}
+
+@Composable
+private fun FeaturedPlaylistsSection(
+    playlists: List<MetadataPlaylist>,
+    onPlaylistClick: (MetadataPlaylist) -> Unit,
+    onLoadMore: () -> Unit
+) {
+    val rowState = rememberLazyListState()
+
+    LaunchedEffect(rowState) {
+        snapshotFlow { rowState.layoutInfo }
+            .map { layoutInfo ->
+                val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index
+                val totalItems = layoutInfo.totalItemsCount
+                Pair(lastVisibleIndex, totalItems)
+            }
+            .distinctUntilChanged()
+            .collect { (lastVisibleIndex, totalItems) ->
+                if (lastVisibleIndex != null && totalItems > 0 && lastVisibleIndex >= totalItems - 2) {
+                    onLoadMore()
+                }
+            }
+    }
+
+    SectionHeader(title = stringResource(Res.string.artist_featured_playlists))
+    Spacer(modifier = Modifier.size(8.dp))
+    LazyRow(
+        state = rowState,
+        modifier = Modifier.dragScrollable(rowState),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        itemsWithUniqueKeys(playlists, id = { it.id }) { playlist ->
+            PlaylistCard(playlist = playlist)
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = AppTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(horizontal = 16.dp)
+    )
 }
 
 @Composable
@@ -448,10 +747,7 @@ private fun formatFollowers(count: Int?): String {
     }
 }
 
-private fun formatAbbreviatedCount(
-    count: Int,
-    divisor: Int,
-): String {
+private fun formatAbbreviatedCount(count: Int, divisor: Int): String {
     val scaled = count / divisor.toDouble()
     val rounded = (scaled * 10).roundToInt() / 10.0
     return if (rounded % 1.0 == 0.0) {

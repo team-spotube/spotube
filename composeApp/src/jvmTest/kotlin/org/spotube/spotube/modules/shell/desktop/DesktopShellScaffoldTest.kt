@@ -108,7 +108,6 @@ class DesktopShellScaffoldTest {
                         Routes.Home,
                         sidebar = { Box(Modifier.width(200.dp).fillMaxHeight()) },
                         player = { Box(Modifier.fillMaxWidth().height(100.dp)) },
-                        nowPlaying = {},
                         windowControls = {},
                         panel = { Box(Modifier.fillMaxSize().clickable { clicks.panel++ }) },
                         page = { Box(Modifier.fillMaxSize().clickable { clicks.page++ }) },
@@ -159,18 +158,5 @@ class DesktopShellScaffoldTest {
             click(Offset(300f, 300f))
             assertEquals(0, clicks.page)
             assertFalse(shell.uiState.value.isPanelVisible)
-        }
-
-    @Test
-    fun nowPlayingCoversThePage() =
-        shellTest(1400) {
-            shell.toggleNowPlaying()
-            settle()
-            click(Offset(400f, 300f))
-            assertEquals(0, clicks.page)
-            shell.closeNowPlaying()
-            settle()
-            click(Offset(400f, 300f))
-            assertEquals(1, clicks.page)
         }
 }

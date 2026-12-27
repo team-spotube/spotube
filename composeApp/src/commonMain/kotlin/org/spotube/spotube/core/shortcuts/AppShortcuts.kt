@@ -53,11 +53,8 @@ enum class ShortcutAction {
     OpenSearch,
     OpenHome,
     OpenLibrary,
-
-    /** The lyrics panel next to the page; the lyrics page where there is no panel. */
     OpenLyrics,
     ToggleQueue,
-    ToggleNowPlaying,
     ToggleMiniPlayer,
     Back,
     ;
@@ -66,7 +63,7 @@ enum class ShortcutAction {
     val opensSomething: Boolean
         get() =
             when (this) {
-                OpenSettings, OpenSearch, OpenHome, OpenLibrary, OpenLyrics, ToggleQueue, ToggleNowPlaying, Back -> true
+                OpenSettings, OpenSearch, OpenHome, OpenLibrary, OpenLyrics, ToggleQueue, Back -> true
                 else -> false
             }
 }
@@ -117,7 +114,6 @@ fun resolveShortcut(
         ctrl && shift && !alt -> {
             when (key) {
                 Key.L -> ShortcutAction.OpenLyrics
-                Key.N -> ShortcutAction.ToggleNowPlaying
                 Key.M -> ShortcutAction.ToggleMiniPlayer
                 else -> null
             }
@@ -228,15 +224,11 @@ class AppShortcuts(
             }
 
             ShortcutAction.OpenLyrics -> {
-                if (!desktopShell.togglePanel(SidePanelTab.Lyrics)) navigationCommands.navigateTo(Routes.Lyrics)
+                navigationCommands.navigateTo(Routes.Lyrics)
             }
 
             ShortcutAction.ToggleQueue -> {
                 desktopShell.togglePanel(SidePanelTab.Queue)
-            }
-
-            ShortcutAction.ToggleNowPlaying -> {
-                desktopShell.toggleNowPlaying()
             }
 
             ShortcutAction.ToggleMiniPlayer -> {

@@ -17,7 +17,6 @@
 
 package org.spotube.spotube
 
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.NavDisplay
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.jetbrains.compose.resources.StringResource
 import org.koin.compose.koinInject
 import org.koin.compose.navigation3.koinEntryProvider
@@ -57,6 +55,7 @@ import org.spotube.spotube.core.ui.theming.engine.ThemeContextService
 import org.spotube.spotube.core.ui.theming.engine.ThemeRuntime
 import org.spotube.spotube.modules.diagnostics.report.CrashPromptViewModel
 import org.spotube.spotube.modules.diagnostics.report.DiagnosticsHost
+import org.spotube.spotube.modules.library.LibraryTab
 import org.spotube.spotube.modules.plugin.components.PluginPermissionDialog
 import org.spotube.spotube.modules.settings.SettingsRepository
 import org.spotube.spotube.modules.settings.UserSettings
@@ -76,16 +75,27 @@ import org.spotube.spotube.modules.update.ThemeUpdateService
 import org.spotube.spotube.modules.webview.WebViewScreen
 import org.spotube.spotube.modules.welcome.WelcomeRepository
 import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxCd
+import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.resources.iconsax.IconsaxHome
 import org.spotube.spotube.resources.iconsax.IconsaxMirrorScreenRegular
+import org.spotube.spotube.resources.iconsax.IconsaxMusicDashboard
 import org.spotube.spotube.resources.iconsax.IconsaxMusicLibrary
 import org.spotube.spotube.resources.iconsax.IconsaxSearch
 import org.spotube.spotube.resources.iconsax.IconsaxSetting2
 import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
+import org.spotube.spotube.resources.iconsax.User
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.jam_screen_title
+import spotube.composeapp.generated.resources.library_tab_albums
+import spotube.composeapp.generated.resources.library_tab_artists
+import spotube.composeapp.generated.resources.library_tab_downloads
+import spotube.composeapp.generated.resources.library_tab_local_tracks
+import spotube.composeapp.generated.resources.library_tab_playlists
 import spotube.composeapp.generated.resources.library_toolbar_compact_title
 import spotube.composeapp.generated.resources.nav_devices
+import spotube.composeapp.generated.resources.nav_group_connect
+import spotube.composeapp.generated.resources.nav_group_on_device
 import spotube.composeapp.generated.resources.nav_home
 import spotube.composeapp.generated.resources.nav_search
 import spotube.composeapp.generated.resources.settings_screen_title
@@ -98,10 +108,15 @@ interface NavigationItem {
         val route: Routes,
         val data: T? = null,
     ) : NavigationItem
+
+    data class Group<T : Any>(
+        val title: StringResource,
+        val items: List<Tab<T>>,
+    ) : NavigationItem
 }
 
 private val tabs =
-    listOf<NavigationItem.Tab<*>>(
+    listOf<NavigationItem>(
         NavigationItem.Tab<Any>(Res.string.nav_home, Iconsax.IconsaxHome, Routes.Home),
         NavigationItem.Tab<Any>(Res.string.nav_search, Iconsax.IconsaxSearch, Routes.Search),
     )
@@ -109,14 +124,50 @@ private val tabs =
 private val libraryTab =
     NavigationItem.Tab<Any>(Res.string.library_toolbar_compact_title, Iconsax.IconsaxMusicLibrary, Routes.Library)
 
-val sidebarTabs: List<NavigationItem.Tab<*>> = tabs + libraryTab
-
-/** Rarely needed, so they sit at the bottom of the sidebar. */
-val sidebarFooterTabs: List<NavigationItem.Tab<*>> =
-    listOf(
-        NavigationItem.Tab<Any>(Res.string.nav_devices, Iconsax.IconsaxMirrorScreenRegular, Routes.Devices),
-        NavigationItem.Tab<Any>(Res.string.jam_screen_title, Iconsax.IconsaxSoundTwotone, Routes.Jam),
-    )
+val sidebarTabs =
+    tabs +
+        listOf(
+            NavigationItem.Group(
+                Res.string.library_toolbar_compact_title,
+                items =
+                    listOf(
+                        NavigationItem.Tab(
+                            Res.string.library_tab_playlists,
+                            Iconsax.IconsaxMusicDashboard,
+                            Routes.Library,
+                            LibraryTab.Playlists,
+                        ),
+                        NavigationItem.Tab(Res.string.library_tab_albums, Iconsax.IconsaxCd, Routes.Library, LibraryTab.Albums),
+                        NavigationItem.Tab(Res.string.library_tab_artists, Iconsax.User, Routes.Library, LibraryTab.Artists),
+                    ),
+            ),
+            NavigationItem.Group(
+                Res.string.nav_group_on_device,
+                items =
+                    listOf(
+                        NavigationItem.Tab(
+                            Res.string.library_tab_local_tracks,
+                            Iconsax.IconsaxMusicLibrary,
+                            Routes.Library,
+                            LibraryTab.LocalTracks,
+                        ),
+                        NavigationItem.Tab(
+                            Res.string.library_tab_downloads,
+                            Iconsax.IconsaxDirectboxReceive,
+                            Routes.Library,
+                            LibraryTab.Downloads,
+                        ),
+                    ),
+            ),
+            NavigationItem.Group(
+                Res.string.nav_group_connect,
+                items =
+                    listOf(
+                        NavigationItem.Tab(Res.string.nav_devices, Iconsax.IconsaxMirrorScreenRegular, Routes.Devices),
+                        NavigationItem.Tab(Res.string.jam_screen_title, Iconsax.IconsaxSoundTwotone, Routes.Jam),
+                    ),
+            ),
+        )
 val bottombarTabs =
     tabs +
         listOf(

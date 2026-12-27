@@ -170,7 +170,7 @@ object AppSlots {
             component = "mediaCard",
             variant = "artwork",
             defaults = { _, _ ->
-                MediaCardArtworkProps(shape = RoundedCornerShape(8.dp), actionPadding = 6.dp, actionSize = 44.dp, actionSpacing = 8.dp)
+                MediaCardArtworkProps(shape = RoundedCornerShape(8.dp), actionPadding = 8.dp, actionSize = 34.dp, actionSpacing = 8.dp)
             },
             apply = { p, r ->
                 p.copy(
@@ -186,17 +186,11 @@ object AppSlots {
         AppSlot(
             component = "mediaCard",
             variant = "info",
-            // `selected` is the card whose collection the player is on.
-            defaults = { b, st ->
+            defaults = { b, _ ->
                 MediaCardInfoProps(
                     padding = PaddingValues(12.dp),
                     spacing = 4.dp,
-                    titleStyle =
-                        if (st == AppState.Selected) {
-                            b.typography.titleSmall.copy(color = b.colors.accent)
-                        } else {
-                            b.typography.titleSmall
-                        },
+                    titleStyle = b.typography.titleSmall,
                     subtitleStyle = b.typography.bodySmall.copy(color = b.colors.muted),
                 )
             },
@@ -298,6 +292,6 @@ object AppSlots {
             FloatingPlayerArtwork,
             FloatingPlayerInfo,
         ) + PlayersSlots.all + ContentSlots.all + ScreensSlots.all +
-            NowPlayingSlots.all + DesktopSlots.all + DiscoverSlots.all + CollectionsSlots.all
+            NowPlayingSlots.all + DesktopSlots.all
     }
 }

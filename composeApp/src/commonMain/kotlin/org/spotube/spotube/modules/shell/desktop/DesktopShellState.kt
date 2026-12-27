@@ -39,7 +39,7 @@ import org.spotube.spotube.core.db.DatabaseKeys
 import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
-enum class SidePanelTab { Queue, Lyrics, Track }
+enum class SidePanelTab { Queue, Lyrics, Track, Source }
 
 /** The part of the shell's layout that survives a restart. */
 @Serializable
@@ -48,7 +48,6 @@ data class DesktopShellLayout(
     val panelTab: SidePanelTab = SidePanelTab.Queue,
     /** Null until the user drags the panel's edge: the theme's width applies. */
     val panelWidthDp: Float? = null,
-    val sidebarExpanded: Boolean = true,
 )
 
 data class DesktopShellUiState(
@@ -57,9 +56,6 @@ data class DesktopShellUiState(
     val panelDocked: Boolean = true,
     /** Whether the floating panel is up. Kept apart from the docked one, so a window made narrow isn't covered by it. */
     val panelFloating: Boolean = false,
-    /** The Track tab shows the alternative sources instead of the track. */
-    val choosingSource: Boolean = false,
-    val nowPlayingOpen: Boolean = false,
 ) {
     val isPanelVisible: Boolean get() = if (panelDocked) layout.panelOpen else panelFloating
 
@@ -125,7 +121,7 @@ class DesktopShellState(
         this.active = active
         _uiState.update {
             when {
-                !active -> it.copy(panelFloating = false, nowPlayingOpen = false)
+                !active -> it.copy(panelFloating = false)
                 docked == it.panelDocked -> it
                 else -> it.copy(panelDocked = docked, panelFloating = false)
             }
@@ -136,42 +132,19 @@ class DesktopShellState(
     fun togglePanel(tab: SidePanelTab): Boolean {
         if (!active) return false
         _uiState.update { state ->
-            // Over Now Playing the panel can't be seen, so its button brings the panel into view instead of closing it.
-            if (state.isShowing(tab) && !state.nowPlayingOpen) {
-                state.withPanel(open = false)
-            } else {
-                state.copy(nowPlayingOpen = false, choosingSource = false).withPanel(open = true, tab = tab)
-            }
+            state.withPanel(open = !state.isShowing(tab), tab = tab)
         }
         return true
     }
 
-    fun selectTab(tab: SidePanelTab) = _uiState.update { it.copy(choosingSource = false).withPanel(open = true, tab = tab) }
+    fun selectTab(tab: SidePanelTab) = _uiState.update { it.withPanel(open = true, tab = tab) }
 
     fun closePanel() = _uiState.update { it.withPanel(open = false) }
 
-    /** Shows the current track's alternative sources in the Track tab. */
-    fun chooseSource() =
-        _uiState.update {
-            it.copy(choosingSource = true, nowPlayingOpen = false).withPanel(open = true, tab = SidePanelTab.Track)
-        }
-
-    fun stopChoosingSource() = _uiState.update { it.copy(choosingSource = false) }
-
     fun setPanelWidth(widthDp: Float?) = _uiState.update { it.copy(layout = it.layout.copy(panelWidthDp = widthDp)) }
 
-    fun setSidebarExpanded(expanded: Boolean) = _uiState.update { it.copy(layout = it.layout.copy(sidebarExpanded = expanded)) }
-
-    fun toggleNowPlaying(): Boolean {
-        if (!active) return false
-        _uiState.update { it.copy(nowPlayingOpen = !it.nowPlayingOpen, panelFloating = false) }
-        return true
-    }
-
-    fun closeNowPlaying() = _uiState.update { it.copy(nowPlayingOpen = false) }
-
     /** The user went to another page: whatever lies over it has to make way. */
-    fun onNavigated() = _uiState.update { it.copy(nowPlayingOpen = false, panelFloating = false) }
+    fun onNavigated() = _uiState.update { it.copy(panelFloating = false) }
 
     fun toggleMiniPlayer() {
         if (miniPlayerSupported) _miniPlayerOpen.update { !it }

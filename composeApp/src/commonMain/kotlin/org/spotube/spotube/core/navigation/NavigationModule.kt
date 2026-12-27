@@ -31,19 +31,13 @@ import org.spotube.spotube.modules.blacklist.BlacklistScreen
 import org.spotube.spotube.modules.devices.DevicesScreen
 import org.spotube.spotube.modules.devices.RemoteControlScreen
 import org.spotube.spotube.modules.diagnostics.logs.LogViewerScreen
-import org.spotube.spotube.modules.home.BrowseGenreScreen
-import org.spotube.spotube.modules.home.BrowseSectionScreen
 import org.spotube.spotube.modules.home.HomeScreen
 import org.spotube.spotube.modules.jam.JamScreen
 import org.spotube.spotube.modules.library.LibraryScreen
 import org.spotube.spotube.modules.library.local.album.LocalAlbumScreen
-import org.spotube.spotube.modules.library.local.album.LocalAlbumViewModel
 import org.spotube.spotube.modules.library.local.artist.LocalArtistScreen
-import org.spotube.spotube.modules.library.local.artist.LocalArtistViewModel
 import org.spotube.spotube.modules.library.local.playlist.LocalPlaylistScreen
-import org.spotube.spotube.modules.library.local.playlist.LocalPlaylistViewModel
 import org.spotube.spotube.modules.library.local_tracks.LocalFolderScreen
-import org.spotube.spotube.modules.library.local_tracks.LocalFolderViewModel
 import org.spotube.spotube.modules.lyrics.LyricsScreen
 import org.spotube.spotube.modules.playlist.PlaylistScreen
 import org.spotube.spotube.modules.plugin.PluginScreen
@@ -60,21 +54,6 @@ import org.spotube.spotube.modules.welcome.WelcomeScreen
 sealed interface Routes : NavKey {
     @Serializable
     data object Home : Routes
-
-    /** Everything behind one of Home's rows; [sectionId] is what the plugin gave as its `moreLink`. */
-    @Serializable
-    data class BrowseSection(
-        val genreId: String,
-        val sectionId: String,
-        val title: String,
-    ) : Routes
-
-    /** One genre's rows, opened from Search. */
-    @Serializable
-    data class BrowseGenre(
-        val genreId: String,
-        val name: String,
-    ) : Routes
 
     @Serializable
     data object Library : Routes
@@ -167,23 +146,8 @@ val navigationModule =
     module {
         singleOf(::NavigationCommands)
         navigation<Routes.Home> {
-            // Not guarded: Home shows what was played on this device, and offers the setup itself.
-            HomeScreen(viewModel = koinViewModel())
-        }
-        navigation<Routes.BrowseSection> { route ->
-            MetadataPluginGuard(backButton = true) {
-                BrowseSectionScreen(
-                    viewModel =
-                        koinViewModel(
-                            key = "${route.genreId}/${route.sectionId}",
-                            parameters = { parametersOf(route) },
-                        ),
-                )
-            }
-        }
-        navigation<Routes.BrowseGenre> { route ->
-            MetadataPluginGuard(backButton = true) {
-                BrowseGenreScreen(viewModel = koinViewModel(key = route.genreId, parameters = { parametersOf(route) }))
+            MetadataPluginGuard {
+                HomeScreen(viewModel = koinViewModel())
             }
         }
         navigation<Routes.Search> {
@@ -252,6 +216,7 @@ val navigationModule =
                             key = it.playlistId,
                             parameters = { parametersOf(it.playlistId) },
                         ),
+                    audioPlayerQueue = get(),
                     audioPlayer = get(),
                     navigationCommands = get(),
                 )
@@ -265,6 +230,7 @@ val navigationModule =
                             key = it.artistId,
                             parameters = { parametersOf(it.artistId) },
                         ),
+                    audioPlayerQueue = get(),
                     audioPlayer = get(),
                     navigationCommands = get(),
                 )
@@ -279,6 +245,7 @@ val navigationModule =
                             key = it.albumId,
                             parameters = { parametersOf(it.albumId) },
                         ),
+                    audioPlayerQueue = get(),
                     audioPlayer = get(),
                     navigationCommands = get(),
                 )
@@ -295,6 +262,7 @@ val navigationModule =
                             key = SAVED_TRACKS_COLLECTION_ID,
                             parameters = { parametersOf(SAVED_TRACKS_COLLECTION_ID) },
                         ),
+                    audioPlayerQueue = get(),
                     audioPlayer = get(),
                     navigationCommands = get(),
                 )

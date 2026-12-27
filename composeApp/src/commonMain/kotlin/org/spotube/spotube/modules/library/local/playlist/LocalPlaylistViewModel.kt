@@ -31,21 +31,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
-import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.navigation.NavigationCommands
-import org.spotube.spotube.modules.library.local.LocalCollectionTrack
-import org.spotube.spotube.modules.library.local.LocalCurrentTrack
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
+import org.spotube.spotube.modules.library.local.indexByReferencePath
+import org.spotube.spotube.modules.library.local.LocalCollectionTrack
 import org.spotube.spotube.modules.library.local.LocalPlaylist
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
-import org.spotube.spotube.modules.library.local.indexByReferencePath
-import org.spotube.spotube.modules.library.local.localCurrentTrack
 import org.spotube.spotube.modules.library.local.reencodeLocalCoverBase64
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaTrack
 import org.spotube.spotube.modules.library.playlist.PlaylistFormController
@@ -67,7 +65,7 @@ data class LocalPlaylistTrackUi(
     override val title: String,
     override val subtitle: String?,
     override val durationLabel: String?,
-    override val artwork: ByteArray?,
+    override val artwork: ByteArray?
 ) : LocalCollectionTrack
 
 /** One row of the add-tracks picker (the same mapping as [LocalPlaylistTrackUi], minus duration). */
@@ -75,7 +73,7 @@ data class LocalTrackPickerTrackUi(
     val path: String,
     val title: String,
     val subtitle: String?,
-    val artwork: ByteArray?,
+    val artwork: ByteArray?
 )
 
 /** State of the add-tracks sheet; the query and the selection live here, never in the composable. */
@@ -84,7 +82,7 @@ data class LocalTrackPickerUiState(
     val query: String = "",
     val allTracks: List<LocalTrackPickerTrackUi> = emptyList(),
     val selectedPaths: Set<String> = emptySet(),
-    val isSubmitting: Boolean = false,
+    val isSubmitting: Boolean = false
 )
 
 sealed interface LocalPlaylistUiState {
@@ -96,45 +94,31 @@ sealed interface LocalPlaylistUiState {
         val playlist: LocalPlaylist,
         val tracks: List<LocalPlaylistTrackUi>,
         val isPlaying: Boolean,
-        val currentTrack: LocalCurrentTrack? = null,
         val showEditForm: Boolean = false,
         val showAddTracks: Boolean = false,
         val showDeleteConfirm: Boolean = false,
         val editFormState: PlaylistFormUiState = PlaylistFormUiState(),
-        val addTracksState: LocalTrackPickerUiState = LocalTrackPickerUiState(),
+        val addTracksState: LocalTrackPickerUiState = LocalTrackPickerUiState()
     ) : LocalPlaylistUiState
 }
 
 /** Shared row mapping: artists joined " • " with the album appended, falling back to an unknown-artist label. */
-private suspend fun localPlaylistTrackUi(
-    track: LocalMediaTrack,
-    referencePath: String = track.path,
-): LocalPlaylistTrackUi {
-    val artistLine =
-        track.artists
-            .filter { it.isNotBlank() }
-            .joinToString(" • ")
-            .ifBlank { getString(Res.string.media_unknown_artist) }
-    val subtitle =
-        listOfNotNull(
-            artistLine.takeIf { it.isNotBlank() },
-            track.album?.takeIf { it.isNotBlank() },
-        ).joinToString(" • ").takeIf { it.isNotBlank() }
+private suspend fun localPlaylistTrackUi(track: LocalMediaTrack, referencePath: String = track.path): LocalPlaylistTrackUi {
+    val artistLine = track.artists.filter { it.isNotBlank() }.joinToString(" • ")
+        .ifBlank { getString(Res.string.media_unknown_artist) }
+    val subtitle = listOfNotNull(
+        artistLine.takeIf { it.isNotBlank() },
+        track.album?.takeIf { it.isNotBlank() }
+    ).joinToString(" • ").takeIf { it.isNotBlank() }
     val seconds = track.durationMs / 1000
     return LocalPlaylistTrackUi(
         path = referencePath,
         title = track.name,
         subtitle = subtitle,
-        durationLabel =
-            if (seconds > 0) {
-                "${seconds / 60}:${
-                    (seconds % 60).toString().padStart(2, '0')
-                }"
-            } else {
-                null
-            },
-        artwork = track.coverBytes?.takeIf { it.isNotEmpty() },
-    )
+        durationLabel = if (seconds > 0) "${seconds / 60}:${
+            (seconds % 60).toString().padStart(2, '0')
+        }" else null,
+        artwork = track.coverBytes?.takeIf { it.isNotEmpty() })
 }
 
 private suspend fun pickerTrackUi(track: LocalMediaTrack): LocalTrackPickerTrackUi {
@@ -155,9 +139,8 @@ class LocalPlaylistViewModel(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val navigationCommands: NavigationCommands,
     private val audioPlayer: AudioPlayerInterface,
-    private val playlistTransferService: PlaylistTransferService,
-) : ViewModel(),
-    KoinComponent {
+    private val playlistTransferService: PlaylistTransferService
+) : ViewModel(), KoinComponent {
     private val logger by injectLogger<LocalPlaylistViewModel>()
 
     private val _showExportDialog = MutableStateFlow(false)
@@ -174,71 +157,50 @@ class LocalPlaylistViewModel(
     /** Dialog/sheet flags plus the add-tracks picker state; merged into [uiState]. */
     private data class TransientState(
         val showDeleteConfirm: Boolean = false,
-        val addTracks: LocalTrackPickerUiState = LocalTrackPickerUiState(),
+        val addTracks: LocalTrackPickerUiState = LocalTrackPickerUiState()
     )
 
     private val transient = MutableStateFlow(TransientState())
 
     private val editForm = PlaylistFormController(viewModelScope, logger)
-    private val playback =
-        combine(
-            audioPlayerQueue.currentCollectionEntryFlow,
-            audioPlayer.playerStateFlow,
-            audioPlayerQueue.currentQueueEntryFlow,
-        ) { collection, player, entry ->
-            Triple(collection, player, localCurrentTrack(entry, player))
-        }
+    private val playback = combine(audioPlayerQueue.currentCollectionEntryFlow, audioPlayer.playerStateFlow) { collection, player ->
+        collection to player
+    }
 
-    val uiState: StateFlow<LocalPlaylistUiState> =
-        combine(
-            localPlaylistRepository.playlistsFlow,
-            collectionsRepository.tracks,
-            playback,
-            editForm.uiState,
-            transient,
-        ) { playlists, mediaTracks, playback, formState, t ->
-            val playlist =
-                playlists.firstOrNull { it.id == playlistId }
-                    ?: return@combine LocalPlaylistUiState.NotFound
-            val tracksByPath = mediaTracks.indexByReferencePath()
-            LocalPlaylistUiState.Loaded(
-                playlist = playlist,
-                tracks = playlist.trackPaths.mapNotNull { path -> tracksByPath[path]?.let { localPlaylistTrackUi(it, path) } },
-                isPlaying = (playback.first as? QueueCollectionEntry.Playlist)?.id == playlistId && playback.second == PlayerState.PLAYING,
-                // Rows are keyed by the playlist's own reference, which can differ from the indexed path.
-                currentTrack =
-                    playback.third?.let { current ->
-                        playlist.trackPaths.firstOrNull { tracksByPath[it]?.path == current.path }?.let { current.copy(path = it) }
-                    },
-                showEditForm = formState.isVisible,
-                showAddTracks = t.addTracks.visible,
-                showDeleteConfirm = t.showDeleteConfirm,
-                editFormState = formState,
-                addTracksState =
-                    if (t.addTracks.visible) {
-                        val inPlaylist = playlist.trackPaths.toHashSet()
-                        val query = t.addTracks.query.trim()
-                        // Only tracks that can actually be added; the picker list is rebuilt while open.
-                        val candidates =
-                            mediaTracks
-                                .filterNot { track -> track.referencePaths.any { it in inPlaylist } }
-                                .map { pickerTrackUi(it) }
-                        t.addTracks.copy(
-                            allTracks =
-                                if (query.isBlank()) {
-                                    candidates
-                                } else {
-                                    candidates.filter {
-                                        it.title.contains(query, true) ||
-                                            (it.subtitle?.contains(query, true) == true)
-                                    }
-                                },
-                        )
-                    } else {
-                        t.addTracks
-                    },
-            )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalPlaylistUiState.Loading)
+    val uiState: StateFlow<LocalPlaylistUiState> = combine(
+        localPlaylistRepository.playlistsFlow,
+        collectionsRepository.tracks,
+        playback,
+        editForm.uiState,
+        transient
+    ) { playlists, mediaTracks, playback, formState, t ->
+        val playlist = playlists.firstOrNull { it.id == playlistId }
+            ?: return@combine LocalPlaylistUiState.NotFound
+        val tracksByPath = mediaTracks.indexByReferencePath()
+        LocalPlaylistUiState.Loaded(
+            playlist = playlist,
+            tracks = playlist.trackPaths.mapNotNull { path -> tracksByPath[path]?.let { localPlaylistTrackUi(it, path) } },
+            isPlaying = (playback.first as? QueueCollectionEntry.Playlist)?.id == playlistId && playback.second == PlayerState.PLAYING,
+            showEditForm = formState.isVisible,
+            showAddTracks = t.addTracks.visible,
+            showDeleteConfirm = t.showDeleteConfirm,
+            editFormState = formState,
+            addTracksState = if (t.addTracks.visible) {
+                val inPlaylist = playlist.trackPaths.toHashSet()
+                val query = t.addTracks.query.trim()
+                // Only tracks that can actually be added; the picker list is rebuilt while open.
+                val candidates = mediaTracks
+                    .filterNot { track -> track.referencePaths.any { it in inPlaylist } }
+                    .map { pickerTrackUi(it) }
+                t.addTracks.copy(
+                    allTracks = if (query.isBlank()) candidates else candidates.filter {
+                        it.title.contains(query, true) ||
+                            (it.subtitle?.contains(query, true) == true)
+                    })
+            } else {
+                t.addTracks
+            })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalPlaylistUiState.Loading)
 
     // ---------- Playback ----------
 
@@ -248,20 +210,16 @@ class LocalPlaylistViewModel(
         return playlist.trackPaths.mapNotNull { tracksByPath[it] }
     }
 
-    private fun LocalMediaTrack.toQueueEntry() =
-        QueueEntry.LocalTrack(
-            name = name,
-            artists = artists,
-            duration = durationMs,
-            album = album,
-            coverBytes = coverBytes,
-            url = path,
-        )
+    private fun LocalMediaTrack.toQueueEntry() = QueueEntry.LocalTrack(
+        name = name,
+        artists = artists,
+        duration = durationMs,
+        album = album,
+        coverBytes = coverBytes,
+        url = path
+    )
 
-    private fun playTracks(
-        tracks: List<LocalMediaTrack>,
-        startPosition: Int,
-    ) {
+    private fun playTracks(tracks: List<LocalMediaTrack>, startPosition: Int) {
         if (tracks.isEmpty()) return
         val entries = tracks.map { it.toQueueEntry() }
         viewModelScope.launch {
@@ -269,7 +227,7 @@ class LocalPlaylistViewModel(
                 entries = entries,
                 autoPlay = true,
                 startPosition = startPosition,
-                collectionEntry = QueueCollectionEntry.Playlist(playlistId),
+                collectionEntry = QueueCollectionEntry.Playlist(playlistId)
             )
         }
     }
@@ -277,11 +235,8 @@ class LocalPlaylistViewModel(
     fun play() {
         if (audioPlayerQueue.isPlaylistPlaying(playlistId)) {
             viewModelScope.launch {
-                if (audioPlayer.playerStateFlow.value == PlayerState.PLAYING) {
-                    audioPlayer.pause()
-                } else {
-                    audioPlayer.play()
-                }
+                if (audioPlayer.playerStateFlow.value == PlayerState.PLAYING) audioPlayer.pause()
+                else audioPlayer.play()
             }
             return
         }
@@ -328,12 +283,8 @@ class LocalPlaylistViewModel(
                 description = data.description.ifBlank { null },
                 // null keeps the current cover; the edit form's initial data already carries it,
                 // so this only re-encodes a newly picked image.
-                coverBase64 =
-                    if (data.imageBase64.isBlank()) {
-                        null
-                    } else {
-                        reencodeLocalCoverBase64(data.imageBase64)
-                    },
+                coverBase64 = if (data.imageBase64.isBlank()) null
+                else reencodeLocalCoverBase64(data.imageBase64)
             )
         }
     }
@@ -375,8 +326,8 @@ class LocalPlaylistViewModel(
         _exportSaveRequests.trySend(
             PendingPlaylistExportFile(
                 suggestedName = PlaylistTransferCodec.sanitizeFileName(loaded.playlist.name),
-                extension = format.extension,
-            ),
+                extension = format.extension
+            )
         )
     }
 
@@ -387,16 +338,10 @@ class LocalPlaylistViewModel(
         viewModelScope.launch {
             val saved = runCatching { playlistTransferService.writeExportFile(file, payload) }.isSuccess
             _toastMessages.trySend(
-                SnackbarMessage(
-                    getString(
-                        if (saved) {
-                            Res.string.playlist_transfer_export_success
-                        } else {
-                            Res.string.playlist_transfer_export_failed
-                        },
-                    ),
-                    isError = !saved,
-                ),
+                SnackbarMessage(getString(
+                    if (saved) Res.string.playlist_transfer_export_success
+                    else Res.string.playlist_transfer_export_failed
+                ), isError = !saved)
             )
         }
     }
@@ -416,25 +361,20 @@ class LocalPlaylistViewModel(
 
     fun onAddTracksQueryChange(query: String) {
         transient.update {
-            if (!it.addTracks.visible) {
-                it
-            } else {
-                it.copy(addTracks = it.addTracks.copy(query = query))
-            }
+            if (!it.addTracks.visible) it
+            else it.copy(addTracks = it.addTracks.copy(query = query))
         }
     }
 
     fun toggleAddTrack(path: String) {
         transient.update {
-            if (!it.addTracks.visible) {
-                it
-            } else {
+            if (!it.addTracks.visible) it
+            else {
                 val selected = it.addTracks.selectedPaths
                 it.copy(
-                    addTracks =
-                        it.addTracks.copy(
-                            selectedPaths = if (path in selected) selected - path else selected + path,
-                        ),
+                    addTracks = it.addTracks.copy(
+                        selectedPaths = if (path in selected) selected - path else selected + path
+                    )
                 )
             }
         }
@@ -449,7 +389,8 @@ class LocalPlaylistViewModel(
                 .onSuccess {
                     // addTracks dedupes, so the sheet closes with a clean slate either way.
                     transient.update { it.copy(addTracks = LocalTrackPickerUiState()) }
-                }.onFailure { e ->
+                }
+                .onFailure { e ->
                     logger.e(e) { "Failed to add tracks to local playlist" }
                     transient.update {
                         it.copy(addTracks = it.addTracks.copy(isSubmitting = false))

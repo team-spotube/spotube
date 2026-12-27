@@ -33,9 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,30 +47,25 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.composeunstyled.SheetDetent
 import com.composeunstyled.Text
 import com.composeunstyled.currentWindowWidthBreakpoint
-import com.composeunstyled.rememberModalBottomSheetState
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.spotube.millennium.adaptive.WindowBreakpoints
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
-import org.spotube.millennium.composables.MillenniumModalBottomSheet
 import org.spotube.millennium.composables.MillenniumTextField
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.itemsWithUniqueKeys
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
-import org.spotube.spotube.modules.home.LoadMoreFailed
-import org.spotube.spotube.modules.home.Pager
 import org.spotube.spotube.modules.library.LibraryRepository
-import org.spotube.spotube.modules.library.LibraryTabContent
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxFilterSearch
 import spotube.composeapp.generated.resources.Res
@@ -97,25 +90,32 @@ fun AddToPlaylistPicker(
 
     val isLargeScreen = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Medium
 
-    val scope = rememberCoroutineScope()
-    val pager =
-        remember(libraryRepository, currentUserId) {
-            Pager(scope, MetadataPlaylist::id) { page -> libraryRepository.savedPlaylists(page) }
-                .apply { loadUpTo(LibraryTabContent.LOAD_ALL_STEP) }
-        }
-    DisposableEffect(pager) { onDispose(pager::cancel) }
-    val saved by pager.state.collectAsState()
-    val playlists =
-        remember(saved.items, currentUserId) {
-            saved.items.filter { currentUserId != null && it.owner?.id == currentUserId }
-        }
+    var playlists by remember { mutableStateOf<List<MetadataPlaylist>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val searchState = rememberTextFieldState(searchQuery)
 
     LaunchedEffect(searchState) {
         snapshotFlow { searchState.text.toString() }
             .drop(1)
             .collect { searchQuery = it }
+    }
+
+    LaunchedEffect(visible, currentUserId) {
+        if (visible) {
+            isLoading = true
+            scope.launch {
+                playlists = emptyList()
+                var page: PaginationStrategy? = null
+                do {
+                    val result = libraryRepository.savedPlaylists(page) ?: break
+                    playlists = (playlists + result.items.filter { currentUserId != null && it.owner?.id == currentUserId }).distinctBy { it.id }
+                    page = result.nextPagination.takeIf { it != page && result.items.isNotEmpty() }
+                } while (page != null)
+                isLoading = false
+            }
+        }
     }
 
     val filteredPlaylists =
@@ -153,13 +153,7 @@ fun AddToPlaylistPicker(
 
             PlaylistPickerContent(
                 playlists = filteredPlaylists,
-                isLoading = playlists.isEmpty() && (saved.isLoading || saved.isLoadingMore),
-                onRetry =
-                    when {
-                        saved.error != null -> pager::load
-                        saved.loadMoreFailed -> pager::loadMore
-                        else -> null
-                    },
+                isLoading = isLoading,
                 onPlaylistSelected = { playlistId ->
                     onPlaylistSelected(playlistId)
                     onDismiss()
@@ -198,13 +192,9 @@ fun AddToPlaylistPicker(
 private fun PlaylistPickerContent(
     playlists: List<MetadataPlaylist>,
     isLoading: Boolean,
-    /** Set when not all playlists could be loaded. */
-    onRetry: (() -> Unit)?,
     onPlaylistSelected: (String) -> Unit,
 ) {
-    if (playlists.isEmpty() && onRetry != null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadMoreFailed(onRetry) }
-    } else if (isLoading) {
+    if (isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(Res.string.library_add_to_playlist_loading))
         }
@@ -225,7 +215,6 @@ private fun PlaylistPickerContent(
                     onClick = { onPlaylistSelected(playlist.id) },
                 )
             }
-            if (onRetry != null) item(key = "retry") { LoadMoreFailed(onRetry) }
         }
     }
 }

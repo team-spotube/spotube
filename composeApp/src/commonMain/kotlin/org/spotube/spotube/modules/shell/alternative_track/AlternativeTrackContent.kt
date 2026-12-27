@@ -18,7 +18,6 @@
 package org.spotube.spotube.modules.shell.alternative_track
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +64,6 @@ import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.itemsWithUniqueKeys
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
-import org.spotube.spotube.resources.iconsax.ArrowLeft3
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxCheckCircle
 import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
@@ -76,9 +74,8 @@ import spotube.composeapp.generated.resources.*
 fun AlternativeTrackContent(
     viewModel: AlternativeTrackContentViewModel = koinViewModel<AlternativeTrackContentViewModel>(),
     modifier: Modifier = Modifier,
-    /** Draws a back button next to the title, for places that show this instead of something else. */
-    onBack: (() -> Unit)? = null,
-    onSourceSelected: () -> Unit = {},
+    /** Off where something around it already names it, such as the side panel's tab. */
+    showTitle: Boolean = true,
 ) {
     val uiState by viewModel.alternativeTrackUiState.collectAsState()
     val searchState = rememberTextFieldState()
@@ -96,12 +93,7 @@ fun AlternativeTrackContent(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (onBack != null) {
-                    MillenniumIconButton(onClick = onBack, style = MillenniumIconButtonStyle.Quiet) {
-                        AppIcon(Iconsax.ArrowLeft3, contentDescription = stringResource(Res.string.common_back))
-                    }
-                }
+            if (showTitle) {
                 Text(
                     text = stringResource(Res.string.alternative_track_title),
                     style = AppTheme.typography.titleLarge,
@@ -222,7 +214,7 @@ fun AlternativeTrackContent(
                     AlternativeSourceRow(
                         source = source,
                         isActive = source.id == uiState.activeSourceId,
-                        onClick = { viewModel.selectAlternative(source, onSourceSelected) },
+                        onClick = { viewModel.selectAlternative(source) },
                     )
                 }
             }

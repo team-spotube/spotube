@@ -24,6 +24,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -36,13 +37,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
@@ -91,6 +92,7 @@ import spotube.composeapp.generated.resources.panel_close
 import spotube.composeapp.generated.resources.panel_resize
 import spotube.composeapp.generated.resources.panel_tab_lyrics
 import spotube.composeapp.generated.resources.panel_tab_queue
+import spotube.composeapp.generated.resources.panel_tab_source
 import spotube.composeapp.generated.resources.panel_tab_track
 
 /** The state a slot is read at. Selection outranks hovering, so the current item never loses its look. */
@@ -143,10 +145,9 @@ private fun PanelHeader(
         horizontalArrangement = Arrangement.spacedBy(theme.spacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(theme.spacing)) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(theme.spacing)) {
             SidePanelTab.entries.forEach { PanelTab(it, selected = it == tab, onClick = { onSelectTab(it) }) }
         }
-        Spacer(Modifier.weight(1f))
         ShortcutTooltip(stringResource(Res.string.panel_close)) {
             MillenniumIconButton(onClick = onClose, style = MillenniumIconButtonStyle.Quiet) {
                 AppIcon(Iconsax.IconsaxCloseSquare, contentDescription = stringResource(Res.string.panel_close))
@@ -180,6 +181,7 @@ private fun PanelTab(
                     SidePanelTab.Queue -> Res.string.panel_tab_queue
                     SidePanelTab.Lyrics -> Res.string.panel_tab_lyrics
                     SidePanelTab.Track -> Res.string.panel_tab_track
+                    SidePanelTab.Source -> Res.string.panel_tab_source
                 },
             ),
             style = theme.textStyle,

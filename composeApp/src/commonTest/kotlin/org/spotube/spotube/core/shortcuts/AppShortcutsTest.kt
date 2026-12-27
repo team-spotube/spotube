@@ -60,7 +60,6 @@ class AppShortcutsTest {
     fun shellPanels() {
         assertEquals(ShortcutAction.OpenLyrics, resolve(Key.L, ctrl = true, shift = true))
         assertEquals(ShortcutAction.ToggleQueue, resolve(Key.J, ctrl = true))
-        assertEquals(ShortcutAction.ToggleNowPlaying, resolve(Key.N, ctrl = true, shift = true))
         assertEquals(ShortcutAction.ToggleMiniPlayer, resolve(Key.M, ctrl = true, shift = true))
     }
 

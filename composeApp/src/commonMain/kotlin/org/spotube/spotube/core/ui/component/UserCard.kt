@@ -17,31 +17,44 @@
 
 package org.spotube.spotube.core.ui.component
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+
+import org.spotube.spotube.core.ui.theming.AppTheme
+import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
-import org.jetbrains.compose.resources.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUser
 import org.spotube.spotube.core.ui.component.cards.AvatarCard
 import org.spotube.spotube.core.ui.image.asArtworkModel
-import org.spotube.spotube.core.ui.theming.engine.safeWebUrl
-import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.media_user
+import org.jetbrains.compose.resources.stringResource
+import spotube.composeapp.generated.resources.*
 
-/** The app has no page for a user, so the card opens their profile on the web, or isn't tappable without one. */
 @Composable
 fun UserCard(
     user: MetadataUser,
-    modifier: Modifier = Modifier,
-) {
-    val uriHandler = LocalUriHandler.current
-    val profile = remember(user.externalUri) { user.externalUri?.let(::safeWebUrl) }
+    modifier: Modifier = Modifier) {
     AvatarCard(
         title = user.displayName ?: user.username,
         subtitle = stringResource(Res.string.media_user),
         imageModel = user.thumbnails.asArtworkModel(),
-        onClick = if (profile == null) null else ({ runCatching { uriHandler.openUri(profile) } }),
-        modifier = modifier,
-    )
+        onClick = {
+            // TODO: Route to user details screen.
+        },
+        modifier = modifier)
 }
+

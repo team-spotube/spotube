@@ -319,7 +319,6 @@
     <string name="settings_accent_midnight_blue">Midnight Blue</string>
     <string name="settings_accent_metallic_slate">Metallic Slate</string>
 
-
     <string name="settings_themes_title">Themes</string>
     <string name="settings_themes_install">Install theme</string>
     <string name="settings_theme_details">Details</string>
@@ -1015,7 +1014,6 @@
     <string name="jam_error_connection_failed">Connection failed</string>
     <string name="jam_error_connection_lost">Connection lost</string>
 
-
     <!-- Group Jam: queue snackbar -->
     <string name="jam_queue_added_track">Added to the jam queue</string>
     <plurals name="jam_queue_added_tracks">
@@ -1132,8 +1130,8 @@
     <string name="login_required_action">Sign in</string>
 
     <!-- Error display -->
-    <string name="error_title">Something went wrong</string>
-    <string name="error_description">This couldn't be loaded. Try again; if it keeps happening, the details below help to report it.</string>
+    <string name="error_title">We're Truly Sorry</string>
+    <string name="error_description">Something isn't working right now. Your experience matters to us, and we're doing our best to fix this. Please try again or check the error details below.</string>
     <string name="error_details">Error Details</string>
     <string name="error_copy_to_clipboard">Copy to clipboard</string>
     <string name="error_view_full_log">View full log</string>
@@ -1622,18 +1620,19 @@
     <string name="now_playing_download_retry">Try the download again</string>
     <string name="now_playing_sleep_timer_running">Pauses in %1$s</string>
 
-    <!-- Desktop panel, sidebar and mini window -->
+    <!-- Desktop panel and mini window -->
     <string name="panel_tab_queue">Queue</string>
     <string name="panel_tab_lyrics">Lyrics</string>
     <string name="panel_tab_track">Track</string>
+    <string name="panel_tab_source">Source</string>
     <string name="panel_close">Close panel</string>
     <string name="panel_resize">Resize panel</string>
     <string name="panel_lyrics_full_screen">Open full lyrics</string>
     <string name="panel_nothing_playing">Play something to see it here</string>
     <string name="panel_source_title">Audio source</string>
     <string name="panel_source_local">On this device</string>
+    <string name="panel_source_local_message">This track plays from your device, so there are no other sources to pick</string>
     <string name="panel_source_none">Not matched yet</string>
-    <string name="panel_source_change">Change source</string>
     <string name="panel_details_title">Details</string>
     <string name="panel_details_released">Released</string>
     <string name="panel_details_length">Length</string>
@@ -1644,134 +1643,14 @@
     <string name="queue_section_played">Played</string>
     <string name="queue_section_now_playing">Now playing</string>
     <string name="queue_section_next_up">Next up</string>
-    <string name="player_open_now_playing">Open Now Playing</string>
-    <string name="player_close_now_playing">Close Now Playing</string>
     <string name="player_open_mini_window">Mini player</string>
     <string name="player_close_mini_window">Back to the main window</string>
-    <string name="sidebar_your_library">Your library</string>
-    <string name="sidebar_pin">Pin</string>
-    <string name="sidebar_unpin">Unpin</string>
-    <string name="sidebar_pinned">Pinned</string>
-    <string name="sidebar_playing">Playing</string>
-    <string name="sidebar_kind_playlist">Playlist</string>
-    <string name="sidebar_kind_album">Album</string>
-    <string name="sidebar_kind_local_playlist">Playlist on this device</string>
-    <string name="sidebar_kind_local_album">Album on this device</string>
     <string name="shortcut_hint">%1$s (%2$s)</string>
     <string name="shortcut_key_ctrl">Ctrl</string>
     <string name="shortcut_key_shift">Shift</string>
     <string name="shortcut_key_space">Space</string>
 
-    <!-- Home, Search and Library -->
-    <string name="settings_listening_history_title">Listening history</string>
-    <string name="settings_listening_history_subtitle">Remember what you play to show it on Home and in Search. It never leaves this device.</string>
-    <string name="settings_clear_history_title">Clear listening history</string>
-    <string name="settings_clear_history_subtitle">Forget everything played so far</string>
-    <string name="settings_clear_history_confirm_title">Clear listening history?</string>
-    <string name="settings_clear_history_confirm_message">Recently played disappears from Home and Search. This can't be undone.</string>
-    <string name="settings_clear_history_confirm">Clear</string>
-    <string name="home_recent_title">Recently played</string>
-    <string name="home_section_see_all">See all of %1$s</string>
-    <string name="home_play_item">Play %1$s</string>
-    <string name="home_pause_item">Pause %1$s</string>
-    <string name="home_setup_title">Find new music here</string>
-    <string name="home_setup_install">Add a metadata plugin and this page fills with playlists, albums and artists to explore.</string>
-    <string name="home_setup_select">You have plugins installed. Choose one as your metadata source to explore music here.</string>
-    <string name="home_setup_failed_title">Your plugin didn't start</string>
-    <string name="home_setup_failed">Open the plugin manager to update it or choose another one.</string>
-    <string name="home_setup_failed_action">Open plugins</string>
-    <string name="home_empty_title">Nothing to browse yet</string>
-    <string name="home_empty_message">Your plugin has no recommendations right now. Search for something to get started.</string>
-    <string name="home_genre_failed">Couldn't load this genre.</string>
-    <string name="home_load_more_failed">Couldn't load more.</string>
-    <string name="browse_section_empty">Nothing in here</string>
-    <string name="search_field_label">Search</string>
-    <string name="search_clear_field">Clear the search</string>
-    <string name="search_recent_title">Recent searches</string>
-    <string name="search_recent_clear">Clear all</string>
-    <string name="search_recent_clear_description">Clear all recent searches</string>
-    <string name="search_recent_remove">Remove %1$s from recent searches</string>
-    <string name="search_categories_title">Browse</string>
-    <string name="search_landing_title">Find something to play</string>
-    <string name="search_landing_message">Search for songs, artists, albums and playlists.</string>
-    <string name="search_unsupported_title">This plugin can't search</string>
-    <string name="search_unsupported_message">Choose another metadata plugin to search for music.</string>
-    <string name="search_top_result">Top result</string>
-    <string name="search_nothing_for">Nothing found for “%1$s”</string>
-    <string name="search_no_tracks_for">No tracks found for “%1$s”</string>
-    <string name="search_no_artists_for">No artists found for “%1$s”</string>
-    <string name="search_no_albums_for">No albums found for “%1$s”</string>
-    <string name="search_no_playlists_for">No playlists found for “%1$s”</string>
-    <string name="search_no_users_for">No users found for “%1$s”</string>
-    <string name="search_nothing_hint">Check the spelling, or try fewer words.</string>
-    <string name="search_everything">Search everything</string>
-    <string name="search_kind_track">Track</string>
-    <string name="search_kind_album">Album</string>
-    <string name="search_kind_by">%1$s • %2$s</string>
-    <string name="search_artists_title">Artists</string>
-    <string name="library_sort_action">Sort by</string>
-    <string name="library_sort_and_view_action">Sort and view</string>
-    <string name="library_sort_default">Default order</string>
-    <string name="library_sort_default_description">Online first, as your music service sends it</string>
-    <string name="library_sort_title">Title</string>
-    <string name="library_sort_name">Name</string>
-    <string name="library_sort_artist">Artist</string>
-    <string name="library_view_grid">Grid view</string>
-    <string name="library_view_list">List view</string>
-    <string name="library_more_actions">More library actions</string>
-    <string name="library_clear_filter">Clear filter</string>
-    <string name="library_notice_choose_plugin">Only music on this device is shown. Choose a metadata plugin to see your online library too.</string>
-    <string name="library_notice_plugin_failed">Your plugin didn't start, so only music on this device is shown.</string>
-    <string name="library_notice_load_failed">Couldn't load your online library, so only music on this device is shown.</string>
-    <string name="library_partial_loading">Loading the rest of your online library… %1$d so far</string>
-    <string name="library_partial_failed">Couldn't load the rest of your online library. This covers the first %1$d items.</string>
-    <string name="library_partial_paused">This covers the first %1$d items of your online library.</string>
-    <string name="library_load_more">Load more</string>
-    <string name="library_playlists_empty_hint">Make one here, or save playlists you find.</string>
-    <string name="library_albums_empty_hint">Albums you save show up here.</string>
-    <string name="library_artists_empty_hint">Artists you follow show up here.</string>
-    <string name="library_local_media_empty_hint">Albums and artists come from the tags of the music in your folders.</string>
-
-    <!-- Collection pages, track rows and errors -->
-    <string name="collection_type_album">Album</string>
-    <string name="collection_type_single">Single</string>
-    <string name="collection_type_compilation">Compilation</string>
-    <string name="collection_type_playlist">Playlist</string>
-    <string name="collection_type_artist">Artist</string>
-    <plurals name="collection_song_count">
-        <item quantity="one">%1$d song</item>
-        <item quantity="other">%1$d songs</item>
-    </plurals>
-    <string name="collection_length_hours">%1$d hr %2$d min</string>
-    <string name="collection_length_minutes">%1$d min</string>
-    <string name="collection_more_options">More options</string>
-    <string name="artist_discography">Discography</string>
-    <string name="artist_about">About</string>
-    <string name="collection_save">Save to your library</string>
-    <string name="collection_unsave">Remove from your library</string>
-    <string name="track_explicit">Explicit</string>
-    <string name="track_explicit_letter">E</string>
-    <string name="track_row_playing">Playing</string>
-    <string name="track_row_paused">Paused</string>
-    <string name="track_disc_header">Disc %1$d</string>
-    <string name="track_select">Select</string>
-    <string name="track_select_tracks">Select tracks</string>
-    <string name="track_select_all">Select all</string>
-    <string name="track_select_none">Clear selection</string>
-    <string name="track_selection_close">Stop selecting</string>
-    <plurals name="track_selected_count">
-        <item quantity="one">%1$d selected</item>
-        <item quantity="other">%1$d selected</item>
-    </plurals>
-    <string name="track_all_artists">Show all artists</string>
-    <string name="track_options_go_to_named_artist">Go to %1$s</string>
-    <string name="track_load_more_failed">Couldn't load more songs</string>
-    <string name="error_offline_title">You're offline</string>
-    <string name="error_offline_description">Check your internet connection, then try again.</string>
-    <string name="error_connection_title">Couldn't reach the server</string>
-    <string name="error_connection_description">The request didn't get through. Check your connection, or try again in a moment.</string>
-    <string name="error_show_details">Details</string>
-    <string name="error_hide_details">Hide details</string>
+    <!-- Motion and canvas settings -->
     <string name="settings_now_playing_canvas_title">Canvas videos in Now Playing</string>
     <string name="settings_now_playing_canvas_subtitle">Short looping videos instead of the cover, when a track has one. Uses more data and battery; off while motion is reduced</string>
     <string name="settings_reduced_motion_title">Reduce motion</string>

@@ -1,74 +1,101 @@
-/*
- * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+/* Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-
 package org.spotube.spotube.modules.library.album
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.viewmodel.koinViewModel
+import com.composeunstyled.Text
 import org.spotube.spotube.core.ui.component.AlbumCard
+import org.spotube.spotube.core.ui.component.ErrorDisplay
 import org.spotube.spotube.core.ui.component.LocalAlbumCard
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
-import org.spotube.spotube.modules.library.LibraryTab
-import org.spotube.spotube.modules.library.LibraryTabEvents
-import org.spotube.spotube.modules.library.LibraryTabView
+import org.spotube.spotube.modules.library.LibraryMediaCollection
+import org.spotube.spotube.modules.library.LibraryOnlineHint
+import org.spotube.spotube.modules.library.LibrarySourceFilter
 import org.spotube.spotube.modules.library.LibraryViewMode
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
 import spotube.composeapp.generated.resources.*
 
 @Composable
 fun LibraryAlbumsScreen(
     modifier: Modifier = Modifier,
     viewMode: LibraryViewMode = LibraryViewMode.Grid,
-    viewModel: LibraryAlbumsViewModel = koinViewModel(),
+    viewModel: LibraryAlbumsViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LibraryTabView(
-        tab = LibraryTab.Albums,
-        state = state,
-        viewMode = viewMode,
-        events =
-            remember(viewModel) {
-                LibraryTabEvents(
-                    onItemsVisible = viewModel::onItemsVisible,
-                    onLoadMore = viewModel::loadMore,
-                    onRetry = viewModel::refresh,
-                    onOpenPlugins = viewModel::openPlugins,
-                    onClearFilter = viewModel::clearFilter,
+    when (val current = state) {
+        is LibraryAlbumsState.Error -> Box(
+            modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            ErrorDisplay(errorMessage = current.message, onRetry = viewModel::refresh)
+        }
+
+        else -> {
+            val data = current as? LibraryAlbumsState.Data
+            Column(modifier.fillMaxSize()) {
+                if (data != null && !data.onlineAvailable) {
+                    LibraryOnlineHint(
+                        stringResource(Res.string.library_online_hint_albums),
+                        Modifier.padding(bottom = 8.dp)
+                    )
+                }
+                if (data != null && data.items.isEmpty() && current !is LibraryAlbumsState.Data.LoadingMore) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (data.query.isNotBlank()) stringResource(
+                                Res.string.library_albums_no_results,
+                                data.query
+                            )
+                            else stringResource(
+                                if (data.sourceFilter == LibrarySourceFilter.Local)
+                                    Res.string.library_albums_empty_local
+                                else Res.string.library_albums_empty
+                            )
+                        )
+                    }
+                } else LibraryMediaCollection<LibraryAlbumEntry>(
+                    items = data?.items.orEmpty(), itemKey = { it.id }, viewMode = viewMode,
+                    loading = current is LibraryAlbumsState.Loading,
+                    loadingMore = current is LibraryAlbumsState.Data.LoadingMore,
+                    onViewportChanged = viewModel::onItemsVisible,
+                    itemContent = { item, list ->
+                        when (item) {
+                            is LibraryAlbumEntry.Online -> AlbumCard(
+                                item.album,
+                                Modifier.fillMaxWidth(),
+                                listMode = list
+                            )
+
+                            is LibraryAlbumEntry.Local -> LocalAlbumCard(
+                                item.album,
+                                Modifier.fillMaxWidth(),
+                                listMode = list
+                            )
+                        }
+                    },
+                    skeleton = { list ->
+                        PlayableCard(
+                            stringResource(Res.string.media_preview_title),
+                            stringResource(Res.string.media_preview_subtitle),
+                            modifier = Modifier.fillMaxWidth(),
+                            listMode = list
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
                 )
-            },
-        card = { entry, isRow ->
-            when (entry) {
-                is LibraryAlbumEntry.Online -> AlbumCard(entry.album, Modifier.fillMaxWidth(), listMode = isRow)
-                is LibraryAlbumEntry.Local -> LocalAlbumCard(entry.album, Modifier.fillMaxWidth(), listMode = isRow)
             }
-        },
-        skeleton = { isRow ->
-            PlayableCard(
-                stringResource(Res.string.media_preview_title),
-                stringResource(Res.string.media_preview_subtitle),
-                modifier = Modifier.fillMaxWidth(),
-                listMode = isRow,
-            )
-        },
-        modifier = modifier,
-    )
+        }
+    }
 }

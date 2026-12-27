@@ -26,7 +26,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -34,7 +33,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.skia.EncodedImageFormat
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import org.spotube.millennium.composables.MillenniumTopAppBar
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbumType
@@ -53,9 +51,7 @@ import org.spotube.spotube.core.ui.theming.engine.LoadedTheme
 import org.spotube.spotube.core.ui.theming.engine.PrecompiledTheme
 import org.spotube.spotube.modules.lyrics.LyricsClockAnchor
 import org.spotube.spotube.modules.lyrics.LyricsUiState
-import org.spotube.spotube.modules.lyrics.LyricsView
 import org.spotube.spotube.modules.lyrics.buildLyricsLines
-import org.spotube.spotube.modules.settings.LyricsSettings
 import org.spotube.spotube.modules.settings.Theme
 import org.spotube.spotube.modules.settings.UserSettings
 import org.spotube.spotube.modules.shell.ExpandedPlayerContent
@@ -294,47 +290,5 @@ class NowPlayingGalleryTest {
                 }
             }
         }
-    }
-
-    @Composable
-    private fun Desktop(
-        player: PlayerUiState,
-        color: Color?,
-        withLyrics: Boolean,
-        source: PlayingFrom? = PlayingFrom.LikedTracks,
-    ) {
-        DesktopNowPlayingContent(
-            player = player,
-            canvasUrl = null,
-            artworkColor = color,
-            onArtist = {},
-            heart = { PlayerHeartButtonContent(true, false) {} },
-            topBar = {
-                // Stands in for ApplicationMainBar, which needs a real window.
-                MillenniumTopAppBar(
-                    title = { DesktopNowPlayingHeader(source) {} },
-                    background = SolidColor(Color.Transparent),
-                    separatorColor = Color.Transparent,
-                )
-            },
-            lyrics =
-                if (!withLyrics) {
-                    null
-                } else {
-                    { modifier ->
-                        LyricsView(lines, 2, setOf(2), clock, LyricsSettings(), emptyList(), null, {}, modifier)
-                    }
-                },
-        )
-    }
-
-    @Test
-    fun desktop() {
-        for (look in looks) {
-            render("desktop-lyrics-1440x800", look, 1440, 800) { Desktop(player(sunset), sunset.second.color(), true) }
-            render("desktop-solo-1440x800", look, 1440, 800) { Desktop(player(ocean), ocean.second.color(), false) }
-        }
-        render("desktop-lyrics-1024x600", looks[0], 1024, 600) { Desktop(player(lemon), lemon.second.color(), true, null) }
-        render("desktop-solo-1024x600", looks[1], 1024, 600) { Desktop(player(lemon), lemon.second.color(), false, null) }
     }
 }

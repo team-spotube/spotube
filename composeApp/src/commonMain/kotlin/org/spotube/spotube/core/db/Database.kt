@@ -18,10 +18,8 @@
 package org.spotube.spotube.core.db
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import okio.FileSystem
@@ -114,25 +112,7 @@ class Database(
         )
     }
 
-    /**
-     * What was played lately (`ListeningHistoryRepository`). Losing it only costs suggestions, so an unreadable file
-     * is started over.
-     */
-    val listeningHistoryDataStore: DataStore<Preferences> by lazy {
-        PreferenceDataStoreFactory.createWithPath(
-            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-            produceFile = { dropIfOversized("${paths.getApplicationDataDirPath()}/spotube_listening_history.preferences_pb".toPath()) },
-        )
-    }
-
-    /** Playlists and albums the user pinned ([org.spotube.spotube.core.library.PinnedCollectionsRepository]). */
-    val pinnedCollectionsDataStore: DataStore<Preferences> by lazy {
-        PreferenceDataStoreFactory.createWithPath(
-            produceFile = { "${paths.getApplicationDataDirPath()}/spotube_pinned_collections.preferences_pb".toPath() },
-        )
-    }
-
-    /** The window's size and the layout of the desktop shell (side panel, sidebar). */
+    /** The window's size and the layout of the desktop shell (side panel). */
     val windowStateDataStore: DataStore<Preferences> by lazy {
         PreferenceDataStoreFactory.createWithPath(
             produceFile = { "${paths.getApplicationDataDirPath()}/spotube_window.preferences_pb".toPath() },
@@ -183,7 +163,6 @@ object DatabaseKeys {
     val LOCAL_MEDIA_CACHE_STATE_KEY = stringPreferencesKey("local_media_cache_state")
     val LOCAL_MEDIA_LAST_SCAN_AT_KEY = longPreferencesKey("local_media_last_scan_at")
     val LOCAL_PLAYLISTS_STATE_KEY = stringPreferencesKey("local_playlists_state")
-    val LISTENING_HISTORY_KEY = stringPreferencesKey("listening_history")
     val WINDOW_STATE_KEY = stringPreferencesKey("window_state")
     val DESKTOP_SHELL_LAYOUT_KEY = stringPreferencesKey("desktop_shell_layout")
 }

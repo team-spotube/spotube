@@ -17,19 +17,19 @@
 
 package org.spotube.spotube.core.ui.component
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
-import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbumType
-import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
-import org.spotube.spotube.core.library.CollectionKind
-import org.spotube.spotube.core.library.PinnedCollection
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.core.playback.CollectionPlayback
-import org.spotube.spotube.core.playback.CollectionPlaybackState
+import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.core.remote.CollectionPlaybackKey
+import org.spotube.spotube.core.remote.PlaybackDestinationAction
 import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
 import org.spotube.spotube.core.share.ShareService
@@ -37,65 +37,65 @@ import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxShare
-import spotube.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.track_options_share
 
 @Composable
 fun AlbumCard(
     album: MetadataAlbum,
     modifier: Modifier = Modifier,
-    collectionPlayback: CollectionPlayback = koinInject(),
+    audioPlayerQueue: AudioPlayerQueue = koinInject(),
+    playbackHelper: CollectionPlaybackHelper = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
     remotePlaybackController: RemotePlaybackController = koinInject(),
     shareService: ShareService = koinInject(),
-    listMode: Boolean = false,
-    /** Replaces the description or artists under the title. */
-    subtitle: String? = null,
+    listMode: Boolean = false
 ) {
-    val collection = QueueCollectionEntry.Album(album.id)
-    val state = rememberCollectionPlaybackState(collection, collectionPlayback)
-    val shareLabel = stringResource(Res.string.track_options_share)
-    val pinItem = pinMenuItem(PinnedCollection(album.id, CollectionKind.Album, album.title, album.thumbnails.asArtworkModel() as? String))
-    val extraMenuItems =
-        buildList {
-            add(pinItem)
-            album.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
-                add(
-                    AdaptiveMenuItem(
-                        icon = Iconsax.IconsaxShare,
-                        label = shareLabel,
-                        onClick = { shareService.share(uri, album.title) },
-                    ),
+    val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
+    val busyCollections by remotePlaybackController.busyCollections.collectAsStateWithLifecycle()
+    val extraMenuItems = buildList {
+        album.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.IconsaxShare,
+                    label = stringResource(Res.string.track_options_share),
+                    onClick = { shareService.share(uri, album.title) }
                 )
-            }
+            )
         }
+    }
 
     PlayableCard(
         title = album.title,
-        subtitle =
-            subtitle ?: album.description?.takeIf { it.isNotBlank() }
-                ?: album.artists.joinToString { it.name }.ifBlank { albumTypeLabel(album.albumType) },
+        subtitle = album.description
+            ?: "${album.albumType} • ${album.artists.joinToString { it.name }}",
         imageModel = album.thumbnails.asArtworkModel(),
-        isPlaying = state == CollectionPlaybackState.Playing,
-        isCurrent = state.isCurrent,
-        onClick = { navigationCommands.navigateTo(Routes.Album(album.id)) },
-        onPlay = { collectionPlayback.toggle(collection, album.title) },
+        isPlaying = currentCollectionEntry?.id == album.id,
+        onClick = {
+            navigationCommands.navigateTo(Routes.Album(album.id))
+        },
+        onPlay = {
+            if (currentCollectionEntry?.id == album.id) return@PlayableCard
+            remotePlaybackController.requestCollectionPlay(
+                RemoteCollectionType.Album,
+                album.id,
+                album.title
+            )
+        },
         onAddToQueue = {
-            remotePlaybackController.requestCollectionAddToQueue(RemoteCollectionType.Album, album.id, album.title)
+            remotePlaybackController.requestCollectionAddToQueue(
+                RemoteCollectionType.Album,
+                album.id,
+                album.title
+            )
         },
         modifier = modifier,
         sharedElementKey = "album_art_${album.id}",
         listMode = listMode,
-        playLoading = state == CollectionPlaybackState.Loading,
-        extraMenuItems = extraMenuItems,
+        playLoading = CollectionPlaybackKey(RemoteCollectionType.Album, album.id, PlaybackDestinationAction.Play) in busyCollections,
+        addToQueueLoading = CollectionPlaybackKey(RemoteCollectionType.Album, album.id, PlaybackDestinationAction.AddToQueue) in busyCollections,
+        extraMenuItems = extraMenuItems
     )
 }
-
-@Composable
-internal fun albumTypeLabel(type: MetadataAlbumType): String =
-    stringResource(
-        when (type) {
-            MetadataAlbumType.Single -> Res.string.collection_type_single
-            MetadataAlbumType.Album -> Res.string.collection_type_album
-            MetadataAlbumType.Collection -> Res.string.collection_type_compilation
-        },
-    )

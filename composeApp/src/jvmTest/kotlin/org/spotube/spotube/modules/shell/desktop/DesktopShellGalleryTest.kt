@@ -22,15 +22,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -60,9 +60,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
-import org.spotube.spotube.core.library.CollectionKind
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.core.playback.CollectionPlaybackState
 import org.spotube.spotube.core.playback.PlayerControls
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
@@ -75,10 +73,9 @@ import org.spotube.spotube.modules.lyrics.LyricsUiState
 import org.spotube.spotube.modules.lyrics.buildLyricsLines
 import org.spotube.spotube.modules.settings.Theme
 import org.spotube.spotube.modules.settings.UserSettings
-import org.spotube.spotube.modules.shell.AppSidebarContent
 import org.spotube.spotube.modules.shell.LargePlayerBar
 import org.spotube.spotube.modules.shell.LargePlayerMenu
-import org.spotube.spotube.modules.shell.LargePlayerTimelineRow
+import org.spotube.spotube.modules.shell.LargePlayerTimelineContent
 import org.spotube.spotube.modules.shell.PlayerArtist
 import org.spotube.spotube.modules.shell.PlayerUiState
 import org.spotube.spotube.modules.shell.largePlayerMenuItems
@@ -89,6 +86,7 @@ import org.spotube.spotube.modules.shell.player_queue.QueueItemUi
 import org.spotube.spotube.modules.shell.player_queue.QueueList
 import org.spotube.spotube.modules.shell.player_queue.queueRows
 import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.resources.iconsax.IconsaxHeart
 import org.spotube.spotube.resources.iconsax.IconsaxMirrorScreenRegular
 import java.awt.Color
@@ -140,24 +138,6 @@ class DesktopShellGalleryTest {
             "Afterimage",
         )
     private val artists = listOf("Mira Holt", "The Harbour Lights", "Ada Quinn, Otis Vale", "Kite Season")
-    private val collections =
-        listOf(
-            "Late night drive",
-            "Deep focus",
-            "Harbour Sessions",
-            "Sunday morning coffee and vinyl",
-            "Paper Moons",
-            "Running 170 bpm",
-            "Glass Garden (Deluxe Edition)",
-            "Road trip 2025",
-            "Quiet piano",
-            "Evergreen",
-            "90s mixtape",
-            "Kite Season",
-            "Dinner jazz",
-            "New finds",
-        )
-
     private val album =
         MetadataAlbum.Detailed("2025-03-14", listOf("Indie pop", "Dream pop"), 12, "al1", "Golden Hour", null, emptyList(), MetadataAlbumType.entries.first(), emptyList(), null)
     private val track =
@@ -179,24 +159,6 @@ class DesktopShellGalleryTest {
                 QueueEntry.LocalTrack(url = "/x.mp3", name = titles[3], artists = listOf("Mira Holt"), album = "Golden Hour", duration = 214_000, coverBytes = covers[3]),
         )
     private val controls = PlayerControls(hasTrack = true, track = track, canOpenAlbum = true)
-
-    private val library =
-        collections.mapIndexed { i, title ->
-            SidebarCollection(
-                "c$i",
-                if (i % 3 == 2) {
-                    CollectionKind.Album
-                } else if (i == 7) {
-                    CollectionKind.LocalPlaylist
-                } else {
-                    CollectionKind.Playlist
-                },
-                title,
-                covers[i].takeIf { i != 8 },
-                isPinned = i < 3,
-                playback = if (i == 1) CollectionPlaybackState.Playing else CollectionPlaybackState.Idle,
-            )
-        }
 
     private val queue =
         List(20) { i ->
@@ -300,7 +262,6 @@ class DesktopShellGalleryTest {
         val scope = CoroutineScope(Dispatchers.Default + Job())
         val dir = Files.createTempDirectory("shell-gallery").toFile()
         val shell = DesktopShellState(PreferenceDataStoreFactory.create(scope = scope) { File(dir, "s.preferences_pb") }, scope)
-        shell.setSidebarExpanded(layout.sidebarExpanded)
         // As the shell reports it once laid out, so opening the panel below isn't dropped as "docked by default".
         shell.onLayoutChanged(active = true, docked = true)
         if (layout.panelOpen) shell.selectTab(layout.panelTab)
@@ -339,11 +300,12 @@ class DesktopShellGalleryTest {
             {},
             {},
             timeline = {
-                LargePlayerTimelineRow(state.position, state.bufferingPosition, state.seekDuration, state.displayDuration, false, true) {}
+                LargePlayerTimelineContent(state.position, state.bufferingPosition, state.seekDuration, state.displayDuration, false, true) {}
             },
             heart = {
                 MillenniumIconButton(onClick = {}, style = MillenniumIconButtonStyle.Quiet) { AppIcon(Iconsax.IconsaxHeart, "Like") }
             },
+            downloadIcon = { AppIcon(Iconsax.IconsaxDirectboxReceive, it) },
             output = {
                 MillenniumIconButton(onClick = {}, style = MillenniumIconButtonStyle.Quiet) { AppIcon(Iconsax.IconsaxMirrorScreenRegular, "Output") }
             },
@@ -352,15 +314,8 @@ class DesktopShellGalleryTest {
     }
 
     @Composable
-    private fun Sidebar(
-        expanded: Boolean,
-        route: Routes = Routes.Home,
-    ) = AppSidebarContent(expanded, {}, Routes.Home, route, library, null, null, {}, {}, {}, {}, {})
-
-    @Composable
     private fun Shell(
         shell: DesktopShellState,
-        nowPlaying: Boolean = false,
         menuOpen: Boolean = false,
     ) {
         val state by shell.uiState.collectAsState()
@@ -368,9 +323,8 @@ class DesktopShellGalleryTest {
             state,
             shell,
             Routes.Home,
-            sidebar = { Sidebar(state.layout.sidebarExpanded) },
+            sidebar = { Box(Modifier.width(260.dp).fillMaxHeight().background(AppTheme.colors.surface)) },
             player = { Bar(state, menuOpen = menuOpen) },
-            nowPlaying = {},
             windowControls = {},
             panel = { tab ->
                 when (tab) {
@@ -394,7 +348,12 @@ class DesktopShellGalleryTest {
                     }
 
                     SidePanelTab.Track -> {
-                        TrackPanelContent(trackState, {}, {}, {})
+                        TrackPanelContent(trackState, {}, {})
+                    }
+
+                    // Loads from a plugin; checked in the running app.
+                    SidePanelTab.Source -> {
+                        Unit
                     }
                 }
             },
@@ -460,18 +419,10 @@ class DesktopShellGalleryTest {
     }
 
     @Test
-    fun sidebar() {
-        render("sidebar-hover", 280, 800, Offset(120f, 420f)) { Row { Sidebar(true, Routes.Album("c2")) } }
-        render("sidebar-menu", 900, 800, Offset(120f, 420f), rightClick = true) { Row { Sidebar(true) } }
-        render("sidebar-collapsed", 120, 800) { Row { Sidebar(false) } }
-    }
-
-    @Test
     fun bar() {
         val closed = DesktopShellUiState()
         val queueOpen = DesktopShellUiState(DesktopShellLayout(panelOpen = true))
         render("bar", 1440, 120) { Bar(queueOpen) }
-        render("bar-artwork-hover", 1100, 120, Offset(45f, 60f)) { Bar(closed) }
         render("bar-840", 840, 120) { Bar(closed) }
         render("bar-empty", 1100, 120) {
             Bar(closed, PlayerUiState(title = "", artists = "", volume = 0f), PlayerControls())

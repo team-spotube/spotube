@@ -50,8 +50,6 @@ import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.composables.MillenniumBarsLoader
-import org.spotube.millennium.composables.MillenniumButton
-import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.spotube.core.shortcuts.ShortcutTooltip
@@ -79,8 +77,8 @@ import spotube.composeapp.generated.resources.panel_details_title
 import spotube.composeapp.generated.resources.panel_details_track_number
 import spotube.composeapp.generated.resources.panel_lyrics_full_screen
 import spotube.composeapp.generated.resources.panel_nothing_playing
-import spotube.composeapp.generated.resources.panel_source_change
 import spotube.composeapp.generated.resources.panel_source_local
+import spotube.composeapp.generated.resources.panel_source_local_message
 import spotube.composeapp.generated.resources.panel_source_none
 import spotube.composeapp.generated.resources.panel_source_title
 import kotlin.math.roundToInt
@@ -157,13 +155,26 @@ private fun PanelMessage(
     }
 }
 
+/** [alternatives] to the current track's source; on-device tracks have none. */
 @Composable
-internal fun TrackPanel(
-    onChangeSource: () -> Unit,
+internal fun SourcePanel(
     viewModel: TrackPanelViewModel = koinViewModel(),
+    alternatives: @Composable () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
-    TrackPanelContent(state, viewModel::openAlbum, viewModel::openArtist, onChangeSource)
+    if (state.hasTrack && !state.isLocal) {
+        alternatives()
+    } else {
+        val theme = AppComponents.slot(DesktopSlots.SidePanelLyrics)[AppState.Default]
+        val message = if (state.isLocal) Res.string.panel_source_local_message else Res.string.panel_nothing_playing
+        PanelMessage(stringResource(message), theme.messageStyle, theme.messagePadding)
+    }
+}
+
+@Composable
+internal fun TrackPanel(viewModel: TrackPanelViewModel = koinViewModel()) {
+    val state by viewModel.uiState.collectAsState()
+    TrackPanelContent(state, viewModel::openAlbum, viewModel::openArtist)
 }
 
 @Composable
@@ -171,7 +182,6 @@ internal fun TrackPanelContent(
     state: TrackPanelUiState,
     onOpenAlbum: () -> Unit,
     onOpenArtist: (String) -> Unit,
-    onChangeSource: () -> Unit,
 ) {
     if (!state.hasTrack) {
         val lyrics = AppComponents.slot(DesktopSlots.SidePanelLyrics)[AppState.Default]
@@ -229,11 +239,6 @@ internal fun TrackPanelContent(
                             Text(about.joinToString(" • "), style = theme.labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                }
-            }
-            if (!state.isLocal) {
-                MillenniumButton(onClick = onChangeSource, style = MillenniumButtonStyle.Secondary) {
-                    Text(stringResource(Res.string.panel_source_change))
                 }
             }
         }

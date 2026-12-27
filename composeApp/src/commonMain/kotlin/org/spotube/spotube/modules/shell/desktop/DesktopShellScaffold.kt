@@ -24,9 +24,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,8 +60,7 @@ import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.DesktopSlots
 
 /**
- * Sidebar, page and side panel over the player bar. Now Playing covers the page and the panel but never the
- * bar, so the artwork that opened it can close it.
+ * Sidebar, page and side panel over the player bar.
  */
 @Composable
 internal fun DesktopShellScaffold(
@@ -73,7 +70,6 @@ internal fun DesktopShellScaffold(
     route: Any?,
     sidebar: @Composable () -> Unit,
     player: @Composable () -> Unit,
-    nowPlaying: @Composable () -> Unit,
     panel: @Composable (SidePanelTab) -> Unit,
     windowControls: @Composable (Modifier) -> Unit = { WindowControlButtons(it) },
     page: @Composable () -> Unit,
@@ -89,7 +85,7 @@ internal fun DesktopShellScaffold(
             sidebar()
             MillenniumSeparator(modifier = Modifier.fillMaxHeight(), vertical = true)
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                PageArea(state, shell, nowPlaying, panel, page)
+                PageArea(state, shell, panel, page)
                 // Drawn once and last, so they keep their place in the window's corner whatever opens under them.
                 windowControls(Modifier.align(Alignment.TopEnd))
             }
@@ -98,12 +94,11 @@ internal fun DesktopShellScaffold(
     }
 }
 
-/** The page with the side panel next to or over it, and Now Playing over both. */
+/** The page with the side panel next to or over it. */
 @Composable
 private fun PageArea(
     state: DesktopShellUiState,
     shell: DesktopShellState,
-    nowPlaying: @Composable () -> Unit,
     panel: @Composable (SidePanelTab) -> Unit,
     page: @Composable () -> Unit,
 ) {
@@ -178,26 +173,6 @@ private fun PageArea(
                     slideOutHorizontally(tween(theme.transitionMillis)) { it }
                 },
         ) { sidePanel(Modifier.shadow(theme.floatingElevation, RectangleShape).swallowPointer()) }
-
-        AnimatedVisibility(
-            visible = state.nowPlayingOpen,
-            enter =
-                if (reducedMotion) {
-                    fadeIn(tween(theme.transitionMillis))
-                } else {
-                    fadeIn(tween(theme.transitionMillis)) + slideInVertically(tween(theme.transitionMillis)) { it / 8 }
-                },
-            exit =
-                if (reducedMotion) {
-                    fadeOut(tween(theme.transitionMillis))
-                } else {
-                    fadeOut(tween(theme.transitionMillis)) + slideOutVertically(tween(theme.transitionMillis)) { it / 8 }
-                },
-        ) {
-            Box(Modifier.fillMaxSize().appBackground().swallowPointer()) {
-                CompositionLocalProvider(LocalWindowControlsPlacement provides WindowControlsPlacement.OverBar, content = nowPlaying)
-            }
-        }
     }
 }
 

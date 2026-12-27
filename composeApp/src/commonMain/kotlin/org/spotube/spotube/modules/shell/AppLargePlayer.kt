@@ -17,27 +17,20 @@
 
 package org.spotube.spotube.modules.shell
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,18 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Lucide
@@ -103,19 +91,18 @@ import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.DesktopSlots
 import org.spotube.spotube.core.ui.theming.engine.PlayersSlots
+import org.spotube.spotube.modules.downloads.DownloadProgressIcon
 import org.spotube.spotube.modules.shell.desktop.DesktopShellState
 import org.spotube.spotube.modules.shell.desktop.DesktopShellUiState
 import org.spotube.spotube.modules.shell.desktop.SidePanelTab
-import org.spotube.spotube.modules.shell.desktop.collectAppState
 import org.spotube.spotube.modules.shell.output.AudioOutputButton
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
-import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
-import org.spotube.spotube.resources.iconsax.IconsaxArrowSquareUp
 import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.resources.iconsax.IconsaxInformation
 import org.spotube.spotube.resources.iconsax.IconsaxMoon
+import org.spotube.spotube.resources.iconsax.IconsaxMusic
 import org.spotube.spotube.resources.iconsax.IconsaxMusicCircle
 import org.spotube.spotube.resources.iconsax.IconsaxMusicFilter
 import org.spotube.spotube.resources.iconsax.IconsaxMusicPlaylist
@@ -128,7 +115,6 @@ import org.spotube.spotube.resources.iconsax.IconsaxRepeateMusic
 import org.spotube.spotube.resources.iconsax.IconsaxRepeateOne
 import org.spotube.spotube.resources.iconsax.IconsaxShare
 import org.spotube.spotube.resources.iconsax.IconsaxShuffle
-import org.spotube.spotube.resources.iconsax.IconsaxTextalignLeft
 import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
 import org.spotube.spotube.resources.iconsax.IconsaxVolumeCross
 import org.spotube.spotube.resources.iconsax.IconsaxVolumeHigh
@@ -137,9 +123,10 @@ import org.spotube.spotube.resources.iconsax.SwapHorizontal2
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.panel_nothing_playing
 import spotube.composeapp.generated.resources.player_alternative_source
+import spotube.composeapp.generated.resources.player_alternative_source_content_description
 import spotube.composeapp.generated.resources.player_audio_output_content_description
-import spotube.composeapp.generated.resources.player_close_now_playing
 import spotube.composeapp.generated.resources.player_disable_shuffle_content_description
+import spotube.composeapp.generated.resources.player_download
 import spotube.composeapp.generated.resources.player_enable_shuffle_content_description
 import spotube.composeapp.generated.resources.player_equalizer
 import spotube.composeapp.generated.resources.player_go_to_album
@@ -151,7 +138,6 @@ import spotube.composeapp.generated.resources.player_more_options_content_descri
 import spotube.composeapp.generated.resources.player_mute_content_description
 import spotube.composeapp.generated.resources.player_next_content_description
 import spotube.composeapp.generated.resources.player_open_mini_window
-import spotube.composeapp.generated.resources.player_open_now_playing
 import spotube.composeapp.generated.resources.player_pause_content_description
 import spotube.composeapp.generated.resources.player_play_content_description
 import spotube.composeapp.generated.resources.player_previous_content_description
@@ -167,9 +153,13 @@ import spotube.composeapp.generated.resources.track_options_share
 import spotube.composeapp.generated.resources.track_options_start_radio
 import kotlin.time.Duration
 
-/** The player bar of sidebar layouts: what is playing, the transport, and the panels and volume. */
+/**
+ * The player bar of sidebar layouts. On the left what is playing, in the middle the seek bar over the transport,
+ * on the right the queue, download, source, lyrics and options buttons over the audio output and volume.
+ */
 @Composable
 fun AppLargePlayer(
+    onLyrics: () -> Unit,
     modifier: Modifier = Modifier,
     shell: DesktopShellState = koinInject(),
     controller: PlayerController = koinInject(),
@@ -189,12 +179,13 @@ fun AppLargePlayer(
         controls = controls,
         shell = shellState,
         onEvent = controller::onEvent,
-        onToggleNowPlaying = { shell.toggleNowPlaying() },
+        onLyrics = onLyrics,
         onTogglePanel = { shell.togglePanel(it) },
         timeline = {
             LargePlayerTimeline(audioPlayer, state.seekDuration, state.displayDuration, controls, controller::onEvent)
         },
         heart = { PlayerHeartButton() },
+        downloadIcon = { DownloadProgressIcon(controls.track, Iconsax.IconsaxDirectboxReceive, it) },
         output = { AudioOutputButton(side = AnchorSide.Top, alignment = AnchorAlignment.End) },
         menu = {
             LargePlayerMenu(
@@ -206,7 +197,7 @@ fun AppLargePlayer(
                     largePlayerMenuItems(
                         controls = controls,
                         onEvent = controller::onEvent,
-                        onAlternativeSource = shell::chooseSource,
+                        onAlternativeSource = { shell.selectTab(SidePanelTab.Source) },
                         onSleepTimer = playerOptionsViewModel::showSleepTimerDialog,
                         onEqualizer = playerOptionsViewModel::showEqualizer,
                         onDetails = playerOptionsViewModel::showTrackDetails,
@@ -224,10 +215,11 @@ internal fun LargePlayerBar(
     controls: PlayerControls,
     shell: DesktopShellUiState,
     onEvent: (PlayerEvent) -> Unit,
-    onToggleNowPlaying: () -> Unit,
+    onLyrics: () -> Unit,
     onTogglePanel: (SidePanelTab) -> Unit,
     timeline: @Composable () -> Unit,
     heart: @Composable () -> Unit,
+    downloadIcon: @Composable (label: String) -> Unit,
     output: @Composable () -> Unit,
     menu: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -259,45 +251,51 @@ internal fun LargePlayerBar(
                         performanceMode = if (root.blurRadius >= 16.dp) HazePerformanceMode.Performance else null,
                     ).appBackground(),
             )
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(root.contentPadding)) {
-                // Equal sides keep the transport in the middle of the window for as long as there is room.
-                val sideWidth = (maxWidth - layout.columnSpacing * 2) / (2 + layout.centerWeight)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(layout.columnSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        NowPlayingInfo(state, controls, shell.nowPlayingOpen, onEvent, onToggleNowPlaying, heart)
-                    }
-                    Box(Modifier.weight(layout.centerWeight), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = layout.centerMaxWidth), horizontalAlignment = Alignment.CenterHorizontally) {
-                            TransportRow(state, controls, onEvent)
-                            timeline()
-                        }
-                    }
-                    Row(
-                        Modifier.width(max(sideWidth, layout.actionsMinWidth)),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PanelButton(
-                            Iconsax.IconsaxTextalignLeft,
-                            stringResource(Res.string.player_lyrics),
-                            ShortcutAction.OpenLyrics,
-                            selected = shell.isShowing(SidePanelTab.Lyrics) && !shell.nowPlayingOpen,
-                            onClick = { onTogglePanel(SidePanelTab.Lyrics) },
-                        )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(root.contentPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    NowPlayingInfo(state, controls, onEvent, heart)
+                }
+                Column(Modifier.weight(layout.centerWeight), horizontalAlignment = Alignment.CenterHorizontally) {
+                    timeline()
+                    TransportRow(state, controls, onEvent)
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         PanelButton(
                             Iconsax.IconsaxMusicFilter,
                             stringResource(Res.string.queue_title),
                             ShortcutAction.ToggleQueue,
-                            selected = shell.isShowing(SidePanelTab.Queue) && !shell.nowPlayingOpen,
+                            selected = shell.isShowing(SidePanelTab.Queue),
                             onClick = { onTogglePanel(SidePanelTab.Queue) },
                         )
+                        val downloadLabel = stringResource(Res.string.player_download)
+                        ShortcutTooltip(downloadLabel) {
+                            MillenniumIconButton(
+                                onClick = { onEvent(PlayerEvent.Track(TrackOptionsAction.Download)) },
+                                style = MillenniumIconButtonStyle.Quiet,
+                            ) { downloadIcon(downloadLabel) }
+                        }
+                        PanelButton(
+                            Iconsax.SwapHorizontal2,
+                            stringResource(Res.string.player_alternative_source_content_description),
+                            shortcut = null,
+                            selected = shell.isShowing(SidePanelTab.Source),
+                            onClick = { onTogglePanel(SidePanelTab.Source) },
+                        )
+                        val lyricsLabel = stringResource(Res.string.player_lyrics)
+                        ShortcutTooltip(lyricsLabel, ShortcutAction.OpenLyrics) {
+                            MillenniumIconButton(onClick = onLyrics, style = MillenniumIconButtonStyle.Quiet) {
+                                AppIcon(Iconsax.IconsaxMusic, contentDescription = lyricsLabel)
+                            }
+                        }
+                        menu()
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         ShortcutTooltip(stringResource(Res.string.player_audio_output_content_description), anchor = output)
                         VolumeControl(state.volume, onEvent)
-                        menu()
                     }
                 }
             }
@@ -309,58 +307,20 @@ internal fun LargePlayerBar(
 private fun RowScope.NowPlayingInfo(
     state: PlayerUiState,
     controls: PlayerControls,
-    nowPlayingOpen: Boolean,
     onEvent: (PlayerEvent) -> Unit,
-    onToggleNowPlaying: () -> Unit,
     heart: @Composable () -> Unit,
 ) {
     val art = AppComponents.slot(PlayersSlots.LargePlayerArtwork)[AppState.Default]
     val info = AppComponents.slot(PlayersSlots.LargePlayerInfo)[AppState.Default]
-    val interaction = remember { MutableInteractionSource() }
-    val hint = AppComponents.slot(DesktopSlots.LargePlayerArtworkHint)[interaction.collectAppState()]
-    val hintAlpha by animateFloatAsState(hint.alpha, tween(hint.transitionMillis))
-    val label = stringResource(if (nowPlayingOpen) Res.string.player_close_now_playing else Res.string.player_open_now_playing)
-
-    ShortcutTooltip(label, ShortcutAction.ToggleNowPlaying) {
-        Box(
-            Modifier
-                .size(art.size)
-                .clip(art.shape)
-                .background(art.background)
-                .hoverable(interaction)
-                .clickable(interaction, indication = null, enabled = controls.hasTrack, role = Role.Button, onClick = onToggleNowPlaying)
-                .then(if (controls.hasTrack) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            AppIcon(
-                Iconsax.IconsaxMusicCircle,
-                contentDescription = null,
-                tint = hint.placeholderTint,
-                modifier = Modifier.size(hint.placeholderSize),
-            )
-            AsyncImage(
-                model = state.coverModel,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-            if (controls.hasTrack) {
-                Box(
-                    Modifier.fillMaxSize().graphicsLayer { alpha = hintAlpha }.background(hint.scrim),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AppIcon(
-                        if (nowPlayingOpen) Iconsax.IconsaxArrowDown4 else Iconsax.IconsaxArrowSquareUp,
-                        contentDescription = null,
-                        tint = hint.iconTint,
-                        modifier = Modifier.size(hint.iconSize),
-                    )
-                }
-            }
-        }
+    Box(Modifier.size(art.size).clip(art.shape).background(art.background)) {
+        AsyncImage(
+            model = state.coverModel,
+            contentDescription = state.title,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
     }
-    Column(Modifier.weight(1f, fill = false).padding(start = art.spacing, end = info.heartSpacing)) {
+    Column(Modifier.weight(1f, fill = false).padding(start = art.spacing)) {
         if (!controls.hasTrack) {
             Text(
                 stringResource(Res.string.panel_nothing_playing),
@@ -378,6 +338,7 @@ private fun RowScope.NowPlayingInfo(
             color = info.artistStyle.color,
         )
     }
+    Spacer(Modifier.width(info.heartSpacing))
     // On-device tracks can't be liked.
     if (controls.track != null) heart()
 }
@@ -389,17 +350,18 @@ private fun TransportRow(
     onEvent: (PlayerEvent) -> Unit,
 ) {
     val transport = AppComponents.slot(PlayersSlots.LargePlayerTransport)[AppState.Default]
-    val layout = AppComponents.slot(DesktopSlots.LargePlayerControls)[AppState.Default]
     val enabled = controls.canControlQueue && controls.hasTrack
     Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(layout.controlSpacing),
     ) {
         TransportButton(
             Iconsax.IconsaxShuffle,
             stringResource(if (state.isShuffling) Res.string.player_disable_shuffle_content_description else Res.string.player_enable_shuffle_content_description),
             ShortcutAction.ToggleShuffle,
             enabled,
+            active = state.isShuffling,
             tint = if (state.isShuffling) transport.activeTint else transport.inactiveTint,
             onClick = { onEvent(PlayerEvent.ToggleShuffle) },
         )
@@ -417,13 +379,11 @@ private fun TransportRow(
                 onClick = { onEvent(PlayerEvent.TogglePlay) },
                 enabled = controls.hasTrack,
                 style = MillenniumIconButtonStyle.Primary,
-                modifier = Modifier.size(layout.playSize),
             ) {
                 AppIcon(
                     if (pauses) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
                     contentDescription = playLabel,
                     tint = LocalTextStyle.current.color,
-                    modifier = Modifier.size(layout.playIconSize),
                 )
             }
         }
@@ -449,6 +409,7 @@ private fun TransportRow(
             ),
             ShortcutAction.ToggleLoop,
             enabled,
+            active = state.loopState != LoopState.NONE,
             tint = if (state.loopState == LoopState.NONE) transport.inactiveTint else transport.activeTint,
             onClick = { onEvent(PlayerEvent.CycleLoop) },
         )
@@ -461,11 +422,12 @@ private fun TransportButton(
     label: String,
     shortcut: ShortcutAction,
     enabled: Boolean,
+    active: Boolean = false,
     tint: Color? = null,
     onClick: () -> Unit,
 ) {
     ShortcutTooltip(label, shortcut) {
-        MillenniumIconButton(onClick = onClick, enabled = enabled, style = MillenniumIconButtonStyle.Quiet) {
+        MillenniumIconButton(onClick = onClick, enabled = enabled, style = if (active) MillenniumIconButtonStyle.Secondary else MillenniumIconButtonStyle.Quiet) {
             if (tint == null) AppIcon(icon, contentDescription = label) else AppIcon(icon, contentDescription = label, tint = tint)
         }
     }
@@ -475,7 +437,7 @@ private fun TransportButton(
 private fun PanelButton(
     icon: ImageVector,
     label: String,
-    shortcut: ShortcutAction,
+    shortcut: ShortcutAction?,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -493,12 +455,11 @@ private fun PanelButton(
 }
 
 @Composable
-private fun RowScope.VolumeControl(
+private fun VolumeControl(
     volume: Float,
     onEvent: (PlayerEvent) -> Unit,
 ) {
     val transport = AppComponents.slot(PlayersSlots.LargePlayerTransport)[AppState.Default]
-    val layout = AppComponents.slot(DesktopSlots.LargePlayerControls)[AppState.Default]
     val label = stringResource(if (volume <= 0f) Res.string.player_unmute_content_description else Res.string.player_mute_content_description)
     ShortcutTooltip(label) {
         MillenniumIconButton(style = MillenniumIconButtonStyle.Quiet, onClick = { onEvent(PlayerEvent.ToggleMute) }) {
@@ -516,8 +477,7 @@ private fun RowScope.VolumeControl(
         value = volume,
         onValueChange = { onEvent(PlayerEvent.SetVolume(it)) },
         label = stringResource(Res.string.player_volume_label),
-        // Gives way first when the bar gets narrow.
-        modifier = Modifier.weight(1f, fill = false).width(layout.volumeRowWidth * transport.volumeWidthFraction),
+        modifier = Modifier.fillMaxWidth(transport.volumeWidthFraction),
     )
 }
 
@@ -616,7 +576,7 @@ private fun LargePlayerTimeline(
     val position by nowPlaying.position.collectAsStateWithLifecycle()
     val bufferingPosition by audioPlayer.bufferingPositionFlow.collectAsStateWithLifecycle()
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
-    LargePlayerTimelineRow(
+    LargePlayerTimelineContent(
         position,
         bufferingPosition,
         seekDuration,
@@ -628,7 +588,7 @@ private fun LargePlayerTimeline(
 }
 
 @Composable
-internal fun LargePlayerTimelineRow(
+internal fun LargePlayerTimelineContent(
     position: Duration,
     bufferingPosition: Duration,
     seekDuration: Duration,
@@ -638,16 +598,9 @@ internal fun LargePlayerTimelineRow(
     onSeek: (Float) -> Unit,
 ) {
     val timeStyle = AppComponents.slot(PlayersSlots.LargePlayerTransport)[AppState.Default].timeStyle
-    val layout = AppComponents.slot(DesktopSlots.LargePlayerControls)[AppState.Default]
     var dragged by remember { mutableStateOf<Float?>(null) }
     val progress = dragged ?: playbackProgress(position, seekDuration)
-    Row(
-        Modifier.fillMaxWidth().height(layout.timelineHeight),
-        horizontalArrangement = Arrangement.spacedBy(layout.timelineSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // While dragging, the time the track would jump to.
-        Text(formatPlayerTime(dragged?.let { seekDuration * it.toDouble() } ?: position), style = timeStyle, maxLines = 1)
+    Column(Modifier.fillMaxWidth()) {
         PlayerSeekBar(
             value = progress,
             bufferedProgress = playbackProgress(bufferingPosition, seekDuration),
@@ -659,8 +612,12 @@ internal fun LargePlayerTimelineRow(
             },
             enabled = enabled && seekDuration > Duration.ZERO,
             label = stringResource(Res.string.player_seek_label),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         )
-        Text(formatPlayerTime(displayDuration), style = timeStyle, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            // While dragging, the time the track would jump to.
+            Text(formatPlayerTime(dragged?.let { seekDuration * it.toDouble() } ?: position), style = timeStyle, maxLines = 1)
+            Text(formatPlayerTime(displayDuration), style = timeStyle, maxLines = 1)
+        }
     }
 }

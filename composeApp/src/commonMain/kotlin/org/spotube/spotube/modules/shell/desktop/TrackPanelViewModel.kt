@@ -95,7 +95,7 @@ internal class TrackPanelViewModel(
             nowPlaying.entry,
             // A source is matched, and its stream chosen, by the time the track is heard or another one was picked.
             player.playerStateFlow.map { it == PlayerState.PLAYING }.distinctUntilChanged(),
-            shell.uiState.map { it.choosingSource }.distinctUntilChanged(),
+            shell.uiState.map { it.layout.panelTab }.distinctUntilChanged(),
         ) { entry, _, _ -> entry }
             .flatMapLatest { entry -> stateOf(entry) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrackPanelUiState())

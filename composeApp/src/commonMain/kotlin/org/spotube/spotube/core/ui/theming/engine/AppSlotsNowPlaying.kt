@@ -19,7 +19,6 @@ package org.spotube.spotube.core.ui.theming.engine
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,7 +26,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -119,23 +117,6 @@ data class NowPlayingSwipeProps(
 data class NowPlayingLyricsProps(
     /** Text size of the preview card, relative to the lyrics view. */
     val previewScale: Float,
-)
-
-@Immutable
-data class NowPlayingDesktopProps(
-    val contentPadding: PaddingValues,
-    /** Largest artwork beside lyrics. */
-    val artworkMaxSize: Dp,
-    /** Largest artwork when it has the window to itself. */
-    val soloArtworkMaxSize: Dp,
-    val artworkShape: Shape,
-    /** Share of the width given to the lyrics. */
-    val lyricsFraction: Float,
-    val infoPadding: PaddingValues,
-    val titleStyle: TextStyle,
-    val artistStyle: TextStyle,
-    /** The artwork making room for lyrics, and the lyrics fading in, in milliseconds. */
-    val arrangeMillis: Int,
 )
 
 /** The like button of every player; `selected` is liked. */
@@ -337,38 +318,6 @@ object NowPlayingSlots {
             apply = { p, r -> p.copy(previewScale = r.float("previewScale", p.previewScale).coerceIn(0.3f, 2f)) },
         )
 
-    val Desktop =
-        AppSlot(
-            component = "nowPlaying",
-            variant = "desktop",
-            defaults = { b, _ ->
-                NowPlayingDesktopProps(
-                    contentPadding = PaddingValues(start = 56.dp, end = 56.dp, bottom = 32.dp),
-                    artworkMaxSize = 460.dp,
-                    soloArtworkMaxSize = 560.dp,
-                    artworkShape = RoundedCornerShape(20.dp),
-                    lyricsFraction = 0.56f,
-                    infoPadding = PaddingValues(top = 24.dp),
-                    titleStyle = b.typography.headlineMedium.copy(color = b.colors.text, fontWeight = FontWeight.SemiBold),
-                    artistStyle = b.typography.titleLarge.copy(color = b.colors.muted, fontWeight = FontWeight.Normal),
-                    arrangeMillis = 450,
-                )
-            },
-            apply = { p, r ->
-                p.copy(
-                    contentPadding = r.padding("contentPadding", p.contentPadding),
-                    artworkMaxSize = r.dp("artworkMaxSize", p.artworkMaxSize),
-                    soloArtworkMaxSize = r.dp("soloArtworkMaxSize", p.soloArtworkMaxSize),
-                    artworkShape = r.shape("artworkShape", p.artworkShape),
-                    lyricsFraction = r.float("lyricsFraction", p.lyricsFraction).coerceIn(0.3f, 0.75f),
-                    infoPadding = r.padding("infoPadding", p.infoPadding),
-                    titleStyle = r.textStyle("titleStyle", p.titleStyle),
-                    artistStyle = r.textStyle("artistStyle", p.artistStyle),
-                    arrangeMillis = r.int("arrangeMillis", p.arrangeMillis).coerceIn(0, 5000),
-                )
-            },
-        )
-
     val Heart =
         AppSlot(
             component = "playerHeart",
@@ -469,7 +418,6 @@ object NowPlayingSlots {
             Actions,
             Swipe,
             Lyrics,
-            Desktop,
             Heart,
             Artists,
             SeekBar,

@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.spotube.spotube.core.history.ListeningHistoryRepository
 import org.spotube.spotube.core.paths.Paths
 
 interface SettingsProvider {
@@ -34,10 +33,8 @@ interface SettingsProvider {
 
 class SettingsViewModel(
     private val repository: SettingsRepository,
-    private val paths: Paths,
-    private val listeningHistory: ListeningHistoryRepository,
-) : ViewModel(),
-    SettingsProvider {
+    private val paths: Paths
+) : ViewModel(), SettingsProvider {
     override val settingsState = repository.userSettings
 
     private val _isEqualizerOpen = MutableStateFlow(false)
@@ -49,22 +46,6 @@ class SettingsViewModel(
 
     fun dismissEqualizer() {
         _isEqualizerOpen.value = false
-    }
-
-    private val _isConfirmingHistoryClear = MutableStateFlow(false)
-    val isConfirmingHistoryClear: StateFlow<Boolean> = _isConfirmingHistoryClear.asStateFlow()
-
-    fun askToClearHistory() {
-        _isConfirmingHistoryClear.value = true
-    }
-
-    fun cancelHistoryClear() {
-        _isConfirmingHistoryClear.value = false
-    }
-
-    fun clearHistory() {
-        _isConfirmingHistoryClear.value = false
-        viewModelScope.launch { listeningHistory.clear() }
     }
 
     fun downloadFolderPath(settings: UserSettings): String = settings.downloadFolderPath(paths)

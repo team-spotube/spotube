@@ -55,8 +55,6 @@ internal val ShortcutAction.keys: ShortcutKeys?
 
             ShortcutAction.ToggleQueue -> ShortcutKeys(Key.J, "J", ctrl = true)
 
-            ShortcutAction.ToggleNowPlaying -> ShortcutKeys(Key.N, "N", ctrl = true, shift = true)
-
             ShortcutAction.ToggleMiniPlayer -> ShortcutKeys(Key.M, "M", ctrl = true, shift = true)
 
             else -> null

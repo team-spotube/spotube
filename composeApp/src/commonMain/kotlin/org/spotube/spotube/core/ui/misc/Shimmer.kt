@@ -20,6 +20,8 @@ package org.spotube.spotube.core.ui.misc
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.TextAutoSize
+import com.composeunstyled.LocalTextStyle
+import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -37,14 +39,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
-import com.composeunstyled.LocalTextStyle
-import com.composeunstyled.Text
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.rememberShimmer
 import com.valentinilk.shimmer.shimmer
-import org.spotube.spotube.core.ui.theming.engine.AppComponents
-import org.spotube.spotube.core.ui.theming.engine.AppState
-import org.spotube.spotube.core.ui.theming.engine.CollectionsSlots
+import org.spotube.millennium.theme.MillenniumTheme
+import org.spotube.millennium.theme.millenniumBevelBrush
 
 val LocalSkeletonLoading = compositionLocalOf { false }
 
@@ -52,34 +51,26 @@ val LocalSkeletonLoading = compositionLocalOf { false }
 fun SkeletonTree(
     isLoading: Boolean,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    content: @Composable () -> Unit
 ) {
     // Intercept clicks and touches globally when loading
-    val interactionModifier =
-        if (isLoading) {
-            modifier.pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        event.changes.forEach { it.consume() }
-                    }
+    val interactionModifier = if (isLoading) {
+        modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
                 }
             }
-        } else {
-            modifier
         }
+    } else {
+        modifier
+    }
 
     CompositionLocalProvider(LocalSkeletonLoading provides isLoading) {
         if (isLoading) {
-            val still = LocalReducedMotion.current
-            Box(
-                modifier =
-                    if (still) {
-                        interactionModifier
-                    } else {
-                        interactionModifier.shimmer(rememberShimmer(shimmerBounds = ShimmerBounds.View))
-                    },
-            ) {
+            // Valentinilk's synchronized hardware-accelerated shimmer loop
+            Box(modifier = interactionModifier.shimmer(rememberShimmer(shimmerBounds = ShimmerBounds.View))) {
                 content()
             }
         } else {
@@ -90,20 +81,18 @@ fun SkeletonTree(
     }
 }
 
-/** Fills a placeholder while loading; [color] defaults to the theme's `skeleton.fill`. */
 fun Modifier.shimmerApply(
-    color: Color? = null,
-): Modifier =
-    composed {
-        val isTreeLoading = LocalSkeletonLoading.current
-        val skeletonBrush = AppComponents.slot(CollectionsSlots.Skeleton)[AppState.Default].background
+    color: Color? = null // defaults to Millennium's recessed skeleton fill
+): Modifier = composed {
+    val isTreeLoading = LocalSkeletonLoading.current
+    val skeletonBrush = millenniumBevelBrush(MillenniumTheme.colors, sunken = true)
 
-        when {
-            !isTreeLoading -> this
-            color != null -> this.background(color)
-            else -> this.background(skeletonBrush)
-        }
+    when {
+        !isTreeLoading -> this
+        color != null -> this.background(color)
+        else -> this.background(skeletonBrush)
     }
+}
 
 @Composable
 fun TextWithShimmer(
@@ -124,8 +113,7 @@ fun TextWithShimmer(
     maxLines: Int = Int.MAX_VALUE,
     minLines: Int = 1,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
-    style: TextStyle = LocalTextStyle.current,
-) {
+    style: TextStyle = LocalTextStyle.current) {
     // While a skeleton tree is loading, the placeholder glyphs must not be readable:
     // only the shimmer bars (from `shimmerApply`) should show through.
     val isLoadingSkeleton = LocalSkeletonLoading.current
@@ -145,6 +133,6 @@ fun TextWithShimmer(
         maxLines = maxLines,
         minLines = minLines,
         onTextLayout = onTextLayout,
-        style = style,
+        style = style
     )
 }

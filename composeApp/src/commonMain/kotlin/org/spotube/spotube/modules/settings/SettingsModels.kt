@@ -85,8 +85,6 @@ data class UserSettings(
      * fade-out, and tracks of one album play back to back (`CrossfadeService`).
      */
     val smartTransitions: Boolean = true,
-    /** Remembers what was played, on this device only (`ListeningHistoryRecorder`). */
-    val listeningHistoryEnabled: Boolean = true,
     // Remote Control (LAN)
     val allowRemoteControl: Boolean = false,
     val allowedRemoteDevices: List<String> = emptyList(),

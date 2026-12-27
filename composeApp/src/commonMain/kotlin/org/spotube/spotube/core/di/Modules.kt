@@ -19,7 +19,6 @@ package org.spotube.spotube.core.di
 
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
@@ -46,21 +45,13 @@ import org.spotube.spotube.core.diagnostics.DiagnosticsRepository
 import org.spotube.spotube.core.diagnostics.SessionContextService
 import org.spotube.spotube.core.discord.DiscordRpcService
 import org.spotube.spotube.core.discovery.DeviceDiscoveryService
-import org.spotube.spotube.core.history.CollectionDescriber
-import org.spotube.spotube.core.history.LibraryCollectionDescriber
-import org.spotube.spotube.core.history.ListeningHistoryRecorder
-import org.spotube.spotube.core.history.ListeningHistoryRepository
-import org.spotube.spotube.core.history.RecentCollections
-import org.spotube.spotube.core.history.RecentPlays
 import org.spotube.spotube.core.jam.JamRoomClient
 import org.spotube.spotube.core.jam.JamRoomService
-import org.spotube.spotube.core.library.PinnedCollectionsRepository
 import org.spotube.spotube.core.messages.AppMessenger
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.navigation.navigationModule
 import org.spotube.spotube.core.network.HttpClientFactory
-import org.spotube.spotube.core.playback.CollectionPlayback
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
 import org.spotube.spotube.core.playback.PlayerController
 import org.spotube.spotube.core.playback.QueueUndo
@@ -96,14 +87,8 @@ import org.spotube.spotube.modules.diagnostics.report.IssueReportViewModel
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
 import org.spotube.spotube.modules.equalizer.EqualizerViewModel
-import org.spotube.spotube.modules.home.BrowseGenreViewModel
-import org.spotube.spotube.modules.home.BrowseItemActions
-import org.spotube.spotube.modules.home.BrowseSectionViewModel
-import org.spotube.spotube.modules.home.BrowseSource
-import org.spotube.spotube.modules.home.DefaultBrowseItemActions
 import org.spotube.spotube.modules.home.HomeScreenRepository
 import org.spotube.spotube.modules.home.HomeScreenViewModel
-import org.spotube.spotube.modules.home.metadataSource
 import org.spotube.spotube.modules.jam.JamViewModel
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.LibraryState
@@ -136,11 +121,8 @@ import org.spotube.spotube.modules.plugin.ScrobblePluginSource
 import org.spotube.spotube.modules.plugin.guard.MetadataPluginGuardViewModel
 import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
-import org.spotube.spotube.modules.search.DefaultSearchTrackActions
-import org.spotube.spotube.modules.search.RecentSearches
 import org.spotube.spotube.modules.search.SearchRepository
 import org.spotube.spotube.modules.search.SearchScreenViewModel
-import org.spotube.spotube.modules.search.SearchTrackActions
 import org.spotube.spotube.modules.settings.JamSettingsViewModel
 import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
 import org.spotube.spotube.modules.settings.SettingsProvider
@@ -155,7 +137,6 @@ import org.spotube.spotube.modules.shell.NetworkStatusViewModel
 import org.spotube.spotube.modules.shell.PlayerOptionsViewModel
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackContentViewModel
 import org.spotube.spotube.modules.shell.desktop.DesktopShellState
-import org.spotube.spotube.modules.shell.desktop.SidebarLibraryViewModel
 import org.spotube.spotube.modules.shell.desktop.TrackPanelViewModel
 import org.spotube.spotube.modules.shell.nowplaying.NowPlayingViewModel
 import org.spotube.spotube.modules.shell.output.AudioOutputViewModel
@@ -182,7 +163,6 @@ val sharedModules =
         viewModelOf(::AppShellViewModel)
         single { DesktopShellState(get<Database>().windowStateDataStore) }
         viewModelOf(::TrackPanelViewModel)
-        viewModelOf(::SidebarLibraryViewModel)
         viewModelOf(::PlayerOptionsViewModel)
         viewModelOf(::NowPlayingViewModel)
         viewModelOf(::EqualizerViewModel)
@@ -191,28 +171,16 @@ val sharedModules =
         viewModelOf(::AlternativeTrackContentViewModel)
 
         // Home
-        singleOf(::HomeScreenRepository) { bind<BrowseSource>() }
-        single<BrowseItemActions> { DefaultBrowseItemActions(get(), get(), get(), get(), get(), get()) }
-        viewModel { HomeScreenViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get()) }
-        viewModel { (route: Routes.BrowseSection) -> BrowseSectionViewModel(route, get()) }
-        viewModel { (route: Routes.BrowseGenre) -> BrowseGenreViewModel(route, get(), get()) }
+        singleOf(::HomeScreenRepository)
+        viewModelOf(::HomeScreenViewModel)
         viewModelOf(::MetadataAuthViewModel)
 
         // Search
         singleOf(::SearchRepository)
-        single { RecentSearches(get<Database>().settingsDataStore) }
-        single<SearchTrackActions> { DefaultSearchTrackActions(get(), get(), get(), get(), get(), get()) }
-        viewModel {
-            SearchScreenViewModel(get<SearchRepository>(), get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get())
-        }
+        viewModelOf(::SearchScreenViewModel)
 
         // Library
-        single {
-            LibraryState(
-                get<Database>().settingsDataStore,
-                hasHistory = get<ListeningHistoryRepository>().history.map { it?.isEmpty == false }.distinctUntilChanged(),
-            )
-        }
+        singleOf(::LibraryState)
         singleOf(::LibraryRepository)
         singleOf(::PlaylistTransferService)
         singleOf(::LocalMediaCacheRepository)
@@ -220,10 +188,9 @@ val sharedModules =
         singleOf(::LocalMediaLibraryCoordinator)
         singleOf(::LocalMediaCollectionsRepository)
         single { LocalPlaylistRepository(get<Database>().localPlaylistsDataStore) }
-        single { PinnedCollectionsRepository(get<Database>().pinnedCollectionsDataStore) }
-        viewModel { LibraryPlaylistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get(), get()) }
-        viewModel { LibraryAlbumsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get()) }
-        viewModel { LibraryArtistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get()) }
+        viewModelOf(::LibraryPlaylistsViewModel)
+        viewModelOf(::LibraryAlbumsViewModel)
+        viewModelOf(::LibraryArtistsViewModel)
         viewModelOf(::LibraryLocalTracksViewModel)
         viewModel { (folderPath: String) -> LocalFolderViewModel(folderPath, get(), get()) }
         viewModel { (playlistId: String) ->
@@ -238,7 +205,7 @@ val sharedModules =
             )
         }
         viewModel { (albumName: String) -> LocalAlbumViewModel(albumName, get(), get(), get()) }
-        viewModel { (artistName: String) -> LocalArtistViewModel(artistName, get(), get(), get()) }
+        viewModel { (artistName: String) -> LocalArtistViewModel(artistName, get(), get()) }
 
         // Plugin system
         single { PublicSuffixListRepository.create(get(), get()) } withOptions { createdAtStart() }
@@ -352,18 +319,17 @@ val sharedModules =
         singleOf(::PlaylistRepository)
         viewModel { (playlistId: String) ->
             PlaylistViewModel(
-                playlistId = playlistId,
                 repository = get(),
                 savedTracksRepository = get(),
                 libraryRepository = get(),
                 playbackHelper = get(),
+                audioPlayerQueue = get(),
+                blacklistRepository = get(),
                 shareService = get(),
                 downloadManager = get(),
                 remotePlaybackController = get(),
                 playlistTransferService = get(),
-                trackActions = get(),
-                collectionPlayback = get(),
-                playerController = get(),
+                playlistId = playlistId,
             )
         }
         viewModel { (playlistId: String) -> AddTracksToPlaylistViewModel(playlistId, get(), get()) }
@@ -374,11 +340,12 @@ val sharedModules =
             SavedTracksViewModel(
                 repository = get(),
                 playbackHelper = get(),
+                audioPlayerQueue = get(),
+                blacklistRepository = get(),
+                libraryRepository = get(),
+                shareService = get(),
                 downloadManager = get(),
                 remotePlaybackController = get(),
-                trackActions = get(),
-                collectionPlayback = get(),
-                playerController = get(),
             )
         }
 
@@ -386,18 +353,15 @@ val sharedModules =
         singleOf(::ArtistRepository)
         viewModel { (artistId: String) ->
             ArtistViewModel(
-                artistId = artistId,
                 repository = get(),
                 libraryRepository = get(),
                 savedTracksRepository = get(),
                 audioPlayerQueue = get(),
-                audioPlayer = get(),
                 blacklistRepository = get(),
                 shareService = get(),
                 downloadManager = get(),
                 remotePlaybackController = get(),
-                trackActions = get(),
-                playerController = get(),
+                artistId = artistId,
             )
         }
 
@@ -420,17 +384,16 @@ val sharedModules =
         singleOf(::AlbumRepository)
         viewModel { (albumId: String) ->
             AlbumViewModel(
-                albumId = albumId,
                 repository = get(),
                 savedTracksRepository = get(),
                 playbackHelper = get(),
                 libraryRepository = get(),
+                audioPlayerQueue = get(),
+                blacklistRepository = get(),
                 shareService = get(),
                 downloadManager = get(),
                 remotePlaybackController = get(),
-                trackActions = get(),
-                collectionPlayback = get(),
-                playerController = get(),
+                albumId = albumId,
             )
         }
 
@@ -472,7 +435,6 @@ val sharedModules =
         single { RemotePlaybackController(get(), get(), get(), get(), get()) }
         single { AppMessenger() }
         single { QueueUndo(get(), get()) }
-        single { CollectionPlayback(get(), get(), get()) }
         single { TrackActionHandler(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
         single { PlayerController(get(), get(), get(), get(), get()) }
         single { AppShortcuts(get(), get(), get(), get(), get()) }
@@ -548,14 +510,6 @@ val sharedModules =
                 cacheDir = paths.getApplicationCacheDirPath(),
             )
         }
-
-        // Listening history
-        single { ListeningHistoryRepository(get<Database>().listeningHistoryDataStore) }
-        single<CollectionDescriber> { LibraryCollectionDescriber(get(), get(), get(), get()) }
-        single<RecentPlays> {
-            RecentCollections(get(), get(), get(), get(), get(), get(), get<PluginManager>().metadataSource())
-        }
-        single { ListeningHistoryRecorder(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
 
         // Scrobbling
         single { ScrobbleManager(get(), get(), get()) } withOptions { createdAtStart() }
