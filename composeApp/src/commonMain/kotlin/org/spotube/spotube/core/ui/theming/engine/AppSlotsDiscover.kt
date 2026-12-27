@@ -114,9 +114,21 @@ data class SearchPageProps(
     val tabsSpacing: Dp,
     /** Space between the blocks of the landing page and of the "All" tab. */
     val sectionSpacing: Dp,
+    /** Space between "Top result" and its card. */
+    val titleSpacing: Dp,
     val horizontalPadding: Dp,
-    val statusStyle: TextStyle,
-    val statusSpacing: Dp,
+)
+
+/** What sits inside Search's field; its box and text follow the `textField` component. */
+@Immutable
+data class SearchFieldProps(
+    val height: Dp,
+    /** Space before the first icon and between the icons and the text. */
+    val spacing: Dp,
+    val iconSize: Dp,
+    val iconTint: Color,
+    val clearSize: Dp,
+    val clearIconSize: Dp,
 )
 
 /** One recent search on Search's landing page. */
@@ -339,16 +351,15 @@ object DiscoverSlots {
 
     val SearchPage = AppSlot(
         component = "searchPage", variant = "root",
-        defaults = { b, _ ->
+        defaults = { _, _ ->
             SearchPageProps(
                 fieldPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 fieldMaxWidth = 720.dp,
                 tabsPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 tabsSpacing = 8.dp,
                 sectionSpacing = 24.dp,
+                titleSpacing = 16.dp,
                 horizontalPadding = 16.dp,
-                statusStyle = b.typography.bodyMedium.copy(color = b.colors.muted),
-                statusSpacing = 12.dp,
             )
         },
         apply = { p, r ->
@@ -358,9 +369,28 @@ object DiscoverSlots {
                 tabsPadding = r.padding("tabsPadding", p.tabsPadding),
                 tabsSpacing = r.dp("tabsSpacing", p.tabsSpacing),
                 sectionSpacing = r.dp("sectionSpacing", p.sectionSpacing),
+                titleSpacing = r.dp("titleSpacing", p.titleSpacing),
                 horizontalPadding = r.dp("horizontalPadding", p.horizontalPadding),
-                statusStyle = r.textStyle("statusStyle", p.statusStyle),
-                statusSpacing = r.dp("statusSpacing", p.statusSpacing),
+            )
+        },
+    )
+
+    val SearchField = AppSlot(
+        component = "searchPage", variant = "field",
+        defaults = { b, _ ->
+            SearchFieldProps(
+                height = 52.dp, spacing = 12.dp, iconSize = 20.dp, iconTint = b.colors.muted,
+                clearSize = 44.dp, clearIconSize = 18.dp,
+            )
+        },
+        apply = { p, r ->
+            p.copy(
+                height = r.dp("height", p.height),
+                spacing = r.dp("spacing", p.spacing),
+                iconSize = r.dp("iconSize", p.iconSize),
+                iconTint = r.color("iconTint", p.iconTint) ?: p.iconTint,
+                clearSize = r.dp("clearSize", p.clearSize),
+                clearIconSize = r.dp("clearIconSize", p.clearIconSize),
             )
         },
     )
@@ -402,7 +432,7 @@ object DiscoverSlots {
         defaults = { b, st ->
             val c = b.colors
             SearchCategoryProps(
-                background = SolidColor(if (st.isLit()) c.raised else c.surface),
+                background = SolidColor(if (st.isLit()) c.raised else c.raised.copy(alpha = c.raised.alpha * 0.6f)),
                 shape = RoundedCornerShape(10.dp),
                 borderColor = if (st == AppState.Focused) c.accent else c.border.copy(alpha = c.border.alpha * 0.6f),
                 borderWidth = if (st == AppState.Focused) 2.dp else 1.dp,
@@ -529,7 +559,7 @@ object DiscoverSlots {
     val all: List<AppSlot<*>> by lazy {
         listOf(
             RecentGrid, RecentTile, SectionAction, GenreTabs, SetupCard, BrowseGrid,
-            SearchPage, RecentSearchRow, SearchCategory, TopResult,
+            SearchPage, SearchField, RecentSearchRow, SearchCategory, TopResult,
             LibraryCollection, LibraryNotice,
         )
     }

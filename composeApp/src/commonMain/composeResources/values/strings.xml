@@ -1642,6 +1642,30 @@
     <string name="home_genre_failed">Couldn't load this genre.</string>
     <string name="home_load_more_failed">Couldn't load more.</string>
     <string name="browse_section_empty">Nothing in here</string>
+    <string name="search_field_label">Search</string>
+    <string name="search_clear_field">Clear the search</string>
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_recent_clear">Clear all</string>
+    <string name="search_recent_clear_description">Clear all recent searches</string>
+    <string name="search_recent_remove">Remove %1$s from recent searches</string>
+    <string name="search_categories_title">Browse</string>
+    <string name="search_landing_title">Find something to play</string>
+    <string name="search_landing_message">Search for songs, artists, albums and playlists.</string>
+    <string name="search_unsupported_title">This plugin can't search</string>
+    <string name="search_unsupported_message">Choose another metadata plugin to search for music.</string>
+    <string name="search_top_result">Top result</string>
+    <string name="search_nothing_for">Nothing found for “%1$s”</string>
+    <string name="search_no_tracks_for">No tracks found for “%1$s”</string>
+    <string name="search_no_artists_for">No artists found for “%1$s”</string>
+    <string name="search_no_albums_for">No albums found for “%1$s”</string>
+    <string name="search_no_playlists_for">No playlists found for “%1$s”</string>
+    <string name="search_no_users_for">No users found for “%1$s”</string>
+    <string name="search_nothing_hint">Check the spelling, or try fewer words.</string>
+    <string name="search_everything">Search everything</string>
+    <string name="search_kind_track">Track</string>
+    <string name="search_kind_album">Album</string>
+    <string name="search_kind_by">%1$s • %2$s</string>
+    <string name="search_artists_title">Artists</string>
 
     <!-- Collection pages, track rows and errors -->
 </resources>

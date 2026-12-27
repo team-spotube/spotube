@@ -61,16 +61,17 @@ import spotube.composeapp.generated.resources.media_preview_title
 
 @Composable
 fun BrowseSectionScreen(viewModel: BrowseSectionViewModel) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pager = viewModel.pager
+    val state by pager.state.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().appBackground()) {
-        ApplicationMainBar(title = { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) })
-        BrowseSectionContent(state, viewModel::load, viewModel::loadMore, viewModel::onItemsVisible)
+        ApplicationMainBar(title = { Text(viewModel.title, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+        BrowseSectionContent(state, pager::load, pager::loadMore, { last, total -> pager.onItemsVisible(last, total) })
     }
 }
 
 @Composable
 internal fun BrowseSectionContent(
-    state: BrowseSectionUiState,
+    state: Paged<MetadataBrowseItem>,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onItemsVisible: (Int?, Int) -> Unit,
@@ -82,24 +83,14 @@ internal fun BrowseSectionContent(
         }
         !state.isLoading && state.items.isEmpty() ->
             MediaEmptyState(Iconsax.IconsaxMusic, stringResource(Res.string.browse_section_empty))
-        else -> BrowseGrid(
-            items = state.items,
-            isLoading = state.isLoading,
-            isLoadingMore = state.isLoadingMore,
-            loadMoreFailed = state.loadMoreFailed,
-            onLoadMore = onLoadMore,
-            onItemsVisible = onItemsVisible,
-            card = card)
+        else -> BrowseGrid(state, onLoadMore, onItemsVisible, card)
     }
 }
 
 /** A page of cards that loads on as it is scrolled. */
 @Composable
 internal fun BrowseGrid(
-    items: List<MetadataBrowseItem>,
-    isLoading: Boolean,
-    isLoadingMore: Boolean,
-    loadMoreFailed: Boolean,
+    page: Paged<MetadataBrowseItem>,
     onLoadMore: () -> Unit,
     onItemsVisible: (Int?, Int) -> Unit,
     card: @Composable (MetadataBrowseItem, Modifier) -> Unit
@@ -122,12 +113,12 @@ internal fun BrowseGrid(
         horizontalArrangement = Arrangement.spacedBy(look.spacing),
         verticalArrangement = Arrangement.spacedBy(look.spacing)
     ) {
-        if (isLoading) {
+        if (page.isLoading && page.items.isEmpty()) {
             items(SKELETONS) { CardSkeleton() }
         } else {
-            itemsWithUniqueKeys(items, id = { it.key }) { card(it, Modifier.fillMaxWidth()) }
-            if (isLoadingMore) items(SKELETONS / 2) { CardSkeleton() }
-            if (loadMoreFailed) {
+            itemsWithUniqueKeys(page.items, id = { it.key }) { card(it, Modifier.fillMaxWidth()) }
+            if (page.isLoadingMore) items(SKELETONS / 2) { CardSkeleton() }
+            if (page.loadMoreFailed) {
                 item(key = "retry", span = { GridItemSpan(maxLineSpan) }) { LoadMoreFailed(onLoadMore) }
             }
         }

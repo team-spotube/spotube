@@ -242,7 +242,7 @@ private fun FeaturedPlayButton(
     }
 }
 
-private fun MetadataBrowseItem.artwork(): Any? = when (this) {
+internal fun MetadataBrowseItem.artwork(): Any? = when (this) {
     is MetadataBrowseItem.Album -> data.thumbnails.asArtworkModel()
     is MetadataBrowseItem.Playlist -> data.thumbnails.asArtworkModel()
     is MetadataBrowseItem.Track -> data.artworkModel()

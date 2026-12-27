@@ -25,6 +25,7 @@ import org.spotube.spotube.modules.devices.DevicesScreen
 import org.spotube.spotube.modules.devices.RemoteControlScreen
 import org.spotube.spotube.modules.diagnostics.logs.LogViewerScreen
 import org.spotube.spotube.modules.jam.JamScreen
+import org.spotube.spotube.modules.home.BrowseGenreScreen
 import org.spotube.spotube.modules.home.BrowseSectionScreen
 import org.spotube.spotube.modules.home.HomeScreen
 import org.spotube.spotube.modules.library.LibraryScreen
@@ -63,6 +64,10 @@ sealed interface Routes : NavKey {
     /** Everything behind one of Home's rows; [sectionId] is what the plugin gave as its `moreLink`. */
     @Serializable
     data class BrowseSection(val genreId: String, val sectionId: String, val title: String) : Routes
+
+    /** One genre's rows, opened from Search. */
+    @Serializable
+    data class BrowseGenre(val genreId: String, val name: String) : Routes
 
     @Serializable
     data object Library : Routes
@@ -148,6 +153,12 @@ val navigationModule = module {
                     key = "${route.genreId}/${route.sectionId}",
                     parameters = { parametersOf(route) }
                 ))
+        }
+    }
+    navigation<Routes.BrowseGenre> { route ->
+        MetadataPluginGuard(backButton = true) {
+            BrowseGenreScreen(
+                viewModel = koinViewModel(key = route.genreId, parameters = { parametersOf(route) }))
         }
     }
     navigation<Routes.Search> {

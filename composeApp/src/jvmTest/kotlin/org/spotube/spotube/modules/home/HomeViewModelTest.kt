@@ -183,8 +183,8 @@ class HomeViewModelTest {
     fun seeAllStopsWhenAPageAddsNothing() = runTest(UnconfinedTestDispatcher()) {
         browse.sublistPages = listOf(listOf(item("1"), item("2")), listOf(item("2"), item("3")), listOf(item("3")))
         val viewModel = BrowseSectionViewModel(Routes.BrowseSection("g", "link", "A"), browse)
-        repeat(5) { viewModel.loadMore() }
-        assertEquals(listOf("1", "2", "3"), viewModel.uiState.value.items.map { it.title })
+        repeat(5) { viewModel.pager.loadMore() }
+        assertEquals(listOf("1", "2", "3"), viewModel.pager.state.value.items.map { it.title })
         assertEquals(3, browse.sublistCalls)
     }
 
@@ -211,19 +211,19 @@ class HomeViewModelTest {
 
     private fun played(id: String) = RecentCollection(PlayedCollection(QueueCollectionEntry.Playlist(id), id))
 
-    private class FakeRecents(private val items: Flow<List<RecentCollection>?>) : RecentPlays {
+    internal class FakeRecents(private val items: Flow<List<RecentCollection>?>) : RecentPlays {
         override fun recent(limit: Int) = items
         override fun open(item: RecentCollection) = Unit
         override fun toggle(item: RecentCollection) = Unit
     }
 
-    private object NoActions : BrowseItemActions {
+    internal object NoActions : BrowseItemActions {
         override fun playback(item: MetadataBrowseItem) = flowOf(CollectionPlaybackState.Idle)
         override fun togglePlay(item: MetadataBrowseItem) = Unit
         override fun open(item: MetadataBrowseItem) = Unit
     }
 
-    private class FakeBrowse : BrowseSource {
+    internal class FakeBrowse : BrowseSource {
         var featured: List<MetadataBrowseItem> = emptyList()
         var failure: Exception? = null
         var next: PaginationStrategy? = null
@@ -233,7 +233,8 @@ class HomeViewModelTest {
         val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
 
         override suspend fun featuredItems() = failure?.let { throw it } ?: featured
-        override suspend fun genres() = listOf("all", "pop", "rock").map { MetadataBrowseGenre(it, it) }
+        var genreIds = listOf("all", "pop", "rock")
+        override suspend fun genres() = genreIds.map { MetadataBrowseGenre(it, it) }
         override suspend fun list(
             genreId: String,
             paginationStrategy: PaginationStrategy?): PaginationResult<MetadataBrowseSection> {

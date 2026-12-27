@@ -85,6 +85,7 @@ import org.spotube.spotube.modules.shell.NetworkStatusViewModel
 import org.spotube.spotube.modules.jam.JamViewModel
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
+import org.spotube.spotube.modules.home.BrowseGenreViewModel
 import org.spotube.spotube.modules.home.BrowseItemActions
 import org.spotube.spotube.modules.home.BrowseSectionViewModel
 import org.spotube.spotube.modules.home.BrowseSource
@@ -123,8 +124,11 @@ import org.spotube.spotube.modules.plugin.guard.MetadataPluginGuardViewModel
 import org.spotube.spotube.modules.plugin.ScrobblePluginSource
 import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
+import org.spotube.spotube.modules.search.DefaultSearchTrackActions
+import org.spotube.spotube.modules.search.RecentSearches
 import org.spotube.spotube.modules.search.SearchRepository
 import org.spotube.spotube.modules.search.SearchScreenViewModel
+import org.spotube.spotube.modules.search.SearchTrackActions
 import org.spotube.spotube.modules.update.AppUpdateService
 import org.spotube.spotube.modules.update.PluginUpdateService
 import org.spotube.spotube.modules.settings.SettingsProvider
@@ -180,11 +184,17 @@ val sharedModules = module {
     single<BrowseItemActions> { DefaultBrowseItemActions(get(), get(), get(), get(), get(), get()) }
     viewModel { HomeScreenViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get()) }
     viewModel { (route: Routes.BrowseSection) -> BrowseSectionViewModel(route, get()) }
+    viewModel { (route: Routes.BrowseGenre) -> BrowseGenreViewModel(route, get(), get()) }
     viewModelOf(::MetadataAuthViewModel)
 
     // Search
     singleOf(::SearchRepository)
-    viewModelOf(::SearchScreenViewModel)
+    single { RecentSearches(get<Database>().settingsDataStore) }
+    single<SearchTrackActions> { DefaultSearchTrackActions(get(), get(), get(), get(), get(), get()) }
+    viewModel {
+        SearchScreenViewModel(
+            get<SearchRepository>(), get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get())
+    }
 
     // Library
     singleOf(::LibraryState)

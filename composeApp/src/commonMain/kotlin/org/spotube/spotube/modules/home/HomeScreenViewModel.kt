@@ -47,7 +47,7 @@ import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.playback.CollectionPlaybackState
 
-/** A card of the carousel: something that can be played. */
+/** Something playable, with what the player is doing with it. */
 data class FeaturedItem(val item: MetadataBrowseItem, val playback: CollectionPlaybackState)
 
 data class HomeSection(

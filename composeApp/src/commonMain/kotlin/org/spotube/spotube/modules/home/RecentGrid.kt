@@ -31,6 +31,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,7 +87,8 @@ internal fun RecentGrid(
     onOpen: (RecentCollection) -> Unit,
     onTogglePlay: (RecentCollection) -> Unit,
     modifier: Modifier = Modifier,
-    maxRows: Int = 4
+    maxRows: Int = 4,
+    padding: PaddingValues? = null
 ) {
     val look = AppComponents.slot(DiscoverSlots.RecentGrid)[AppState.Default]
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
@@ -98,7 +100,7 @@ internal fun RecentGrid(
     }
     val rows = remember(items, columns, maxRows) { items.chunked(columns).take(maxRows).withoutStub(columns) }
     Column(
-        modifier.fillMaxWidth().padding(horizontal = header.horizontalPadding),
+        modifier.fillMaxWidth().padding(padding ?: PaddingValues(horizontal = header.horizontalPadding)),
         verticalArrangement = Arrangement.spacedBy(look.titleSpacing)
     ) {
         Text(stringResource(Res.string.home_recent_title), style = header.titleStyle)

@@ -33,7 +33,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,8 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,7 +65,6 @@ import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.ErrorDisplay
 import org.spotube.spotube.core.ui.component.FeaturedCarousel
-import org.spotube.spotube.core.ui.component.dragScrollable
 import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.core.ui.misc.TextWithShimmer
@@ -291,23 +287,14 @@ private fun LazyListScope.browseRows(
 
 @Composable
 private fun GenreTabs(genres: List<MetadataBrowseGenre>, selectedGenreId: String?, onSelect: (String) -> Unit) {
-    val rowState = rememberLazyListState()
     val look = AppComponents.slot(DiscoverSlots.GenreTabs)[AppState.Default]
-    LazyRow(
-        state = rowState,
-        modifier = Modifier.dragScrollable(rowState).selectableGroup(),
-        contentPadding = look.padding,
-        horizontalArrangement = Arrangement.spacedBy(look.spacing)
-    ) {
-        items(genres) { genre ->
-            val isSelected = genre.id == selectedGenreId
-            MillenniumButton(
-                onClick = { onSelect(genre.id) },
-                modifier = Modifier.semantics { selected = isSelected },
-                style = if (isSelected) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary
-            ) { Text(genre.name) }
-        }
-    }
+    TabStrip(
+        tabs = genres,
+        isSelected = { it.id == selectedGenreId },
+        label = { it.name },
+        onSelect = { onSelect(it.id) },
+        padding = look.padding,
+        spacing = look.spacing)
 }
 
 @Composable
@@ -332,7 +319,7 @@ private fun SetupCard(state: HomeBrowse.NoPlugin, onOpenPlugins: () -> Unit) {
 }
 
 @Composable
-private fun NoticeCard(
+internal fun NoticeCard(
     title: StringResource,
     message: StringResource,
     action: (@Composable () -> Unit)? = null
@@ -363,14 +350,13 @@ private fun NoticeCard(
 }
 
 @Composable
-private fun RowSkeleton() {
+internal fun RowSkeleton() {
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
     SkeletonTree(true) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(header.spacing)) {
-            TextWithShimmer(
-                text = stringResource(Res.string.media_preview_title),
-                style = header.titleStyle,
-                modifier = Modifier.padding(horizontal = header.horizontalPadding))
+            Box(Modifier.padding(horizontal = header.horizontalPadding)) {
+                TextWithShimmer(stringResource(Res.string.media_preview_title), style = header.titleStyle)
+            }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = header.horizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(header.itemSpacing),
@@ -402,5 +388,5 @@ internal fun RetryLine(message: String, onRetry: () -> Unit, modifier: Modifier 
     }
 }
 
-private const val SKELETON_ROWS = 3
+internal const val SKELETON_ROWS = 3
 private const val SKELETON_CARDS = 8

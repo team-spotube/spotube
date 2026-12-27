@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,10 +38,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
 import org.spotube.spotube.core.ui.component.AlbumCard
 import org.spotube.spotube.core.ui.component.ArtistCard
@@ -56,18 +62,21 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.home_section_see_all
 import spotube.composeapp.generated.resources.search_see_all
 
-/** A section's title, the line under it, and "See all" when there is more behind it. */
+/** A section's title, the line under it, and an action at its end. */
 @Composable
 internal fun SectionTitle(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    onSeeAll: (() -> Unit)? = null
+    padding: PaddingValues? = null,
+    onAction: (() -> Unit)? = null,
+    actionLabel: String = stringResource(Res.string.search_see_all),
+    actionDescription: String = stringResource(Res.string.home_section_see_all, title)
 ) {
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
     val look = AppComponents.slot(DiscoverSlots.SectionAction)[AppState.Default]
     Row(
-        modifier.fillMaxWidth().padding(horizontal = header.horizontalPadding),
+        modifier.fillMaxWidth().padding(padding ?: PaddingValues(horizontal = header.horizontalPadding)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -81,18 +90,17 @@ internal fun SectionTitle(
                 Text(subtitle, style = header.subtitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (onSeeAll != null) {
-            val description = stringResource(Res.string.home_section_see_all, title)
+        if (onAction != null) {
             Box(
                 Modifier
                     .height(look.actionHeight)
                     .clip(look.actionShape)
-                    .clickable(role = Role.Button, onClick = onSeeAll)
-                    .semantics { contentDescription = description }
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .semantics { contentDescription = actionDescription }
                     .padding(look.actionPadding),
                 contentAlignment = Alignment.Center
             ) {
-                Text(stringResource(Res.string.search_see_all), style = look.actionStyle, maxLines = 1)
+                Text(actionLabel, style = look.actionStyle, maxLines = 1)
             }
         }
     }
@@ -111,7 +119,7 @@ internal fun CardRow(
     val rowState = rememberLazyListState()
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(header.spacing)) {
-        SectionTitle(title, subtitle = subtitle, onSeeAll = onSeeAll)
+        SectionTitle(title, subtitle = subtitle, onAction = onSeeAll)
         LazyRow(
             state = rowState,
             modifier = Modifier.dragScrollable(rowState),
@@ -132,5 +140,34 @@ internal fun BrowseItemCard(item: MetadataBrowseItem, modifier: Modifier = Modif
         is MetadataBrowseItem.Playlist -> PlaylistCard(item.data, modifier)
         is MetadataBrowseItem.Track -> TrackCard(item.data, modifier)
         is MetadataBrowseItem.User -> UserCard(item.data, modifier)
+    }
+}
+
+/** One choice out of several, scrolling sideways when they don't fit. */
+@Composable
+internal fun <T> TabStrip(
+    tabs: List<T>,
+    isSelected: (T) -> Boolean,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    padding: PaddingValues,
+    spacing: Dp,
+    modifier: Modifier = Modifier
+) {
+    val rowState = rememberLazyListState()
+    LazyRow(
+        state = rowState,
+        modifier = modifier.fillMaxWidth().dragScrollable(rowState).selectableGroup(),
+        contentPadding = padding,
+        horizontalArrangement = Arrangement.spacedBy(spacing)
+    ) {
+        items(tabs) { tab ->
+            val isCurrent = isSelected(tab)
+            MillenniumButton(
+                onClick = { onSelect(tab) },
+                modifier = Modifier.semantics { selected = isCurrent },
+                style = if (isCurrent) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary
+            ) { Text(label(tab)) }
+        }
     }
 }

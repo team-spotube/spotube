@@ -36,7 +36,7 @@ import kotlin.test.Test
 
 /** Dev tool: renders Home to `build/redesign/discover/home-*.png`. */
 class HomeGalleryTest {
-    private val recent = listOf(
+    internal val recent = listOf(
         "Late Night Drive", "Discovery", "", "Focus Flow", "Random Access Memories (10th Anniversary Edition)",
         "Morning Coffee", "Currents", "Road Trip 2026").mapIndexed { i, title ->
         val entry = when {
@@ -101,7 +101,7 @@ class HomeGalleryTest {
     fun seeAll() {
         for (size in Size.entries) render("discover", "home-seeall", size, quick = true) {
             BrowseSectionContent(
-                BrowseSectionUiState("New releases", sections[1].items + sections[0].items, isLoading = false, loadMoreFailed = true),
+                Paged(sections[1].items + sections[0].items, isLoading = false, loadMoreFailed = true),
                 {}, {}, { _, _ -> }, card = { item, m -> Card(item, m) })
         }
     }
