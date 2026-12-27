@@ -24,35 +24,48 @@ import org.spotube.spotube.resources.iconsax.IconsaxCd
 import spotube.composeapp.generated.resources.*
 
 @Composable
-fun LocalAlbumScreen(albumName: String, viewModel: LocalAlbumViewModel) {
+fun LocalAlbumScreen(
+    albumName: String,
+    viewModel: LocalAlbumViewModel,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val current = state) {
-        LocalAlbumUiState.Loading -> Column {
-            ApplicationMainBar(backButton = true)
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MillenniumCircularProgress(size = 40.dp) }
-        }
-        LocalAlbumUiState.NotFound -> Column {
-            ApplicationMainBar(backButton = true)
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(Res.string.local_album_not_found))
+        LocalAlbumUiState.Loading -> {
+            Column {
+                ApplicationMainBar(backButton = true)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MillenniumCircularProgress(size = 40.dp) }
             }
         }
-        is LocalAlbumUiState.Loaded -> LocalCollectionScreen(
-            title = current.album.name,
-            description = stringResource(
-                Res.string.local_album_subtitle,
-                current.artistsLabel,
-                pluralStringResource(Res.plurals.library_local_tracks_count, current.tracks.size, current.tracks.size)
-            ),
-            artwork = current.album.coverBytes,
-            placeholderIcon = Iconsax.IconsaxCd,
-            tracks = current.tracks,
-            onPlay = viewModel::play,
-            onShuffle = viewModel::shufflePlay,
-            onAddToQueue = viewModel::addToQueue,
-            onTrackClick = viewModel::playFromTrack,
-            isPlaying = current.isPlaying,
-            sharedElementKey = "local_album_art_${current.album.key}"
-        )
+
+        LocalAlbumUiState.NotFound -> {
+            Column {
+                ApplicationMainBar(backButton = true)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(Res.string.local_album_not_found))
+                }
+            }
+        }
+
+        is LocalAlbumUiState.Loaded -> {
+            LocalCollectionScreen(
+                title = current.album.name,
+                description =
+                    stringResource(
+                        Res.string.local_album_subtitle,
+                        current.artistsLabel,
+                        pluralStringResource(Res.plurals.library_local_tracks_count, current.tracks.size, current.tracks.size),
+                    ),
+                artwork = current.album.coverBytes,
+                placeholderIcon = Iconsax.IconsaxCd,
+                tracks = current.tracks,
+                currentTrack = current.currentTrack,
+                onPlay = viewModel::play,
+                onShuffle = viewModel::shufflePlay,
+                onAddToQueue = viewModel::addToQueue,
+                onTrackClick = viewModel::playFromTrack,
+                isPlaying = current.isPlaying,
+                sharedElementKey = "local_album_art_${current.album.key}",
+            )
+        }
     }
 }

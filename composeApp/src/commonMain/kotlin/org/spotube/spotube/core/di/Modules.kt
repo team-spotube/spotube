@@ -238,7 +238,7 @@ val sharedModules =
             )
         }
         viewModel { (albumName: String) -> LocalAlbumViewModel(albumName, get(), get(), get()) }
-        viewModel { (artistName: String) -> LocalArtistViewModel(artistName, get(), get()) }
+        viewModel { (artistName: String) -> LocalArtistViewModel(artistName, get(), get(), get()) }
 
         // Plugin system
         single { PublicSuffixListRepository.create(get(), get()) } withOptions { createdAtStart() }

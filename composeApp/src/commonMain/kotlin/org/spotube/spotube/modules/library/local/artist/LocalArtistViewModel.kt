@@ -21,14 +21,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
-import org.spotube.spotube.modules.library.local.LocalMediaArtist
 import org.spotube.spotube.modules.library.local.LocalCollectionTrack
+import org.spotube.spotube.modules.library.local.LocalCurrentTrack
+import org.spotube.spotube.modules.library.local.LocalMediaArtist
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
+import org.spotube.spotube.modules.library.local.localCurrentTrack
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaTrack
 
 data class LocalArtistTrackUi(
@@ -36,17 +39,20 @@ data class LocalArtistTrackUi(
     override val title: String,
     override val subtitle: String?,
     override val durationLabel: String?,
-    override val artwork: ByteArray?
+    override val artwork: ByteArray?,
 ) : LocalCollectionTrack
 
 sealed interface LocalArtistUiState {
     data object Loading : LocalArtistUiState
+
     data object NotFound : LocalArtistUiState
+
     data class Loaded(
         val artist: LocalMediaArtist,
         val tracks: List<LocalArtistTrackUi>,
         /** Always false: a synthetic artist is not a queue collection, so nothing can mark it playing. */
-        val isPlaying: Boolean = false
+        val isPlaying: Boolean = false,
+        val currentTrack: LocalCurrentTrack? = null,
     ) : LocalArtistUiState
 }
 
@@ -58,19 +64,28 @@ sealed interface LocalArtistUiState {
 class LocalArtistViewModel(
     private val artistName: String,
     private val collectionsRepository: LocalMediaCollectionsRepository,
-    private val audioPlayerQueue: AudioPlayerQueue
+    private val audioPlayerQueue: AudioPlayerQueue,
+    audioPlayer: AudioPlayerInterface,
 ) : ViewModel() {
-    val state: StateFlow<LocalArtistUiState> = collectionsRepository.artistFlow(artistName)
-        .map { artist ->
-            if (artist == null) LocalArtistUiState.NotFound
-            else LocalArtistUiState.Loaded(
-                artist = artist,
-                tracks = artist.tracks.map { it.toTrackUi() }
-            )
-        }
-        .stateIn(
-            viewModelScope, SharingStarted.WhileSubscribed(5_000),
-            LocalArtistUiState.Loading
+    val state: StateFlow<LocalArtistUiState> =
+        combine(
+            collectionsRepository.artistFlow(artistName),
+            audioPlayerQueue.currentQueueEntryFlow,
+            audioPlayer.playerStateFlow,
+        ) { artist, currentEntry, playerState ->
+            if (artist == null) {
+                LocalArtistUiState.NotFound
+            } else {
+                LocalArtistUiState.Loaded(
+                    artist = artist,
+                    tracks = artist.tracks.map { it.toTrackUi() },
+                    currentTrack = localCurrentTrack(currentEntry, playerState),
+                )
+            }
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            LocalArtistUiState.Loading,
         )
 
     fun play() {
@@ -100,32 +115,36 @@ class LocalArtistViewModel(
         }
     }
 
-    private fun currentArtist(): LocalMediaArtist? =
-        (state.value as? LocalArtistUiState.Loaded)?.artist
+    private fun currentArtist(): LocalMediaArtist? = (state.value as? LocalArtistUiState.Loaded)?.artist
 
-    private fun playTracks(tracks: List<LocalMediaTrack>, startPosition: Int) {
+    private fun playTracks(
+        tracks: List<LocalMediaTrack>,
+        startPosition: Int,
+    ) {
         if (tracks.isEmpty()) return
         viewModelScope.launch {
             audioPlayerQueue.load(
                 entries = tracks.map { it.toQueueEntry() },
                 autoPlay = true,
                 startPosition = startPosition,
-                collectionEntry = null
+                collectionEntry = null,
             )
         }
     }
 }
 
-private fun LocalMediaTrack.toTrackUi() = LocalArtistTrackUi(
-    path = path,
-    title = name,
-    subtitle = listOfNotNull(
-        artists.joinToString(", ").takeIf { it.isNotBlank() },
-        album?.takeIf { it.isNotBlank() }
-    ).joinToString(" • ").takeIf { it.isNotBlank() },
-    durationLabel = durationMs.toDurationLabel(),
-    artwork = coverBytes?.takeIf { it.isNotEmpty() }
-)
+private fun LocalMediaTrack.toTrackUi() =
+    LocalArtistTrackUi(
+        path = path,
+        title = name,
+        subtitle =
+            listOfNotNull(
+                artists.joinToString(", ").takeIf { it.isNotBlank() },
+                album?.takeIf { it.isNotBlank() },
+            ).joinToString(" • ").takeIf { it.isNotBlank() },
+        durationLabel = durationMs.toDurationLabel(),
+        artwork = coverBytes?.takeIf { it.isNotEmpty() },
+    )
 
 private fun Long.toDurationLabel(): String? {
     val seconds = this / 1000
@@ -133,11 +152,12 @@ private fun Long.toDurationLabel(): String? {
     return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
 
-private fun LocalMediaTrack.toQueueEntry() = QueueEntry.LocalTrack(
-    name = name,
-    artists = artists,
-    duration = durationMs,
-    album = album,
-    coverBytes = coverBytes,
-    url = path
-)
+private fun LocalMediaTrack.toQueueEntry() =
+    QueueEntry.LocalTrack(
+        name = name,
+        artists = artists,
+        duration = durationMs,
+        album = album,
+        coverBytes = coverBytes,
+        url = path,
+    )
