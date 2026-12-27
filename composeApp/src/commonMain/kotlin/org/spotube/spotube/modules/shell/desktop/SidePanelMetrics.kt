@@ -23,10 +23,18 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.min
 import org.spotube.spotube.core.ui.theming.engine.SidePanelRootProps
 
-internal data class SidePanelMetrics(val docked: Boolean, val width: Dp, val maxWidth: Dp)
+internal data class SidePanelMetrics(
+    val docked: Boolean,
+    val width: Dp,
+    val maxWidth: Dp,
+)
 
 /** Fits the panel into [available], the width it shares with the page: docked if the page stays usable, else floating. */
-internal fun sidePanelMetrics(available: Dp, wanted: Dp?, theme: SidePanelRootProps): SidePanelMetrics {
+internal fun sidePanelMetrics(
+    available: Dp,
+    wanted: Dp?,
+    theme: SidePanelRootProps,
+): SidePanelMetrics {
     val room = available - theme.minPageWidth
     val docked = room >= theme.minWidth
     val maxWidth = min(theme.maxWidth, if (docked) room else available)

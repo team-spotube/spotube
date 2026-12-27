@@ -62,7 +62,7 @@ fun NucleusApplicationScope.MiniPlayerWindow(onClose: () -> Unit) {
         alwaysOnTop = true,
         undecorated = true,
         // Wayland doesn't let a window ask to stay on top; an X11 surface of its own can.
-        forceX11 = true
+        forceX11 = true,
     ) {
         SpotubeThemeHost {
             val size = miniPlayerSize()
@@ -71,27 +71,32 @@ fun NucleusApplicationScope.MiniPlayerWindow(onClose: () -> Unit) {
             val shortcuts: AppShortcuts = koinInject()
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-            Box(Modifier
-                .fillMaxSize()
-                .onShortcuts(shortcuts)
-                .focusRequester(focus)
-                .focusable()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onShortcuts(shortcuts)
+                    .focusRequester(focus)
+                    .focusable(),
+            ) {
                 MiniPlayer(
                     onClose = onClose,
-                    dragModifier = Modifier.windowDragArea(doubleClickAction = WindowDoubleClickAction.None))
+                    dragModifier = Modifier.windowDragArea(doubleClickAction = WindowDoubleClickAction.None),
+                )
             }
         }
     }
 }
 
 /** The player's shortcuts only: the ones for pages and panels act on the window that is hidden. */
-private fun Modifier.onShortcuts(shortcuts: AppShortcuts): Modifier = this
-    .onPreviewKeyEvent { event ->
-        when {
-            event.isTypedSpace() -> shortcuts.onKeyEvent(event)
-            // Swallow the key-up too, so a focused button doesn't also "click".
-            event.isPlainSpaceKey() -> event.type == KeyEventType.KeyUp || shortcuts.onKeyEvent(event)
-            else -> false
-        }
-    }
-    .onKeyEvent { shortcuts.onKeyEvent(it, playerOnly = true) }
+private fun Modifier.onShortcuts(shortcuts: AppShortcuts): Modifier =
+    this
+        .onPreviewKeyEvent { event ->
+            when {
+                event.isTypedSpace() -> shortcuts.onKeyEvent(event)
+
+                // Swallow the key-up too, so a focused button doesn't also "click".
+                event.isPlainSpaceKey() -> event.type == KeyEventType.KeyUp || shortcuts.onKeyEvent(event)
+
+                else -> false
+            }
+        }.onKeyEvent { shortcuts.onKeyEvent(it, playerOnly = true) }

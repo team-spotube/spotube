@@ -39,80 +39,84 @@ class DesktopShellStateTest {
     @AfterTest
     fun cleanUp() = FileSystem.SYSTEM.delete(file)
 
-    private fun TestScope.store(): DataStore<Preferences> =
-        PreferenceDataStoreFactory.createWithPath(scope = backgroundScope, produceFile = { file })
+    private fun TestScope.store(): DataStore<Preferences> = PreferenceDataStoreFactory.createWithPath(scope = backgroundScope, produceFile = { file })
 
-    private fun TestScope.shell(docked: Boolean = true) =
-        DesktopShellState(store(), backgroundScope).apply { onLayoutChanged(active = true, docked = docked) }
+    private fun TestScope.shell(docked: Boolean = true) = DesktopShellState(store(), backgroundScope).apply { onLayoutChanged(active = true, docked = docked) }
 
     @Test
-    fun aTabButtonOpensSwitchesAndCloses() = runTest {
-        val shell = shell()
-        shell.togglePanel(SidePanelTab.Queue)
-        assertTrue(shell.uiState.value.isShowing(SidePanelTab.Queue))
-        shell.togglePanel(SidePanelTab.Lyrics)
-        assertTrue(shell.uiState.value.isShowing(SidePanelTab.Lyrics))
-        shell.togglePanel(SidePanelTab.Lyrics)
-        assertFalse(shell.uiState.value.isPanelVisible)
-    }
-
-    @Test
-    fun narrowingTheWindowDoesNotCoverThePage() = runTest {
-        val shell = shell()
-        shell.togglePanel(SidePanelTab.Queue)
-        shell.onLayoutChanged(active = true, docked = false)
-        assertFalse(shell.uiState.value.isPanelVisible)
-        shell.togglePanel(SidePanelTab.Queue)
-        assertTrue(shell.uiState.value.isPanelVisible)
-        shell.onNavigated()
-        assertFalse(shell.uiState.value.isPanelVisible)
-        // Widening it again brings the docked panel back.
-        shell.onLayoutChanged(active = true, docked = true)
-        assertTrue(shell.uiState.value.isShowing(SidePanelTab.Queue))
-    }
-
-    @Test
-    fun nowPlayingMakesWayForThePanelAndForPages() = runTest {
-        val shell = shell()
-        shell.togglePanel(SidePanelTab.Queue)
-        shell.toggleNowPlaying()
-        shell.togglePanel(SidePanelTab.Queue)
-        assertFalse(shell.uiState.value.nowPlayingOpen)
-        assertTrue(shell.uiState.value.isShowing(SidePanelTab.Queue))
-        shell.toggleNowPlaying()
-        shell.onNavigated()
-        assertFalse(shell.uiState.value.nowPlayingOpen)
-        assertTrue(shell.uiState.value.isPanelVisible)
-    }
-
-    @Test
-    fun phonesHaveNoPanel() = runTest {
-        val shell = DesktopShellState(store(), backgroundScope)
-        assertFalse(shell.togglePanel(SidePanelTab.Lyrics))
-        assertFalse(shell.toggleNowPlaying())
-        assertFalse(shell.uiState.value.isPanelVisible)
-    }
-
-    @Test
-    fun theMiniWindowOnlyOpensWhereThereIsOne() = runTest {
-        val shell = shell()
-        shell.toggleMiniPlayer()
-        assertFalse(shell.miniPlayerOpen.value)
-        shell.miniPlayerSupported = true
-        shell.toggleMiniPlayer()
-        assertTrue(shell.miniPlayerOpen.value)
-    }
-
-    @Test
-    fun theLayoutSurvivesARestart() = runTest {
-        val store = store()
-        DesktopShellState(store, backgroundScope).apply {
-            onLayoutChanged(active = true, docked = true)
-            selectTab(SidePanelTab.Track)
-            setPanelWidth(412f)
+    fun aTabButtonOpensSwitchesAndCloses() =
+        runTest {
+            val shell = shell()
+            shell.togglePanel(SidePanelTab.Queue)
+            assertTrue(shell.uiState.value.isShowing(SidePanelTab.Queue))
+            shell.togglePanel(SidePanelTab.Lyrics)
+            assertTrue(shell.uiState.value.isShowing(SidePanelTab.Lyrics))
+            shell.togglePanel(SidePanelTab.Lyrics)
+            assertFalse(shell.uiState.value.isPanelVisible)
         }
-        store.data.first { it[DatabaseKeys.DESKTOP_SHELL_LAYOUT_KEY]?.contains("412") == true }
-        val restored = DesktopShellState(store, backgroundScope).uiState.first { it.layout.panelWidthDp != null }.layout
-        assertEquals(DesktopShellLayout(panelOpen = true, panelTab = SidePanelTab.Track, panelWidthDp = 412f), restored)
-    }
+
+    @Test
+    fun narrowingTheWindowDoesNotCoverThePage() =
+        runTest {
+            val shell = shell()
+            shell.togglePanel(SidePanelTab.Queue)
+            shell.onLayoutChanged(active = true, docked = false)
+            assertFalse(shell.uiState.value.isPanelVisible)
+            shell.togglePanel(SidePanelTab.Queue)
+            assertTrue(shell.uiState.value.isPanelVisible)
+            shell.onNavigated()
+            assertFalse(shell.uiState.value.isPanelVisible)
+            // Widening it again brings the docked panel back.
+            shell.onLayoutChanged(active = true, docked = true)
+            assertTrue(shell.uiState.value.isShowing(SidePanelTab.Queue))
+        }
+
+    @Test
+    fun nowPlayingMakesWayForThePanelAndForPages() =
+        runTest {
+            val shell = shell()
+            shell.togglePanel(SidePanelTab.Queue)
+            shell.toggleNowPlaying()
+            shell.togglePanel(SidePanelTab.Queue)
+            assertFalse(shell.uiState.value.nowPlayingOpen)
+            assertTrue(shell.uiState.value.isShowing(SidePanelTab.Queue))
+            shell.toggleNowPlaying()
+            shell.onNavigated()
+            assertFalse(shell.uiState.value.nowPlayingOpen)
+            assertTrue(shell.uiState.value.isPanelVisible)
+        }
+
+    @Test
+    fun phonesHaveNoPanel() =
+        runTest {
+            val shell = DesktopShellState(store(), backgroundScope)
+            assertFalse(shell.togglePanel(SidePanelTab.Lyrics))
+            assertFalse(shell.toggleNowPlaying())
+            assertFalse(shell.uiState.value.isPanelVisible)
+        }
+
+    @Test
+    fun theMiniWindowOnlyOpensWhereThereIsOne() =
+        runTest {
+            val shell = shell()
+            shell.toggleMiniPlayer()
+            assertFalse(shell.miniPlayerOpen.value)
+            shell.miniPlayerSupported = true
+            shell.toggleMiniPlayer()
+            assertTrue(shell.miniPlayerOpen.value)
+        }
+
+    @Test
+    fun theLayoutSurvivesARestart() =
+        runTest {
+            val store = store()
+            DesktopShellState(store, backgroundScope).apply {
+                onLayoutChanged(active = true, docked = true)
+                selectTab(SidePanelTab.Track)
+                setPanelWidth(412f)
+            }
+            store.data.first { it[DatabaseKeys.DESKTOP_SHELL_LAYOUT_KEY]?.contains("412") == true }
+            val restored = DesktopShellState(store, backgroundScope).uiState.first { it.layout.panelWidthDp != null }.layout
+            assertEquals(DesktopShellLayout(panelOpen = true, panelTab = SidePanelTab.Track, panelWidthDp = 412f), restored)
+        }
 }

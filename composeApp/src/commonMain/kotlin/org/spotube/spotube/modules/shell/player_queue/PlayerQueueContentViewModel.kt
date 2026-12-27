@@ -21,6 +21,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
@@ -38,14 +46,6 @@ import org.spotube.spotube.modules.library.playlist.PlaylistFormController
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSource
 import org.spotube.spotube.modules.library.playlist.PlaylistFormUiState
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 data class QueueItemUi(
     val id: String,
@@ -58,7 +58,8 @@ data class QueueItemUi(
     /** Participant who added this item to the jam queue, if any. */
     val addedByParticipant: JamParticipant? = null,
     val streamingTrack: MetadataTrack? = null,
-    val localTrackPath: String? = null)
+    val localTrackPath: String? = null,
+)
 
 enum class QueueSection { Played, NowPlaying, NextUp }
 
@@ -66,16 +67,23 @@ enum class QueueSection { Played, NowPlaying, NextUp }
 sealed interface QueueRow {
     val key: String
 
-    data class Heading(val section: QueueSection) : QueueRow {
+    data class Heading(
+        val section: QueueSection,
+    ) : QueueRow {
         override val key: String get() = "section:$section"
     }
 
-    data class Track(val item: QueueItemUi) : QueueRow {
+    data class Track(
+        val item: QueueItemUi,
+    ) : QueueRow {
         override val key: String get() = item.id
     }
 }
 
-internal fun queueRows(items: List<QueueItemUi>, isFiltered: Boolean): List<QueueRow> {
+internal fun queueRows(
+    items: List<QueueItemUi>,
+    isFiltered: Boolean,
+): List<QueueRow> {
     val current = items.indexOfFirst { it.isCurrent }
     // Search results are scattered over the queue, so "next up" would mean nothing among them.
     if (isFiltered || current < 0) return items.map { QueueRow.Track(it) }
@@ -112,7 +120,8 @@ data class QueueContentUiState(
     val hasLocalTracks: Boolean = false,
     val showSaveQueueDialog: Boolean = false,
     val trackPathForLocalPlaylistPicker: String? = null,
-    val localPlaylists: List<LocalPlaylist> = emptyList())
+    val localPlaylists: List<LocalPlaylist> = emptyList(),
+)
 
 class PlayerQueueContentViewModel(
     private val audioPlayerQueue: AudioPlayerQueue,
@@ -120,135 +129,155 @@ class PlayerQueueContentViewModel(
     private val libraryRepository: LibraryRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
     private val navigationCommands: NavigationCommands,
-    private val trackActions: TrackActionHandler) : ViewModel(), QueueActions {
+    private val trackActions: TrackActionHandler,
+) : ViewModel(),
+    QueueActions {
     private val queueVisibilityFlow = MutableStateFlow(false)
     private val queueFilterFlow = MutableStateFlow("")
     private val reorderBuffer = MutableStateFlow<List<QueueItemUi>?>(null)
     private val showSaveQueueFlow = MutableStateFlow(false)
     private val localPickerTrackPathFlow = MutableStateFlow<String?>(null)
-    private val playlistFormController = PlaylistFormController(
-        viewModelScope,
-        Logger.withTag("PlayerQueueContentViewModel")
-    )
+    private val playlistFormController =
+        PlaylistFormController(
+            viewModelScope,
+            Logger.withTag("PlayerQueueContentViewModel"),
+        )
     val saveQueueFormState: StateFlow<PlaylistFormUiState> = playlistFormController.uiState
     private var moveFromOriginal: Int? = null
     private var moveToDisplay: Int? = null
 
     val isQueueVisible: StateFlow<Boolean> = queueVisibilityFlow.asStateFlow()
 
-    private val computedItems: StateFlow<List<QueueItemUi>> = combine(
-        audioPlayerQueue.queueFlow,
-        audioPlayerQueue.currentQueueEntryFlow,
-        jamRoomService.participants) { queue, currentEntry, participants ->
-        val currentIndex = if (currentEntry != null) {
-            queue.indexOfFirst { it.matchesCurrent(currentEntry) }
-        } else {
-            -1
-        }
-        queue.mapIndexed { index, entry ->
-            val title: String
-            val subtitle: String
-            val durationMs: Long
-            val streamingTrack: MetadataTrack?
-            val localTrackPath: String?
+    private val computedItems: StateFlow<List<QueueItemUi>> =
+        combine(
+            audioPlayerQueue.queueFlow,
+            audioPlayerQueue.currentQueueEntryFlow,
+            jamRoomService.participants,
+        ) { queue, currentEntry, participants ->
+            val currentIndex =
+                if (currentEntry != null) {
+                    queue.indexOfFirst { it.matchesCurrent(currentEntry) }
+                } else {
+                    -1
+                }
+            queue.mapIndexed { index, entry ->
+                val title: String
+                val subtitle: String
+                val durationMs: Long
+                val streamingTrack: MetadataTrack?
+                val localTrackPath: String?
 
-            when (entry) {
-                is QueueEntry.StreamingTrack -> {
-                    title = entry.track.title
-                    subtitle = entry.track.artists.joinToString(", ") { it.name }
-                    durationMs = entry.track.durationMs
-                    streamingTrack = entry.track
-                    localTrackPath = null
+                when (entry) {
+                    is QueueEntry.StreamingTrack -> {
+                        title = entry.track.title
+                        subtitle = entry.track.artists.joinToString(", ") { it.name }
+                        durationMs = entry.track.durationMs
+                        streamingTrack = entry.track
+                        localTrackPath = null
+                    }
+
+                    is QueueEntry.LocalTrack -> {
+                        title = entry.name
+                        subtitle = entry.artists.joinToString(", ")
+                        durationMs = entry.duration
+                        streamingTrack = null
+                        localTrackPath = entry.url
+                    }
                 }
 
-                is QueueEntry.LocalTrack -> {
-                    title = entry.name
-                    subtitle = entry.artists.joinToString(", ")
-                    durationMs = entry.duration
-                    streamingTrack = null
-                    localTrackPath = entry.url
-                }
+                val addedByParticipant = participants.firstOrNull { it.id == entry.addedBy }
+
+                QueueItemUi(
+                    id = "${entry.url}@$index",
+                    title = title,
+                    subtitle = subtitle,
+                    durationLabel = durationMs.toDurationLabel(),
+                    isCurrent = index == currentIndex,
+                    artwork = entry.artworkModel,
+                    originalIndex = index,
+                    addedByParticipant = addedByParticipant,
+                    streamingTrack = streamingTrack,
+                    localTrackPath = localTrackPath,
+                )
             }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
 
-            val addedByParticipant = participants.firstOrNull { it.id == entry.addedBy }
-
-            QueueItemUi(
-                id = "${entry.url}@$index",
-                title = title,
-                subtitle = subtitle,
-                durationLabel = durationMs.toDurationLabel(),
-                isCurrent = index == currentIndex,
-                artwork = entry.artworkModel,
-                originalIndex = index,
-                addedByParticipant = addedByParticipant,
-                streamingTrack = streamingTrack,
-                localTrackPath = localTrackPath)
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = emptyList())
-
-    private val pickerStateFlow = combine(
-        showSaveQueueFlow,
-        localPickerTrackPathFlow,
-        localPlaylistRepository.playlistsFlow,
-        ::QueuePickerState)
+    private val pickerStateFlow =
+        combine(
+            showSaveQueueFlow,
+            localPickerTrackPathFlow,
+            localPlaylistRepository.playlistsFlow,
+            ::QueuePickerState,
+        )
 
     private data class QueuePickerState(
         val showSave: Boolean,
         val localPath: String?,
-        val localPlaylists: List<LocalPlaylist>
+        val localPlaylists: List<LocalPlaylist>,
     )
 
-    val queueContentUiState: StateFlow<QueueContentUiState> = combine(
-        computedItems,
-        reorderBuffer,
-        queueFilterFlow,
-        combine(jamRoomService.role, audioPlayerQueue.lazyQueueProgressFlow, ::Pair),
-        combine(jamRoomService.participants, pickerStateFlow, ::Pair)
-    ) { items, buffer, filterQuery, (role, lazyProgress), (participants, picker) ->
-        val normalizedFilter = filterQuery.trim().lowercase()
-        val isFiltered = normalizedFilter.isNotBlank()
-        val filtered = if (isFiltered) {
-            items.filter { item ->
-                item.title.lowercase().contains(normalizedFilter) ||
-                    item.subtitle.lowercase().contains(normalizedFilter) ||
-                    item.addedByParticipant?.displayName?.lowercase()?.contains(normalizedFilter) == true
-            }
-        } else {
-            items
-        }
-        val hasStreaming = items.any { it.streamingTrack != null }
-        val hasLocal = items.any { it.localTrackPath != null }
-        val shown = buffer ?: filtered
-        val rows = queueRows(shown, isFiltered)
-        QueueContentUiState(
-            filterQuery = filterQuery,
-            rows = rows,
-            shownCount = shown.size,
-            nowPlayingRow = rows.indexOfFirst { (it as? QueueRow.Heading)?.section == QueueSection.NowPlaying }.coerceAtLeast(0),
-            loadedCount = items.size,
-            totalCount = lazyProgress?.totalCount?.coerceAtLeast(items.size),
-            hasMore = lazyProgress?.hasMore == true,
-            isLoadingMore = lazyProgress?.isLoadingMore == true,
-            isFiltered = isFiltered,
-            isReadOnly = role == JamRole.Guest,
-            isJamHost = role == JamRole.Host,
-            participants = participants,
-            canSaveAsPlaylist = items.isNotEmpty(),
-            hasStreamingTracks = hasStreaming,
-            hasLocalTracks = hasLocal,
-            showSaveQueueDialog = picker.showSave,
-            trackPathForLocalPlaylistPicker = picker.localPath,
-            localPlaylists = picker.localPlaylists)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = QueueContentUiState())
+    val queueContentUiState: StateFlow<QueueContentUiState> =
+        combine(
+            computedItems,
+            reorderBuffer,
+            queueFilterFlow,
+            combine(jamRoomService.role, audioPlayerQueue.lazyQueueProgressFlow, ::Pair),
+            combine(jamRoomService.participants, pickerStateFlow, ::Pair),
+        ) { items, buffer, filterQuery, (role, lazyProgress), (participants, picker) ->
+            val normalizedFilter = filterQuery.trim().lowercase()
+            val isFiltered = normalizedFilter.isNotBlank()
+            val filtered =
+                if (isFiltered) {
+                    items.filter { item ->
+                        item.title.lowercase().contains(normalizedFilter) ||
+                            item.subtitle.lowercase().contains(normalizedFilter) ||
+                            item.addedByParticipant
+                                ?.displayName
+                                ?.lowercase()
+                                ?.contains(normalizedFilter) == true
+                    }
+                } else {
+                    items
+                }
+            val hasStreaming = items.any { it.streamingTrack != null }
+            val hasLocal = items.any { it.localTrackPath != null }
+            val shown = buffer ?: filtered
+            val rows = queueRows(shown, isFiltered)
+            QueueContentUiState(
+                filterQuery = filterQuery,
+                rows = rows,
+                shownCount = shown.size,
+                nowPlayingRow = rows.indexOfFirst { (it as? QueueRow.Heading)?.section == QueueSection.NowPlaying }.coerceAtLeast(0),
+                loadedCount = items.size,
+                totalCount = lazyProgress?.totalCount?.coerceAtLeast(items.size),
+                hasMore = lazyProgress?.hasMore == true,
+                isLoadingMore = lazyProgress?.isLoadingMore == true,
+                isFiltered = isFiltered,
+                isReadOnly = role == JamRole.Guest,
+                isJamHost = role == JamRole.Host,
+                participants = participants,
+                canSaveAsPlaylist = items.isNotEmpty(),
+                hasStreamingTracks = hasStreaming,
+                hasLocalTracks = hasLocal,
+                showSaveQueueDialog = picker.showSave,
+                trackPathForLocalPlaylistPicker = picker.localPath,
+                localPlaylists = picker.localPlaylists,
+            )
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = QueueContentUiState(),
+        )
 
     override fun onQueueVisibleRangeChanged(lastVisibleRow: Int) {
-        val lastTrack = queueContentUiState.value.rows.take(lastVisibleRow + 1).count { it is QueueRow.Track } - 1
+        val lastTrack =
+            queueContentUiState.value.rows
+                .take(lastVisibleRow + 1)
+                .count { it is QueueRow.Track } - 1
         if (lastTrack >= 0) audioPlayerQueue.requestMoreIfNeeded(lastTrack)
     }
 
@@ -281,7 +310,10 @@ class PlayerQueueContentViewModel(
         }
     }
 
-    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+    fun moveQueueItem(
+        fromIndex: Int,
+        toIndex: Int,
+    ) {
         if (fromIndex == toIndex || fromIndex < 0 || toIndex < 0) return
         if (queueContentUiState.value.isReadOnly) return
         viewModelScope.launch {
@@ -365,19 +397,21 @@ class PlayerQueueContentViewModel(
                         name = data.name,
                         description = data.description.ifBlank { null },
                         coverBase64 = coverBase64.ifBlank { null },
-                        trackPaths = localPaths
+                        trackPaths = localPaths,
                     )
                 }
+
                 PlaylistFormSource.Online -> {
                     val trackIds = entries.filterIsInstance<QueueEntry.StreamingTrack>().map { it.track.id }
-                    val created = libraryRepository.createPlaylist(
-                        name = data.name,
-                        description = data.description.ifBlank { null },
-                        isPublic = data.isPublic,
-                        isCollaborating = data.isCollaborating,
-                        imageBase64 = coverBase64,
-                        trackIds = emptyList()
-                    )
+                    val created =
+                        libraryRepository.createPlaylist(
+                            name = data.name,
+                            description = data.description.ifBlank { null },
+                            isPublic = data.isPublic,
+                            isCollaborating = data.isCollaborating,
+                            imageBase64 = coverBase64,
+                            trackIds = emptyList(),
+                        )
                     if (created != null && trackIds.isNotEmpty()) {
                         trackIds.chunked(100).forEach { chunk ->
                             libraryRepository.addTracksToPlaylist(created.id, chunk)
@@ -416,17 +450,21 @@ class PlayerQueueContentViewModel(
     }
 
     /** Moves by row key: the headings between the tracks have positions in the list but not in the queue. */
-    override fun onMove(fromKey: Any, toKey: Any) {
+    override fun onMove(
+        fromKey: Any,
+        toKey: Any,
+    ) {
         if (queueContentUiState.value.run { isReadOnly || isFiltered }) return
         val buffer = reorderBuffer.value ?: return
         val from = buffer.indexOfFirst { it.id == fromKey }
         val to = buffer.indexOfFirst { it.id == toKey }
         if (from == to || from < 0 || to < 0) return
         val item = buffer[from]
-        val newList = buffer.toMutableList().apply {
-            removeAt(from)
-            add(to, item)
-        }
+        val newList =
+            buffer.toMutableList().apply {
+                removeAt(from)
+                add(to, item)
+            }
         reorderBuffer.value = newList
         moveFromOriginal = item.originalIndex
         moveToDisplay = to
@@ -454,7 +492,9 @@ private fun QueueEntry.matchesCurrent(current: QueueEntry): Boolean {
             this.url == current.url && this.name == current.name
         }
 
-        else -> false
+        else -> {
+            false
+        }
     }
 }
 

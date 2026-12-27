@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
+import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.composables.MillenniumBarsLoader
@@ -67,8 +68,6 @@ import org.spotube.spotube.modules.shell.PlayerArtist
 import org.spotube.spotube.modules.shell.PlayerArtistsText
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxArrowSquareUp
-import kotlinx.coroutines.flow.StateFlow
-import kotlin.math.roundToInt
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.lyrics_no_lyrics
 import spotube.composeapp.generated.resources.panel_details_genres
@@ -84,9 +83,13 @@ import spotube.composeapp.generated.resources.panel_source_change
 import spotube.composeapp.generated.resources.panel_source_local
 import spotube.composeapp.generated.resources.panel_source_none
 import spotube.composeapp.generated.resources.panel_source_title
+import kotlin.math.roundToInt
 
 @Composable
-internal fun LyricsPanel(onOpenFullScreen: () -> Unit, viewModel: LyricsViewModel = koinViewModel()) {
+internal fun LyricsPanel(
+    onOpenFullScreen: () -> Unit,
+    viewModel: LyricsViewModel = koinViewModel(),
+) {
     val state by viewModel.uiState.collectAsState()
     LyricsPanelContent(state, viewModel.clock, viewModel::seekToMs, onOpenFullScreen)
 }
@@ -96,32 +99,46 @@ internal fun LyricsPanelContent(
     state: LyricsUiState,
     clock: StateFlow<LyricsClockAnchor>,
     onSeek: (Long) -> Unit,
-    onOpenFullScreen: () -> Unit
+    onOpenFullScreen: () -> Unit,
 ) {
     val slot = AppComponents.slot(DesktopSlots.SidePanelLyrics)
     val theme = slot[AppState.Default]
     when {
-        state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { MillenniumBarsLoader() }
-        state.error != null -> PanelMessage(state.error, slot[AppState.Error].messageStyle, theme.messagePadding)
-        state.lines.isEmpty() -> PanelMessage(
-            stringResource(if (state.trackTitle.isEmpty()) Res.string.panel_nothing_playing else Res.string.lyrics_no_lyrics),
-            theme.messageStyle, theme.messagePadding)
-        else -> Box(Modifier.fillMaxSize()) {
-            LyricsView(
-                lines = state.lines,
-                focusIndex = state.focusIndex,
-                activeIndices = state.activeIndices,
-                clock = clock,
-                settings = state.settings.copy(sizePercent = (state.settings.sizePercent * theme.textScale).roundToInt()),
-                songwriters = state.songwriters,
-                attribution = state.attribution,
-                onSeek = onSeek,
-                modifier = Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.TopEnd)) {
-                val label = stringResource(Res.string.panel_lyrics_full_screen)
-                ShortcutTooltip(label) {
-                    MillenniumIconButton(onClick = onOpenFullScreen, style = MillenniumIconButtonStyle.Quiet) {
-                        AppIcon(Iconsax.IconsaxArrowSquareUp, contentDescription = label)
+        state.isLoading -> {
+            Box(Modifier.fillMaxSize(), Alignment.Center) { MillenniumBarsLoader() }
+        }
+
+        state.error != null -> {
+            PanelMessage(state.error, slot[AppState.Error].messageStyle, theme.messagePadding)
+        }
+
+        state.lines.isEmpty() -> {
+            PanelMessage(
+                stringResource(if (state.trackTitle.isEmpty()) Res.string.panel_nothing_playing else Res.string.lyrics_no_lyrics),
+                theme.messageStyle,
+                theme.messagePadding,
+            )
+        }
+
+        else -> {
+            Box(Modifier.fillMaxSize()) {
+                LyricsView(
+                    lines = state.lines,
+                    focusIndex = state.focusIndex,
+                    activeIndices = state.activeIndices,
+                    clock = clock,
+                    settings = state.settings.copy(sizePercent = (state.settings.sizePercent * theme.textScale).roundToInt()),
+                    songwriters = state.songwriters,
+                    attribution = state.attribution,
+                    onSeek = onSeek,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    val label = stringResource(Res.string.panel_lyrics_full_screen)
+                    ShortcutTooltip(label) {
+                        MillenniumIconButton(onClick = onOpenFullScreen, style = MillenniumIconButtonStyle.Quiet) {
+                            AppIcon(Iconsax.IconsaxArrowSquareUp, contentDescription = label)
+                        }
                     }
                 }
             }
@@ -133,7 +150,7 @@ internal fun LyricsPanelContent(
 private fun PanelMessage(
     text: String,
     style: TextStyle,
-    padding: PaddingValues
+    padding: PaddingValues,
 ) {
     Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
         Text(text, style = style, textAlign = TextAlign.Center)
@@ -141,7 +158,10 @@ private fun PanelMessage(
 }
 
 @Composable
-internal fun TrackPanel(onChangeSource: () -> Unit, viewModel: TrackPanelViewModel = koinViewModel()) {
+internal fun TrackPanel(
+    onChangeSource: () -> Unit,
+    viewModel: TrackPanelViewModel = koinViewModel(),
+) {
     val state by viewModel.uiState.collectAsState()
     TrackPanelContent(state, viewModel::openAlbum, viewModel::openArtist, onChangeSource)
 }
@@ -151,7 +171,7 @@ internal fun TrackPanelContent(
     state: TrackPanelUiState,
     onOpenAlbum: () -> Unit,
     onOpenArtist: (String) -> Unit,
-    onChangeSource: () -> Unit
+    onChangeSource: () -> Unit,
 ) {
     if (!state.hasTrack) {
         val lyrics = AppComponents.slot(DesktopSlots.SidePanelLyrics)[AppState.Default]
@@ -161,20 +181,22 @@ internal fun TrackPanelContent(
     val theme = AppComponents.slot(DesktopSlots.SidePanelTrack)[AppState.Default]
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(theme.contentPadding),
-        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing)
+        verticalArrangement = Arrangement.spacedBy(theme.sectionSpacing),
     ) {
         AsyncImage(
             model = state.artwork,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .widthIn(max = theme.artworkMaxSize)
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .shadow(theme.artworkElevation, theme.artworkShape)
-                .clip(theme.artworkShape)
-                .background(theme.artworkBackground))
+            modifier =
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = theme.artworkMaxSize)
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .shadow(theme.artworkElevation, theme.artworkShape)
+                    .clip(theme.artworkShape)
+                    .background(theme.artworkBackground),
+        )
         Column(verticalArrangement = Arrangement.spacedBy(theme.spacing)) {
             Text(state.title, style = theme.titleStyle, maxLines = 3, overflow = TextOverflow.Ellipsis)
             PlayerArtistsText(state.artists, onOpenArtist, theme.artistStyle, theme.artistStyle.color)
@@ -184,19 +206,28 @@ internal fun TrackPanelContent(
                     listOf(PlayerArtist(id = album.takeIf { state.canOpenAlbum }, name = album)),
                     onArtistClick = { onOpenAlbum() },
                     style = theme.albumStyle,
-                    color = theme.albumStyle.color)
+                    color = theme.albumStyle.color,
+                )
             }
         }
         PanelSection(stringResource(Res.string.panel_source_title), theme) {
             val source = state.source
             when {
-                state.isLocal -> Text(stringResource(Res.string.panel_source_local), style = theme.valueStyle)
-                source == null -> Text(stringResource(Res.string.panel_source_none), style = theme.labelStyle)
-                else -> Column(verticalArrangement = Arrangement.spacedBy(theme.spacing)) {
-                    Text(source.title, style = theme.valueStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val about = listOfNotNull(source.artist?.takeIf { it.isNotBlank() }, source.quality?.label())
-                    if (about.isNotEmpty()) {
-                        Text(about.joinToString(" • "), style = theme.labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                state.isLocal -> {
+                    Text(stringResource(Res.string.panel_source_local), style = theme.valueStyle)
+                }
+
+                source == null -> {
+                    Text(stringResource(Res.string.panel_source_none), style = theme.labelStyle)
+                }
+
+                else -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(theme.spacing)) {
+                        Text(source.title, style = theme.valueStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val about = listOfNotNull(source.artist?.takeIf { it.isNotBlank() }, source.quality?.label())
+                        if (about.isNotEmpty()) {
+                            Text(about.joinToString(" • "), style = theme.labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -221,7 +252,11 @@ internal fun TrackPanelContent(
 }
 
 @Composable
-private fun PanelSection(title: String, theme: SidePanelTrackProps, content: @Composable () -> Unit) {
+private fun PanelSection(
+    title: String,
+    theme: SidePanelTrackProps,
+    content: @Composable () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(theme.rowSpacing)) {
         Text(title, style = theme.sectionTitleStyle, modifier = Modifier.semantics { heading() })
         content()
@@ -229,15 +264,17 @@ private fun PanelSection(title: String, theme: SidePanelTrackProps, content: @Co
 }
 
 @Composable
-private fun StreamQuality.label(): String = when (this) {
-    is StreamQuality.Lossy -> stringResource(Res.string.panel_details_quality_lossy, codec, kbps)
-    is StreamQuality.Lossless -> stringResource(Res.string.panel_details_quality_lossless, codec, kiloHertz)
-}
+private fun StreamQuality.label(): String =
+    when (this) {
+        is StreamQuality.Lossy -> stringResource(Res.string.panel_details_quality_lossy, codec, kbps)
+        is StreamQuality.Lossless -> stringResource(Res.string.panel_details_quality_lossless, codec, kiloHertz)
+    }
 
 private val TrackPanelDetail.label
-    get() = when (this) {
-        TrackPanelDetail.Released -> Res.string.panel_details_released
-        TrackPanelDetail.TrackNumber -> Res.string.panel_details_track_number
-        TrackPanelDetail.Length -> Res.string.panel_details_length
-        TrackPanelDetail.Genres -> Res.string.panel_details_genres
-    }
+    get() =
+        when (this) {
+            TrackPanelDetail.Released -> Res.string.panel_details_released
+            TrackPanelDetail.TrackNumber -> Res.string.panel_details_track_number
+            TrackPanelDetail.Length -> Res.string.panel_details_length
+            TrackPanelDetail.Genres -> Res.string.panel_details_genres
+        }

@@ -37,41 +37,43 @@ class PinnedCollectionsRepositoryTest {
     @AfterTest
     fun cleanUp() = FileSystem.SYSTEM.delete(file)
 
-    private fun TestScope.store(): DataStore<Preferences> =
-        PreferenceDataStoreFactory.createWithPath(scope = backgroundScope, produceFile = { file })
+    private fun TestScope.store(): DataStore<Preferences> = PreferenceDataStoreFactory.createWithPath(scope = backgroundScope, produceFile = { file })
 
     private val mix = PinnedCollection("p1", CollectionKind.Playlist, "Mix", "https://example.com/a.jpg")
     private val album = PinnedCollection("a1", CollectionKind.Album, "Album")
 
     @Test
-    fun pinsKeepTheirOrderAndToggleOff() = runTest {
-        val repository = PinnedCollectionsRepository(store(), backgroundScope)
-        repository.toggle(mix)
-        repository.toggle(album)
-        assertEquals(listOf(mix, album), repository.pins.first { it.size == 2 })
-        // The title may have changed since: it is still the same collection.
-        repository.toggle(mix.copy(title = "Renamed"))
-        assertEquals(listOf(album), repository.pins.first { it.size == 1 })
-    }
-
-    @Test
-    fun theSameIdOfAnotherKindIsAnotherPin() = runTest {
-        val repository = PinnedCollectionsRepository(store(), backgroundScope)
-        repository.toggle(mix)
-        repository.toggle(mix.copy(kind = CollectionKind.Album))
-        assertEquals(2, repository.pins.first { it.size == 2 }.size)
-    }
-
-    @Test
-    fun pinsAreReadBackByAnotherInstance() = runTest {
-        val store = store()
-        val scope: CoroutineScope = backgroundScope
-        PinnedCollectionsRepository(store, scope).apply {
-            toggle(mix)
-            toggle(album)
-            move(1, 0)
-            pins.first { it.firstOrNull() == album }
+    fun pinsKeepTheirOrderAndToggleOff() =
+        runTest {
+            val repository = PinnedCollectionsRepository(store(), backgroundScope)
+            repository.toggle(mix)
+            repository.toggle(album)
+            assertEquals(listOf(mix, album), repository.pins.first { it.size == 2 })
+            // The title may have changed since: it is still the same collection.
+            repository.toggle(mix.copy(title = "Renamed"))
+            assertEquals(listOf(album), repository.pins.first { it.size == 1 })
         }
-        assertEquals(listOf(album, mix), PinnedCollectionsRepository(store, scope).pins.first { it.isNotEmpty() })
-    }
+
+    @Test
+    fun theSameIdOfAnotherKindIsAnotherPin() =
+        runTest {
+            val repository = PinnedCollectionsRepository(store(), backgroundScope)
+            repository.toggle(mix)
+            repository.toggle(mix.copy(kind = CollectionKind.Album))
+            assertEquals(2, repository.pins.first { it.size == 2 }.size)
+        }
+
+    @Test
+    fun pinsAreReadBackByAnotherInstance() =
+        runTest {
+            val store = store()
+            val scope: CoroutineScope = backgroundScope
+            PinnedCollectionsRepository(store, scope).apply {
+                toggle(mix)
+                toggle(album)
+                move(1, 0)
+                pins.first { it.firstOrNull() == album }
+            }
+            assertEquals(listOf(album, mix), PinnedCollectionsRepository(store, scope).pins.first { it.isNotEmpty() })
+        }
 }

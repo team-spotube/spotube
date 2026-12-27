@@ -28,17 +28,32 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SidebarCollectionsTest {
-    private fun item(id: String, kind: CollectionKind = CollectionKind.Playlist, title: String = id) = SidebarCollection(id, kind, title)
-    private fun pin(id: String, kind: CollectionKind = CollectionKind.Playlist, title: String = id) = PinnedCollection(id, kind, title, null)
-    private fun played(id: String, kind: CollectionKind = CollectionKind.Playlist): QueueCollectionEntry = kind.queueEntry(id)
+    private fun item(
+        id: String,
+        kind: CollectionKind = CollectionKind.Playlist,
+        title: String = id,
+    ) = SidebarCollection(id, kind, title)
+
+    private fun pin(
+        id: String,
+        kind: CollectionKind = CollectionKind.Playlist,
+        title: String = id,
+    ) = PinnedCollection(id, kind, title, null)
+
+    private fun played(
+        id: String,
+        kind: CollectionKind = CollectionKind.Playlist,
+    ): QueueCollectionEntry = kind.queueEntry(id)
 
     @Test
     fun pinsThenRecentThenTheRest() {
-        val result = sidebarCollections(
-            pins = listOf(pin("c"), pin("a")),
-            history = listOf(played("d"), played("a")),
-            library = listOf(item("a"), item("b"), item("c"), item("d")),
-            limit = 10)
+        val result =
+            sidebarCollections(
+                pins = listOf(pin("c"), pin("a")),
+                history = listOf(played("d"), played("a")),
+                library = listOf(item("a"), item("b"), item("c"), item("d")),
+                limit = 10,
+            )
         assertEquals(listOf("c", "a", "d", "b"), result.map { it.id })
         assertEquals(listOf(true, true, false, false), result.map { it.isPinned })
     }

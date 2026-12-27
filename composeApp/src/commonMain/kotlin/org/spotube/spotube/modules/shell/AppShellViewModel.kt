@@ -17,17 +17,16 @@
 
 package org.spotube.spotube.modules.shell
 
-
-import com.composeunstyled.currentWindowWidthBreakpoint
-import org.spotube.millennium.adaptive.WindowBreakpoints
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.ViewModel
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import com.composeunstyled.currentWindowWidthBreakpoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.spotube.millennium.adaptive.WindowBreakpoints
 import kotlin.math.min
 
 data class CompactSheetUiState(
@@ -35,22 +34,23 @@ data class CompactSheetUiState(
     val showExpandedPlayer: Boolean,
     val expandedPlayerAlpha: Float,
     val floatingPlayerAlpha: Float,
-    val bottomBarAlpha: Float
+    val bottomBarAlpha: Float,
 )
 
 data class LyricsOverlayState(
-    val isVisible: Boolean = false
+    val isVisible: Boolean = false,
 )
 
 data class CompactChromeUiState(
     val measuredBottomBarHeight: Dp? = null,
     val measuredLargePlayerHeight: Dp? = null,
-    val hideFloatingPlayer: Boolean = false
+    val hideFloatingPlayer: Boolean = false,
 )
 
 class AppShellViewModel : ViewModel() {
     val sidebarMinWidth = 840.dp
     val bottomBarHeight = 80.dp
+
     // The background bleed overlaps the bottom bar and is not part of the peek height.
     val floatingPlayerHeight = FloatingPlayerContentHeight
     val largePlayerInset = 100.dp
@@ -87,13 +87,19 @@ class AppShellViewModel : ViewModel() {
     fun bottomOverlayInset(
         useSidebar: Boolean,
         navigationBarInset: Dp,
-        chrome: CompactChromeUiState
+        chrome: CompactChromeUiState,
     ): Dp =
-        if (useSidebar) chrome.measuredLargePlayerHeight ?: (largePlayerInset + navigationBarInset)
-        else (chrome.measuredBottomBarHeight ?: (bottomBarHeight + navigationBarInset)) +
+        if (useSidebar) {
+            chrome.measuredLargePlayerHeight ?: (largePlayerInset + navigationBarInset)
+        } else {
+            (chrome.measuredBottomBarHeight ?: (bottomBarHeight + navigationBarInset)) +
                 if (chrome.hideFloatingPlayer) 0.dp else floatingPlayerHeight
+        }
 
-    fun sheetProgress(sheetOffsetPx: Float, sheetHeightPx: Float): Float =
+    fun sheetProgress(
+        sheetOffsetPx: Float,
+        sheetHeightPx: Float,
+    ): Float =
         if (sheetHeightPx > 0f) {
             (sheetOffsetPx / sheetHeightPx).coerceIn(0f, 1f)
         } else {
@@ -111,7 +117,7 @@ class AppShellViewModel : ViewModel() {
             showExpandedPlayer = progress > expandedPlayerVisibilityThreshold,
             expandedPlayerAlpha = progress,
             floatingPlayerAlpha = floatingPlayerAlpha(progress),
-            bottomBarAlpha = 1f - progress
+            bottomBarAlpha = 1f - progress,
         )
     }
 

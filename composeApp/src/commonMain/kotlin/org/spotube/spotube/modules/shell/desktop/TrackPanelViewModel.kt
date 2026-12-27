@@ -25,8 +25,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioStream
@@ -47,11 +47,22 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 /** What the audio of an online track is played from. */
-data class TrackPanelSource(val title: String, val artist: String?, val quality: StreamQuality?)
+data class TrackPanelSource(
+    val title: String,
+    val artist: String?,
+    val quality: StreamQuality?,
+)
 
 sealed interface StreamQuality {
-    data class Lossy(val codec: String, val kbps: Int) : StreamQuality
-    data class Lossless(val codec: String, val kiloHertz: String) : StreamQuality
+    data class Lossy(
+        val codec: String,
+        val kbps: Int,
+    ) : StreamQuality
+
+    data class Lossless(
+        val codec: String,
+        val kiloHertz: String,
+    ) : StreamQuality
 }
 
 enum class TrackPanelDetail { Released, TrackNumber, Length, Genres }
@@ -66,7 +77,8 @@ internal data class TrackPanelUiState(
     val isLocal: Boolean = false,
     /** Null for on-device tracks, and until a source was matched. */
     val source: TrackPanelSource? = null,
-    val details: List<Pair<TrackPanelDetail, String>> = emptyList())
+    val details: List<Pair<TrackPanelDetail, String>> = emptyList(),
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class TrackPanelViewModel(
@@ -76,74 +88,94 @@ internal class TrackPanelViewModel(
     private val controller: PlayerController,
     private val sources: TrackSourceRepository,
     private val streams: StreamingUrlRepository,
-    private val plugins: AudioPluginSource) : ViewModel() {
+    private val plugins: AudioPluginSource,
+) : ViewModel() {
+    val uiState: StateFlow<TrackPanelUiState> =
+        combine(
+            nowPlaying.entry,
+            // A source is matched, and its stream chosen, by the time the track is heard or another one was picked.
+            player.playerStateFlow.map { it == PlayerState.PLAYING }.distinctUntilChanged(),
+            shell.uiState.map { it.choosingSource }.distinctUntilChanged(),
+        ) { entry, _, _ -> entry }
+            .flatMapLatest { entry -> stateOf(entry) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrackPanelUiState())
 
-    val uiState: StateFlow<TrackPanelUiState> = combine(
-        nowPlaying.entry,
-        // A source is matched, and its stream chosen, by the time the track is heard or another one was picked.
-        player.playerStateFlow.map { it == PlayerState.PLAYING }.distinctUntilChanged(),
-        shell.uiState.map { it.choosingSource }.distinctUntilChanged()) { entry, _, _ -> entry }
-        .flatMapLatest { entry -> stateOf(entry) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrackPanelUiState())
-
-    private fun stateOf(entry: QueueEntry?): Flow<TrackPanelUiState> = flow {
-        val state = entry?.toPanelState() ?: TrackPanelUiState()
-        val track = (entry as? QueueEntry.StreamingTrack)?.track
-        if (track == null) {
-            emit(state)
-            return@flow
+    private fun stateOf(entry: QueueEntry?): Flow<TrackPanelUiState> =
+        flow {
+            val state = entry?.toPanelState() ?: TrackPanelUiState()
+            val track = (entry as? QueueEntry.StreamingTrack)?.track
+            if (track == null) {
+                emit(state)
+                return@flow
+            }
+            val known = uiState.value.takeIf { it.title == state.title && it.artists == state.artists }?.source
+            emit(state.copy(source = known))
+            emit(state.copy(source = findSource(track)))
         }
-        val known = uiState.value.takeIf { it.title == state.title && it.artists == state.artists }?.source
-        emit(state.copy(source = known))
-        emit(state.copy(source = findSource(track)))
-    }
 
-    private suspend fun findSource(track: MetadataTrack): TrackPanelSource? = runCatching {
-        val pluginId = plugins.selectedAudioPlugin.value?.pluginId ?: return null
-        val source = sources.getTrackSource(track, pluginId) ?: return null
-        val stream = streams.getCachedStreamUrlEntry(track.id)?.takeIf { it.source?.id == source.id }?.selectedStream
-        TrackPanelSource(source.title, source.artist, stream?.quality())
-    }.getOrNull()
+    private suspend fun findSource(track: MetadataTrack): TrackPanelSource? =
+        runCatching {
+            val pluginId = plugins.selectedAudioPlugin.value?.pluginId ?: return null
+            val source = sources.getTrackSource(track, pluginId) ?: return null
+            val stream = streams.getCachedStreamUrlEntry(track.id)?.takeIf { it.source?.id == source.id }?.selectedStream
+            TrackPanelSource(source.title, source.artist, stream?.quality())
+        }.getOrNull()
 
     fun openAlbum() = controller.onEvent(PlayerEvent.OpenAlbum)
 
     fun openArtist(id: String) = controller.onEvent(PlayerEvent.OpenArtist(id))
 }
 
-private fun QueueEntry.toPanelState(): TrackPanelUiState = when (this) {
-    is QueueEntry.StreamingTrack -> TrackPanelUiState(
-        hasTrack = true,
-        title = track.title,
-        artists = track.artists.map { PlayerArtist(it.id.takeIf(String::isNotBlank), it.name) },
-        album = track.album?.title?.takeIf { it.isNotBlank() },
-        canOpenAlbum = albumRoute() != null,
-        artwork = artworkModel,
-        details = listOf(
-            TrackPanelDetail.Released to track.album?.releaseDate,
-            TrackPanelDetail.TrackNumber to track.trackNumber?.takeIf { it > 0 }?.toString(),
-            TrackPanelDetail.Length to track.durationMs.lengthLabel(),
-            TrackPanelDetail.Genres to track.album?.genres?.take(3)?.joinToString(", ")).withValues())
+private fun QueueEntry.toPanelState(): TrackPanelUiState =
+    when (this) {
+        is QueueEntry.StreamingTrack -> {
+            TrackPanelUiState(
+                hasTrack = true,
+                title = track.title,
+                artists = track.artists.map { PlayerArtist(it.id.takeIf(String::isNotBlank), it.name) },
+                album = track.album?.title?.takeIf { it.isNotBlank() },
+                canOpenAlbum = albumRoute() != null,
+                artwork = artworkModel,
+                details =
+                    listOf(
+                        TrackPanelDetail.Released to track.album?.releaseDate,
+                        TrackPanelDetail.TrackNumber to track.trackNumber?.takeIf { it > 0 }?.toString(),
+                        TrackPanelDetail.Length to track.durationMs.lengthLabel(),
+                        TrackPanelDetail.Genres to
+                            track.album
+                                ?.genres
+                                ?.take(3)
+                                ?.joinToString(", "),
+                    ).withValues(),
+            )
+        }
 
-    is QueueEntry.LocalTrack -> TrackPanelUiState(
-        hasTrack = true,
-        title = name,
-        artists = artists.map { PlayerArtist(id = null, name = it) },
-        album = album?.takeIf { it.isNotBlank() },
-        canOpenAlbum = albumRoute() != null,
-        artwork = artworkModel,
-        isLocal = true,
-        details = listOf(TrackPanelDetail.Length to duration.lengthLabel()).withValues())
-}
+        is QueueEntry.LocalTrack -> {
+            TrackPanelUiState(
+                hasTrack = true,
+                title = name,
+                artists = artists.map { PlayerArtist(id = null, name = it) },
+                album = album?.takeIf { it.isNotBlank() },
+                canOpenAlbum = albumRoute() != null,
+                artwork = artworkModel,
+                isLocal = true,
+                details = listOf(TrackPanelDetail.Length to duration.lengthLabel()).withValues(),
+            )
+        }
+    }
 
-private fun List<Pair<TrackPanelDetail, String?>>.withValues(): List<Pair<TrackPanelDetail, String>> =
-    mapNotNull { (detail, value) -> value?.takeIf { it.isNotBlank() }?.let { detail to it } }
+private fun List<Pair<TrackPanelDetail, String?>>.withValues(): List<Pair<TrackPanelDetail, String>> = mapNotNull { (detail, value) -> value?.takeIf { it.isNotBlank() }?.let { detail to it } }
 
 private fun Long.lengthLabel(): String? = takeIf { it > 0 }?.let { formatPlayerTime(it.milliseconds) }
 
-private fun AudioStream.quality(): StreamQuality = when (this) {
-    is AudioStream.Lossy -> StreamQuality.Lossy(codec.uppercase(), if (bitrate >= 1_000) bitrate / 1_000 else bitrate)
-    is AudioStream.Lossless -> {
-        val tenths = (sampleRate / 100f).roundToInt()
-        StreamQuality.Lossless(codec.uppercase(), if (tenths % 10 == 0) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}")
+private fun AudioStream.quality(): StreamQuality =
+    when (this) {
+        is AudioStream.Lossy -> {
+            StreamQuality.Lossy(codec.uppercase(), if (bitrate >= 1_000) bitrate / 1_000 else bitrate)
+        }
+
+        is AudioStream.Lossless -> {
+            val tenths = (sampleRate / 100f).roundToInt()
+            StreamQuality.Lossless(codec.uppercase(), if (tenths % 10 == 0) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}")
+        }
     }
-}

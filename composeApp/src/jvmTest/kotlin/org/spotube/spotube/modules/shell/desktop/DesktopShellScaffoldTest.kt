@@ -50,16 +50,24 @@ import kotlin.test.assertTrue
 
 /** The shell's panel, driven with a real pointer: sidebar 200, player 100, the rest page and panel. */
 class DesktopShellScaffoldTest {
-    private class Clicks { var page = 0; var panel = 0 }
+    private class Clicks {
+        var page = 0
+        var panel = 0
+    }
 
-    private class Driver(val scene: ImageComposeScene, val shell: DesktopShellState, val clicks: Clicks) {
+    private class Driver(
+        val scene: ImageComposeScene,
+        val shell: DesktopShellState,
+        val clicks: Clicks,
+    ) {
         private var time = 0L
 
-        fun settle() = repeat(40) {
-            scene.render(time).close()
-            time += 16_000_000L
-            Thread.sleep(2)
-        }
+        fun settle() =
+            repeat(40) {
+                scene.render(time).close()
+                time += 16_000_000L
+                Thread.sleep(2)
+            }
 
         fun click(at: Offset) {
             scene.sendPointerEvent(PointerEventType.Move, at)
@@ -70,7 +78,10 @@ class DesktopShellScaffoldTest {
             settle()
         }
 
-        fun drag(from: Offset, to: Offset) {
+        fun drag(
+            from: Offset,
+            to: Offset,
+        ) {
             scene.sendPointerEvent(PointerEventType.Move, from)
             scene.sendPointerEvent(PointerEventType.Press, from)
             for (i in 1..10) scene.sendPointerEvent(PointerEventType.Move, from + (to - from) * (i / 10f))
@@ -79,7 +90,10 @@ class DesktopShellScaffoldTest {
         }
     }
 
-    private fun shellTest(width: Int, block: Driver.() -> Unit) {
+    private fun shellTest(
+        width: Int,
+        block: Driver.() -> Unit,
+    ) {
         val scope = CoroutineScope(Dispatchers.Default + Job())
         val dir = Files.createTempDirectory("shell").toFile()
         val shell = DesktopShellState(PreferenceDataStoreFactory.create(scope = scope) { File(dir, "s.preferences_pb") }, scope)
@@ -89,13 +103,16 @@ class DesktopShellScaffoldTest {
                 SpotubeTheme(UserSettings()) {
                     val state by shell.uiState.collectAsState()
                     DesktopShellScaffold(
-                        state, shell, Routes.Home,
+                        state,
+                        shell,
+                        Routes.Home,
                         sidebar = { Box(Modifier.width(200.dp).fillMaxHeight()) },
                         player = { Box(Modifier.fillMaxWidth().height(100.dp)) },
                         nowPlaying = {},
                         windowControls = {},
                         panel = { Box(Modifier.fillMaxSize().clickable { clicks.panel++ }) },
-                        page = { Box(Modifier.fillMaxSize().clickable { clicks.page++ }) })
+                        page = { Box(Modifier.fillMaxSize().clickable { clicks.page++ }) },
+                    )
                 }
             }.use { scene ->
                 Driver(scene, shell, clicks).apply { settle() }.block()
@@ -107,49 +124,53 @@ class DesktopShellScaffoldTest {
     }
 
     @Test
-    fun dockedPanelSharesTheRowWithThePage() = shellTest(1400) {
-        assertTrue(shell.togglePanel(SidePanelTab.Queue))
-        settle()
-        assertTrue(shell.uiState.value.panelDocked)
-        click(Offset(400f, 300f))
-        click(Offset(1300f, 400f))
-        assertEquals(1 to 1, clicks.page to clicks.panel)
-        assertTrue(shell.uiState.value.isPanelVisible)
-    }
+    fun dockedPanelSharesTheRowWithThePage() =
+        shellTest(1400) {
+            assertTrue(shell.togglePanel(SidePanelTab.Queue))
+            settle()
+            assertTrue(shell.uiState.value.panelDocked)
+            click(Offset(400f, 300f))
+            click(Offset(1300f, 400f))
+            assertEquals(1 to 1, clicks.page to clicks.panel)
+            assertTrue(shell.uiState.value.isPanelVisible)
+        }
 
     @Test
-    fun draggingTheEdgeResizesWithinTheLimits() = shellTest(1400) {
-        shell.togglePanel(SidePanelTab.Queue)
-        settle()
-        val edge = Offset(1400f - 360f + 4f, 300f)
-        drag(edge, edge - Offset(80f, 0f))
-        val wider = assertNotNull(shell.uiState.value.layout.panelWidthDp)
-        assertTrue(wider in 415f..441f, "$wider")
-        drag(Offset(1400f - wider + 4f, 300f), Offset(300f, 300f))
-        assertEquals(520f, shell.uiState.value.layout.panelWidthDp)
-    }
+    fun draggingTheEdgeResizesWithinTheLimits() =
+        shellTest(1400) {
+            shell.togglePanel(SidePanelTab.Queue)
+            settle()
+            val edge = Offset(1400f - 360f + 4f, 300f)
+            drag(edge, edge - Offset(80f, 0f))
+            val wider = assertNotNull(shell.uiState.value.layout.panelWidthDp)
+            assertTrue(wider in 415f..441f, "$wider")
+            drag(Offset(1400f - wider + 4f, 300f), Offset(300f, 300f))
+            assertEquals(520f, shell.uiState.value.layout.panelWidthDp)
+        }
 
     @Test
-    fun narrowWindowsFloatThePanelAndAClickOutsideClosesIt() = shellTest(900) {
-        shell.togglePanel(SidePanelTab.Queue)
-        settle()
-        assertFalse(shell.uiState.value.panelDocked)
-        click(Offset(800f, 400f))
-        assertEquals(1, clicks.panel)
-        click(Offset(300f, 300f))
-        assertEquals(0, clicks.page)
-        assertFalse(shell.uiState.value.isPanelVisible)
-    }
+    fun narrowWindowsFloatThePanelAndAClickOutsideClosesIt() =
+        shellTest(900) {
+            shell.togglePanel(SidePanelTab.Queue)
+            settle()
+            assertFalse(shell.uiState.value.panelDocked)
+            click(Offset(800f, 400f))
+            assertEquals(1, clicks.panel)
+            click(Offset(300f, 300f))
+            assertEquals(0, clicks.page)
+            assertFalse(shell.uiState.value.isPanelVisible)
+        }
 
     @Test
-    fun nowPlayingCoversThePage() = shellTest(1400) {
-        shell.toggleNowPlaying()
-        settle()
-        click(Offset(400f, 300f))
-        assertEquals(0, clicks.page)
-        shell.closeNowPlaying()
-        settle()
-        click(Offset(400f, 300f))
-        assertEquals(1, clicks.page)
-    }
+    fun nowPlayingCoversThePage() =
+        shellTest(1400) {
+            shell.toggleNowPlaying()
+            settle()
+            click(Offset(400f, 300f))
+            assertEquals(0, clicks.page)
+            shell.closeNowPlaying()
+            settle()
+            click(Offset(400f, 300f))
+            assertEquals(1, clicks.page)
+        }
 }

@@ -17,21 +17,19 @@
 
 package org.spotube.spotube.core.ui.component
 
-
-import org.spotube.spotube.core.ui.theming.AppIcon
-import org.spotube.millennium.composables.MillenniumIconButton
-import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import androidx.compose.foundation.layout.RowScope
-
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.spotube.core.navigation.NavigationCommands
+import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.resources.iconsax.ArrowLeft3
 import org.spotube.spotube.resources.iconsax.Iconsax
-import org.koin.compose.koinInject
-import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.*
 
 @Composable
@@ -42,10 +40,11 @@ fun ApplicationBackButton() {
         onClick = {
             navigationCommands.pop()
         },
-        style = MillenniumIconButtonStyle.Quiet) {
+        style = MillenniumIconButtonStyle.Quiet,
+    ) {
         AppIcon(
             imageVector = Iconsax.ArrowLeft3,
-            contentDescription = stringResource(Res.string.common_back)
+            contentDescription = stringResource(Res.string.common_back),
         )
     }
 }
@@ -54,10 +53,12 @@ fun ApplicationBackButton() {
 enum class WindowControlsPlacement {
     /** The page's bar does. */
     InBar,
+
     /** The shell does, over this bar's end: the bar leaves room for them. */
     OverBar,
+
     /** The shell does, and something else is between this bar and the window's edge. */
-    Elsewhere
+    Elsewhere,
 }
 
 val LocalWindowControlsPlacement = compositionLocalOf { WindowControlsPlacement.InBar }
@@ -79,4 +80,5 @@ expect fun ApplicationMainBar(
     subtitle: @Composable () -> Unit = {},
     actions: @Composable (RowScope.() -> Unit) = {},
     backButton: Boolean = true,
-    transparent: Boolean = false)
+    transparent: Boolean = false,
+)

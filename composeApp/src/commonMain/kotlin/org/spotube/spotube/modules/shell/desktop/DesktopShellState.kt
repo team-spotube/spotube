@@ -48,7 +48,8 @@ data class DesktopShellLayout(
     val panelTab: SidePanelTab = SidePanelTab.Queue,
     /** Null until the user drags the panel's edge: the theme's width applies. */
     val panelWidthDp: Float? = null,
-    val sidebarExpanded: Boolean = true)
+    val sidebarExpanded: Boolean = true,
+)
 
 data class DesktopShellUiState(
     val layout: DesktopShellLayout = DesktopShellLayout(),
@@ -58,7 +59,8 @@ data class DesktopShellUiState(
     val panelFloating: Boolean = false,
     /** The Track tab shows the alternative sources instead of the track. */
     val choosingSource: Boolean = false,
-    val nowPlayingOpen: Boolean = false) {
+    val nowPlayingOpen: Boolean = false,
+) {
     val isPanelVisible: Boolean get() = if (panelDocked) layout.panelOpen else panelFloating
 
     fun isShowing(tab: SidePanelTab): Boolean = isPanelVisible && layout.panelTab == tab
@@ -71,7 +73,8 @@ data class DesktopShellUiState(
 @OptIn(FlowPreview::class)
 class DesktopShellState(
     private val store: DataStore<Preferences>,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val _uiState = MutableStateFlow(DesktopShellUiState())
@@ -88,10 +91,12 @@ class DesktopShellState(
 
     init {
         scope.launch {
-            val saved = runCatching {
-                store.data.first()[DatabaseKeys.DESKTOP_SHELL_LAYOUT_KEY]
-                    ?.let { json.decodeFromString<DesktopShellLayout>(it) }
-            }.getOrNull()
+            val saved =
+                runCatching {
+                    store.data
+                        .first()[DatabaseKeys.DESKTOP_SHELL_LAYOUT_KEY]
+                        ?.let { json.decodeFromString<DesktopShellLayout>(it) }
+                }.getOrNull()
             // Anything the user touched before the file was read wins.
             if (saved != null) {
                 _uiState.update { if (it.layout == DesktopShellLayout()) it.copy(layout = saved) else it }
@@ -113,7 +118,10 @@ class DesktopShellState(
     }
 
     /** Reported by the shell. [active] is whether it draws the sidebar layout at all. */
-    fun onLayoutChanged(active: Boolean, docked: Boolean) {
+    fun onLayoutChanged(
+        active: Boolean,
+        docked: Boolean,
+    ) {
         this.active = active
         _uiState.update {
             when {
@@ -129,8 +137,11 @@ class DesktopShellState(
         if (!active) return false
         _uiState.update { state ->
             // Over Now Playing the panel can't be seen, so its button brings the panel into view instead of closing it.
-            if (state.isShowing(tab) && !state.nowPlayingOpen) state.withPanel(open = false)
-            else state.copy(nowPlayingOpen = false, choosingSource = false).withPanel(open = true, tab = tab)
+            if (state.isShowing(tab) && !state.nowPlayingOpen) {
+                state.withPanel(open = false)
+            } else {
+                state.copy(nowPlayingOpen = false, choosingSource = false).withPanel(open = true, tab = tab)
+            }
         }
         return true
     }
@@ -140,16 +151,16 @@ class DesktopShellState(
     fun closePanel() = _uiState.update { it.withPanel(open = false) }
 
     /** Shows the current track's alternative sources in the Track tab. */
-    fun chooseSource() = _uiState.update {
-        it.copy(choosingSource = true, nowPlayingOpen = false).withPanel(open = true, tab = SidePanelTab.Track)
-    }
+    fun chooseSource() =
+        _uiState.update {
+            it.copy(choosingSource = true, nowPlayingOpen = false).withPanel(open = true, tab = SidePanelTab.Track)
+        }
 
     fun stopChoosingSource() = _uiState.update { it.copy(choosingSource = false) }
 
     fun setPanelWidth(widthDp: Float?) = _uiState.update { it.copy(layout = it.layout.copy(panelWidthDp = widthDp)) }
 
-    fun setSidebarExpanded(expanded: Boolean) =
-        _uiState.update { it.copy(layout = it.layout.copy(sidebarExpanded = expanded)) }
+    fun setSidebarExpanded(expanded: Boolean) = _uiState.update { it.copy(layout = it.layout.copy(sidebarExpanded = expanded)) }
 
     fun toggleNowPlaying(): Boolean {
         if (!active) return false
@@ -170,9 +181,15 @@ class DesktopShellState(
         _miniPlayerOpen.value = false
     }
 
-    private fun DesktopShellUiState.withPanel(open: Boolean, tab: SidePanelTab = layout.panelTab): DesktopShellUiState =
-        if (panelDocked) copy(layout = layout.copy(panelOpen = open, panelTab = tab))
-        else copy(layout = layout.copy(panelTab = tab), panelFloating = open)
+    private fun DesktopShellUiState.withPanel(
+        open: Boolean,
+        tab: SidePanelTab = layout.panelTab,
+    ): DesktopShellUiState =
+        if (panelDocked) {
+            copy(layout = layout.copy(panelOpen = open, panelTab = tab))
+        } else {
+            copy(layout = layout.copy(panelTab = tab), panelFloating = open)
+        }
 
     private companion object {
         val SAVE_DEBOUNCE = 400.milliseconds

@@ -30,22 +30,37 @@ import spotube.composeapp.generated.resources.shortcut_key_shift
 import spotube.composeapp.generated.resources.shortcut_key_space
 
 /** The keys shown for an action. [resolveShortcut] decides what they do; a test keeps the two in step. */
-internal data class ShortcutKeys(val key: Key, val label: String?, val ctrl: Boolean = false, val shift: Boolean = false)
+internal data class ShortcutKeys(
+    val key: Key,
+    val label: String?,
+    val ctrl: Boolean = false,
+    val shift: Boolean = false,
+)
 
 internal val ShortcutAction.keys: ShortcutKeys?
-    get() = when (this) {
-        // Null label: a key whose name is translated.
-        ShortcutAction.PlayPause -> ShortcutKeys(Key.Spacebar, label = null)
-        ShortcutAction.Next -> ShortcutKeys(Key.DirectionRight, "→", ctrl = true)
-        ShortcutAction.Previous -> ShortcutKeys(Key.DirectionLeft, "←", ctrl = true)
-        ShortcutAction.ToggleShuffle -> ShortcutKeys(Key.S, "S", ctrl = true)
-        ShortcutAction.ToggleLoop -> ShortcutKeys(Key.R, "R", ctrl = true)
-        ShortcutAction.OpenLyrics -> ShortcutKeys(Key.L, "L", ctrl = true, shift = true)
-        ShortcutAction.ToggleQueue -> ShortcutKeys(Key.J, "J", ctrl = true)
-        ShortcutAction.ToggleNowPlaying -> ShortcutKeys(Key.N, "N", ctrl = true, shift = true)
-        ShortcutAction.ToggleMiniPlayer -> ShortcutKeys(Key.M, "M", ctrl = true, shift = true)
-        else -> null
-    }
+    get() =
+        when (this) {
+            // Null label: a key whose name is translated.
+            ShortcutAction.PlayPause -> ShortcutKeys(Key.Spacebar, label = null)
+
+            ShortcutAction.Next -> ShortcutKeys(Key.DirectionRight, "→", ctrl = true)
+
+            ShortcutAction.Previous -> ShortcutKeys(Key.DirectionLeft, "←", ctrl = true)
+
+            ShortcutAction.ToggleShuffle -> ShortcutKeys(Key.S, "S", ctrl = true)
+
+            ShortcutAction.ToggleLoop -> ShortcutKeys(Key.R, "R", ctrl = true)
+
+            ShortcutAction.OpenLyrics -> ShortcutKeys(Key.L, "L", ctrl = true, shift = true)
+
+            ShortcutAction.ToggleQueue -> ShortcutKeys(Key.J, "J", ctrl = true)
+
+            ShortcutAction.ToggleNowPlaying -> ShortcutKeys(Key.N, "N", ctrl = true, shift = true)
+
+            ShortcutAction.ToggleMiniPlayer -> ShortcutKeys(Key.M, "M", ctrl = true, shift = true)
+
+            else -> null
+        }
 
 @Composable
 fun shortcutLabel(action: ShortcutAction): String? {
@@ -57,12 +72,17 @@ fun shortcutLabel(action: ShortcutAction): String? {
     return listOfNotNull(
         stringResource(Res.string.shortcut_key_ctrl).takeIf { keys.ctrl },
         stringResource(Res.string.shortcut_key_shift).takeIf { keys.shift },
-        key).joinToString("+")
+        key,
+    ).joinToString("+")
 }
 
 /** The tooltip of an icon-only control, naming the shortcut that does the same. */
 @Composable
-fun ShortcutTooltip(text: String, action: ShortcutAction? = null, anchor: @Composable () -> Unit) {
+fun ShortcutTooltip(
+    text: String,
+    action: ShortcutAction? = null,
+    anchor: @Composable () -> Unit,
+) {
     val keys = action?.let { shortcutLabel(it) }
     MillenniumTooltip(if (keys == null) text else stringResource(Res.string.shortcut_hint, text, keys), anchor = anchor)
 }

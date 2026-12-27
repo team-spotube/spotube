@@ -76,7 +76,7 @@ internal fun DesktopShellScaffold(
     nowPlaying: @Composable () -> Unit,
     panel: @Composable (SidePanelTab) -> Unit,
     windowControls: @Composable (Modifier) -> Unit = { WindowControlButtons(it) },
-    page: @Composable () -> Unit
+    page: @Composable () -> Unit,
 ) {
     var lastRoute by remember { mutableStateOf(route) }
     LaunchedEffect(route) {
@@ -105,7 +105,7 @@ private fun PageArea(
     shell: DesktopShellState,
     nowPlaying: @Composable () -> Unit,
     panel: @Composable (SidePanelTab) -> Unit,
-    page: @Composable () -> Unit
+    page: @Composable () -> Unit,
 ) {
     val theme = AppComponents.slot(DesktopSlots.SidePanelRoot)[AppState.Default]
     val reducedMotion = LocalReducedMotion.current
@@ -121,7 +121,8 @@ private fun PageArea(
                 onClose = shell::closePanel,
                 onResize = { shell.setPanelWidth(it?.value) },
                 modifier = modifier,
-                content = panel)
+                content = panel,
+            )
         }
 
         val besidePage = metrics.docked && state.panelDocked && state.isPanelVisible
@@ -130,45 +131,71 @@ private fun PageArea(
                 CompositionLocalProvider(
                     LocalWindowControlsPlacement provides
                         if (besidePage) WindowControlsPlacement.Elsewhere else WindowControlsPlacement.OverBar,
-                    content = page)
+                    content = page,
+                )
             }
             AnimatedVisibility(
                 visible = besidePage,
-                enter = if (reducedMotion) fadeIn(tween(theme.transitionMillis))
-                else expandHorizontally(tween(theme.transitionMillis), expandFrom = Alignment.Start),
-                exit = if (reducedMotion) fadeOut(tween(theme.transitionMillis))
-                else shrinkHorizontally(tween(theme.transitionMillis), shrinkTowards = Alignment.Start)
+                enter =
+                    if (reducedMotion) {
+                        fadeIn(tween(theme.transitionMillis))
+                    } else {
+                        expandHorizontally(tween(theme.transitionMillis), expandFrom = Alignment.Start)
+                    },
+                exit =
+                    if (reducedMotion) {
+                        fadeOut(tween(theme.transitionMillis))
+                    } else {
+                        shrinkHorizontally(tween(theme.transitionMillis), shrinkTowards = Alignment.Start)
+                    },
             ) { sidePanel(Modifier) }
         }
 
         val floating = !metrics.docked && !state.panelDocked && state.isPanelVisible
         AnimatedVisibility(floating, enter = fadeIn(tween(theme.transitionMillis)), exit = fadeOut(tween(theme.transitionMillis))) {
             // Pointer-only: the panel has its own close button for everyone else.
-            Box(Modifier
-                .fillMaxSize()
-                .background(theme.floatingScrim)
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = shell::closePanel)
-                .clearAndSetSemantics {})
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(theme.floatingScrim)
+                    .clickable(remember { MutableInteractionSource() }, indication = null, onClick = shell::closePanel)
+                    .clearAndSetSemantics {},
+            )
         }
         AnimatedVisibility(
             visible = floating,
             modifier = Modifier.align(Alignment.CenterEnd),
-            enter = if (reducedMotion) fadeIn(tween(theme.transitionMillis))
-            else slideInHorizontally(tween(theme.transitionMillis)) { it },
-            exit = if (reducedMotion) fadeOut(tween(theme.transitionMillis))
-            else slideOutHorizontally(tween(theme.transitionMillis)) { it }
+            enter =
+                if (reducedMotion) {
+                    fadeIn(tween(theme.transitionMillis))
+                } else {
+                    slideInHorizontally(tween(theme.transitionMillis)) { it }
+                },
+            exit =
+                if (reducedMotion) {
+                    fadeOut(tween(theme.transitionMillis))
+                } else {
+                    slideOutHorizontally(tween(theme.transitionMillis)) { it }
+                },
         ) { sidePanel(Modifier.shadow(theme.floatingElevation, RectangleShape).swallowPointer()) }
 
         AnimatedVisibility(
             visible = state.nowPlayingOpen,
-            enter = if (reducedMotion) fadeIn(tween(theme.transitionMillis))
-            else fadeIn(tween(theme.transitionMillis)) + slideInVertically(tween(theme.transitionMillis)) { it / 8 },
-            exit = if (reducedMotion) fadeOut(tween(theme.transitionMillis))
-            else fadeOut(tween(theme.transitionMillis)) + slideOutVertically(tween(theme.transitionMillis)) { it / 8 }
+            enter =
+                if (reducedMotion) {
+                    fadeIn(tween(theme.transitionMillis))
+                } else {
+                    fadeIn(tween(theme.transitionMillis)) + slideInVertically(tween(theme.transitionMillis)) { it / 8 }
+                },
+            exit =
+                if (reducedMotion) {
+                    fadeOut(tween(theme.transitionMillis))
+                } else {
+                    fadeOut(tween(theme.transitionMillis)) + slideOutVertically(tween(theme.transitionMillis)) { it / 8 }
+                },
         ) {
             Box(Modifier.fillMaxSize().appBackground().swallowPointer()) {
-                CompositionLocalProvider(
-                    LocalWindowControlsPlacement provides WindowControlsPlacement.OverBar, content = nowPlaying)
+                CompositionLocalProvider(LocalWindowControlsPlacement provides WindowControlsPlacement.OverBar, content = nowPlaying)
             }
         }
     }

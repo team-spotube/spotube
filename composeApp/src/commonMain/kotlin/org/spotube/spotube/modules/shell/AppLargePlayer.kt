@@ -134,7 +134,6 @@ import org.spotube.spotube.resources.iconsax.IconsaxVolumeCross
 import org.spotube.spotube.resources.iconsax.IconsaxVolumeHigh
 import org.spotube.spotube.resources.iconsax.IconsaxVolumeLow
 import org.spotube.spotube.resources.iconsax.SwapHorizontal2
-import kotlin.time.Duration
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.panel_nothing_playing
 import spotube.composeapp.generated.resources.player_alternative_source
@@ -166,6 +165,7 @@ import spotube.composeapp.generated.resources.track_options_add_to_playlist
 import spotube.composeapp.generated.resources.track_options_download
 import spotube.composeapp.generated.resources.track_options_share
 import spotube.composeapp.generated.resources.track_options_start_radio
+import kotlin.time.Duration
 
 /** The player bar of sidebar layouts: what is playing, the transport, and the panels and volume. */
 @Composable
@@ -175,7 +175,7 @@ fun AppLargePlayer(
     controller: PlayerController = koinInject(),
     audioPlayer: AudioPlayerInterface = koinInject(),
     audioPlayerQueue: AudioPlayerQueue = koinInject(),
-    playerOptionsViewModel: PlayerOptionsViewModel = koinViewModel()
+    playerOptionsViewModel: PlayerOptionsViewModel = koinViewModel(),
 ) {
     val state = rememberPlayerUiState(audioPlayer, audioPlayerQueue, observePosition = false)
     val controls by controller.controls.collectAsStateWithLifecycle()
@@ -202,16 +202,20 @@ fun AppLargePlayer(
                 onExpandedChange = {
                     if (it) playerOptionsViewModel.showMoreOptionsMenu() else playerOptionsViewModel.dismissMoreOptionsMenu()
                 },
-                items = largePlayerMenuItems(
-                    controls = controls,
-                    onEvent = controller::onEvent,
-                    onAlternativeSource = shell::chooseSource,
-                    onSleepTimer = playerOptionsViewModel::showSleepTimerDialog,
-                    onEqualizer = playerOptionsViewModel::showEqualizer,
-                    onDetails = playerOptionsViewModel::showTrackDetails,
-                    onMiniPlayer = if (shell.miniPlayerSupported) shell::toggleMiniPlayer else null))
+                items =
+                    largePlayerMenuItems(
+                        controls = controls,
+                        onEvent = controller::onEvent,
+                        onAlternativeSource = shell::chooseSource,
+                        onSleepTimer = playerOptionsViewModel::showSleepTimerDialog,
+                        onEqualizer = playerOptionsViewModel::showEqualizer,
+                        onDetails = playerOptionsViewModel::showTrackDetails,
+                        onMiniPlayer = if (shell.miniPlayerSupported) shell::toggleMiniPlayer else null,
+                    ),
+            )
         },
-        modifier = modifier)
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -226,7 +230,7 @@ internal fun LargePlayerBar(
     heart: @Composable () -> Unit,
     output: @Composable () -> Unit,
     menu: @Composable () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val root = AppComponents.slot(PlayersSlots.LargePlayerRoot)[AppState.Default]
     val layout = AppComponents.slot(DesktopSlots.LargePlayerControls)[AppState.Default]
@@ -235,30 +239,33 @@ internal fun LargePlayerBar(
         MillenniumSeparator(modifier = Modifier.fillMaxWidth())
         // A translucent tint (not near-opaque) so the blurred art behind still reads through, and
         // the material's watery caustics sit on top of it.
-        val blurStyle = remember(root.blurRadius, root.tint) {
-            HazeBlurStyle {
-                blurRadius(root.blurRadius)
-                colorEffects(listOf(HazeColorEffect.tint(root.tint)))
+        val blurStyle =
+            remember(root.blurRadius, root.tint) {
+                HazeBlurStyle {
+                    blurRadius(root.blurRadius)
+                    colorEffects(listOf(HazeColorEffect.tint(root.tint)))
+                }
             }
-        }
         Box(Modifier.fillMaxWidth()) {
             // The dock is laid out below the page, so its backdrop only needs the app
             // background. Capturing the sibling page kept a second record of the whole viewport.
-            Box(Modifier.matchParentSize()
-                .hazeBlur(
-                    input = HazeInput.Content,
-                    style = blurStyle,
-                    // Broad, tinted blur does not need a near-full-resolution capture.
-                    performanceMode = if (root.blurRadius >= 16.dp) HazePerformanceMode.Performance else null,
-                )
-                .appBackground())
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .hazeBlur(
+                        input = HazeInput.Content,
+                        style = blurStyle,
+                        // Broad, tinted blur does not need a near-full-resolution capture.
+                        performanceMode = if (root.blurRadius >= 16.dp) HazePerformanceMode.Performance else null,
+                    ).appBackground(),
+            )
             BoxWithConstraints(Modifier.fillMaxWidth().padding(root.contentPadding)) {
                 // Equal sides keep the transport in the middle of the window for as long as there is room.
                 val sideWidth = (maxWidth - layout.columnSpacing * 2) / (2 + layout.centerWeight)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(layout.columnSpacing),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         NowPlayingInfo(state, controls, shell.nowPlayingOpen, onEvent, onToggleNowPlaying, heart)
@@ -272,21 +279,27 @@ internal fun LargePlayerBar(
                     Row(
                         Modifier.width(max(sideWidth, layout.actionsMinWidth)),
                         horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PanelButton(
-                            Iconsax.IconsaxTextalignLeft, stringResource(Res.string.player_lyrics), ShortcutAction.OpenLyrics,
+                            Iconsax.IconsaxTextalignLeft,
+                            stringResource(Res.string.player_lyrics),
+                            ShortcutAction.OpenLyrics,
                             selected = shell.isShowing(SidePanelTab.Lyrics) && !shell.nowPlayingOpen,
-                            onClick = { onTogglePanel(SidePanelTab.Lyrics) })
+                            onClick = { onTogglePanel(SidePanelTab.Lyrics) },
+                        )
                         PanelButton(
-                            Iconsax.IconsaxMusicFilter, stringResource(Res.string.queue_title), ShortcutAction.ToggleQueue,
+                            Iconsax.IconsaxMusicFilter,
+                            stringResource(Res.string.queue_title),
+                            ShortcutAction.ToggleQueue,
                             selected = shell.isShowing(SidePanelTab.Queue) && !shell.nowPlayingOpen,
-                            onClick = { onTogglePanel(SidePanelTab.Queue) })
+                            onClick = { onTogglePanel(SidePanelTab.Queue) },
+                        )
                         ShortcutTooltip(stringResource(Res.string.player_audio_output_content_description), anchor = output)
                         VolumeControl(state.volume, onEvent)
                         menu()
                     }
-            }
+                }
             }
         }
     }
@@ -299,7 +312,7 @@ private fun RowScope.NowPlayingInfo(
     nowPlayingOpen: Boolean,
     onEvent: (PlayerEvent) -> Unit,
     onToggleNowPlaying: () -> Unit,
-    heart: @Composable () -> Unit
+    heart: @Composable () -> Unit,
 ) {
     val art = AppComponents.slot(PlayersSlots.LargePlayerArtwork)[AppState.Default]
     val info = AppComponents.slot(PlayersSlots.LargePlayerInfo)[AppState.Default]
@@ -318,24 +331,31 @@ private fun RowScope.NowPlayingInfo(
                 .clickable(interaction, indication = null, enabled = controls.hasTrack, role = Role.Button, onClick = onToggleNowPlaying)
                 .then(if (controls.hasTrack) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
                 .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             AppIcon(
-                Iconsax.IconsaxMusicCircle, contentDescription = null,
-                tint = hint.placeholderTint, modifier = Modifier.size(hint.placeholderSize))
+                Iconsax.IconsaxMusicCircle,
+                contentDescription = null,
+                tint = hint.placeholderTint,
+                modifier = Modifier.size(hint.placeholderSize),
+            )
             AsyncImage(
                 model = state.coverModel,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop)
+                contentScale = ContentScale.Crop,
+            )
             if (controls.hasTrack) {
                 Box(
                     Modifier.fillMaxSize().graphicsLayer { alpha = hintAlpha }.background(hint.scrim),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     AppIcon(
                         if (nowPlayingOpen) Iconsax.IconsaxArrowDown4 else Iconsax.IconsaxArrowSquareUp,
-                        contentDescription = null, tint = hint.iconTint, modifier = Modifier.size(hint.iconSize))
+                        contentDescription = null,
+                        tint = hint.iconTint,
+                        modifier = Modifier.size(hint.iconSize),
+                    )
                 }
             }
         }
@@ -344,7 +364,10 @@ private fun RowScope.NowPlayingInfo(
         if (!controls.hasTrack) {
             Text(
                 stringResource(Res.string.panel_nothing_playing),
-                style = info.artistStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                style = info.artistStyle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             return@Column
         }
         Text(state.title, style = info.titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -352,30 +375,41 @@ private fun RowScope.NowPlayingInfo(
             artists = state.artistList,
             onArtistClick = { onEvent(PlayerEvent.OpenArtist(it)) },
             style = info.artistStyle,
-            color = info.artistStyle.color)
+            color = info.artistStyle.color,
+        )
     }
     // On-device tracks can't be liked.
     if (controls.track != null) heart()
 }
 
 @Composable
-private fun TransportRow(state: PlayerUiState, controls: PlayerControls, onEvent: (PlayerEvent) -> Unit) {
+private fun TransportRow(
+    state: PlayerUiState,
+    controls: PlayerControls,
+    onEvent: (PlayerEvent) -> Unit,
+) {
     val transport = AppComponents.slot(PlayersSlots.LargePlayerTransport)[AppState.Default]
     val layout = AppComponents.slot(DesktopSlots.LargePlayerControls)[AppState.Default]
     val enabled = controls.canControlQueue && controls.hasTrack
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(layout.controlSpacing)
+        horizontalArrangement = Arrangement.spacedBy(layout.controlSpacing),
     ) {
         TransportButton(
             Iconsax.IconsaxShuffle,
             stringResource(if (state.isShuffling) Res.string.player_disable_shuffle_content_description else Res.string.player_enable_shuffle_content_description),
-            ShortcutAction.ToggleShuffle, enabled,
+            ShortcutAction.ToggleShuffle,
+            enabled,
             tint = if (state.isShuffling) transport.activeTint else transport.inactiveTint,
-            onClick = { onEvent(PlayerEvent.ToggleShuffle) })
+            onClick = { onEvent(PlayerEvent.ToggleShuffle) },
+        )
         TransportButton(
-            Iconsax.IconsaxPrevious, stringResource(Res.string.player_previous_content_description),
-            ShortcutAction.Previous, enabled, onClick = { onEvent(PlayerEvent.Previous) })
+            Iconsax.IconsaxPrevious,
+            stringResource(Res.string.player_previous_content_description),
+            ShortcutAction.Previous,
+            enabled,
+            onClick = { onEvent(PlayerEvent.Previous) },
+        )
         val pauses = state.isPlaying || state.isBuffering
         val playLabel = stringResource(if (pauses) Res.string.player_pause_content_description else Res.string.player_play_content_description)
         ShortcutTooltip(playLabel, ShortcutAction.PlayPause) {
@@ -383,32 +417,41 @@ private fun TransportRow(state: PlayerUiState, controls: PlayerControls, onEvent
                 onClick = { onEvent(PlayerEvent.TogglePlay) },
                 enabled = controls.hasTrack,
                 style = MillenniumIconButtonStyle.Primary,
-                modifier = Modifier.size(layout.playSize)
+                modifier = Modifier.size(layout.playSize),
             ) {
                 AppIcon(
                     if (pauses) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
                     contentDescription = playLabel,
                     tint = LocalTextStyle.current.color,
-                    modifier = Modifier.size(layout.playIconSize))
+                    modifier = Modifier.size(layout.playIconSize),
+                )
             }
         }
         TransportButton(
-            Iconsax.IconsaxNext, stringResource(Res.string.player_next_content_description),
-            ShortcutAction.Next, enabled, onClick = { onEvent(PlayerEvent.Next) })
+            Iconsax.IconsaxNext,
+            stringResource(Res.string.player_next_content_description),
+            ShortcutAction.Next,
+            enabled,
+            onClick = { onEvent(PlayerEvent.Next) },
+        )
         TransportButton(
             when (state.loopState) {
                 LoopState.NONE -> Iconsax.IconsaxRepeateMusic
                 LoopState.ONE -> Iconsax.IconsaxRepeateOne
                 LoopState.ALL -> Iconsax.IconsaxRepeatMusic
             },
-            stringResource(when (state.loopState) {
-                LoopState.NONE -> Res.string.player_loop_mode_none
-                LoopState.ONE -> Res.string.player_loop_mode_one
-                LoopState.ALL -> Res.string.player_loop_mode_all
-            }),
-            ShortcutAction.ToggleLoop, enabled,
+            stringResource(
+                when (state.loopState) {
+                    LoopState.NONE -> Res.string.player_loop_mode_none
+                    LoopState.ONE -> Res.string.player_loop_mode_one
+                    LoopState.ALL -> Res.string.player_loop_mode_all
+                },
+            ),
+            ShortcutAction.ToggleLoop,
+            enabled,
             tint = if (state.loopState == LoopState.NONE) transport.inactiveTint else transport.activeTint,
-            onClick = { onEvent(PlayerEvent.CycleLoop) })
+            onClick = { onEvent(PlayerEvent.CycleLoop) },
+        )
     }
 }
 
@@ -419,7 +462,7 @@ private fun TransportButton(
     shortcut: ShortcutAction,
     enabled: Boolean,
     tint: Color? = null,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     ShortcutTooltip(label, shortcut) {
         MillenniumIconButton(onClick = onClick, enabled = enabled, style = MillenniumIconButtonStyle.Quiet) {
@@ -429,14 +472,20 @@ private fun TransportButton(
 }
 
 @Composable
-private fun PanelButton(icon: ImageVector, label: String, shortcut: ShortcutAction, selected: Boolean, onClick: () -> Unit) {
+private fun PanelButton(
+    icon: ImageVector,
+    label: String,
+    shortcut: ShortcutAction,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     val theme = AppComponents.slot(DesktopSlots.LargePlayerControls)[if (selected) AppState.Selected else AppState.Default]
     ShortcutTooltip(label, shortcut) {
         MillenniumIconButton(
             onClick = onClick,
             style = MillenniumIconButtonStyle.Quiet,
             background = theme.actionBackground,
-            modifier = Modifier.semantics { this.selected = selected }
+            modifier = Modifier.semantics { this.selected = selected },
         ) {
             AppIcon(icon, contentDescription = label, tint = theme.actionTint)
         }
@@ -444,7 +493,10 @@ private fun PanelButton(icon: ImageVector, label: String, shortcut: ShortcutActi
 }
 
 @Composable
-private fun RowScope.VolumeControl(volume: Float, onEvent: (PlayerEvent) -> Unit) {
+private fun RowScope.VolumeControl(
+    volume: Float,
+    onEvent: (PlayerEvent) -> Unit,
+) {
     val transport = AppComponents.slot(PlayersSlots.LargePlayerTransport)[AppState.Default]
     val layout = AppComponents.slot(DesktopSlots.LargePlayerControls)[AppState.Default]
     val label = stringResource(if (volume <= 0f) Res.string.player_unmute_content_description else Res.string.player_mute_content_description)
@@ -456,7 +508,8 @@ private fun RowScope.VolumeControl(volume: Float, onEvent: (PlayerEvent) -> Unit
                     volume < 0.5f -> Iconsax.IconsaxVolumeLow
                     else -> Iconsax.IconsaxVolumeHigh
                 },
-                contentDescription = label)
+                contentDescription = label,
+            )
         }
     }
     MillenniumSlider(
@@ -464,12 +517,17 @@ private fun RowScope.VolumeControl(volume: Float, onEvent: (PlayerEvent) -> Unit
         onValueChange = { onEvent(PlayerEvent.SetVolume(it)) },
         label = stringResource(Res.string.player_volume_label),
         // Gives way first when the bar gets narrow.
-        modifier = Modifier.weight(1f, fill = false).width(layout.volumeRowWidth * transport.volumeWidthFraction))
+        modifier = Modifier.weight(1f, fill = false).width(layout.volumeRowWidth * transport.volumeWidthFraction),
+    )
 }
 
 /** Longer than the shared menus, so that nothing in it has to be scrolled to in an ordinary window. */
 @Composable
-internal fun LargePlayerMenu(expanded: Boolean, onExpandedChange: (Boolean) -> Unit, items: List<AdaptiveMenuItem>) {
+internal fun LargePlayerMenu(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    items: List<AdaptiveMenuItem>,
+) {
     val label = stringResource(Res.string.player_more_options_content_description)
     val theme = AppComponents.slot(DesktopSlots.LargePlayerControls)[AppState.Default]
     MillenniumDropdownMenu(
@@ -485,14 +543,14 @@ internal fun LargePlayerMenu(expanded: Boolean, onExpandedChange: (Boolean) -> U
                     AppIcon(Iconsax.Iconsax3DotsMore, contentDescription = label)
                 }
             }
-        }
+        },
     ) {
         MillenniumDropdownMenuContent(maximumHeight = theme.menuMaxHeight) {
             items.forEach { item ->
                 if (item.dividerBefore) MillenniumDropdownMenuSeparator()
                 MillenniumDropdownMenuItem(
                     onClick = item.onClick,
-                    leading = item.icon?.let { icon -> { MillenniumDropdownMenuItemIcon(icon) } }
+                    leading = item.icon?.let { icon -> { MillenniumDropdownMenuItemIcon(icon) } },
                 ) { Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
@@ -508,35 +566,42 @@ internal fun largePlayerMenuItems(
     onSleepTimer: () -> Unit,
     onEqualizer: () -> Unit,
     onDetails: () -> Unit,
-    onMiniPlayer: (() -> Unit)?
-): List<AdaptiveMenuItem> = buildList {
-    val track = controls.track
-    fun trackAction(action: TrackOptionsAction) = { onEvent(PlayerEvent.Track(action)) }
-    if (track != null) {
-        add(AdaptiveMenuItem(Iconsax.IconsaxMusicPlaylist, stringResource(Res.string.track_options_add_to_playlist), trackAction(TrackOptionsAction.AddToPlaylist)))
-        add(AdaptiveMenuItem(Iconsax.IconsaxDirectboxReceive, stringResource(Res.string.track_options_download), trackAction(TrackOptionsAction.Download)))
-        if (controls.canControlQueue) {
-            add(AdaptiveMenuItem(Iconsax.IconsaxMusicCircle, stringResource(Res.string.track_options_start_radio), trackAction(TrackOptionsAction.StartRadio)))
+    onMiniPlayer: (() -> Unit)?,
+): List<AdaptiveMenuItem> =
+    buildList {
+        val track = controls.track
+
+        fun trackAction(action: TrackOptionsAction) = { onEvent(PlayerEvent.Track(action)) }
+        if (track != null) {
+            add(AdaptiveMenuItem(Iconsax.IconsaxMusicPlaylist, stringResource(Res.string.track_options_add_to_playlist), trackAction(TrackOptionsAction.AddToPlaylist)))
+            add(AdaptiveMenuItem(Iconsax.IconsaxDirectboxReceive, stringResource(Res.string.track_options_download), trackAction(TrackOptionsAction.Download)))
+            if (controls.canControlQueue) {
+                add(AdaptiveMenuItem(Iconsax.IconsaxMusicCircle, stringResource(Res.string.track_options_start_radio), trackAction(TrackOptionsAction.StartRadio)))
+            }
+            add(AdaptiveMenuItem(Iconsax.SwapHorizontal2, stringResource(Res.string.player_alternative_source), onAlternativeSource))
         }
-        add(AdaptiveMenuItem(Iconsax.SwapHorizontal2, stringResource(Res.string.player_alternative_source), onAlternativeSource))
-    }
-    if (controls.canOpenAlbum) {
-        add(AdaptiveMenuItem(
-            Iconsax.IconsaxCd, stringResource(Res.string.player_go_to_album),
-            onClick = { onEvent(PlayerEvent.OpenAlbum) }, dividerBefore = isNotEmpty()))
-    }
-    if (track != null) {
-        if (!track.externalUri.isNullOrBlank()) {
-            add(AdaptiveMenuItem(Iconsax.IconsaxShare, stringResource(Res.string.track_options_share), trackAction(TrackOptionsAction.Share)))
+        if (controls.canOpenAlbum) {
+            add(
+                AdaptiveMenuItem(
+                    Iconsax.IconsaxCd,
+                    stringResource(Res.string.player_go_to_album),
+                    onClick = { onEvent(PlayerEvent.OpenAlbum) },
+                    dividerBefore = isNotEmpty(),
+                ),
+            )
         }
-        add(AdaptiveMenuItem(Iconsax.IconsaxInformation, stringResource(Res.string.player_track_details), onDetails))
+        if (track != null) {
+            if (!track.externalUri.isNullOrBlank()) {
+                add(AdaptiveMenuItem(Iconsax.IconsaxShare, stringResource(Res.string.track_options_share), trackAction(TrackOptionsAction.Share)))
+            }
+            add(AdaptiveMenuItem(Iconsax.IconsaxInformation, stringResource(Res.string.player_track_details), onDetails))
+        }
+        add(AdaptiveMenuItem(Iconsax.IconsaxMoon, stringResource(Res.string.player_sleep_timer), onSleepTimer, dividerBefore = isNotEmpty()))
+        add(AdaptiveMenuItem(Iconsax.IconsaxVerticalSetting, stringResource(Res.string.player_equalizer), onEqualizer))
+        if (onMiniPlayer != null) {
+            add(AdaptiveMenuItem(Lucide.PictureInPicture2, stringResource(Res.string.player_open_mini_window), onMiniPlayer))
+        }
     }
-    add(AdaptiveMenuItem(Iconsax.IconsaxMoon, stringResource(Res.string.player_sleep_timer), onSleepTimer, dividerBefore = isNotEmpty()))
-    add(AdaptiveMenuItem(Iconsax.IconsaxVerticalSetting, stringResource(Res.string.player_equalizer), onEqualizer))
-    if (onMiniPlayer != null) {
-        add(AdaptiveMenuItem(Lucide.PictureInPicture2, stringResource(Res.string.player_open_mini_window), onMiniPlayer))
-    }
-}
 
 @Composable
 private fun LargePlayerTimeline(
@@ -545,17 +610,21 @@ private fun LargePlayerTimeline(
     displayDuration: Duration,
     controls: PlayerControls,
     onEvent: (PlayerEvent) -> Unit,
-    nowPlaying: NowPlayingDisplay = koinInject()
+    nowPlaying: NowPlayingDisplay = koinInject(),
 ) {
     // Position ticks should invalidate the timeline, not the artwork and transport controls.
     val position by nowPlaying.position.collectAsStateWithLifecycle()
     val bufferingPosition by audioPlayer.bufferingPositionFlow.collectAsStateWithLifecycle()
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     LargePlayerTimelineRow(
-        position, bufferingPosition, seekDuration, displayDuration,
+        position,
+        bufferingPosition,
+        seekDuration,
+        displayDuration,
         isBuffering = playerState == PlayerState.BUFFERING,
         enabled = controls.canControlQueue,
-        onSeek = { onEvent(PlayerEvent.Seek(it)) })
+        onSeek = { onEvent(PlayerEvent.Seek(it)) },
+    )
 }
 
 @Composable
@@ -566,7 +635,7 @@ internal fun LargePlayerTimelineRow(
     displayDuration: Duration,
     isBuffering: Boolean,
     enabled: Boolean,
-    onSeek: (Float) -> Unit
+    onSeek: (Float) -> Unit,
 ) {
     val timeStyle = AppComponents.slot(PlayersSlots.LargePlayerTransport)[AppState.Default].timeStyle
     val layout = AppComponents.slot(DesktopSlots.LargePlayerControls)[AppState.Default]
@@ -575,7 +644,7 @@ internal fun LargePlayerTimelineRow(
     Row(
         Modifier.fillMaxWidth().height(layout.timelineHeight),
         horizontalArrangement = Arrangement.spacedBy(layout.timelineSpacing),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         // While dragging, the time the track would jump to.
         Text(formatPlayerTime(dragged?.let { seekDuration * it.toDouble() } ?: position), style = timeStyle, maxLines = 1)
@@ -590,7 +659,8 @@ internal fun LargePlayerTimelineRow(
             },
             enabled = enabled && seekDuration > Duration.ZERO,
             label = stringResource(Res.string.player_seek_label),
-            modifier = Modifier.weight(1f))
+            modifier = Modifier.weight(1f),
+        )
         Text(formatPlayerTime(displayDuration), style = timeStyle, maxLines = 1)
     }
 }

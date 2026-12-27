@@ -83,7 +83,6 @@ import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.spotube.spotube.resources.iconsax.IconsaxPrevious
 import org.spotube.spotube.resources.iconsax.IconsaxVolumeCross
 import org.spotube.spotube.resources.iconsax.IconsaxVolumeHigh
-import kotlin.time.Duration
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.panel_nothing_playing
 import spotube.composeapp.generated.resources.player_close_mini_window
@@ -95,6 +94,7 @@ import spotube.composeapp.generated.resources.player_previous_content_descriptio
 import spotube.composeapp.generated.resources.player_seek_label
 import spotube.composeapp.generated.resources.player_unmute_content_description
 import spotube.composeapp.generated.resources.player_volume_label
+import kotlin.time.Duration
 
 /** The window's content; the window itself is desktop code. Its owner has no view model store. */
 @Composable
@@ -104,7 +104,7 @@ fun MiniPlayer(
     dragModifier: Modifier = Modifier,
     controller: PlayerController = koinInject(),
     audioPlayer: AudioPlayerInterface = koinInject(),
-    audioPlayerQueue: AudioPlayerQueue = koinInject()
+    audioPlayerQueue: AudioPlayerQueue = koinInject(),
 ) {
     val state = rememberPlayerUiState(audioPlayer, audioPlayerQueue)
     val controls by controller.controls.collectAsStateWithLifecycle()
@@ -121,19 +121,25 @@ internal fun MiniPlayerContent(
     controls: PlayerControls,
     onEvent: (PlayerEvent) -> Unit,
     onClose: () -> Unit,
-    dragModifier: Modifier = Modifier
+    dragModifier: Modifier = Modifier,
 ) {
     val root = AppComponents.slot(DesktopSlots.MiniPlayerRoot)[AppState.Default]
     val info = AppComponents.slot(DesktopSlots.MiniPlayerInfo)[AppState.Default]
     val artworkColor by rememberArtworkColor(state.coverModel.takeIf { root.artworkColorStrength > 0f })
     val wash by animateColorAsState(
         artworkColor?.copy(alpha = root.artworkColorStrength) ?: Color.Transparent,
-        if (LocalReducedMotion.current) snap() else tween(root.transitionMillis))
+        if (LocalReducedMotion.current) snap() else tween(root.transitionMillis),
+    )
 
     Row(
-        Modifier.fillMaxSize().background(root.background).background(wash).then(dragModifier).padding(root.contentPadding),
+        Modifier
+            .fillMaxSize()
+            .background(root.background)
+            .background(wash)
+            .then(dragModifier)
+            .padding(root.contentPadding),
         horizontalArrangement = Arrangement.spacedBy(root.spacing),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         MiniArtwork(state.coverModel)
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -141,14 +147,20 @@ internal fun MiniPlayerContent(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(info.spacing)) {
                     Text(
                         if (controls.hasTrack) state.title else stringResource(Res.string.panel_nothing_playing),
-                        style = info.titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        style = info.titleStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (controls.hasTrack) {
                         Text(state.artists, style = info.artistStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 MiniButton(
-                    Lucide.Expand, stringResource(Res.string.player_close_mini_window), ShortcutAction.ToggleMiniPlayer,
-                    onClick = onClose)
+                    Lucide.Expand,
+                    stringResource(Res.string.player_close_mini_window),
+                    ShortcutAction.ToggleMiniPlayer,
+                    onClick = onClose,
+                )
             }
             MiniTransport(state, controls, onEvent)
             MiniTimeline(state, controls, onEvent)
@@ -160,28 +172,42 @@ internal fun MiniPlayerContent(
 private fun MiniArtwork(model: Any?) {
     val art = AppComponents.slot(DesktopSlots.MiniPlayerArtwork)[AppState.Default]
     Box(
-        Modifier.size(art.size).shadow(art.elevation, art.shape).clip(art.shape).background(art.background),
-        contentAlignment = Alignment.Center
+        Modifier
+            .size(art.size)
+            .shadow(art.elevation, art.shape)
+            .clip(art.shape)
+            .background(art.background),
+        contentAlignment = Alignment.Center,
     ) {
         AppIcon(
-            Iconsax.IconsaxMusicCircle, contentDescription = null,
-            tint = art.placeholderTint, modifier = Modifier.size(art.placeholderSize))
+            Iconsax.IconsaxMusicCircle,
+            contentDescription = null,
+            tint = art.placeholderTint,
+            modifier = Modifier.size(art.placeholderSize),
+        )
         AsyncImage(model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 
 @Composable
-private fun MiniTransport(state: PlayerUiState, controls: PlayerControls, onEvent: (PlayerEvent) -> Unit) {
+private fun MiniTransport(
+    state: PlayerUiState,
+    controls: PlayerControls,
+    onEvent: (PlayerEvent) -> Unit,
+) {
     val theme = AppComponents.slot(DesktopSlots.MiniPlayerTransport)[AppState.Default]
     val canSkip = controls.canControlQueue && controls.hasTrack
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(theme.controlSpacing),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         MiniButton(
-            Iconsax.IconsaxPrevious, stringResource(Res.string.player_previous_content_description),
-            ShortcutAction.Previous, canSkip) { onEvent(PlayerEvent.Previous) }
+            Iconsax.IconsaxPrevious,
+            stringResource(Res.string.player_previous_content_description),
+            ShortcutAction.Previous,
+            canSkip,
+        ) { onEvent(PlayerEvent.Previous) }
         val pauses = state.isPlaying || state.isBuffering
         val label = stringResource(if (pauses) Res.string.player_pause_content_description else Res.string.player_play_content_description)
         ShortcutTooltip(label, ShortcutAction.PlayPause) {
@@ -189,44 +215,57 @@ private fun MiniTransport(state: PlayerUiState, controls: PlayerControls, onEven
                 onClick = { onEvent(PlayerEvent.TogglePlay) },
                 enabled = controls.hasTrack,
                 style = MillenniumIconButtonStyle.Primary,
-                size = DpSize(theme.playSize, theme.playSize)
+                size = DpSize(theme.playSize, theme.playSize),
             ) {
                 AppIcon(
-                    if (pauses) Iconsax.IconsaxPause else Iconsax.IconsaxPlay, contentDescription = label,
-                    tint = LocalTextStyle.current.color, modifier = Modifier.size(theme.playIconSize))
+                    if (pauses) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                    contentDescription = label,
+                    tint = LocalTextStyle.current.color,
+                    modifier = Modifier.size(theme.playIconSize),
+                )
             }
         }
         MiniButton(
-            Iconsax.IconsaxNext, stringResource(Res.string.player_next_content_description),
-            ShortcutAction.Next, canSkip) { onEvent(PlayerEvent.Next) }
+            Iconsax.IconsaxNext,
+            stringResource(Res.string.player_next_content_description),
+            ShortcutAction.Next,
+            canSkip,
+        ) { onEvent(PlayerEvent.Next) }
         Box(Modifier.weight(1f))
         val muted = state.volume <= 0f
         MiniButton(
             if (muted) Iconsax.IconsaxVolumeCross else Iconsax.IconsaxVolumeHigh,
-            stringResource(if (muted) Res.string.player_unmute_content_description else Res.string.player_mute_content_description)
+            stringResource(if (muted) Res.string.player_unmute_content_description else Res.string.player_mute_content_description),
         ) { onEvent(PlayerEvent.ToggleMute) }
         MillenniumSlider(
             value = state.volume,
             onValueChange = { onEvent(PlayerEvent.SetVolume(it)) },
             label = stringResource(Res.string.player_volume_label),
             touchTargetHeight = theme.controlSize,
-            modifier = Modifier.width(theme.volumeWidth))
+            modifier = Modifier.width(theme.volumeWidth),
+        )
     }
 }
 
 @Composable
-private fun MiniTimeline(state: PlayerUiState, controls: PlayerControls, onEvent: (PlayerEvent) -> Unit) {
+private fun MiniTimeline(
+    state: PlayerUiState,
+    controls: PlayerControls,
+    onEvent: (PlayerEvent) -> Unit,
+) {
     val theme = AppComponents.slot(DesktopSlots.MiniPlayerTransport)[AppState.Default]
     var dragged by remember { mutableStateOf<Float?>(null) }
     val progress = dragged ?: playbackProgress(state.position, state.seekDuration)
     Row(
         Modifier.fillMaxWidth().height(theme.timelineHeight),
         horizontalArrangement = Arrangement.spacedBy(theme.controlSpacing),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             formatPlayerTime(dragged?.let { state.seekDuration * it.toDouble() } ?: state.position),
-            style = theme.timeStyle, maxLines = 1)
+            style = theme.timeStyle,
+            maxLines = 1,
+        )
         PlayerSeekBar(
             value = progress,
             bufferedProgress = playbackProgress(state.bufferingPosition, state.seekDuration),
@@ -238,7 +277,8 @@ private fun MiniTimeline(state: PlayerUiState, controls: PlayerControls, onEvent
             },
             enabled = controls.canControlQueue && state.seekDuration > Duration.ZERO,
             label = stringResource(Res.string.player_seek_label),
-            modifier = Modifier.weight(1f))
+            modifier = Modifier.weight(1f),
+        )
         Text(formatPlayerTime(state.displayDuration), style = theme.timeStyle, maxLines = 1)
     }
 }
@@ -249,12 +289,15 @@ private fun MiniButton(
     label: String,
     shortcut: ShortcutAction? = null,
     enabled: Boolean = true,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val size = AppComponents.slot(DesktopSlots.MiniPlayerTransport)[AppState.Default].controlSize
     ShortcutTooltip(label, shortcut) {
         MillenniumIconButton(
-            onClick = onClick, enabled = enabled, style = MillenniumIconButtonStyle.Quiet, size = DpSize(size, size)
+            onClick = onClick,
+            enabled = enabled,
+            style = MillenniumIconButtonStyle.Quiet,
+            size = DpSize(size, size),
         ) { AppIcon(icon, contentDescription = label) }
     }
 }

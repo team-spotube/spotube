@@ -23,8 +23,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class AppShortcutsTest {
-    private fun resolve(key: Key, ctrl: Boolean = false, shift: Boolean = false, alt: Boolean = false) =
-        resolveShortcut(key, ctrl, shift, alt)
+    private fun resolve(
+        key: Key,
+        ctrl: Boolean = false,
+        shift: Boolean = false,
+        alt: Boolean = false,
+    ) = resolveShortcut(key, ctrl, shift, alt)
 
     @Test
     fun spaceTogglesPlayback() {

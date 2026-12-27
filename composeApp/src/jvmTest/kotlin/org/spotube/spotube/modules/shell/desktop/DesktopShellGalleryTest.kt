@@ -120,59 +120,125 @@ class DesktopShellGalleryTest {
     }
 
     private val covers = List(24, ::cover)
-    private val titles = listOf(
-        "Golden Hour", "Paper Lanterns", "Midnight Ferry", "The Long Way Home (feat. Ada Quinn)", "Static Bloom", "Low Tide",
-        "Satellite Heart", "Northern Lines", "Glass Garden", "Slow Motion City", "Evergreen", "Afterimage")
+    private val titles =
+        listOf(
+            "Golden Hour",
+            "Paper Lanterns",
+            "Midnight Ferry",
+            "The Long Way Home (feat. Ada Quinn)",
+            "Static Bloom",
+            "Low Tide",
+            "Satellite Heart",
+            "Northern Lines",
+            "Glass Garden",
+            "Slow Motion City",
+            "Evergreen",
+            "Afterimage",
+        )
     private val artists = listOf("Mira Holt", "The Harbour Lights", "Ada Quinn, Otis Vale", "Kite Season")
-    private val collections = listOf(
-        "Late night drive", "Deep focus", "Harbour Sessions", "Sunday morning coffee and vinyl", "Paper Moons", "Running 170 bpm",
-        "Glass Garden (Deluxe Edition)", "Road trip 2025", "Quiet piano", "Evergreen", "90s mixtape", "Kite Season", "Dinner jazz", "New finds")
+    private val collections =
+        listOf(
+            "Late night drive",
+            "Deep focus",
+            "Harbour Sessions",
+            "Sunday morning coffee and vinyl",
+            "Paper Moons",
+            "Running 170 bpm",
+            "Glass Garden (Deluxe Edition)",
+            "Road trip 2025",
+            "Quiet piano",
+            "Evergreen",
+            "90s mixtape",
+            "Kite Season",
+            "Dinner jazz",
+            "New finds",
+        )
 
-    private val album = MetadataAlbum.Detailed(
-        "2025-03-14", listOf("Indie pop", "Dream pop"), 12, "al1", "Golden Hour", null, emptyList(), MetadataAlbumType.entries.first(), emptyList(), null)
-    private val track = MetadataTrack(
-        "t2", titles[3], 214_000, 4, 1, listOf(MetadataArtist.Basic("a1", "Mira Holt", emptyList(), null)), album, null, false, 60, null, "https://example.org/t2")
+    private val album =
+        MetadataAlbum.Detailed("2025-03-14", listOf("Indie pop", "Dream pop"), 12, "al1", "Golden Hour", null, emptyList(), MetadataAlbumType.entries.first(), emptyList(), null)
+    private val track =
+        MetadataTrack("t2", titles[3], 214_000, 4, 1, listOf(MetadataArtist.Basic("a1", "Mira Holt", emptyList(), null)), album, null, false, 60, null, "https://example.org/t2")
 
-    private val playerState = PlayerUiState(
-        title = titles[3],
-        artists = "Mira Holt, Ada Quinn",
-        artistList = listOf(PlayerArtist("a1", "Mira Holt"), PlayerArtist("a2", "Ada Quinn")),
-        position = 83.seconds, bufferingPosition = 140.seconds, actualDuration = 214.seconds,
-        playerState = PlayerState.PLAYING, loopState = LoopState.ALL, isShuffling = false, volume = 0.7f,
-        currentQueueEntry = QueueEntry.LocalTrack(
-            url = "/x.mp3", name = titles[3], artists = listOf("Mira Holt"), album = "Golden Hour", duration = 214_000, coverBytes = covers[3]))
+    private val playerState =
+        PlayerUiState(
+            title = titles[3],
+            artists = "Mira Holt, Ada Quinn",
+            artistList = listOf(PlayerArtist("a1", "Mira Holt"), PlayerArtist("a2", "Ada Quinn")),
+            position = 83.seconds,
+            bufferingPosition = 140.seconds,
+            actualDuration = 214.seconds,
+            playerState = PlayerState.PLAYING,
+            loopState = LoopState.ALL,
+            isShuffling = false,
+            volume = 0.7f,
+            currentQueueEntry =
+                QueueEntry.LocalTrack(url = "/x.mp3", name = titles[3], artists = listOf("Mira Holt"), album = "Golden Hour", duration = 214_000, coverBytes = covers[3]),
+        )
     private val controls = PlayerControls(hasTrack = true, track = track, canOpenAlbum = true)
 
-    private val library = collections.mapIndexed { i, title ->
-        SidebarCollection(
-            "c$i", if (i % 3 == 2) CollectionKind.Album else if (i == 7) CollectionKind.LocalPlaylist else CollectionKind.Playlist, title,
-            covers[i].takeIf { i != 8 }, isPinned = i < 3,
-            playback = if (i == 1) CollectionPlaybackState.Playing else CollectionPlaybackState.Idle)
-    }
+    private val library =
+        collections.mapIndexed { i, title ->
+            SidebarCollection(
+                "c$i",
+                if (i % 3 == 2) {
+                    CollectionKind.Album
+                } else if (i == 7) {
+                    CollectionKind.LocalPlaylist
+                } else {
+                    CollectionKind.Playlist
+                },
+                title,
+                covers[i].takeIf { i != 8 },
+                isPinned = i < 3,
+                playback = if (i == 1) CollectionPlaybackState.Playing else CollectionPlaybackState.Idle,
+            )
+        }
 
-    private val queue = List(20) { i ->
-        QueueItemUi("q$i", titles[i % titles.size], artists[i % artists.size], "3:${10 + i}", i == 3, covers[i], i)
-    }
+    private val queue =
+        List(20) { i ->
+            QueueItemUi("q$i", titles[i % titles.size], artists[i % artists.size], "3:${10 + i}", i == 3, covers[i], i)
+        }
 
     private object NoQueueActions : QueueActions {
         override fun setQueueFilter(query: String) = Unit
+
         override fun openSaveQueueDialog() = Unit
+
         override fun clearQueue() = Unit
+
         override fun onQueueVisibleRangeChanged(lastVisibleRow: Int) = Unit
+
         override fun playQueueItem(index: Int) = Unit
+
         override fun moveQueueItemNext(fromIndex: Int) = Unit
+
         override fun removeQueueItem(index: Int) = Unit
+
         override fun openAddToPlaylist(item: QueueItemUi) = Unit
+
         override fun downloadTrack(track: MetadataTrack) = Unit
+
         override fun shareTrack(track: MetadataTrack) = Unit
+
         override fun goToAlbum(albumId: String) = Unit
+
         override fun goToArtist(artistId: String) = Unit
+
         override fun onDragStart() = Unit
-        override fun onMove(fromKey: Any, toKey: Any) = Unit
+
+        override fun onMove(
+            fromKey: Any,
+            toKey: Any,
+        ) = Unit
+
         override fun onDragStop() = Unit
     }
 
-    private data class Look(val name: String, val settings: UserSettings, val theme: PrecompiledTheme)
+    private data class Look(
+        val name: String,
+        val settings: UserSettings,
+        val theme: PrecompiledTheme,
+    )
 
     private val looks by lazy {
         val modern = BuiltInThemes.loadModern("build/tmp/desktop-gallery-cache")
@@ -184,17 +250,27 @@ class DesktopShellGalleryTest {
         }
     }
 
-    private fun render(name: String, width: Int, height: Int, pointAt: Offset? = null, rightClick: Boolean = false, looks: List<Look> = this.looks, content: @Composable () -> Unit) {
+    private fun render(
+        name: String,
+        width: Int,
+        height: Int,
+        pointAt: Offset? = null,
+        rightClick: Boolean = false,
+        looks: List<Look> = this.looks,
+        content: @Composable () -> Unit,
+    ) {
         for (look in looks) {
             ImageComposeScene(width, height) {
                 SpotubeTheme(look.settings, look.theme) { Box(Modifier.fillMaxSize().appBackground()) { content() } }
             }.use { scene ->
                 var time = 0L
-                fun frames(count: Int) = repeat(count) {
-                    scene.render(time).close()
-                    time += 16_000_000L
-                    Thread.sleep(8)
-                }
+
+                fun frames(count: Int) =
+                    repeat(count) {
+                        scene.render(time).close()
+                        time += 16_000_000L
+                        Thread.sleep(8)
+                    }
                 frames(40)
                 if (pointAt != null) {
                     scene.sendPointerEvent(PointerEventType.Move, pointAt)
@@ -211,7 +287,10 @@ class DesktopShellGalleryTest {
         }
     }
 
-    private fun withShell(layout: DesktopShellLayout, block: (DesktopShellState) -> Unit) {
+    private fun withShell(
+        layout: DesktopShellLayout,
+        block: (DesktopShellState) -> Unit,
+    ) {
         val scope = CoroutineScope(Dispatchers.Default + Job())
         val dir = Files.createTempDirectory("shell-gallery").toFile()
         val shell = DesktopShellState(PreferenceDataStoreFactory.create(scope = scope) { File(dir, "s.preferences_pb") }, scope)
@@ -240,9 +319,19 @@ class DesktopShellGalleryTest {
     }
 
     @Composable
-    private fun Bar(shell: DesktopShellUiState, state: PlayerUiState = playerState, controls: PlayerControls = this.controls, menuOpen: Boolean = false) {
+    private fun Bar(
+        shell: DesktopShellUiState,
+        state: PlayerUiState = playerState,
+        controls: PlayerControls = this.controls,
+        menuOpen: Boolean = false,
+    ) {
         LargePlayerBar(
-            state, controls, shell, {}, {}, {},
+            state,
+            controls,
+            shell,
+            {},
+            {},
+            {},
             timeline = {
                 LargePlayerTimelineRow(state.position, state.bufferingPosition, state.seekDuration, state.displayDuration, false, true) {}
             },
@@ -252,50 +341,93 @@ class DesktopShellGalleryTest {
             output = {
                 MillenniumIconButton(onClick = {}, style = MillenniumIconButtonStyle.Quiet) { AppIcon(Iconsax.IconsaxMirrorScreenRegular, "Output") }
             },
-            menu = { LargePlayerMenu(menuOpen, {}, largePlayerMenuItems(controls, {}, {}, {}, {}, {}, {})) })
+            menu = { LargePlayerMenu(menuOpen, {}, largePlayerMenuItems(controls, {}, {}, {}, {}, {}, {})) },
+        )
     }
 
     @Composable
-    private fun Sidebar(expanded: Boolean, route: Routes = Routes.Home) = AppSidebarContent(
-        expanded, {}, Routes.Home, route, library, null, null, {}, {}, {}, {}, {})
+    private fun Sidebar(
+        expanded: Boolean,
+        route: Routes = Routes.Home,
+    ) = AppSidebarContent(expanded, {}, Routes.Home, route, library, null, null, {}, {}, {}, {}, {})
 
     @Composable
-    private fun Shell(shell: DesktopShellState, nowPlaying: Boolean = false, menuOpen: Boolean = false) {
+    private fun Shell(
+        shell: DesktopShellState,
+        nowPlaying: Boolean = false,
+        menuOpen: Boolean = false,
+    ) {
         val state by shell.uiState.collectAsState()
         DesktopShellScaffold(
-            state, shell, Routes.Home,
+            state,
+            shell,
+            Routes.Home,
             sidebar = { Sidebar(state.layout.sidebarExpanded) },
             player = { Bar(state, menuOpen = menuOpen) },
             nowPlaying = {},
             windowControls = {},
             panel = { tab ->
                 when (tab) {
-                    SidePanelTab.Queue -> QueueList(
-                        QueueContentUiState(
-                            rows = queueRows(queue, false), shownCount = 20, nowPlayingRow = 4, loadedCount = 20, canSaveAsPlaylist = true),
-                        NoQueueActions, {}, Modifier.fillMaxSize(), showTitle = false)
-                    SidePanelTab.Lyrics -> LyricsPanelContent(
-                        LyricsUiState(lines = lyrics, isSynced = true, trackTitle = titles[3], focusIndex = 3, activeIndices = setOf(3)),
-                        MutableStateFlow(LyricsClockAnchor(15_500)), {}, {})
-                    SidePanelTab.Track -> TrackPanelContent(trackState, {}, {}, {})
+                    SidePanelTab.Queue -> {
+                        QueueList(
+                            QueueContentUiState(rows = queueRows(queue, false), shownCount = 20, nowPlayingRow = 4, loadedCount = 20, canSaveAsPlaylist = true),
+                            NoQueueActions,
+                            {},
+                            Modifier.fillMaxSize(),
+                            showTitle = false,
+                        )
+                    }
+
+                    SidePanelTab.Lyrics -> {
+                        LyricsPanelContent(
+                            LyricsUiState(lines = lyrics, isSynced = true, trackTitle = titles[3], focusIndex = 3, activeIndices = setOf(3)),
+                            MutableStateFlow(LyricsClockAnchor(15_500)),
+                            {},
+                            {},
+                        )
+                    }
+
+                    SidePanelTab.Track -> {
+                        TrackPanelContent(trackState, {}, {}, {})
+                    }
                 }
             },
-            page = { Page() })
+            page = { Page() },
+        )
     }
 
-    private val lyrics = buildLyricsLines(
-        listOf(
-            "Streetlights fold into the river", "I was counting every door", "You left a window open", "So the morning finds the floor",
-            "Take the long way home", "Take the long way home", "There is nothing left to outrun", "And the radio's still on")
-            .mapIndexed { i, text -> LyricsLine(time = 1_000L + i * 4_000, text = text, endTime = 4_800L + i * 4_000) },
-        trackDurationMs = 214_000)
+    private val lyrics =
+        buildLyricsLines(
+            listOf(
+                "Streetlights fold into the river",
+                "I was counting every door",
+                "You left a window open",
+                "So the morning finds the floor",
+                "Take the long way home",
+                "Take the long way home",
+                "There is nothing left to outrun",
+                "And the radio's still on",
+            ).mapIndexed { i, text -> LyricsLine(time = 1_000L + i * 4_000, text = text, endTime = 4_800L + i * 4_000) },
+            trackDurationMs = 214_000,
+        )
 
-    private val trackState = TrackPanelUiState(
-        hasTrack = true, title = titles[3], artists = playerState.artistList, album = "Golden Hour", canOpenAlbum = true, artwork = covers[3],
-        source = TrackPanelSource("Mira Holt - The Long Way Home (Official Audio)", "Mira Holt", StreamQuality.Lossy("OPUS", 160)),
-        details = listOf(
-            TrackPanelDetail.Released to "2025-03-14", TrackPanelDetail.TrackNumber to "4",
-            TrackPanelDetail.Length to "03:34", TrackPanelDetail.Genres to "Indie pop, Dream pop"))
+    private val trackState =
+        TrackPanelUiState(
+            hasTrack = true,
+            title = titles[3],
+            artists = playerState.artistList,
+            album = "Golden Hour",
+            canOpenAlbum = true,
+            artwork = covers[3],
+            source = TrackPanelSource("Mira Holt - The Long Way Home (Official Audio)", "Mira Holt", StreamQuality.Lossy("OPUS", 160)),
+            details =
+                listOf(
+                    TrackPanelDetail.Released to "2025-03-14",
+                    TrackPanelDetail.TrackNumber to "4",
+                    TrackPanelDetail.Length to "03:34",
+                    TrackPanelDetail.Genres to "Indie pop, Dream pop",
+                ),
+        )
 
     @Test
     fun shellWithEachPanel() {

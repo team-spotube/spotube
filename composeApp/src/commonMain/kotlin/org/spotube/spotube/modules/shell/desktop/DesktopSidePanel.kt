@@ -117,7 +117,7 @@ internal fun DesktopSidePanel(
     /** Null puts the panel back to the theme's width. */
     onResize: (Dp?) -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable (SidePanelTab) -> Unit
+    content: @Composable (SidePanelTab) -> Unit,
 ) {
     val root = AppComponents.slot(DesktopSlots.SidePanelRoot)[AppState.Default]
     Row(modifier.width(metrics.width).fillMaxHeight().background(root.background)) {
@@ -132,12 +132,16 @@ internal fun DesktopSidePanel(
 }
 
 @Composable
-private fun PanelHeader(tab: SidePanelTab, onSelectTab: (SidePanelTab) -> Unit, onClose: () -> Unit) {
+private fun PanelHeader(
+    tab: SidePanelTab,
+    onSelectTab: (SidePanelTab) -> Unit,
+    onClose: () -> Unit,
+) {
     val theme = AppComponents.slot(DesktopSlots.SidePanelTab)[AppState.Default]
     Row(
         Modifier.fillMaxWidth().padding(theme.headerPadding),
         horizontalArrangement = Arrangement.spacedBy(theme.spacing),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(theme.spacing)) {
             SidePanelTab.entries.forEach { PanelTab(it, selected = it == tab, onClick = { onSelectTab(it) }) }
@@ -152,7 +156,11 @@ private fun PanelHeader(tab: SidePanelTab, onSelectTab: (SidePanelTab) -> Unit, 
 }
 
 @Composable
-private fun PanelTab(tab: SidePanelTab, selected: Boolean, onClick: () -> Unit) {
+private fun PanelTab(
+    tab: SidePanelTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val theme = AppComponents.slot(DesktopSlots.SidePanelTab)[interaction.collectAppState(selected)]
     Box(
@@ -164,22 +172,29 @@ private fun PanelTab(tab: SidePanelTab, selected: Boolean, onClick: () -> Unit) 
             .hoverable(interaction)
             .selectable(selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
             .padding(theme.padding),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Text(
-            stringResource(when (tab) {
-                SidePanelTab.Queue -> Res.string.panel_tab_queue
-                SidePanelTab.Lyrics -> Res.string.panel_tab_lyrics
-                SidePanelTab.Track -> Res.string.panel_tab_track
-            }),
+            stringResource(
+                when (tab) {
+                    SidePanelTab.Queue -> Res.string.panel_tab_queue
+                    SidePanelTab.Lyrics -> Res.string.panel_tab_lyrics
+                    SidePanelTab.Track -> Res.string.panel_tab_track
+                },
+            ),
             style = theme.textStyle,
-            maxLines = 1)
+            maxLines = 1,
+        )
     }
 }
 
 /** Dragged, moved with the arrow keys, or double-clicked to go back to the theme's width. */
 @Composable
-private fun ResizeHandle(metrics: SidePanelMetrics, minWidth: Dp, onResize: (Dp?) -> Unit) {
+private fun ResizeHandle(
+    metrics: SidePanelMetrics,
+    minWidth: Dp,
+    onResize: (Dp?) -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val dragged by interaction.collectIsDraggedAsState()
     val slot = AppComponents.slot(DesktopSlots.SidePanelHandle)
@@ -191,6 +206,7 @@ private fun ResizeHandle(metrics: SidePanelMetrics, minWidth: Dp, onResize: (Dp?
     val resize by rememberUpdatedState(onResize)
     // Unclamped, so the edge stays under the pointer after overshooting a limit and coming back.
     var dragWidth by remember { mutableFloatStateOf(0f) }
+
     fun apply(width: Dp) = resize(width.coerceIn(minWidth.coerceAtMost(current.maxWidth), current.maxWidth))
 
     val label = stringResource(Res.string.panel_resize)
@@ -201,27 +217,29 @@ private fun ResizeHandle(metrics: SidePanelMetrics, minWidth: Dp, onResize: (Dp?
             .pointerHoverIcon(HorizontalResizePointerIcon)
             .semantics { contentDescription = label }
             .onKeyEvent { event ->
-                val step = when (event.key) {
-                    Key.DirectionLeft -> -theme.keyboardStep
-                    Key.DirectionRight -> theme.keyboardStep
-                    else -> return@onKeyEvent false
-                }
+                val step =
+                    when (event.key) {
+                        Key.DirectionLeft -> -theme.keyboardStep
+                        Key.DirectionRight -> theme.keyboardStep
+                        else -> return@onKeyEvent false
+                    }
                 if (event.type == KeyEventType.KeyDown) apply(current.width + step * towardsPage)
                 true
-            }
-            .hoverable(interaction)
+            }.hoverable(interaction)
             .focusable(interactionSource = interaction)
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { resize(null) }) }
             .draggable(
-                state = rememberDraggableState { delta ->
-                    dragWidth += delta * towardsPage
-                    apply(with(density) { dragWidth.toDp() })
-                },
+                state =
+                    rememberDraggableState { delta ->
+                        dragWidth += delta * towardsPage
+                        apply(with(density) { dragWidth.toDp() })
+                    },
                 orientation = Orientation.Horizontal,
                 interactionSource = interaction,
                 startDragImmediately = false,
-                onDragStarted = { dragWidth = with(density) { current.width.toPx() } }),
-        contentAlignment = Alignment.CenterStart
+                onDragStarted = { dragWidth = with(density) { current.width.toPx() } },
+            ),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.width(theme.lineWidth).fillMaxHeight().background(theme.color))
     }

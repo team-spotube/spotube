@@ -23,15 +23,21 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class QueueRowsTest {
-    private fun items(count: Int, current: Int?) = List(count) { i ->
+    private fun items(
+        count: Int,
+        current: Int?,
+    ) = List(count) { i ->
         QueueItemUi("id$i", "Track $i", "Artist", "3:00", isCurrent = i == current, artwork = null, originalIndex = i)
     }
 
-    private fun keys(count: Int, current: Int?, filtered: Boolean = false) = queueRows(items(count, current), filtered).map { it.key }
+    private fun keys(
+        count: Int,
+        current: Int?,
+        filtered: Boolean = false,
+    ) = queueRows(items(count, current), filtered).map { it.key }
 
     @Test
-    fun headingsSplitPlayedPlayingAndUpcoming() = assertEquals(
-        listOf("section:Played", "id0", "id1", "section:NowPlaying", "id2", "section:NextUp", "id3"), keys(4, current = 2))
+    fun headingsSplitPlayedPlayingAndUpcoming() = assertEquals(listOf("section:Played", "id0", "id1", "section:NowPlaying", "id2", "section:NextUp", "id3"), keys(4, current = 2))
 
     @Test
     fun emptySectionsHaveNoHeading() {

@@ -84,7 +84,6 @@ import org.spotube.spotube.resources.iconsax.IconsaxMusicPlaylist
 import org.spotube.spotube.resources.iconsax.IconsaxPause
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.spotube.spotube.resources.iconsax.IconsaxVolumeHigh
-import kotlin.math.roundToInt
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.player_pause_content_description
 import spotube.composeapp.generated.resources.player_play_content_description
@@ -97,6 +96,7 @@ import spotube.composeapp.generated.resources.sidebar_pinned
 import spotube.composeapp.generated.resources.sidebar_playing
 import spotube.composeapp.generated.resources.sidebar_unpin
 import spotube.composeapp.generated.resources.sidebar_your_library
+import kotlin.math.roundToInt
 
 @Composable
 internal fun SidebarLibraryHeading() {
@@ -104,7 +104,8 @@ internal fun SidebarLibraryHeading() {
     Text(
         stringResource(Res.string.sidebar_your_library),
         style = theme.textStyle,
-        modifier = Modifier.padding(theme.padding).semantics { heading() })
+        modifier = Modifier.padding(theme.padding).semantics { heading() },
+    )
 }
 
 @Composable
@@ -115,17 +116,20 @@ internal fun SidebarLibraryList(
     collapsed: Boolean,
     onOpen: (SidebarCollection) -> Unit,
     onTogglePin: (SidebarCollection) -> Unit,
-    onTogglePlayback: (SidebarCollection) -> Unit
+    onTogglePlayback: (SidebarCollection) -> Unit,
 ) {
     val theme = AppComponents.slot(DesktopSlots.SidebarLibrarySection)[AppState.Default]
     Column(Modifier.fillMaxWidth().padding(theme.listPadding), verticalArrangement = Arrangement.spacedBy(theme.spacing)) {
         items.forEach { item ->
             key(item.key) {
                 CollectionRow(
-                    item, item.key == selectedKey, collapsed,
+                    item,
+                    item.key == selectedKey,
+                    collapsed,
                     onOpen = { onOpen(item) },
                     onTogglePin = { onTogglePin(item) },
-                    onTogglePlayback = { onTogglePlayback(item) })
+                    onTogglePlayback = { onTogglePlayback(item) },
+                )
             }
         }
     }
@@ -139,16 +143,19 @@ private fun CollectionRow(
     collapsed: Boolean,
     onOpen: () -> Unit,
     onTogglePin: () -> Unit,
-    onTogglePlayback: () -> Unit
+    onTogglePlayback: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val theme = AppComponents.slot(DesktopSlots.SidebarLibraryRow)[interaction.collectAppState(selected)]
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     val kind = stringResource(item.kind.label)
-    val description = listOfNotNull(
-        item.title, kind,
-        stringResource(Res.string.sidebar_pinned).takeIf { item.isPinned },
-        stringResource(Res.string.sidebar_playing).takeIf { item.playback == CollectionPlaybackState.Playing }).joinToString(", ")
+    val description =
+        listOfNotNull(
+            item.title,
+            kind,
+            stringResource(Res.string.sidebar_pinned).takeIf { item.isPinned },
+            stringResource(Res.string.sidebar_playing).takeIf { item.playback == CollectionPlaybackState.Playing },
+        ).joinToString(", ")
 
     Box(Modifier.fillMaxWidth()) {
         val row: @Composable () -> Unit = {
@@ -169,23 +176,21 @@ private fun CollectionRow(
                                 }
                             }
                         }
-                    }
-                    .onKeyEvent { event ->
+                    }.onKeyEvent { event ->
                         val opensMenu = event.key == Key.Menu || (event.key == Key.F10 && event.isShiftPressed)
                         if (opensMenu && event.type == KeyEventType.KeyDown) menuAt = Offset.Zero
                         opensMenu
-                    }
-                    .hoverable(interaction)
+                    }.hoverable(interaction)
                     .combinedClickable(
                         interactionSource = interaction,
                         indication = null,
                         role = Role.Button,
                         onLongClick = { menuAt = Offset.Zero },
-                        onClick = onOpen)
-                    .semantics(mergeDescendants = true) { contentDescription = description }
+                        onClick = onOpen,
+                    ).semantics(mergeDescendants = true) { contentDescription = description }
                     .padding(theme.padding),
                 horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.spacedBy(theme.spacing),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 CollectionArtwork(item, theme, showIndicator = collapsed)
                 if (!collapsed) {
@@ -194,7 +199,8 @@ private fun CollectionRow(
                             item.title,
                             style = if (item.playback.isCurrent) theme.playingTitleStyle else theme.titleStyle,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (item.isPinned) {
                                 AppIcon(Lucide.Pin, contentDescription = null, tint = theme.pinTint, modifier = Modifier.size(theme.pinSize))
@@ -204,8 +210,11 @@ private fun CollectionRow(
                     }
                     if (item.playback == CollectionPlaybackState.Playing) {
                         AppIcon(
-                            Iconsax.IconsaxVolumeHigh, contentDescription = null,
-                            tint = theme.playingTint, modifier = Modifier.size(theme.indicatorSize))
+                            Iconsax.IconsaxVolumeHigh,
+                            contentDescription = null,
+                            tint = theme.playingTint,
+                            modifier = Modifier.size(theme.indicatorSize),
+                        )
                     }
                 }
             }
@@ -219,7 +228,8 @@ private fun CollectionRow(
                 items = collectionMenu(item, onTogglePlayback, onTogglePin),
                 passThroughOutsideClicks = true,
                 modifier = Modifier.offset { IntOffset(point.x.roundToInt(), point.y.roundToInt()) },
-                trigger = { Spacer(Modifier.size(1.dp)) })
+                trigger = { Spacer(Modifier.size(1.dp)) },
+            )
         }
     }
 }
@@ -228,32 +238,46 @@ private fun CollectionRow(
 private fun collectionMenu(
     item: SidebarCollection,
     onTogglePlayback: () -> Unit,
-    onTogglePin: () -> Unit
-): List<AdaptiveMenuItem> = buildList {
-    if (item.canPlay) {
-        val playing = item.playback == CollectionPlaybackState.Playing
-        add(AdaptiveMenuItem(
-            icon = if (playing) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-            label = stringResource(
-                if (playing) Res.string.player_pause_content_description else Res.string.player_play_content_description),
-            onClick = onTogglePlayback))
+    onTogglePin: () -> Unit,
+): List<AdaptiveMenuItem> =
+    buildList {
+        if (item.canPlay) {
+            val playing = item.playback == CollectionPlaybackState.Playing
+            add(
+                AdaptiveMenuItem(
+                    icon = if (playing) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                    label =
+                        stringResource(if (playing) Res.string.player_pause_content_description else Res.string.player_play_content_description),
+                    onClick = onTogglePlayback,
+                ),
+            )
+        }
+        add(
+            AdaptiveMenuItem(
+                icon = if (item.isPinned) Lucide.PinOff else Lucide.Pin,
+                label = stringResource(if (item.isPinned) Res.string.sidebar_unpin else Res.string.sidebar_pin),
+                onClick = onTogglePin,
+            ),
+        )
     }
-    add(AdaptiveMenuItem(
-        icon = if (item.isPinned) Lucide.PinOff else Lucide.Pin,
-        label = stringResource(if (item.isPinned) Res.string.sidebar_unpin else Res.string.sidebar_pin),
-        onClick = onTogglePin))
-}
 
 @Composable
-private fun CollectionArtwork(item: SidebarCollection, theme: SidebarLibraryRowProps, showIndicator: Boolean) {
+private fun CollectionArtwork(
+    item: SidebarCollection,
+    theme: SidebarLibraryRowProps,
+    showIndicator: Boolean,
+) {
     Box(
         Modifier.size(theme.artworkSize).clip(theme.artworkShape).background(theme.artworkBackground),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         // Under the picture, so it also stands in for one that fails to load.
         AppIcon(
             if (item.kind == CollectionKind.Album || item.kind == CollectionKind.LocalAlbum) Iconsax.IconsaxCd else Iconsax.IconsaxMusicPlaylist,
-            contentDescription = null, tint = theme.placeholderTint, modifier = Modifier.size(theme.placeholderSize))
+            contentDescription = null,
+            tint = theme.placeholderTint,
+            modifier = Modifier.size(theme.placeholderSize),
+        )
         if (item.artwork != null) {
             AsyncImage(item.artwork, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
@@ -264,18 +288,20 @@ private fun CollectionArtwork(item: SidebarCollection, theme: SidebarLibraryRowP
 }
 
 private val CollectionKind.label
-    get() = when (this) {
-        CollectionKind.Playlist -> Res.string.sidebar_kind_playlist
-        CollectionKind.Album -> Res.string.sidebar_kind_album
-        CollectionKind.LocalPlaylist -> Res.string.sidebar_kind_local_playlist
-        CollectionKind.LocalAlbum -> Res.string.sidebar_kind_local_album
-    }
+    get() =
+        when (this) {
+            CollectionKind.Playlist -> Res.string.sidebar_kind_playlist
+            CollectionKind.Album -> Res.string.sidebar_kind_album
+            CollectionKind.LocalPlaylist -> Res.string.sidebar_kind_local_playlist
+            CollectionKind.LocalAlbum -> Res.string.sidebar_kind_local_album
+        }
 
 /** The key of the sidebar row [route] belongs to. */
-internal fun sidebarKeyOf(route: Any?): String? = when (route) {
-    is Routes.Playlist -> "${CollectionKind.Playlist}:${route.playlistId}"
-    is Routes.Album -> "${CollectionKind.Album}:${route.albumId}"
-    is Routes.LocalPlaylist -> "${CollectionKind.LocalPlaylist}:${route.playlistId}"
-    is Routes.LocalAlbum -> "${CollectionKind.LocalAlbum}:${route.name}"
-    else -> null
-}
+internal fun sidebarKeyOf(route: Any?): String? =
+    when (route) {
+        is Routes.Playlist -> "${CollectionKind.Playlist}:${route.playlistId}"
+        is Routes.Album -> "${CollectionKind.Album}:${route.albumId}"
+        is Routes.LocalPlaylist -> "${CollectionKind.LocalPlaylist}:${route.playlistId}"
+        is Routes.LocalAlbum -> "${CollectionKind.LocalAlbum}:${route.name}"
+        else -> null
+    }
