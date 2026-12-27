@@ -53,6 +53,22 @@ class AppShortcutsTest {
     }
 
     @Test
+    fun shellPanels() {
+        assertEquals(ShortcutAction.OpenLyrics, resolve(Key.L, ctrl = true, shift = true))
+        assertEquals(ShortcutAction.ToggleQueue, resolve(Key.J, ctrl = true))
+        assertEquals(ShortcutAction.ToggleNowPlaying, resolve(Key.N, ctrl = true, shift = true))
+        assertEquals(ShortcutAction.ToggleMiniPlayer, resolve(Key.M, ctrl = true, shift = true))
+    }
+
+    @Test
+    fun theKeysShownInTooltipsDoWhatTheySay() {
+        for (action in ShortcutAction.entries) {
+            val keys = action.keys ?: continue
+            assertEquals(action, resolve(keys.key, ctrl = keys.ctrl, shift = keys.shift))
+        }
+    }
+
+    @Test
     fun altLeftGoesBack() {
         assertEquals(ShortcutAction.Back, resolve(Key.DirectionLeft, alt = true))
     }

@@ -56,6 +56,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -69,8 +71,8 @@ import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
+import org.spotube.spotube.core.ui.theming.engine.DesktopSlots
 import org.spotube.spotube.core.ui.theming.engine.PlayersSlots
-import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSheet
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSource
 import org.spotube.spotube.resources.iconsax.Iconsax
@@ -104,18 +106,22 @@ import spotube.composeapp.generated.resources.*
 @Composable
 fun PlayerQueueContent(
     viewModel: PlayerQueueContentViewModel = koinViewModel<PlayerQueueContentViewModel>(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** False where the surroundings already say "Queue", such as the side panel's tab. */
+    showTitle: Boolean = true
 ) {
     val state by viewModel.queueContentUiState.collectAsState()
     val saveQueueFormState by viewModel.saveQueueFormState.collectAsState()
-    val displayItems = state.displayItems
-    val filterQuery = state.filterQuery
     val isFiltered = state.isFiltered
     val isReadOnly = state.isReadOnly
     val queueTheme = AppComponents.slot(PlayersSlots.PlayerQueueRoot)[AppState.Default]
     var selectedParticipant by remember { mutableStateOf<JamParticipant?>(null) }
 
     val lazyListState = rememberLazyListState()
+    val hasRows = state.rows.isNotEmpty()
+    LaunchedEffect(hasRows) {
+        if (hasRows) lazyListState.scrollToItem(state.nowPlayingRow)
+    }
     LaunchedEffect(lazyListState, state.hasMore) {
         if (!state.hasMore) return@LaunchedEffect
         snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
@@ -130,7 +136,7 @@ fun PlayerQueueContent(
         lazyListState,
         onMove = { from, to ->
             if (isFiltered || isReadOnly) return@rememberReorderableLazyListState
-            viewModel.onMove(from.index, to.index)
+            viewModel.onMove(from.key, to.key)
         })
 
     Box(modifier = modifier) {
@@ -140,7 +146,7 @@ fun PlayerQueueContent(
                 .padding(queueTheme.contentPadding),
             verticalArrangement = Arrangement.spacedBy(queueTheme.spacing)
         ) {
-            Row(
+            if (showTitle) Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -149,41 +155,14 @@ fun PlayerQueueContent(
                     text = stringResource(Res.string.queue_title),
                     style = queueTheme.titleStyle
                 )
-                if (state.loadedCount > 0) {
-                    val countLabel = when {
-                        state.isFiltered -> stringResource(
-                            Res.string.queue_track_count_filtered,
-                            displayItems.size,
-                            state.loadedCount
-                        )
-                        state.hasMore && state.totalCount != null -> stringResource(
-                            Res.string.queue_track_count_lazy,
-                            state.loadedCount,
-                            state.totalCount!!
-                        )
-                        state.hasMore -> stringResource(
-                            Res.string.queue_track_count_lazy_more,
-                            state.loadedCount
-                        )
-                        else -> pluralStringResource(
-                            Res.plurals.queue_track_count,
-                            state.loadedCount,
-                            state.loadedCount
-                        )
-                    }
-                    Text(
-                        text = countLabel,
-                        style = AppTheme.typography.bodySmall,
-                        color = AppTheme.colors.onSurfaceVariant
-                    )
-                }
+                QueueCount(state)
             }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(queueTheme.filterSpacing),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val filterState = rememberTextFieldState(filterQuery)
+                val filterState = rememberTextFieldState(state.filterQuery)
                 LaunchedEffect(filterState.text) {
                     viewModel.setQueueFilter(filterState.text.toString())
                 }
@@ -206,7 +185,7 @@ fun PlayerQueueContent(
                         }
                     }
                 }
-                if (!isReadOnly) {
+                if (!isReadOnly && state.loadedCount > 0) {
                     MillenniumTooltip(stringResource(Res.string.queue_clear_queue)) {
                         MillenniumIconButton(
                             onClick = viewModel::clearQueue,
@@ -221,7 +200,9 @@ fun PlayerQueueContent(
                 }
             }
 
-            if (displayItems.isEmpty()) {
+            if (!showTitle && isFiltered) QueueCount(state)
+
+            if (state.rows.isEmpty()) {
                 Text(
                     text = stringResource(Res.string.queue_no_queue_entries),
                     style = queueTheme.emptyStyle
@@ -235,7 +216,18 @@ fun PlayerQueueContent(
                     state = lazyListState,
                     contentPadding = queueTheme.listPadding
                 ) {
-                    items(displayItems, key = { it.id }) { item ->
+                    items(
+                        state.rows,
+                        key = { it.key },
+                        contentType = { it is QueueRow.Heading }
+                    ) { row ->
+                        val item = when (row) {
+                            is QueueRow.Heading -> {
+                                QueueSectionHeading(row.section)
+                                return@items
+                            }
+                            is QueueRow.Track -> row.item
+                        }
                         ReorderableItem(reorderableLazyListState, key = item.id) { isDragging ->
                             QueueItemRow(
                                 item = item,
@@ -282,13 +274,6 @@ fun PlayerQueueContent(
                 defaultSource = if (state.hasStreamingTracks) PlaylistFormSource.Online else PlaylistFormSource.Local
             )
 
-            AddToPlaylistPicker(
-                visible = state.trackForOnlinePlaylistPicker != null,
-                currentUserId = state.currentUserId,
-                onDismiss = viewModel::dismissAddToPlaylist,
-                onPlaylistSelected = viewModel::addTrackToOnlinePlaylist
-            )
-
             if (state.trackPathForLocalPlaylistPicker != null) {
                 val title = stringResource(Res.string.local_playlist_picker_title)
                 AdaptiveDialogBottomSheet(
@@ -331,6 +316,51 @@ fun PlayerQueueContent(
             }
         }
     }
+}
+
+@Composable
+private fun QueueCount(state: QueueContentUiState) {
+    if (state.loadedCount > 0) {
+        val countLabel = when {
+            state.isFiltered -> stringResource(
+                Res.string.queue_track_count_filtered,
+                state.shownCount,
+                state.loadedCount
+            )
+            state.hasMore && state.totalCount != null -> stringResource(
+                Res.string.queue_track_count_lazy,
+                state.loadedCount,
+                state.totalCount!!
+            )
+            state.hasMore -> stringResource(
+                Res.string.queue_track_count_lazy_more,
+                state.loadedCount
+            )
+            else -> pluralStringResource(
+                Res.plurals.queue_track_count,
+                state.loadedCount,
+                state.loadedCount
+            )
+        }
+        Text(
+            text = countLabel,
+            style = AppTheme.typography.bodySmall,
+            color = AppTheme.colors.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun QueueSectionHeading(section: QueueSection) {
+    val style = AppComponents.slot(DesktopSlots.PlayerQueueSection)[AppState.Default]
+    Text(
+        text = stringResource(when (section) {
+            QueueSection.Played -> Res.string.queue_section_played
+            QueueSection.NowPlaying -> Res.string.queue_section_now_playing
+            QueueSection.NextUp -> Res.string.queue_section_next_up
+        }),
+        style = style.textStyle,
+        modifier = Modifier.padding(style.padding).semantics { heading() })
 }
 
 @Composable

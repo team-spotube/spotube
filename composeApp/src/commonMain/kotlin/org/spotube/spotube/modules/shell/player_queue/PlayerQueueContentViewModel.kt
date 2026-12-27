@@ -29,8 +29,8 @@ import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.core.share.ShareService
-import org.spotube.spotube.modules.downloads.DownloadManager
+import org.spotube.spotube.core.playback.TrackActionHandler
+import org.spotube.spotube.core.ui.component.TrackOptionsAction
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.local.LocalPlaylist
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
@@ -60,9 +60,44 @@ data class QueueItemUi(
     val streamingTrack: MetadataTrack? = null,
     val localTrackPath: String? = null)
 
+enum class QueueSection { Played, NowPlaying, NextUp }
+
+/** What the list shows: the tracks, with a heading before what was played, what is playing and what comes next. */
+sealed interface QueueRow {
+    val key: String
+
+    data class Heading(val section: QueueSection) : QueueRow {
+        override val key: String get() = "section:$section"
+    }
+
+    data class Track(val item: QueueItemUi) : QueueRow {
+        override val key: String get() = item.id
+    }
+}
+
+internal fun queueRows(items: List<QueueItemUi>, isFiltered: Boolean): List<QueueRow> {
+    val current = items.indexOfFirst { it.isCurrent }
+    // Search results are scattered over the queue, so "next up" would mean nothing among them.
+    if (isFiltered || current < 0) return items.map { QueueRow.Track(it) }
+    return buildList(items.size + QueueSection.entries.size) {
+        items.forEachIndexed { index, item ->
+            when (index) {
+                current -> add(QueueRow.Heading(QueueSection.NowPlaying))
+                current + 1 -> add(QueueRow.Heading(QueueSection.NextUp))
+                0 -> add(QueueRow.Heading(QueueSection.Played))
+            }
+            add(QueueRow.Track(item))
+        }
+    }
+}
+
 data class QueueContentUiState(
     val filterQuery: String = "",
-    val displayItems: List<QueueItemUi> = emptyList(),
+    val rows: List<QueueRow> = emptyList(),
+    /** Tracks in [rows]. */
+    val shownCount: Int = 0,
+    /** Where the list opens: what played before stays above, a scroll away. */
+    val nowPlayingRow: Int = 0,
     val loadedCount: Int = 0,
     val totalCount: Int? = null,
     val hasMore: Boolean = false,
@@ -76,26 +111,21 @@ data class QueueContentUiState(
     val hasStreamingTracks: Boolean = false,
     val hasLocalTracks: Boolean = false,
     val showSaveQueueDialog: Boolean = false,
-    val trackForOnlinePlaylistPicker: MetadataTrack? = null,
     val trackPathForLocalPlaylistPicker: String? = null,
-    val localPlaylists: List<LocalPlaylist> = emptyList(),
-    val currentUserId: String? = null)
+    val localPlaylists: List<LocalPlaylist> = emptyList())
 
 class PlayerQueueContentViewModel(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val jamRoomService: JamRoomService,
     private val libraryRepository: LibraryRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
-    private val downloadManager: DownloadManager,
     private val navigationCommands: NavigationCommands,
-    private val shareService: ShareService) : ViewModel() {
+    private val trackActions: TrackActionHandler) : ViewModel() {
     private val queueVisibilityFlow = MutableStateFlow(false)
     private val queueFilterFlow = MutableStateFlow("")
     private val reorderBuffer = MutableStateFlow<List<QueueItemUi>?>(null)
     private val showSaveQueueFlow = MutableStateFlow(false)
-    private val onlinePickerTrackFlow = MutableStateFlow<MetadataTrack?>(null)
     private val localPickerTrackPathFlow = MutableStateFlow<String?>(null)
-    private val currentUserIdFlow = MutableStateFlow<String?>(null)
     private val playlistFormController = PlaylistFormController(
         viewModelScope,
         Logger.withTag("PlayerQueueContentViewModel")
@@ -105,12 +135,6 @@ class PlayerQueueContentViewModel(
     private var moveToDisplay: Int? = null
 
     val isQueueVisible: StateFlow<Boolean> = queueVisibilityFlow.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            currentUserIdFlow.value = runCatching { libraryRepository.currentUser()?.id }.getOrNull()
-        }
-    }
 
     private val computedItems: StateFlow<List<QueueItemUi>> = combine(
         audioPlayerQueue.queueFlow,
@@ -167,20 +191,14 @@ class PlayerQueueContentViewModel(
 
     private val pickerStateFlow = combine(
         showSaveQueueFlow,
-        onlinePickerTrackFlow,
         localPickerTrackPathFlow,
         localPlaylistRepository.playlistsFlow,
-        currentUserIdFlow
-    ) { showSave, onlineTrack, localPath, localPlaylists, userId ->
-        QueuePickerState(showSave, onlineTrack, localPath, localPlaylists, userId)
-    }
+        ::QueuePickerState)
 
     private data class QueuePickerState(
         val showSave: Boolean,
-        val onlineTrack: MetadataTrack?,
         val localPath: String?,
-        val localPlaylists: List<LocalPlaylist>,
-        val userId: String?
+        val localPlaylists: List<LocalPlaylist>
     )
 
     val queueContentUiState: StateFlow<QueueContentUiState> = combine(
@@ -203,9 +221,13 @@ class PlayerQueueContentViewModel(
         }
         val hasStreaming = items.any { it.streamingTrack != null }
         val hasLocal = items.any { it.localTrackPath != null }
+        val shown = buffer ?: filtered
+        val rows = queueRows(shown, isFiltered)
         QueueContentUiState(
             filterQuery = filterQuery,
-            displayItems = buffer ?: filtered,
+            rows = rows,
+            shownCount = shown.size,
+            nowPlayingRow = rows.indexOfFirst { (it as? QueueRow.Heading)?.section == QueueSection.NowPlaying }.coerceAtLeast(0),
             loadedCount = items.size,
             totalCount = lazyProgress?.totalCount?.coerceAtLeast(items.size),
             hasMore = lazyProgress?.hasMore == true,
@@ -218,17 +240,16 @@ class PlayerQueueContentViewModel(
             hasStreamingTracks = hasStreaming,
             hasLocalTracks = hasLocal,
             showSaveQueueDialog = picker.showSave,
-            trackForOnlinePlaylistPicker = picker.onlineTrack,
             trackPathForLocalPlaylistPicker = picker.localPath,
-            localPlaylists = picker.localPlaylists,
-            currentUserId = picker.userId)
+            localPlaylists = picker.localPlaylists)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = QueueContentUiState())
 
-    fun onQueueVisibleRangeChanged(lastVisibleIndex: Int) {
-        audioPlayerQueue.requestMoreIfNeeded(lastVisibleIndex)
+    fun onQueueVisibleRangeChanged(lastVisibleRow: Int) {
+        val lastTrack = queueContentUiState.value.rows.take(lastVisibleRow + 1).count { it is QueueRow.Track } - 1
+        if (lastTrack >= 0) audioPlayerQueue.requestMoreIfNeeded(lastTrack)
     }
 
     fun toggleQueueVisibility() {
@@ -268,12 +289,7 @@ class PlayerQueueContentViewModel(
         }
     }
 
-    fun clearQueue() {
-        if (queueContentUiState.value.isReadOnly) return
-        viewModelScope.launch {
-            audioPlayerQueue.clear()
-        }
-    }
+    fun clearQueue() = trackActions.clearQueue()
 
     fun moveQueueItemNext(fromIndex: Int) {
         if (fromIndex < 0 || queueContentUiState.value.isReadOnly) return
@@ -287,9 +303,7 @@ class PlayerQueueContentViewModel(
         }
     }
 
-    fun downloadTrack(track: MetadataTrack) {
-        downloadManager.enqueue(track)
-    }
+    fun downloadTrack(track: MetadataTrack) = trackActions.handle(track, TrackOptionsAction.Download)
 
     fun goToAlbum(albumId: String) {
         val normalized = albumId.trim().removePrefix("spotify:album:")
@@ -305,27 +319,16 @@ class PlayerQueueContentViewModel(
         navigationCommands.navigateTo(Routes.Artist(normalized))
     }
 
-    fun shareTrack(track: MetadataTrack) {
-        val uri = track.externalUri?.takeIf { it.isNotBlank() } ?: return
-        shareService.share(uri, track.title)
-    }
+    fun shareTrack(track: MetadataTrack) = trackActions.handle(track, TrackOptionsAction.Share)
 
+    /** Online tracks use the shell's playlist picker, on-device ones the picker in this list. */
     fun openAddToPlaylist(item: QueueItemUi) {
-        item.streamingTrack?.let { onlinePickerTrackFlow.value = it }
+        item.streamingTrack?.let { trackActions.requestAddToPlaylist(listOf(it)) }
         item.localTrackPath?.let { localPickerTrackPathFlow.value = it }
     }
 
     fun dismissAddToPlaylist() {
-        onlinePickerTrackFlow.value = null
         localPickerTrackPathFlow.value = null
-    }
-
-    fun addTrackToOnlinePlaylist(playlistId: String) {
-        val track = onlinePickerTrackFlow.value ?: return
-        onlinePickerTrackFlow.value = null
-        viewModelScope.launch {
-            runCatching { libraryRepository.addTracksToPlaylist(playlistId, listOf(track.id)) }
-        }
     }
 
     fun addTrackToLocalPlaylist(playlistId: String) {
@@ -409,14 +412,16 @@ class PlayerQueueContentViewModel(
     fun onDragStart() {
         if (reorderBuffer.value != null) return
         if (queueContentUiState.value.isReadOnly) return
-        val currentItems = queueContentUiState.value.displayItems
-        reorderBuffer.value = currentItems.toList()
+        reorderBuffer.value = queueContentUiState.value.rows.mapNotNull { (it as? QueueRow.Track)?.item }
     }
 
-    fun onMove(from: Int, to: Int) {
-        if (queueContentUiState.value.isReadOnly) return
+    /** Moves by row key: the headings between the tracks have positions in the list but not in the queue. */
+    fun onMove(fromKey: Any, toKey: Any) {
+        if (queueContentUiState.value.run { isReadOnly || isFiltered }) return
         val buffer = reorderBuffer.value ?: return
-        if (from == to || from < 0 || to < 0 || from >= buffer.size || to >= buffer.size) return
+        val from = buffer.indexOfFirst { it.id == fromKey }
+        val to = buffer.indexOfFirst { it.id == toKey }
+        if (from == to || from < 0 || to < 0) return
         val item = buffer[from]
         val newList = buffer.toMutableList().apply {
             removeAt(from)

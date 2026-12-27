@@ -28,16 +28,14 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import co.touchlab.kermit.Logger
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
-import org.spotube.spotube.core.audioplayer.PlayerState
-import org.spotube.spotube.core.jam.JamRole
-import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
+import org.spotube.spotube.core.playback.PlayerController
+import org.spotube.spotube.core.playback.PlayerEvent
+import org.spotube.spotube.modules.shell.desktop.DesktopShellState
+import org.spotube.spotube.modules.shell.desktop.SidePanelTab
 import kotlin.time.Duration
 
 /** Everything a keyboard shortcut can trigger. */
@@ -55,7 +53,11 @@ enum class ShortcutAction {
     OpenSearch,
     OpenHome,
     OpenLibrary,
+    /** The lyrics panel next to the page; the lyrics page where there is no panel. */
     OpenLyrics,
+    ToggleQueue,
+    ToggleNowPlaying,
+    ToggleMiniPlayer,
     Back
 }
 
@@ -88,9 +90,15 @@ fun resolveShortcut(
         Key.K, Key.F -> ShortcutAction.OpenSearch
         Key.H -> ShortcutAction.OpenHome
         Key.L -> ShortcutAction.OpenLibrary
+        Key.J -> ShortcutAction.ToggleQueue
         else -> null
     }
-    ctrl && shift && !alt && key == Key.L -> ShortcutAction.OpenLyrics
+    ctrl && shift && !alt -> when (key) {
+        Key.L -> ShortcutAction.OpenLyrics
+        Key.N -> ShortcutAction.ToggleNowPlaying
+        Key.M -> ShortcutAction.ToggleMiniPlayer
+        else -> null
+    }
     else -> null
 }
 
@@ -99,11 +107,12 @@ fun resolveShortcut(
  * logic so no composable has to decide what a key does.
  */
 class AppShortcuts(
+    private val controller: PlayerController,
     private val audioPlayer: AudioPlayerInterface,
-    private val jamRoomService: JamRoomService,
-    private val navigationCommands: NavigationCommands) {
+    private val nowPlaying: NowPlayingDisplay,
+    private val navigationCommands: NavigationCommands,
+    private val desktopShell: DesktopShellState) {
     private val logger = Logger.withTag("AppShortcuts")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
      * Returns true when [event] was a shortcut and has been handled. Unmodified keys are
@@ -130,48 +139,38 @@ class AppShortcuts(
     }
 
     fun perform(action: ShortcutAction) {
-        val isJamGuest = jamRoomService.role.value == JamRole.Guest
         when (action) {
-            ShortcutAction.PlayPause -> scope.launch {
-                if (audioPlayer.playerStateFlow.value == PlayerState.PLAYING) {
-                    audioPlayer.pause()
-                } else {
-                    audioPlayer.play()
-                }
-            }
-            ShortcutAction.Next -> if (!isJamGuest) scope.launch { audioPlayer.skipToNext() }
-            ShortcutAction.Previous -> if (!isJamGuest) scope.launch { audioPlayer.skipToPrevious() }
-            ShortcutAction.SeekForward -> if (!isJamGuest) seekBy(SEEK_FRACTION)
-            ShortcutAction.SeekBackward -> if (!isJamGuest) seekBy(-SEEK_FRACTION)
-            ShortcutAction.VolumeUp -> scope.launch {
-                audioPlayer.setVolume((audioPlayer.volumeFlow.value + VOLUME_STEP).coerceIn(0f, 1f))
-            }
-            ShortcutAction.VolumeDown -> scope.launch {
-                audioPlayer.setVolume((audioPlayer.volumeFlow.value - VOLUME_STEP).coerceIn(0f, 1f))
-            }
-            ShortcutAction.ToggleShuffle -> if (!isJamGuest) scope.launch {
-                audioPlayer.shuffle(!audioPlayer.shuffleModeFlow.value)
-            }
-            ShortcutAction.ToggleLoop -> if (!isJamGuest) scope.launch {
-                audioPlayer.loop(audioPlayer.loopStateFlow.value.next())
-            }
+            ShortcutAction.PlayPause -> controller.onEvent(PlayerEvent.TogglePlay)
+            ShortcutAction.Next -> controller.onEvent(PlayerEvent.Next)
+            ShortcutAction.Previous -> controller.onEvent(PlayerEvent.Previous)
+            ShortcutAction.SeekForward -> seekBy(SEEK_FRACTION)
+            ShortcutAction.SeekBackward -> seekBy(-SEEK_FRACTION)
+            ShortcutAction.VolumeUp -> changeVolume(VOLUME_STEP)
+            ShortcutAction.VolumeDown -> changeVolume(-VOLUME_STEP)
+            ShortcutAction.ToggleShuffle -> controller.onEvent(PlayerEvent.ToggleShuffle)
+            ShortcutAction.ToggleLoop -> controller.onEvent(PlayerEvent.CycleLoop)
             ShortcutAction.OpenSettings -> navigationCommands.navigateTo(Routes.Settings)
             ShortcutAction.OpenSearch -> navigationCommands.navigateTo(Routes.Search)
             ShortcutAction.OpenHome -> navigationCommands.navigateTo(Routes.Home)
             ShortcutAction.OpenLibrary -> navigationCommands.navigateTo(Routes.Library)
-            ShortcutAction.OpenLyrics -> navigationCommands.navigateTo(Routes.Lyrics)
+            ShortcutAction.OpenLyrics ->
+                if (!desktopShell.togglePanel(SidePanelTab.Lyrics)) navigationCommands.navigateTo(Routes.Lyrics)
+            ShortcutAction.ToggleQueue -> desktopShell.togglePanel(SidePanelTab.Queue)
+            ShortcutAction.ToggleNowPlaying -> desktopShell.toggleNowPlaying()
+            ShortcutAction.ToggleMiniPlayer -> desktopShell.toggleMiniPlayer()
             ShortcutAction.Back -> navigationCommands.pop()
         }
     }
 
     private fun seekBy(fraction: Float) {
-        val duration = audioPlayer.durationFlow.value
+        val duration = nowPlaying.duration.value
         if (duration <= Duration.ZERO) return
-        scope.launch {
-            val target = audioPlayer.positionFlow.value + duration * fraction.toDouble()
-            audioPlayer.seekTo(target.coerceIn(Duration.ZERO, duration))
-        }
+        val current = (nowPlaying.position.value / duration).toFloat()
+        controller.onEvent(PlayerEvent.Seek((current + fraction).coerceIn(0f, 1f)))
     }
+
+    private fun changeVolume(step: Float) =
+        controller.onEvent(PlayerEvent.SetVolume(audioPlayer.volumeFlow.value + step))
 
     private companion object {
         /** Share of the track a plain left/right press moves by. */

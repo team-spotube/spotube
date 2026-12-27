@@ -411,7 +411,7 @@ val sharedModules = module {
     single { CollectionPlayback(get(), get(), get()) }
     single { TrackActionHandler(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { PlayerController(get(), get(), get(), get(), get()) }
-    single { AppShortcuts(get(), get(), get()) }
+    single { AppShortcuts(get(), get(), get(), get(), get()) }
     singleOf(::JamRoomClient)
     single {
         JamRoomService(
