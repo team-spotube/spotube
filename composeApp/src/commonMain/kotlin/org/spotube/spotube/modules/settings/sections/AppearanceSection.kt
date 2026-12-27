@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.settings.sections
 
+import compose.icons.feathericons.Wind
+import org.spotube.spotube.modules.settings.components.SwitchSettingCard
 import org.spotube.millennium.composables.MillenniumDialogHeader
 import org.spotube.millennium.composables.MillenniumDialogTitle
 import org.spotube.millennium.composables.MillenniumDialogClose
@@ -114,17 +116,29 @@ internal fun LazyListScope.appearanceSection(
     item { ThemesPanel() }
 }
 
-/** The Light / Dark / System choice as one segmented control. Inline on large screens, on top of the Appearance page on compact ones. */
+/**
+ * The Light / Dark / System choice as one segmented control, and the motion switch. Inline on large screens,
+ * on top of the Appearance page on compact ones.
+ */
 @Composable
 internal fun ThemeModeCard(settings: UserSettings, settingsViewModel: SettingsViewModel) {
-    MillenniumSegmentedButtonRow(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-        Theme.entries.forEachIndexed { index, theme ->
-            MillenniumSegmentedButton(
-                selected = settings.theme == theme,
-                onClick = { settingsViewModel.updateSettings { copy(theme = theme) } },
-                shape = MillenniumSegmentedButtonDefaults.itemShape(index, Theme.entries.size),
-            ) { Text(theme.displayLabel()) }
+    Column {
+        MillenniumSegmentedButtonRow(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+            Theme.entries.forEachIndexed { index, theme ->
+                MillenniumSegmentedButton(
+                    selected = settings.theme == theme,
+                    onClick = { settingsViewModel.updateSettings { copy(theme = theme) } },
+                    shape = MillenniumSegmentedButtonDefaults.itemShape(index, Theme.entries.size),
+                ) { Text(theme.displayLabel()) }
+            }
         }
+        val title = stringResource(Res.string.settings_reduced_motion_title)
+        SwitchSettingCard(
+            title = title,
+            subtitle = stringResource(Res.string.settings_reduced_motion_subtitle),
+            icon = { SettingsItemIcon(FeatherIcons.Wind, title) },
+            checked = settings.reducedMotion,
+            onCheckedChange = { enabled -> settingsViewModel.updateSettings { copy(reducedMotion = enabled) } })
     }
 }
 
