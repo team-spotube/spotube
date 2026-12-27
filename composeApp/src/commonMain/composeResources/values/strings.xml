@@ -1627,6 +1627,21 @@
     <string name="settings_clear_history_confirm_title">Clear listening history?</string>
     <string name="settings_clear_history_confirm_message">Recently played disappears from Home and Search. This can't be undone.</string>
     <string name="settings_clear_history_confirm">Clear</string>
+    <string name="home_recent_title">Recently played</string>
+    <string name="home_section_see_all">See all of %1$s</string>
+    <string name="home_play_item">Play %1$s</string>
+    <string name="home_pause_item">Pause %1$s</string>
+    <string name="home_setup_title">Find new music here</string>
+    <string name="home_setup_install">Add a metadata plugin and this page fills with playlists, albums and artists to explore.</string>
+    <string name="home_setup_select">You have plugins installed. Choose one as your metadata source to explore music here.</string>
+    <string name="home_setup_failed_title">Your plugin didn't start</string>
+    <string name="home_setup_failed">Open the plugin manager to update it or choose another one.</string>
+    <string name="home_setup_failed_action">Open plugins</string>
+    <string name="home_empty_title">Nothing to browse yet</string>
+    <string name="home_empty_message">Your plugin has no recommendations right now. Search for something to get started.</string>
+    <string name="home_genre_failed">Couldn't load this genre.</string>
+    <string name="home_load_more_failed">Couldn't load more.</string>
+    <string name="browse_section_empty">Nothing in here</string>
 
     <!-- Collection pages, track rows and errors -->
 </resources>

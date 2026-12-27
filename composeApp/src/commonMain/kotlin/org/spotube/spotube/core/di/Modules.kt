@@ -47,6 +47,8 @@ import org.spotube.spotube.core.history.CollectionDescriber
 import org.spotube.spotube.core.history.LibraryCollectionDescriber
 import org.spotube.spotube.core.history.ListeningHistoryRecorder
 import org.spotube.spotube.core.history.ListeningHistoryRepository
+import org.spotube.spotube.core.history.RecentCollections
+import org.spotube.spotube.core.history.RecentPlays
 import org.spotube.spotube.core.jam.JamRoomClient
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.navigation.navigationModule
@@ -83,7 +85,12 @@ import org.spotube.spotube.modules.shell.NetworkStatusViewModel
 import org.spotube.spotube.modules.jam.JamViewModel
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
+import org.spotube.spotube.modules.home.BrowseItemActions
+import org.spotube.spotube.modules.home.BrowseSectionViewModel
+import org.spotube.spotube.modules.home.BrowseSource
+import org.spotube.spotube.modules.home.DefaultBrowseItemActions
 import org.spotube.spotube.modules.home.HomeScreenRepository
+import org.spotube.spotube.modules.home.metadataSource
 import org.spotube.spotube.modules.home.HomeScreenViewModel
 import org.spotube.spotube.modules.plugin.MetadataAuthViewModel
 import org.spotube.spotube.modules.library.LibraryRepository
@@ -169,8 +176,10 @@ val sharedModules = module {
     viewModelOf(::AlternativeTrackContentViewModel)
 
     // Home
-    singleOf(::HomeScreenRepository)
-    viewModelOf(::HomeScreenViewModel)
+    singleOf(::HomeScreenRepository) { bind<BrowseSource>() }
+    single<BrowseItemActions> { DefaultBrowseItemActions(get(), get(), get(), get(), get(), get()) }
+    viewModel { HomeScreenViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get()) }
+    viewModel { (route: Routes.BrowseSection) -> BrowseSectionViewModel(route, get()) }
     viewModelOf(::MetadataAuthViewModel)
 
     // Search
@@ -464,6 +473,9 @@ val sharedModules = module {
     // Listening history
     single { ListeningHistoryRepository(get<Database>().listeningHistoryDataStore) }
     single<CollectionDescriber> { LibraryCollectionDescriber(get(), get(), get(), get()) }
+    single<RecentPlays> {
+        RecentCollections(get(), get(), get(), get(), get(), get(), get<PluginManager>().metadataSource())
+    }
     single { ListeningHistoryRecorder(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
 
     // Scrobbling

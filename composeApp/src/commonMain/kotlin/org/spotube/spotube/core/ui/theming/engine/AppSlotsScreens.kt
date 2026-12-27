@@ -39,7 +39,7 @@ data class SectionHeaderProps(
     val horizontalPadding: Dp,
     /** Gap between the cards of the row. */
     val itemSpacing: Dp,
-    /** Vertical shift of the title toward the subtitle. */
+    /** Vertical shift of the title. */
     val titleOffset: Dp,
     val titleStyle: TextStyle,
     val subtitleStyle: TextStyle,
@@ -113,9 +113,9 @@ object ScreensSlots {
         component = "section", variant = "header",
         defaults = { b, _ ->
             SectionHeaderProps(
-                spacing = 12.dp, horizontalPadding = 16.dp, itemSpacing = 12.dp, titleOffset = (-12).dp,
+                spacing = 12.dp, horizontalPadding = 16.dp, itemSpacing = 12.dp, titleOffset = 0.dp,
                 titleStyle = b.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                subtitleStyle = b.typography.labelMedium.copy(color = b.colors.accent, fontWeight = FontWeight.Medium),
+                subtitleStyle = b.typography.bodySmall.copy(color = b.colors.muted),
             )
         },
         apply = { p, r ->
