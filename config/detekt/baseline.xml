@@ -97,6 +97,7 @@
     <ID>FunctionNaming:MainViewController.kt:fun MainViewController</ID>
     <ID>LargeClass:DeviceAudioPlayerQueue.kt:DeviceAudioPlayerQueue : AudioPlayerQueueKoinComponent</ID>
     <ID>LargeClass:JamRoomService.kt:JamRoomService</ID>
+    <ID>LargeClass:MediaBrowseHelper.kt:MediaBrowseHelper</ID>
     <ID>LargeClass:PlaybackRecoveryService.kt:PlaybackRecoveryService</ID>
     <ID>LargeClass:PluginManager.kt:PluginManager : KoinComponentPluginProviderAudioPluginSourceScrobblePluginSource</ID>
     <ID>LargeClass:StreamProxy.kt:StreamProxy : KoinComponent</ID>

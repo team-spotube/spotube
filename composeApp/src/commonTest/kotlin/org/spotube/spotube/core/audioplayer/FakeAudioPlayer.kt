@@ -80,7 +80,11 @@ class FakeAudioPlayer : AudioPlayerInterface {
     var jumpToCallCount = 0
     var lastJumpToIndex: Int = 0
 
-    override suspend fun load(playlist: List<MediaItem>, autoPlay: Boolean, startPosition: Int) {
+    override suspend fun load(
+        playlist: List<MediaItem>,
+        autoPlay: Boolean,
+        startPosition: Int,
+    ) {
         loadCallCount++
         lastLoadPlaylist = playlist
         lastLoadAutoPlay = autoPlay
@@ -135,7 +139,10 @@ class FakeAudioPlayer : AudioPlayerInterface {
         _playlistFlow.value = _playlistFlow.value.filter { it.url != mediaItem.url }
     }
 
-    override suspend fun moveMediaItem(fromIndex: Int, toIndex: Int) {
+    override suspend fun moveMediaItem(
+        fromIndex: Int,
+        toIndex: Int,
+    ) {
         moveCallCount++
         lastMoveFromIndex = fromIndex
         lastMoveToIndex = toIndex

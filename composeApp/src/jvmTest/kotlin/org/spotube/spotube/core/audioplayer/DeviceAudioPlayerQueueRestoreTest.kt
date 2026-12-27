@@ -43,49 +43,67 @@ class DeviceAudioPlayerQueueRestoreTest {
     @AfterTest
     fun teardown() = stopKoin()
 
-    private fun entry(id: String) = QueueEntry.StreamingTrack(
-        track = MetadataTrack(
-            id = id, title = id, durationMs = 200_000, trackNumber = 1, discNumber = 1, artists = emptyList(),
-            album = null, thumbnails = null, explicit = false, popularity = 0, isrcCode = null, externalUri = null),
-        url = "http://127.0.0.1:1/stream/$id",
-        protocol = StreamProtocol.PROGRESSIVE)
+    private fun entry(id: String) =
+        QueueEntry.StreamingTrack(
+            track =
+                MetadataTrack(
+                    id = id,
+                    title = id,
+                    durationMs = 200_000,
+                    trackNumber = 1,
+                    discNumber = 1,
+                    artists = emptyList(),
+                    album = null,
+                    thumbnails = null,
+                    explicit = false,
+                    popularity = 0,
+                    isrcCode = null,
+                    externalUri = null,
+                ),
+            url = "http://127.0.0.1:1/stream/$id",
+            protocol = StreamProtocol.PROGRESSIVE,
+        )
 
-    private fun saved() = FakeAudioPlayerQueueRepository().apply {
-        setState(PersistedQueueState(entries = listOf(entry("old")), currentIndex = 0))
-    }
+    private fun saved() =
+        FakeAudioPlayerQueueRepository().apply {
+            setState(PersistedQueueState(entries = listOf(entry("old")), currentIndex = 0))
+        }
 
-    private fun queue(player: FakeAudioPlayer, repository: QueueStateRepository) = DeviceAudioPlayerQueue(
-        player, FakeSettingsProvider(), repository, FakePluginProvider(), FakeBlacklistRepository())
+    private fun queue(
+        player: FakeAudioPlayer,
+        repository: QueueStateRepository,
+    ) = DeviceAudioPlayerQueue(player, FakeSettingsProvider(), repository, FakePluginProvider(), FakeBlacklistRepository())
 
     @Test
-    fun `a queue played before the saved one is restored is kept and saved`() = runBlocking {
-        // Restoring runs on Dispatchers.IO. Keep that busy until the user's queue is loaded.
-        val release = CountDownLatch(1)
-        val threads = maxOf(64, Runtime.getRuntime().availableProcessors())
-        val busy = CountDownLatch(threads)
-        repeat(threads) {
-            launch(Dispatchers.IO) {
-                busy.countDown()
-                release.await()
+    fun `a queue played before the saved one is restored is kept and saved`() =
+        runBlocking {
+            // Restoring runs on Dispatchers.IO. Keep that busy until the user's queue is loaded.
+            val release = CountDownLatch(1)
+            val threads = maxOf(64, Runtime.getRuntime().availableProcessors())
+            val busy = CountDownLatch(threads)
+            repeat(threads) {
+                launch(Dispatchers.IO) {
+                    busy.countDown()
+                    release.await()
+                }
             }
-        }
-        val player = FakeAudioPlayer()
-        val repository = saved()
-        try {
-            busy.await()
-            queue(player, repository).load(listOf(entry("new")), autoPlay = true, startPosition = 0, collectionEntry = null)
-        } finally {
-            release.countDown()
-        }
-        // The queue is saved again once restoring is over.
-        withTimeout(5_000) {
-            while (repository.getPersistedState()?.entries?.map { it.title() } != listOf("new")) {
-                if (player.playlistFlow.value.map { it.title } != listOf("new")) break
-                delay(10)
+            val player = FakeAudioPlayer()
+            val repository = saved()
+            try {
+                busy.await()
+                queue(player, repository).load(listOf(entry("new")), autoPlay = true, startPosition = 0, collectionEntry = null)
+            } finally {
+                release.countDown()
             }
+            // The queue is saved again once restoring is over.
+            withTimeout(5_000) {
+                while (repository.getPersistedState()?.entries?.map { it.title() } != listOf("new")) {
+                    if (player.playlistFlow.value.map { it.title } != listOf("new")) break
+                    delay(10)
+                }
+            }
+            assertEquals(listOf("new"), player.playlistFlow.value.map { it.title })
         }
-        assertEquals(listOf("new"), player.playlistFlow.value.map { it.title })
-    }
 
     private fun QueueEntry.title() = (this as QueueEntry.StreamingTrack).track.title
 }

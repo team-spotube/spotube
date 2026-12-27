@@ -17,11 +17,6 @@
 
 package org.spotube.spotube.core.server
 
-import org.spotube.spotube.core.network.HttpClientFactory
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
-import org.spotube.spotube.core.di.injectLogger
-import org.spotube.spotube.core.remote.RemoteControlHandler
-import org.spotube.spotube.modules.settings.SettingsViewModel
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpMethod
 import io.ktor.server.application.Application
@@ -54,6 +49,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.network.HttpClientFactory
+import org.spotube.spotube.core.remote.RemoteControlHandler
+import org.spotube.spotube.modules.settings.SettingsViewModel
 
 class LocalServer(
     settingsViewModel: SettingsViewModel,
@@ -61,17 +61,18 @@ class LocalServer(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val cacheManager: CacheManager,
     private val remoteControlHandler: RemoteControlHandler,
-    httpClientFactory: HttpClientFactory) : KoinComponent {
-
+    httpClientFactory: HttpClientFactory,
+) : KoinComponent {
     val logger by injectLogger<LocalServer>()
-    private val httpClient = httpClientFactory.create {
-        // A stalled upstream connection must not wedge an engine thread
-        // forever. Only the connect phase is bounded — the proxy streams long
-        // audio bodies, so request/socket timeouts would cut playback short.
-        install(HttpTimeout) {
-            connectTimeoutMillis = 10_000
+    private val httpClient =
+        httpClientFactory.create {
+            // A stalled upstream connection must not wedge an engine thread
+            // forever. Only the connect phase is bounded — the proxy streams long
+            // audio bodies, so request/socket timeouts would cut playback short.
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+            }
         }
-    }
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val serverMutex = Mutex()
@@ -85,9 +86,11 @@ class LocalServer(
 
     private val activeHost = MutableStateFlow<String?>(null)
 
-    val baseUrl = activePort.map { port ->
-        port?.let { "http://$HOST_LOCAL:$it" }
-    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+    val baseUrl =
+        activePort
+            .map { port ->
+                port?.let { "http://$HOST_LOCAL:$it" }
+            }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val cachedCacheEnabled = MutableStateFlow(false)
 
@@ -99,7 +102,8 @@ class LocalServer(
             audioPlayerQueue = audioPlayerQueue,
             isCachingEnabled = { cachedCacheEnabled.value },
             activePort = { activePort.value },
-            scope = scope)
+            scope = scope,
+        )
     }
 
     companion object {
@@ -109,15 +113,16 @@ class LocalServer(
 
     init {
         logger.d { "Starting playback proxy port watcher" }
-        portWatcher = scope.launch {
-            settingsViewModel.settingsState
-                .mapNotNull { it?.let { s -> s.playbackProxyServerPort to s.allowRemoteControl } }
-                .distinctUntilChanged()
-                .collectLatest { (port, allowRemoteControl) ->
-                    logger.d { "Observed server config change: port=$port, allowRemoteControl=$allowRemoteControl" }
-                    restartServer(port, allowRemoteControl)
-                }
-        }
+        portWatcher =
+            scope.launch {
+                settingsViewModel.settingsState
+                    .mapNotNull { it?.let { s -> s.playbackProxyServerPort to s.allowRemoteControl } }
+                    .distinctUntilChanged()
+                    .collectLatest { (port, allowRemoteControl) ->
+                        logger.d { "Observed server config change: port=$port, allowRemoteControl=$allowRemoteControl" }
+                        restartServer(port, allowRemoteControl)
+                    }
+            }
         scope.launch {
             settingsViewModel.settingsState
                 .collect { settings ->
@@ -144,7 +149,10 @@ class LocalServer(
         logger.d { "Playback proxy server stopped" }
     }
 
-    private suspend fun restartServer(port: Int, allowRemoteControl: Boolean) {
+    private suspend fun restartServer(
+        port: Int,
+        allowRemoteControl: Boolean,
+    ) {
         val host = if (allowRemoteControl) HOST_LAN else HOST_LOCAL
         serverMutex.withLock {
             if (serverState.value != null && activePort.value == port && activeHost.value == host) {
@@ -155,18 +163,19 @@ class LocalServer(
             logger.d { "Restarting playback proxy server on $host:$port (remoteControl=$allowRemoteControl)" }
             stopServerLocked()
 
-            val bound = runCatching {
-                startServerWithPortFallback(
-                    host = host,
-                    preferredPort = port,
-                    onBindFailure = { failedPort, cause ->
-                        logger.w(cause) { "Playback proxy could not bind to $host:$failedPort" }
-                    }
-                ) { configureRoutes() }
-            }.getOrElse { throwable ->
-                logger.e(throwable) { "Playback proxy failed to start on $host (requested port $port)" }
-                return
-            }
+            val bound =
+                runCatching {
+                    startServerWithPortFallback(
+                        host = host,
+                        preferredPort = port,
+                        onBindFailure = { failedPort, cause ->
+                            logger.w(cause) { "Playback proxy could not bind to $host:$failedPort" }
+                        },
+                    ) { configureRoutes() }
+                }.getOrElse { throwable ->
+                    logger.e(throwable) { "Playback proxy failed to start on $host (requested port $port)" }
+                    return
+                }
 
             if (bound.usedFallback) {
                 logger.w { "Port $port is unavailable; playback proxy is using $host:${bound.port} instead" }
@@ -184,8 +193,7 @@ class LocalServer(
             runCatching { engine.stop(gracePeriodMillis = 1_000, timeoutMillis = 3_000) }
                 .onSuccess {
                     logger.d { "Playback proxy server stopped cleanly" }
-                }
-                .onFailure { throwable ->
+                }.onFailure { throwable ->
                     logger.w(throwable) { "Failed to stop playback proxy server cleanly" }
                 }
         }
