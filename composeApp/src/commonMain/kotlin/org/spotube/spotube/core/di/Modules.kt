@@ -124,7 +124,11 @@ import org.spotube.spotube.modules.settings.SettingsViewModel
 import org.spotube.spotube.modules.settings.ThemeStoreViewModel
 import org.spotube.spotube.modules.settings.JamSettingsViewModel
 import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
+import org.spotube.spotube.core.library.PinnedCollectionsRepository
 import org.spotube.spotube.modules.shell.AppShellViewModel
+import org.spotube.spotube.modules.shell.desktop.DesktopShellState
+import org.spotube.spotube.modules.shell.desktop.SidebarLibraryViewModel
+import org.spotube.spotube.modules.shell.desktop.TrackPanelViewModel
 import org.spotube.spotube.modules.shell.PlayerOptionsViewModel
 import org.spotube.spotube.modules.shell.nowplaying.NowPlayingViewModel
 import org.spotube.spotube.modules.shell.output.AudioOutputViewModel
@@ -159,6 +163,9 @@ val sharedModules = module {
 
     // Shell
     viewModelOf(::AppShellViewModel)
+    single { DesktopShellState(get<Database>().windowStateDataStore) }
+    viewModelOf(::TrackPanelViewModel)
+    viewModelOf(::SidebarLibraryViewModel)
     viewModelOf(::PlayerOptionsViewModel)
     viewModelOf(::NowPlayingViewModel)
     viewModelOf(::EqualizerViewModel)
@@ -184,6 +191,7 @@ val sharedModules = module {
     singleOf(::LocalMediaLibraryCoordinator)
     singleOf(::LocalMediaCollectionsRepository)
     single { LocalPlaylistRepository(get<Database>().localPlaylistsDataStore) }
+    single { PinnedCollectionsRepository(get<Database>().pinnedCollectionsDataStore) }
     viewModelOf(::LibraryPlaylistsViewModel)
     viewModelOf(::LibraryAlbumsViewModel)
     viewModelOf(::LibraryArtistsViewModel)
@@ -409,7 +417,7 @@ val sharedModules = module {
     single { CollectionPlayback(get(), get(), get()) }
     single { TrackActionHandler(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { PlayerController(get(), get(), get(), get(), get()) }
-    single { AppShortcuts(get(), get(), get()) }
+    single { AppShortcuts(get(), get(), get(), get(), get()) }
     singleOf(::JamRoomClient)
     single {
         JamRoomService(

@@ -1626,6 +1626,44 @@
     <string name="now_playing_sleep_timer_running">Pauses in %1$s</string>
 
     <!-- Desktop panel, sidebar and mini window -->
+    <string name="panel_tab_queue">Queue</string>
+    <string name="panel_tab_lyrics">Lyrics</string>
+    <string name="panel_tab_track">Track</string>
+    <string name="panel_close">Close panel</string>
+    <string name="panel_resize">Resize panel</string>
+    <string name="panel_lyrics_full_screen">Open full lyrics</string>
+    <string name="panel_nothing_playing">Play something to see it here</string>
+    <string name="panel_source_title">Audio source</string>
+    <string name="panel_source_local">On this device</string>
+    <string name="panel_source_none">Not matched yet</string>
+    <string name="panel_source_change">Change source</string>
+    <string name="panel_details_title">Details</string>
+    <string name="panel_details_released">Released</string>
+    <string name="panel_details_length">Length</string>
+    <string name="panel_details_track_number">Track number</string>
+    <string name="panel_details_genres">Genres</string>
+    <string name="panel_details_quality_lossy">%1$s, %2$d kbps</string>
+    <string name="panel_details_quality_lossless">%1$s, %2$s kHz</string>
+    <string name="queue_section_played">Played</string>
+    <string name="queue_section_now_playing">Now playing</string>
+    <string name="queue_section_next_up">Next up</string>
+    <string name="player_open_now_playing">Open Now Playing</string>
+    <string name="player_close_now_playing">Close Now Playing</string>
+    <string name="player_open_mini_window">Mini player</string>
+    <string name="player_close_mini_window">Back to the main window</string>
+    <string name="sidebar_your_library">Your library</string>
+    <string name="sidebar_pin">Pin to sidebar</string>
+    <string name="sidebar_unpin">Unpin from sidebar</string>
+    <string name="sidebar_pinned">Pinned</string>
+    <string name="sidebar_playing">Playing</string>
+    <string name="sidebar_kind_playlist">Playlist</string>
+    <string name="sidebar_kind_album">Album</string>
+    <string name="sidebar_kind_local_playlist">Playlist on this device</string>
+    <string name="sidebar_kind_local_album">Album on this device</string>
+    <string name="shortcut_hint">%1$s (%2$s)</string>
+    <string name="shortcut_key_ctrl">Ctrl</string>
+    <string name="shortcut_key_shift">Shift</string>
+    <string name="shortcut_key_space">Space</string>
 
     <!-- Home, Search and Library -->
 
