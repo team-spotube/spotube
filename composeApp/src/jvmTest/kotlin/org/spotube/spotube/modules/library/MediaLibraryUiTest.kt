@@ -465,7 +465,7 @@ class MediaLibraryUiTest {
                                 state = LibraryToolbarUiState(currentTab = LibraryTab.LocalTracks, canRefresh = true,
                                     canCreatePlaylist = false, canChangeView = false),
                                 expandedDesktop = true, onOpenSearch = {}, onCloseSearch = {}, onCreatePlaylist = {},
-                                onRefresh = {}, expandedSearchWidth = 160.dp
+                                onRefresh = {}, narrowField = true
                             )
                             Spacer(Modifier.width(132.dp)) // Room reserved by the desktop window controls.
                         }

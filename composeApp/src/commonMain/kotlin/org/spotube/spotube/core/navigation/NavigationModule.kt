@@ -25,6 +25,8 @@ import org.spotube.spotube.modules.devices.DevicesScreen
 import org.spotube.spotube.modules.devices.RemoteControlScreen
 import org.spotube.spotube.modules.diagnostics.logs.LogViewerScreen
 import org.spotube.spotube.modules.jam.JamScreen
+import org.spotube.spotube.modules.home.BrowseGenreScreen
+import org.spotube.spotube.modules.home.BrowseSectionScreen
 import org.spotube.spotube.modules.home.HomeScreen
 import org.spotube.spotube.modules.library.LibraryScreen
 import org.spotube.spotube.modules.library.local.album.LocalAlbumScreen
@@ -58,6 +60,14 @@ import org.koin.dsl.navigation3.navigation
 sealed interface Routes : NavKey {
     @Serializable
     data object Home : Routes
+
+    /** Everything behind one of Home's rows; [sectionId] is what the plugin gave as its `moreLink`. */
+    @Serializable
+    data class BrowseSection(val genreId: String, val sectionId: String, val title: String) : Routes
+
+    /** One genre's rows, opened from Search. */
+    @Serializable
+    data class BrowseGenre(val genreId: String, val name: String) : Routes
 
     @Serializable
     data object Library : Routes
@@ -133,8 +143,22 @@ sealed interface Routes : NavKey {
 val navigationModule = module {
     singleOf(::NavigationCommands)
     navigation<Routes.Home> {
-        MetadataPluginGuard {
-            HomeScreen(viewModel = koinViewModel())
+        // Not guarded: Home shows what was played on this device, and offers the setup itself.
+        HomeScreen(viewModel = koinViewModel())
+    }
+    navigation<Routes.BrowseSection> { route ->
+        MetadataPluginGuard(backButton = true) {
+            BrowseSectionScreen(
+                viewModel = koinViewModel(
+                    key = "${route.genreId}/${route.sectionId}",
+                    parameters = { parametersOf(route) }
+                ))
+        }
+    }
+    navigation<Routes.BrowseGenre> { route ->
+        MetadataPluginGuard(backButton = true) {
+            BrowseGenreScreen(
+                viewModel = koinViewModel(key = route.genreId, parameters = { parametersOf(route) }))
         }
     }
     navigation<Routes.Search> {

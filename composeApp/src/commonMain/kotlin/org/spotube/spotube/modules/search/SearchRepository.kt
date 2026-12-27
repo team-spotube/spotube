@@ -17,15 +17,11 @@
 
 package org.spotube.spotube.modules.search
 
-import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
-import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
+import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
-import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSearchResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSupportedSearchType
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
-import org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUser
 import org.spotube.spotube.modules.plugin.PluginManager
 import io.github.reactivecircus.cache4k.Cache
 import kotlinx.coroutines.CoroutineScope
@@ -40,12 +36,24 @@ import spotube.composeapp.generated.resources.search_error_no_metadata_plugin
 
 private const val RECENT_SEARCH_PAGES = 32L
 
+/** What Search asks the metadata plugin. */
+interface SearchSource {
+    suspend fun supportedTypes(): List<MetadataSupportedSearchType>
+
+    /** One page of results; "All" has a single one, with every kind mixed in the plugin's order. */
+    suspend fun search(
+        query: String,
+        type: MetadataSupportedSearchType,
+        pagination: PaginationStrategy?): PaginationResult<MetadataBrowseItem>
+}
+
+/** Cached per plugin, so a switch can never show the previous one's results. */
 class SearchRepository(
     private val pluginManager: PluginManager
-) {
+) : SearchSource {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
-    private val supportedTypesCache = Cache.Builder<Unit, List<MetadataSupportedSearchType>>().build()
+    private val supportedTypesCache = Cache.Builder<String, List<MetadataSupportedSearchType>>().build()
     private val allSearchCache = Cache.Builder<String, List<MetadataSearchResult>>()
         .maximumCacheSize(RECENT_SEARCH_PAGES).build()
     private val trackSearchCache = Cache.Builder<Pair<String, PaginationStrategy?>, PaginationResult<MetadataSearchResult.Track>>()
@@ -68,6 +76,34 @@ class SearchRepository(
         }
     }
 
+    private val sourceKey get() = pluginManager.selectedMetadataPlugin.value?.pluginId.orEmpty()
+
+    override suspend fun supportedTypes() = loadSupportedSearchTypes()
+
+    override suspend fun search(
+        query: String,
+        type: MetadataSupportedSearchType,
+        pagination: PaginationStrategy?
+    ): PaginationResult<MetadataBrowseItem> = when (type) {
+        MetadataSupportedSearchType.ALL -> searchAll(query).let { PaginationResult(it.map(::toItem), it.size, null) }
+        MetadataSupportedSearchType.TRACK -> searchTracks(query, pagination).toItems()
+        MetadataSupportedSearchType.ALBUM -> searchAlbums(query, pagination).toItems()
+        MetadataSupportedSearchType.ARTIST -> searchArtists(query, pagination).toItems()
+        MetadataSupportedSearchType.PLAYLIST -> searchPlaylists(query, pagination).toItems()
+        MetadataSupportedSearchType.USER -> searchUsers(query, pagination).toItems()
+    }
+
+    private fun PaginationResult<out MetadataSearchResult>.toItems() =
+        PaginationResult(items.map(::toItem), totalCount, nextPagination)
+
+    private fun toItem(result: MetadataSearchResult): MetadataBrowseItem = when (result) {
+        is MetadataSearchResult.Track -> MetadataBrowseItem.Track(result.data)
+        is MetadataSearchResult.Album -> MetadataBrowseItem.Album(result.data)
+        is MetadataSearchResult.Artist -> MetadataBrowseItem.Artist(result.data)
+        is MetadataSearchResult.Playlist -> MetadataBrowseItem.Playlist(result.data)
+        is MetadataSearchResult.User -> MetadataBrowseItem.User(result.data)
+    }
+
     fun invalidateCaches() {
         supportedTypesCache.invalidateAll()
         allSearchCache.invalidateAll()
@@ -79,7 +115,7 @@ class SearchRepository(
     }
 
     suspend fun loadSupportedSearchTypes(): List<MetadataSupportedSearchType> {
-        return supportedTypesCache.get(Unit) {
+        return supportedTypesCache.get(sourceKey) {
             val plugin = pluginManager.selectedMetadataPlugin.value
                 ?: throw IllegalStateException(getString(Res.string.search_error_no_metadata_plugin))
             pluginManager.withScope {
@@ -89,7 +125,7 @@ class SearchRepository(
     }
 
     suspend fun searchAll(query: String): List<MetadataSearchResult> {
-        return allSearchCache.get(query) {
+        return allSearchCache.get(sourceKey + query) {
             val plugin = pluginManager.selectedMetadataPlugin.value
                 ?: throw IllegalStateException(getString(Res.string.search_error_no_metadata_plugin))
             pluginManager.withScope {
@@ -102,7 +138,7 @@ class SearchRepository(
         query: String,
         pagination: PaginationStrategy? = null
     ): PaginationResult<MetadataSearchResult.Track> {
-        val key = query to pagination
+        val key = sourceKey + query to pagination
         return trackSearchCache.get(key) {
             val plugin = pluginManager.selectedMetadataPlugin.value
                 ?: throw IllegalStateException(getString(Res.string.search_error_no_metadata_plugin))
@@ -116,7 +152,7 @@ class SearchRepository(
         query: String,
         pagination: PaginationStrategy? = null
     ): PaginationResult<MetadataSearchResult.Album> {
-        val key = query to pagination
+        val key = sourceKey + query to pagination
         return albumSearchCache.get(key) {
             val plugin = pluginManager.selectedMetadataPlugin.value
                 ?: throw IllegalStateException(getString(Res.string.search_error_no_metadata_plugin))
@@ -130,7 +166,7 @@ class SearchRepository(
         query: String,
         pagination: PaginationStrategy? = null
     ): PaginationResult<MetadataSearchResult.Artist> {
-        val key = query to pagination
+        val key = sourceKey + query to pagination
         return artistSearchCache.get(key) {
             val plugin = pluginManager.selectedMetadataPlugin.value
                 ?: throw IllegalStateException(getString(Res.string.search_error_no_metadata_plugin))
@@ -144,7 +180,7 @@ class SearchRepository(
         query: String,
         pagination: PaginationStrategy? = null
     ): PaginationResult<MetadataSearchResult.Playlist> {
-        val key = query to pagination
+        val key = sourceKey + query to pagination
         return playlistSearchCache.get(key) {
             val plugin = pluginManager.selectedMetadataPlugin.value
                 ?: throw IllegalStateException(getString(Res.string.search_error_no_metadata_plugin))
@@ -158,7 +194,7 @@ class SearchRepository(
         query: String,
         pagination: PaginationStrategy? = null
     ): PaginationResult<MetadataSearchResult.User> {
-        val key = query to pagination
+        val key = sourceKey + query to pagination
         return userSearchCache.get(key) {
             val plugin = pluginManager.selectedMetadataPlugin.value
                 ?: throw IllegalStateException(getString(Res.string.search_error_no_metadata_plugin))

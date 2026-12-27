@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.viewModelScope
 import org.spotube.spotube.core.ui.theming.SpotubeTheme
 import org.spotube.spotube.modules.settings.Theme
@@ -131,6 +132,32 @@ class LibraryToolbarTest {
         runCurrent()
         assertFalse(library.uiState.value.canChangeView)
         assertNull(library.uiState.value.viewModeOverride)
+    }
+
+    @Test
+    fun eachTabRemembersItsSortForTheNextLaunch() = runTest {
+        val scope = kotlinx.coroutines.CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        val file = File.createTempFile("library", ".preferences_pb").also { it.delete() }
+        val store = PreferenceDataStoreFactory.create(scope = scope) { file }
+        val first = LibraryState(store)
+        first.setSort(LibraryTab.Playlists, LibrarySort.Title)
+        first.setSort(LibraryTab.Albums, LibrarySort.Artist)
+        first.setSort(LibraryTab.Artists, LibrarySort.Artist)
+
+        val next = LibraryState(store)
+        assertEquals(LibrarySort.Title, next.sortFlow(LibraryTab.Playlists).first { it != LibrarySort.Default })
+        assertEquals(LibrarySort.Artist, next.sortFlow(LibraryTab.Albums).first { it != LibrarySort.Default })
+        assertEquals(LibrarySort.Default, next.sortFlow(LibraryTab.Artists).first(), "artists have no artist to sort by")
+        scope.cancel()
+        file.delete()
+    }
+
+    @Test
+    fun recentlyPlayedIsOfferedOnceSomethingWasPlayed() = runTest {
+        val fresh = LibraryState(hasHistory = kotlinx.coroutines.flow.flowOf(false))
+        runCurrent()
+        assertFalse(LibrarySort.RecentlyPlayed in fresh.uiState.value.sorts)
+        assertTrue(LibrarySort.RecentlyPlayed in library.uiState.value.sorts)
     }
 
     @OptIn(ExperimentalComposeUiApi::class)

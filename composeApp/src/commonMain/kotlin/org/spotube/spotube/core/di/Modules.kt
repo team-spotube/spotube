@@ -30,6 +30,7 @@ import org.spotube.spotube.core.audioplayer.analysis.TrackAnalysisService
 import org.spotube.spotube.core.audioplayer.analysis.NormalizationService
 import org.spotube.spotube.core.audioplayer.recovery.PlaybackRecoveryService
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.core.module.dsl.onClose
 import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
@@ -43,6 +44,12 @@ import org.spotube.spotube.core.diagnostics.DiagnosticsRepository
 import org.spotube.spotube.core.diagnostics.SessionContextService
 import org.spotube.spotube.core.discovery.DeviceDiscoveryService
 import org.spotube.spotube.core.discord.DiscordRpcService
+import org.spotube.spotube.core.history.CollectionDescriber
+import org.spotube.spotube.core.history.LibraryCollectionDescriber
+import org.spotube.spotube.core.history.ListeningHistoryRecorder
+import org.spotube.spotube.core.history.ListeningHistoryRepository
+import org.spotube.spotube.core.history.RecentCollections
+import org.spotube.spotube.core.history.RecentPlays
 import org.spotube.spotube.core.jam.JamRoomClient
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.navigation.navigationModule
@@ -79,7 +86,13 @@ import org.spotube.spotube.modules.shell.NetworkStatusViewModel
 import org.spotube.spotube.modules.jam.JamViewModel
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
+import org.spotube.spotube.modules.home.BrowseGenreViewModel
+import org.spotube.spotube.modules.home.BrowseItemActions
+import org.spotube.spotube.modules.home.BrowseSectionViewModel
+import org.spotube.spotube.modules.home.BrowseSource
+import org.spotube.spotube.modules.home.DefaultBrowseItemActions
 import org.spotube.spotube.modules.home.HomeScreenRepository
+import org.spotube.spotube.modules.home.metadataSource
 import org.spotube.spotube.modules.home.HomeScreenViewModel
 import org.spotube.spotube.modules.plugin.MetadataAuthViewModel
 import org.spotube.spotube.modules.library.LibraryRepository
@@ -112,8 +125,11 @@ import org.spotube.spotube.modules.plugin.guard.MetadataPluginGuardViewModel
 import org.spotube.spotube.modules.plugin.ScrobblePluginSource
 import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
+import org.spotube.spotube.modules.search.DefaultSearchTrackActions
+import org.spotube.spotube.modules.search.RecentSearches
 import org.spotube.spotube.modules.search.SearchRepository
 import org.spotube.spotube.modules.search.SearchScreenViewModel
+import org.spotube.spotube.modules.search.SearchTrackActions
 import org.spotube.spotube.modules.update.AppUpdateService
 import org.spotube.spotube.modules.update.PluginUpdateService
 import org.spotube.spotube.modules.settings.SettingsProvider
@@ -174,16 +190,28 @@ val sharedModules = module {
     viewModelOf(::AlternativeTrackContentViewModel)
 
     // Home
-    singleOf(::HomeScreenRepository)
-    viewModelOf(::HomeScreenViewModel)
+    singleOf(::HomeScreenRepository) { bind<BrowseSource>() }
+    single<BrowseItemActions> { DefaultBrowseItemActions(get(), get(), get(), get(), get(), get()) }
+    viewModel { HomeScreenViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get()) }
+    viewModel { (route: Routes.BrowseSection) -> BrowseSectionViewModel(route, get()) }
+    viewModel { (route: Routes.BrowseGenre) -> BrowseGenreViewModel(route, get(), get()) }
     viewModelOf(::MetadataAuthViewModel)
 
     // Search
     singleOf(::SearchRepository)
-    viewModelOf(::SearchScreenViewModel)
+    single { RecentSearches(get<Database>().settingsDataStore) }
+    single<SearchTrackActions> { DefaultSearchTrackActions(get(), get(), get(), get(), get(), get()) }
+    viewModel {
+        SearchScreenViewModel(
+            get<SearchRepository>(), get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get())
+    }
 
     // Library
-    singleOf(::LibraryState)
+    single {
+        LibraryState(
+            get<Database>().settingsDataStore,
+            hasHistory = get<ListeningHistoryRepository>().history.map { it?.isEmpty == false }.distinctUntilChanged())
+    }
     singleOf(::LibraryRepository)
     singleOf(::PlaylistTransferService)
     singleOf(::LocalMediaCacheRepository)
@@ -192,9 +220,9 @@ val sharedModules = module {
     singleOf(::LocalMediaCollectionsRepository)
     single { LocalPlaylistRepository(get<Database>().localPlaylistsDataStore) }
     single { PinnedCollectionsRepository(get<Database>().pinnedCollectionsDataStore) }
-    viewModelOf(::LibraryPlaylistsViewModel)
-    viewModelOf(::LibraryAlbumsViewModel)
-    viewModelOf(::LibraryArtistsViewModel)
+    viewModel { LibraryPlaylistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get(), get()) }
+    viewModel { LibraryAlbumsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get()) }
+    viewModel { LibraryArtistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get()) }
     viewModelOf(::LibraryLocalTracksViewModel)
     viewModel { (folderPath: String) -> LocalFolderViewModel(folderPath, get(), get()) }
     viewModel { (playlistId: String) ->
@@ -470,6 +498,14 @@ val sharedModules = module {
             dataDir = paths.getApplicationDataDirPath(),
             cacheDir = paths.getApplicationCacheDirPath())
     }
+
+    // Listening history
+    single { ListeningHistoryRepository(get<Database>().listeningHistoryDataStore) }
+    single<CollectionDescriber> { LibraryCollectionDescriber(get(), get(), get(), get()) }
+    single<RecentPlays> {
+        RecentCollections(get(), get(), get(), get(), get(), get(), get<PluginManager>().metadataSource())
+    }
+    single { ListeningHistoryRecorder(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
 
     // Scrobbling
     single { ScrobbleManager(get(), get(), get()) } withOptions { createdAtStart() }
