@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioSource
+import org.spotube.spotube.resources.iconsax.ArrowLeft3
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxCheckCircle
 import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
@@ -77,7 +78,10 @@ import spotube.composeapp.generated.resources.*
 @Composable
 fun AlternativeTrackContent(
     viewModel: AlternativeTrackContentViewModel = koinViewModel<AlternativeTrackContentViewModel>(),
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier,
+    /** Draws a back button next to the title, for places that show this instead of something else. */
+    onBack: (() -> Unit)? = null,
+    onSourceSelected: () -> Unit = {}) {
     val uiState by viewModel.alternativeTrackUiState.collectAsState()
     val searchState = rememberTextFieldState()
 
@@ -92,9 +96,16 @@ fun AlternativeTrackContent(
                 .fillMaxSize()
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = stringResource(Res.string.alternative_track_title),
-                style = AppTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onBack != null) {
+                    MillenniumIconButton(onClick = onBack, style = MillenniumIconButtonStyle.Quiet) {
+                        AppIcon(Iconsax.ArrowLeft3, contentDescription = stringResource(Res.string.common_back))
+                    }
+                }
+                Text(
+                    text = stringResource(Res.string.alternative_track_title),
+                    style = AppTheme.typography.titleLarge)
+            }
 
             val currentTrack = uiState.currentTrack
             if (currentTrack == null) {
@@ -201,7 +212,7 @@ fun AlternativeTrackContent(
                     AlternativeSourceRow(
                         source = source,
                         isActive = source.id == uiState.activeSourceId,
-                        onClick = { viewModel.selectAlternative(source) })
+                        onClick = { viewModel.selectAlternative(source, onSourceSelected) })
                 }
             }
         }

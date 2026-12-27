@@ -120,7 +120,8 @@ class AlternativeTrackContentViewModel(
         }
     }
 
-    fun selectAlternative(source: AudioSource) {
+    /** [onSelected] runs once the choice is stored. */
+    fun selectAlternative(source: AudioSource, onSelected: () -> Unit = {}) {
         val currentTrack =
             (audioPlayerQueue.currentQueueEntryFlow.value as? QueueEntry.StreamingTrack)?.track
                 ?: return
@@ -128,6 +129,7 @@ class AlternativeTrackContentViewModel(
             alternativeTracksRepository.selectAlternative(currentTrack, source)
             activeSourceIdFlow.value = source.id
             setAlternativeVisibility(false)
+            onSelected()
         }
     }
 }
