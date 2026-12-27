@@ -1,4 +1,8 @@
 //! Looping canvas video player exposed to Kotlin via UniFFI.
+//!
+//! A background decode thread decodes frames ahead into a small bounded channel (absorbing
+//! B-frame bursts and loop wrap-around), and `next_frame` pops frames lock-free on the UI's
+//! vsync clock without cloning the pixel buffer.
 
 use std::io::Read;
 use std::sync::Arc;
@@ -6,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crossbeam_channel::{Receiver, Sender, TryRecvError, bounded};
 use parking_lot::{Condvar, Mutex};
 
 use super::decode::{DecodedBgra, VideoDecoder};
@@ -14,6 +19,8 @@ use super::demux::demux_video;
 /// Maximum canvas video download size (32 MiB; typical canvases are 0.5–5 MiB).
 const MAX_VIDEO_BYTES: u64 = 32 * 1024 * 1024;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+/// Pre-decoded frame queue depth: absorbs B-frame bursts and loop wrap-around.
+const FRAME_QUEUE_CAPACITY: usize = 4;
 
 #[derive(uniffi::Record, Clone, Debug)]
 pub struct VideoFrame {
@@ -23,16 +30,27 @@ pub struct VideoFrame {
     pub bgra: Vec<u8>,
 }
 
-struct SharedState {
-    latest: Option<VideoFrame>,
+struct QueuedFrame {
+    frame: DecodedBgra,
+    duration_ms: u32,
+}
+
+struct ControlState {
     error: Option<String>,
     paused: bool,
     stopped: bool,
 }
 
+struct PacerState {
+    sequence: u64,
+    next_deadline: Option<Instant>,
+}
+
 #[derive(uniffi::Object)]
 pub struct RustCanvasVideoPlayer {
-    state: Arc<(Mutex<SharedState>, Condvar)>,
+    control: Arc<(Mutex<ControlState>, Condvar)>,
+    rx: Receiver<QueuedFrame>,
+    pacer: Mutex<PacerState>,
     released: AtomicBool,
 }
 
@@ -40,42 +58,80 @@ pub struct RustCanvasVideoPlayer {
 impl RustCanvasVideoPlayer {
     #[uniffi::constructor]
     pub fn new(url: String) -> Self {
-        let state = Arc::new((
-            Mutex::new(SharedState {
-                latest: None,
+        let control = Arc::new((
+            Mutex::new(ControlState {
                 error: None,
                 paused: false,
                 stopped: false,
             }),
             Condvar::new(),
         ));
-        let worker_state = Arc::clone(&state);
+        let (tx, rx) = bounded(FRAME_QUEUE_CAPACITY);
+        let worker_control = Arc::clone(&control);
         let _ = thread::Builder::new()
             .name("canvas-video".to_string())
-            .spawn(move || run_player(url, worker_state));
+            .spawn(move || run_decoder(url, tx, worker_control));
         Self {
-            state,
+            control,
+            rx,
+            pacer: Mutex::new(PacerState {
+                sequence: 0,
+                next_deadline: None,
+            }),
             released: AtomicBool::new(false),
         }
     }
 
     pub fn next_frame(&self, last_sequence: u64) -> Option<VideoFrame> {
-        let guard = self.state.0.lock();
-        guard
-            .latest
-            .as_ref()
-            .filter(|f| f.sequence > last_sequence)
-            .cloned()
+        let _ = last_sequence;
+        if self.released.load(Ordering::Acquire) {
+            return None;
+        }
+        if self.control.0.lock().paused {
+            return None;
+        }
+        let mut pacer = self.pacer.lock();
+        let now = Instant::now();
+        if let Some(deadline) = pacer.next_deadline
+            && now < deadline
+        {
+            return None;
+        }
+        let queued = match self.rx.try_recv() {
+            Ok(q) => q,
+            Err(TryRecvError::Empty | TryRecvError::Disconnected) => return None,
+        };
+        let step = Duration::from_millis(queued.duration_ms.clamp(10, 500) as u64);
+        // Advance from the previous deadline when on time so fps stays rock-steady without drift;
+        // if we fell behind by more than one frame, resync to `now` instead of bursting.
+        pacer.next_deadline = Some(match pacer.next_deadline {
+            Some(prev) if prev + step > now => prev + step,
+            _ => now + step,
+        });
+        pacer.sequence += 1;
+        let sequence = pacer.sequence;
+        drop(pacer);
+
+        Some(VideoFrame {
+            sequence,
+            width: queued.frame.width,
+            height: queued.frame.height,
+            bgra: queued.frame.bgra,
+        })
     }
 
     pub fn error(&self) -> Option<String> {
-        self.state.0.lock().error.clone()
+        self.control.0.lock().error.clone()
     }
 
     pub fn set_paused(&self, paused: bool) {
-        let (lock, cvar) = &*self.state;
+        let (lock, cvar) = &*self.control;
         let mut guard = lock.lock();
         guard.paused = paused;
+        if !paused {
+            // Reset pacer deadline on resume so we don't burst stale frames.
+            self.pacer.lock().next_deadline = None;
+        }
         cvar.notify_all();
     }
 
@@ -83,11 +139,13 @@ impl RustCanvasVideoPlayer {
         if self.released.swap(true, Ordering::AcqRel) {
             return;
         }
-        let (lock, cvar) = &*self.state;
+        let (lock, cvar) = &*self.control;
         let mut guard = lock.lock();
         guard.stopped = true;
-        guard.latest = None;
         cvar.notify_all();
+        drop(guard);
+        // Drain channel so the worker thread can't stay blocked on `send`.
+        while self.rx.try_recv().is_ok() {}
     }
 }
 
@@ -97,17 +155,17 @@ impl Drop for RustCanvasVideoPlayer {
     }
 }
 
-fn run_player(url: String, state: Arc<(Mutex<SharedState>, Condvar)>) {
+fn run_decoder(url: String, tx: Sender<QueuedFrame>, control: Arc<(Mutex<ControlState>, Condvar)>) {
     let bytes = match fetch_video_bytes(&url) {
         Ok(b) => b,
         Err(e) => {
             video_log!(Warn, "canvas fetch failed: {e}");
-            state.0.lock().error = Some(e);
+            control.0.lock().error = Some(e);
             return;
         }
     };
 
-    if state.0.lock().stopped {
+    if control.0.lock().stopped {
         return;
     }
 
@@ -115,10 +173,12 @@ fn run_player(url: String, state: Arc<(Mutex<SharedState>, Condvar)>) {
         Ok(d) => d,
         Err(e) => {
             video_log!(Warn, "canvas demux failed: {e}");
-            state.0.lock().error = Some(e);
+            control.0.lock().error = Some(e);
             return;
         }
     };
+
+    let fallback_duration_ms = demuxed.samples.first().map(|s| s.duration_ms).unwrap_or(33);
 
     video_log!(
         Info,
@@ -128,113 +188,84 @@ fn run_player(url: String, state: Arc<(Mutex<SharedState>, Condvar)>) {
         bytes.len()
     );
 
-    let mut sequence: u64 = 0;
-
     loop {
-        if wait_if_paused_or_stopped(&state) {
+        if wait_if_paused_or_stopped(&control) {
             return;
         }
         let mut decoder = match VideoDecoder::new(demuxed.codec, &demuxed.config) {
             Ok(d) => d,
             Err(e) => {
                 video_log!(Warn, "canvas decoder init failed: {e}");
-                state.0.lock().error = Some(e);
+                control.0.lock().error = Some(e);
                 return;
             }
         };
 
-        let mut next_deadline = Instant::now();
         let mut decoded_any = false;
 
         for sample in &demuxed.samples {
-            if wait_if_paused_or_stopped(&state) {
+            if wait_if_paused_or_stopped(&control) {
                 return;
             }
             let frames = match decoder.decode_packet(&sample.data, sample.pts_ms) {
                 Ok(f) => f,
                 Err(e) => {
                     video_log!(Warn, "canvas decode error: {e}");
-                    state.0.lock().error = Some(e);
+                    control.0.lock().error = Some(e);
                     return;
                 }
             };
-            let step = Duration::from_millis(sample.duration_ms.clamp(10, 500) as u64);
             for frame in frames {
                 decoded_any = true;
-                if publish_and_pace(&state, frame, &mut sequence, &mut next_deadline, step) {
+                if !send_frame(&tx, &control, frame, sample.duration_ms) {
                     return;
                 }
             }
         }
 
         if let Ok(tail) = decoder.flush() {
-            let step = Duration::from_millis(33);
             for frame in tail {
                 decoded_any = true;
-                if publish_and_pace(&state, frame, &mut sequence, &mut next_deadline, step) {
+                if !send_frame(&tx, &control, frame, fallback_duration_ms) {
                     return;
                 }
             }
         }
 
         if !decoded_any {
-            state.0.lock().error = Some("video produced no frames".to_string());
+            control.0.lock().error = Some("video produced no frames".to_string());
             return;
         }
     }
 }
 
-fn publish_and_pace(
-    state: &(Mutex<SharedState>, Condvar),
+/// Pushes a decoded frame into the bounded queue while remaining responsive to `stop`/`pause`.
+fn send_frame(
+    tx: &Sender<QueuedFrame>,
+    control: &(Mutex<ControlState>, Condvar),
     frame: DecodedBgra,
-    sequence: &mut u64,
-    next_deadline: &mut Instant,
-    step: Duration,
+    duration_ms: u32,
 ) -> bool {
-    let now = Instant::now();
-    if *next_deadline > now {
-        let mut guard = state.0.lock();
-        while !guard.stopped && !guard.paused {
-            let remaining = next_deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                break;
+    let mut item = QueuedFrame { frame, duration_ms };
+    loop {
+        if wait_if_paused_or_stopped(control) {
+            return false;
+        }
+        match tx.send_timeout(item, Duration::from_millis(50)) {
+            Ok(()) => return true,
+            Err(crossbeam_channel::SendTimeoutError::Timeout(returned)) => {
+                item = returned;
             }
-            let _ = state.1.wait_for(&mut guard, remaining);
-        }
-        if guard.stopped {
-            return true;
+            Err(crossbeam_channel::SendTimeoutError::Disconnected(_)) => return false,
         }
     }
-    if wait_if_paused_or_stopped(state) {
-        return true;
-    }
-    *sequence += 1;
-    let mut guard = state.0.lock();
-    if guard.stopped {
-        return true;
-    }
-    guard.latest = Some(VideoFrame {
-        sequence: *sequence,
-        width: frame.width,
-        height: frame.height,
-        bgra: frame.bgra,
-    });
-    drop(guard);
-
-    let after = Instant::now();
-    *next_deadline = if *next_deadline + step > after {
-        *next_deadline + step
-    } else {
-        after
-    };
-    false
 }
 
 /// Blocks while paused; returns `true` when stopped.
-fn wait_if_paused_or_stopped(state: &(Mutex<SharedState>, Condvar)) -> bool {
-    let mut guard = state.0.lock();
+fn wait_if_paused_or_stopped(control: &(Mutex<ControlState>, Condvar)) -> bool {
+    let mut guard = control.0.lock();
     while guard.paused && !guard.stopped {
-        state.1.wait(&mut guard);
+        control.1.wait(&mut guard);
     }
     guard.stopped
 }
