@@ -63,6 +63,7 @@ data class AddToPlaylistRequest(val tracks: List<MetadataTrack>, val currentUser
  * Everything a track's menu can do (Koin single). Screens pass the track and the action on; the playlist
  * picker and the messages are drawn once, by the shell.
  */
+@Suppress("TooGenericExceptionCaught") // Plugins run in JS and can throw anything; an action must not crash the app.
 class TrackActionHandler(
     private val queue: AudioPlayerQueue,
     private val remote: RemotePlaybackController,

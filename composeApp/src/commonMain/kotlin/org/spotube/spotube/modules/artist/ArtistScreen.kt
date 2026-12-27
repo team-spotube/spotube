@@ -428,8 +428,7 @@ private fun LazyListScope.cardRow(
             LazyRow(
                 state = rowState,
                 modifier = Modifier.dragScrollable(rowState),
-                // A card's text is already inset from its edge.
-                contentPadding = PaddingValues(horizontal = (inset - look.compactSpacing).coerceAtLeast(look.compactSpacing)),
+                contentPadding = PaddingValues(horizontal = inset),
                 horizontalArrangement = Arrangement.spacedBy(look.compactSpacing),
                 verticalAlignment = Alignment.Top,
                 content = content,
