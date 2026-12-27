@@ -20,14 +20,18 @@ package org.spotube.spotube.core.ui.component
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.core.playback.CollectionPlayback
+import org.spotube.spotube.core.playback.CollectionPlaybackState
 import org.spotube.spotube.core.remote.CollectionPlaybackKey
 import org.spotube.spotube.core.remote.PlaybackDestinationAction
 import org.spotube.spotube.core.remote.RemoteCollectionType
@@ -37,8 +41,6 @@ import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.image.asArtworkModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxShare
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.track_options_share
 
@@ -46,49 +48,45 @@ import spotube.composeapp.generated.resources.track_options_share
 fun AlbumCard(
     album: MetadataAlbum,
     modifier: Modifier = Modifier,
-    audioPlayerQueue: AudioPlayerQueue = koinInject(),
-    playbackHelper: CollectionPlaybackHelper = koinInject(),
+    collectionPlayback: CollectionPlayback = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
     remotePlaybackController: RemotePlaybackController = koinInject(),
     shareService: ShareService = koinInject(),
-    listMode: Boolean = false
+    listMode: Boolean = false,
 ) {
-    val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
+    val collection = remember(album.id) { QueueCollectionEntry.Album(album.id) }
+    val playback by remember(collection) { collectionPlayback.state(collection) }
+        .collectAsStateWithLifecycle(CollectionPlaybackState.Idle)
     val busyCollections by remotePlaybackController.busyCollections.collectAsStateWithLifecycle()
-    val extraMenuItems = buildList {
-        album.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
-            add(
-                AdaptiveMenuItem(
-                    icon = Iconsax.IconsaxShare,
-                    label = stringResource(Res.string.track_options_share),
-                    onClick = { shareService.share(uri, album.title) }
+    val extraMenuItems =
+        buildList {
+            album.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                add(
+                    AdaptiveMenuItem(
+                        icon = Iconsax.IconsaxShare,
+                        label = stringResource(Res.string.track_options_share),
+                        onClick = { shareService.share(uri, album.title) },
+                    ),
                 )
-            )
+            }
         }
-    }
 
     PlayableCard(
         title = album.title,
-        subtitle = album.description
-            ?: "${album.albumType} • ${album.artists.joinToString { it.name }}",
+        subtitle =
+            album.description
+                ?: "${album.albumType} • ${album.artists.joinToString { it.name }}",
         imageModel = album.thumbnails.asArtworkModel(),
-        isPlaying = currentCollectionEntry?.id == album.id,
+        isPlaying = playback == CollectionPlaybackState.Playing,
         onClick = {
             navigationCommands.navigateTo(Routes.Album(album.id))
         },
-        onPlay = {
-            if (currentCollectionEntry?.id == album.id) return@PlayableCard
-            remotePlaybackController.requestCollectionPlay(
-                RemoteCollectionType.Album,
-                album.id,
-                album.title
-            )
-        },
+        onPlay = { collectionPlayback.toggle(collection, album.title) },
         onAddToQueue = {
             remotePlaybackController.requestCollectionAddToQueue(
                 RemoteCollectionType.Album,
                 album.id,
-                album.title
+                album.title,
             )
         },
         modifier = modifier,
@@ -96,6 +94,6 @@ fun AlbumCard(
         listMode = listMode,
         playLoading = CollectionPlaybackKey(RemoteCollectionType.Album, album.id, PlaybackDestinationAction.Play) in busyCollections,
         addToQueueLoading = CollectionPlaybackKey(RemoteCollectionType.Album, album.id, PlaybackDestinationAction.AddToQueue) in busyCollections,
-        extraMenuItems = extraMenuItems
+        extraMenuItems = extraMenuItems,
     )
 }

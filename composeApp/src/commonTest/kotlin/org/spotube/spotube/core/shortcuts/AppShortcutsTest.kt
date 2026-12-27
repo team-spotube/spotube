@@ -23,8 +23,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class AppShortcutsTest {
-    private fun resolve(key: Key, ctrl: Boolean = false, shift: Boolean = false, alt: Boolean = false) =
-        resolveShortcut(key, ctrl, shift, alt)
+    private fun resolve(
+        key: Key,
+        ctrl: Boolean = false,
+        shift: Boolean = false,
+        alt: Boolean = false,
+    ) = resolveShortcut(key, ctrl, shift, alt)
 
     @Test
     fun spaceTogglesPlayback() {
@@ -50,6 +54,21 @@ class AppShortcutsTest {
         assertEquals(ShortcutAction.SeekBackward, resolve(Key.DirectionLeft))
         assertEquals(ShortcutAction.VolumeUp, resolve(Key.DirectionUp))
         assertEquals(ShortcutAction.VolumeDown, resolve(Key.DirectionDown))
+    }
+
+    @Test
+    fun shellPanels() {
+        assertEquals(ShortcutAction.OpenLyrics, resolve(Key.L, ctrl = true, shift = true))
+        assertEquals(ShortcutAction.ToggleQueue, resolve(Key.J, ctrl = true))
+        assertEquals(ShortcutAction.ToggleMiniPlayer, resolve(Key.M, ctrl = true, shift = true))
+    }
+
+    @Test
+    fun theKeysShownInTooltipsDoWhatTheySay() {
+        for (action in ShortcutAction.entries) {
+            val keys = action.keys ?: continue
+            assertEquals(action, resolve(keys.key, ctrl = keys.ctrl, shift = keys.shift))
+        }
     }
 
     @Test

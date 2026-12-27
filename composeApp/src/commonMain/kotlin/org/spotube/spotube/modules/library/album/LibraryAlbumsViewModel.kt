@@ -19,27 +19,27 @@ package org.spotube.spotube.modules.library.album
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.koin.core.component.KoinComponent
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.LibrarySourceFilter
 import org.spotube.spotube.modules.library.LibraryState
 import org.spotube.spotube.modules.library.LibraryTab
 import org.spotube.spotube.modules.library.local.LocalMediaAlbum
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import org.koin.core.component.KoinComponent
-import org.spotube.spotube.core.i18n.getString
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.common_unknown_error
 
@@ -48,12 +48,16 @@ sealed interface LibraryAlbumEntry {
     val id: String
     val title: String
 
-    data class Online(val album: MetadataAlbum.Detailed) : LibraryAlbumEntry {
+    data class Online(
+        val album: MetadataAlbum.Detailed,
+    ) : LibraryAlbumEntry {
         override val id: String get() = album.id
         override val title: String get() = album.title
     }
 
-    data class Local(val album: LocalMediaAlbum) : LibraryAlbumEntry {
+    data class Local(
+        val album: LocalMediaAlbum,
+    ) : LibraryAlbumEntry {
         override val id: String get() = album.key
         override val title: String get() = album.name
     }
@@ -77,19 +81,20 @@ sealed interface LibraryAlbumsState {
             override val localItems: List<LocalMediaAlbum> = emptyList(),
             override val nextPagination: PaginationStrategy? = null,
             override val sourceFilter: LibrarySourceFilter = LibrarySourceFilter.All,
-            override val onlineAvailable: Boolean = false
+            override val onlineAvailable: Boolean = false,
         ) : Data {
             override val items: List<LibraryAlbumEntry> =
                 mergedAlbumEntries(onlineItems, localItems, sourceFilter, query)
 
-            fun toLoadingMore(): LoadingMore = LoadingMore(
-                query = query,
-                onlineItems = onlineItems,
-                localItems = localItems,
-                nextPagination = nextPagination,
-                sourceFilter = sourceFilter,
-                onlineAvailable = onlineAvailable
-            )
+            fun toLoadingMore(): LoadingMore =
+                LoadingMore(
+                    query = query,
+                    onlineItems = onlineItems,
+                    localItems = localItems,
+                    nextPagination = nextPagination,
+                    sourceFilter = sourceFilter,
+                    onlineAvailable = onlineAvailable,
+                )
         }
 
         data class LoadingMore(
@@ -98,14 +103,16 @@ sealed interface LibraryAlbumsState {
             override val localItems: List<LocalMediaAlbum> = emptyList(),
             override val nextPagination: PaginationStrategy? = null,
             override val sourceFilter: LibrarySourceFilter = LibrarySourceFilter.All,
-            override val onlineAvailable: Boolean = false
+            override val onlineAvailable: Boolean = false,
         ) : Data {
             override val items: List<LibraryAlbumEntry> =
                 mergedAlbumEntries(onlineItems, localItems, sourceFilter, query)
         }
     }
 
-    data class Error(val message: String) : LibraryAlbumsState
+    data class Error(
+        val message: String,
+    ) : LibraryAlbumsState
 }
 
 /**
@@ -116,60 +123,78 @@ private fun mergedAlbumEntries(
     onlineItems: List<MetadataAlbum.Detailed>,
     localItems: List<LocalMediaAlbum>,
     sourceFilter: LibrarySourceFilter,
-    query: String
+    query: String,
 ): List<LibraryAlbumEntry> {
-    val online = if (sourceFilter == LibrarySourceFilter.Local) emptyList()
-    else onlineItems.filter { album ->
-        query.isBlank() || album.title.contains(query, ignoreCase = true) ||
-                album.artists.any { it.name.contains(query, ignoreCase = true) }
-    }
-    val local = if (sourceFilter == LibrarySourceFilter.Online) emptyList()
-    else localItems.filter { album ->
-        query.isBlank() || album.name.contains(query, ignoreCase = true) ||
-                album.tracks.any { track ->
-                    track.artists.any { it.contains(query, ignoreCase = true) }
-                }
-    }
+    val online =
+        if (sourceFilter == LibrarySourceFilter.Local) {
+            emptyList()
+        } else {
+            onlineItems.filter { album ->
+                query.isBlank() || album.title.contains(query, ignoreCase = true) ||
+                    album.artists.any { it.name.contains(query, ignoreCase = true) }
+            }
+        }
+    val local =
+        if (sourceFilter == LibrarySourceFilter.Online) {
+            emptyList()
+        } else {
+            localItems.filter { album ->
+                query.isBlank() || album.name.contains(query, ignoreCase = true) ||
+                    album.tracks.any { track ->
+                        track.artists.any { it.contains(query, ignoreCase = true) }
+                    }
+            }
+        }
     return online.map { LibraryAlbumEntry.Online(it) } +
-            local.map { LibraryAlbumEntry.Local(it) }
+        local.map { LibraryAlbumEntry.Local(it) }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryAlbumsViewModel(
     private val repository: LibraryRepository,
     private val libraryState: LibraryState,
-    private val collectionsRepository: LocalMediaCollectionsRepository
-) : ViewModel(), KoinComponent {
+    private val collectionsRepository: LocalMediaCollectionsRepository,
+) : ViewModel(),
+    KoinComponent {
     private val logger by injectLogger<LibraryAlbumsViewModel>()
 
-    private val _state = MutableStateFlow<LibraryAlbumsState>(LibraryAlbumsState.Loading)
+    private val loadState = MutableStateFlow<LibraryAlbumsState>(LibraryAlbumsState.Loading)
 
     /** False while no metadata plugin is selected or the selected one is logged out. */
     private val onlineAvailable = MutableStateFlow(false)
 
-    val uiState: StateFlow<LibraryAlbumsState> = combine(
-        _state, libraryState.queryFlow(LibraryTab.Albums),
-        libraryState.sourceFilterFlow(LibraryTab.Albums),
-        collectionsRepository.albums, onlineAvailable
-    ) { state, query, sourceFilter, localItems, onlineAvailable ->
-        when (state) {
-            is LibraryAlbumsState.Data.Loaded -> state.copy(
-                query = query,
-                sourceFilter = sourceFilter,
-                localItems = localItems,
-                onlineAvailable = onlineAvailable
-            )
+    val uiState: StateFlow<LibraryAlbumsState> =
+        combine(
+            loadState,
+            libraryState.queryFlow(LibraryTab.Albums),
+            libraryState.sourceFilterFlow(LibraryTab.Albums),
+            collectionsRepository.albums,
+            onlineAvailable,
+        ) { state, query, sourceFilter, localItems, onlineAvailable ->
+            when (state) {
+                is LibraryAlbumsState.Data.Loaded -> {
+                    state.copy(
+                        query = query,
+                        sourceFilter = sourceFilter,
+                        localItems = localItems,
+                        onlineAvailable = onlineAvailable,
+                    )
+                }
 
-            is LibraryAlbumsState.Data.LoadingMore -> state.copy(
-                query = query,
-                sourceFilter = sourceFilter,
-                localItems = localItems,
-                onlineAvailable = onlineAvailable
-            )
+                is LibraryAlbumsState.Data.LoadingMore -> {
+                    state.copy(
+                        query = query,
+                        sourceFilter = sourceFilter,
+                        localItems = localItems,
+                        onlineAvailable = onlineAvailable,
+                    )
+                }
 
-            else -> state
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryAlbumsState.Loading)
+                else -> {
+                    state
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryAlbumsState.Loading)
 
     init {
         viewModelScope.launch {
@@ -177,54 +202,62 @@ class LibraryAlbumsViewModel(
                 repository.pluginManager.selectedMetadataPlugin
                     .flatMapLatest { plugin -> plugin?.loggedInFlow ?: flowOf(false) }
                     .distinctUntilChanged(),
-                repository.savedAlbumIdsFlow
+                repository.albumChanges,
             ) { _, _ -> }.collect {
                 // The plugin flow also emits `false` while logged out or with no plugin selected,
                 // so the online list loads (as empty) even without an account; the screen shows the
                 // sign-in hint in that case.
                 onlineAvailable.value = repository.pluginManager.selectedMetadataPlugin.value
-                    ?.loggedInFlow?.value == true
+                    ?.loggedInFlow
+                    ?.value == true
                 loadInitialData()
             }
         }
     }
 
-    private suspend fun loadInitialData() = runCatching {
-        _state.value = LibraryAlbumsState.Loading
-        val result = repository.savedAlbums()
-        _state.value = LibraryAlbumsState.Data.Loaded(
-            onlineItems = result?.items ?: emptyList(),
-            nextPagination = result?.nextPagination
-        )
-    }.onFailure { e ->
-        logger.e(e) { "Failed to load albums" }
-        _state.value = LibraryAlbumsState.Error(e.message ?: getString(Res.string.common_unknown_error))
-    }
-
-    suspend fun loadMoreData() = runCatching {
-        val currentState = _state.value
-        if (currentState is LibraryAlbumsState.Data.Loaded && currentState.nextPagination != null) {
-            _state.value = currentState.toLoadingMore()
-            val result = repository.savedAlbums(currentState.nextPagination)
-            _state.value = LibraryAlbumsState.Data.Loaded(
-                query = currentState.query,
-                onlineItems = currentState.onlineItems + (result?.items ?: emptyList()),
-                localItems = currentState.localItems,
-                nextPagination = result?.nextPagination,
-                sourceFilter = currentState.sourceFilter,
-                onlineAvailable = currentState.onlineAvailable
-            )
+    private suspend fun loadInitialData() =
+        runCatching {
+            loadState.value = LibraryAlbumsState.Loading
+            val result = repository.savedAlbums()
+            loadState.value =
+                LibraryAlbumsState.Data.Loaded(
+                    onlineItems = result?.items ?: emptyList(),
+                    nextPagination = result?.nextPagination,
+                )
+        }.onFailure { e ->
+            logger.e(e) { "Failed to load albums" }
+            loadState.value = LibraryAlbumsState.Error(e.message ?: getString(Res.string.common_unknown_error))
         }
-    }.onFailure { e ->
-        logger.e(e) { "Failed to load more albums" }
-        _state.value = LibraryAlbumsState.Error(e.message ?: getString(Res.string.common_unknown_error))
-    }
+
+    suspend fun loadMoreData() =
+        runCatching {
+            val currentState = loadState.value
+            if (currentState is LibraryAlbumsState.Data.Loaded && currentState.nextPagination != null) {
+                loadState.value = currentState.toLoadingMore()
+                val result = repository.savedAlbums(currentState.nextPagination)
+                loadState.value =
+                    LibraryAlbumsState.Data.Loaded(
+                        query = currentState.query,
+                        onlineItems = currentState.onlineItems + (result?.items ?: emptyList()),
+                        localItems = currentState.localItems,
+                        nextPagination = result?.nextPagination,
+                        sourceFilter = currentState.sourceFilter,
+                        onlineAvailable = currentState.onlineAvailable,
+                    )
+            }
+        }.onFailure { e ->
+            logger.e(e) { "Failed to load more albums" }
+            loadState.value = LibraryAlbumsState.Error(e.message ?: getString(Res.string.common_unknown_error))
+        }
 
     fun onQueryChange(query: String) {
         libraryState.setQuery(LibraryTab.Albums, query)
     }
 
-    fun onItemsVisible(lastVisibleIndex: Int?, totalItems: Int) {
+    fun onItemsVisible(
+        lastVisibleIndex: Int?,
+        totalItems: Int,
+    ) {
         if (lastVisibleIndex != null && totalItems > 0 && lastVisibleIndex >= totalItems - 4) {
             // Pagination is an online-only concern; a local-only view never needs another page.
             val data = uiState.value as? LibraryAlbumsState.Data

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAttribution
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.hasWordTiming
@@ -69,6 +70,10 @@ data class LyricsUiState(
     val isSynced: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
+    /** Whose lyrics (and canvas) these are; during a crossfade that may not be the track the player shows. */
+    val trackId: String? = null,
+    /** Whether to keep room for lyrics: also while a track's are loading, if the one before it had some. */
+    val hasLyrics: Boolean = false,
     val trackTitle: String = "",
     val trackArtists: String = "",
     val coverUrl: String = "",
@@ -81,10 +86,14 @@ data class LyricsUiState(
     val attribution: LyricsAttribution? = null,
     /** Canvas video of the current track (https only), shown according to [settings]. */
     val canvasUrl: String? = null,
+    /** The same video for the players' Now Playing, or null while the user has it switched off there. */
+    val nowPlayingCanvasUrl: String? = null,
     val settings: LyricsSettings = LyricsSettings(),
 )
 
 private data class LoadedLyrics(
+    val trackId: String? = null,
+    val hasLyrics: Boolean = false,
     val lines: List<LyricsViewLine> = emptyList(),
     val isSynced: Boolean = false,
     val hasWordTiming: Boolean = false,
@@ -113,6 +122,11 @@ class LyricsViewModel(
     private val lyricsSettings =
         settingsStore.userSettings
             .map { it.lyrics }
+            .distinctUntilChanged()
+
+    private val showsNowPlayingCanvas =
+        settingsStore.userSettings
+            .map { it.nowPlayingCanvas }
             .distinctUntilChanged()
 
     /** Lyrics time from the player's last report, offset by the user's setting. */
@@ -155,9 +169,12 @@ class LyricsViewModel(
             header,
             lyricsSettings,
             cursor,
-        ) { lyrics, head, settings, cursor ->
+            showsNowPlayingCanvas,
+        ) { lyrics, head, settings, cursor, showsCanvas ->
             LyricsUiState(
                 lines = lyrics.lines,
+                trackId = lyrics.trackId,
+                hasLyrics = lyrics.hasLyrics,
                 isSynced = lyrics.isSynced,
                 isLoading = lyrics.isLoading,
                 error = lyrics.error,
@@ -170,6 +187,7 @@ class LyricsViewModel(
                 songwriters = lyrics.songwriters,
                 attribution = lyrics.attribution,
                 canvasUrl = lyrics.canvasUrl,
+                nowPlayingCanvasUrl = lyrics.canvasUrl.takeIf { showsCanvas },
                 settings = settings,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricsUiState())
@@ -223,7 +241,7 @@ class LyricsViewModel(
             currentTrackId = track.id
             // Start from nothing: the previous track's lines must not stay around while this one
             // loads or if loading it fails.
-            loaded.value = LoadedLyrics(isLoading = true)
+            loaded.update { LoadedLyrics(trackId = track.id, hasLyrics = it.hasLyrics, isLoading = true) }
             try {
                 val plugin = pluginManager.selectedLyricsPlugin.value
                 if (plugin == null) {
@@ -242,6 +260,8 @@ class LyricsViewModel(
                     )
                 loaded.value =
                     LoadedLyrics(
+                        trackId = track.id,
+                        hasLyrics = lines.isNotEmpty(),
                         lines = lines,
                         isSynced = lines.any { it is LyricsViewLine.Timed },
                         hasWordTiming = lyrics?.hasWordTiming == true,
@@ -255,7 +275,7 @@ class LyricsViewModel(
                 co.touchlab.kermit.Logger
                     .withTag("Lyrics")
                     .e(e) { "Lyrics lookup failed for ${track.id} (durationMs=${track.durationMs})" }
-                if (currentTrackId == track.id) loaded.value = LoadedLyrics(error = e.message)
+                if (currentTrackId == track.id) loaded.value = LoadedLyrics(trackId = track.id, error = e.message)
             }
         }
     }
@@ -276,6 +296,7 @@ class LyricsViewModel(
                 when (entry) {
                     null -> {
                         currentTrackId = null
+                        header.value = TrackHeader()
                         loaded.value = LoadedLyrics()
                     }
 

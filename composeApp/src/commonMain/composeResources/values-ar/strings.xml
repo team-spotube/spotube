@@ -745,8 +745,6 @@
     <string name="player_alternative_source_content_description">مصدر بديل</string>
     <string name="player_download">تنزيل</string>
     <string name="player_download_status_downloaded">تم التنزيل</string>
-    <string name="player_download_status_downloading">جارٍ التنزيل...</string>
-    <string name="player_download_already_downloaded">تم التنزيل مسبقًا</string>
     <string name="player_download_retrying">جارٍ إعادة محاولة التنزيل...</string>
     <string name="player_download_started">جارٍ تنزيل %1$s</string>
     <string name="player_sleep_timer_remaining">سيتوقف التشغيل مؤقتًا بعد %1$s.</string>

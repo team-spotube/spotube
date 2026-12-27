@@ -727,8 +727,6 @@
     <string name="player_alternative_source_content_description">Fonte alternativa</string>
     <string name="player_download">Scarica</string>
     <string name="player_download_status_downloaded">Scaricato</string>
-    <string name="player_download_status_downloading">Download in corso...</string>
-    <string name="player_download_already_downloaded">Già scaricato</string>
     <string name="player_download_retrying">Nuovo tentativo di download...</string>
     <string name="player_download_started">Download di %1$s</string>
     <string name="player_sleep_timer_remaining">La riproduzione si interromperà tra %1$s.</string>

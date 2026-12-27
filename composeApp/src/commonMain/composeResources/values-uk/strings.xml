@@ -733,8 +733,6 @@
     <string name="player_alternative_source_content_description">Альтернативне джерело</string>
     <string name="player_download">Завантажити</string>
     <string name="player_download_status_downloaded">Завантажено</string>
-    <string name="player_download_status_downloading">Завантаження...</string>
-    <string name="player_download_already_downloaded">Уже завантажено</string>
     <string name="player_download_retrying">Повторне завантаження...</string>
     <string name="player_download_started">Завантаження: %1$s</string>
     <string name="player_sleep_timer_remaining">Відтворення призупиниться через %1$s.</string>

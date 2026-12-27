@@ -754,8 +754,6 @@
     <string name="player_alternative_source_content_description">Alternative Quelle</string>
     <string name="player_download">Herunterladen</string>
     <string name="player_download_status_downloaded">Heruntergeladen</string>
-    <string name="player_download_status_downloading">Wird heruntergeladen...</string>
-    <string name="player_download_already_downloaded">Bereits heruntergeladen</string>
     <string name="player_download_retrying">Download wird wiederholt...</string>
     <string name="player_download_started">%1$s wird heruntergeladen</string>
     <string name="player_sleep_timer_remaining">Die Wiedergabe wird in %1$s pausiert.</string>

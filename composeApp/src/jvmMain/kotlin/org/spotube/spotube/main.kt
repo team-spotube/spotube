@@ -15,41 +15,42 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+@file:Suppress("ktlint:standard:filename")
+
 package org.spotube.spotube
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.window.WindowPlacement
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.rememberWindowState
-import org.jetbrains.compose.resources.painterResource
-import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.spotube_logo
 import dev.nucleusframework.application.DecoratedWindow
+import dev.nucleusframework.application.SingleInstanceRestoreEffect
 import dev.nucleusframework.application.nucleusApplication
 import dev.nucleusframework.graalvm.GraalVmInitializer
 import dev.nucleusframework.window.tao.TaoScreenGeometry
 import io.github.vinceglb.filekit.FileKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.painterResource
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.spotube.spotube.core.appimage.AppImageEnvironment
@@ -67,11 +68,15 @@ import org.spotube.spotube.core.systemtray.SystemTrayService
 import org.spotube.spotube.core.ui.component.LocalApplicationScope
 import org.spotube.spotube.core.ui.component.LocalWindowScope
 import org.spotube.spotube.core.ui.component.LocalWindowState
+import org.spotube.spotube.core.window.MiniPlayerWindow
 import org.spotube.spotube.core.window.PersistedWindowState
 import org.spotube.spotube.core.window.WindowStateRepository
 import org.spotube.spotube.core.window.coerceForScreen
 import org.spotube.spotube.modules.settings.SettingsProvider
 import org.spotube.spotube.modules.settings.SupportedLanguages
+import org.spotube.spotube.modules.shell.desktop.DesktopShellState
+import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.spotube_logo
 
 object KoinPathsProvider : KoinComponent {
     val paths: Paths get() = get()
@@ -81,6 +86,7 @@ private object KoinServicesProvider : KoinComponent {
     val systemTrayService: SystemTrayService get() = get()
     val settingsProvider: SettingsProvider get() = get()
     val windowStateRepository: WindowStateRepository get() = get()
+    val desktopShellState: DesktopShellState get() = get()
 }
 
 private const val WINDOW_SCREEN_FRACTION = 0.85f
@@ -100,7 +106,10 @@ private const val DESKTOP_GPU_CACHE_MAX_MB = 256L
 private const val REFERENCE_WORK_AREA_PIXELS = 1920L * 1080
 
 /** Largest [WINDOW_ASPECT_RATIO] size that fits inside [maxWidth] x [maxHeight]. */
-private fun fitAspectRatio(maxWidth: Dp, maxHeight: Dp): DpSize {
+private fun fitAspectRatio(
+    maxWidth: Dp,
+    maxHeight: Dp,
+): DpSize {
     val width = minOf(maxWidth, maxHeight * WINDOW_ASPECT_RATIO)
     return DpSize(width, width / WINDOW_ASPECT_RATIO)
 }
@@ -114,36 +123,43 @@ private fun fitAspectRatio(maxWidth: Dp, maxHeight: Dp): DpSize {
  * Falls back to the cap box when the platform bridge can't report a monitor.
  */
 private fun initialWindowSize(): DpSize {
-    val workArea = availableScreenSize()
-        ?: return fitAspectRatio(MAX_WINDOW_WIDTH, MAX_WINDOW_HEIGHT)
+    val workArea =
+        availableScreenSize()
+            ?: return fitAspectRatio(MAX_WINDOW_WIDTH, MAX_WINDOW_HEIGHT)
 
     return fitAspectRatio(
         maxWidth = (workArea.width * WINDOW_SCREEN_FRACTION).coerceAtMost(MAX_WINDOW_WIDTH),
-        maxHeight = (workArea.height * WINDOW_SCREEN_FRACTION).coerceAtMost(MAX_WINDOW_HEIGHT))
+        maxHeight = (workArea.height * WINDOW_SCREEN_FRACTION).coerceAtMost(MAX_WINDOW_HEIGHT),
+    )
 }
 
 private fun primaryMonitorWorkAreaPx(): LongArray? =
-    runCatching { TaoScreenGeometry.primaryMonitorWorkAreaPx() }.getOrNull()
+    runCatching { TaoScreenGeometry.primaryMonitorWorkAreaPx() }
+        .getOrNull()
         ?.takeIf { it.size >= 4 && it[2] > 0 && it[3] > 0 }
 
 /** The primary monitor's work area in dp, or null when the platform bridge can't report it. */
 private fun availableScreenSize(): DpSize? {
     val workArea = primaryMonitorWorkAreaPx() ?: return null
 
-    val scale = runCatching { TaoScreenGeometry.primaryMonitorScaleFactor() }
-        .getOrDefault(1f)
-        .takeIf { it > 0f } ?: 1f
+    val scale =
+        runCatching { TaoScreenGeometry.primaryMonitorScaleFactor() }
+            .getOrDefault(1f)
+            .takeIf { it > 0f } ?: 1f
 
     return DpSize((workArea[2] / scale).dp, (workArea[3] / scale).dp)
 }
 
 private fun applyDesktopGpuCacheDefault() {
     if (System.getProperty(SKIKO_GPU_CACHE_PROPERTY) != null) return
-    val areaPixels = primaryMonitorWorkAreaPx()?.let { it[2] * it[3] }
-        ?: REFERENCE_WORK_AREA_PIXELS
-    val limitMb = ((areaPixels * DESKTOP_GPU_CACHE_BASE_MB + REFERENCE_WORK_AREA_PIXELS - 1) /
-        REFERENCE_WORK_AREA_PIXELS)
-        .coerceIn(DESKTOP_GPU_CACHE_BASE_MB, DESKTOP_GPU_CACHE_MAX_MB)
+    val areaPixels =
+        primaryMonitorWorkAreaPx()?.let { it[2] * it[3] }
+            ?: REFERENCE_WORK_AREA_PIXELS
+    val limitMb =
+        (
+            (areaPixels * DESKTOP_GPU_CACHE_BASE_MB + REFERENCE_WORK_AREA_PIXELS - 1) /
+                REFERENCE_WORK_AREA_PIXELS
+        ).coerceIn(DESKTOP_GPU_CACHE_BASE_MB, DESKTOP_GPU_CACHE_MAX_MB)
     System.setProperty(SKIKO_GPU_CACHE_PROPERTY, "${limitMb}M")
 }
 
@@ -153,15 +169,20 @@ private fun restoreWindowState(saved: PersistedWindowState?): PersistedWindowSta
         return PersistedWindowState.of(initialWindowSize(), WindowPlacement.Floating)
     }
     val screen = availableScreenSize()
-    val size = saved.size.coerceForScreen(
-        min = MIN_WINDOW_SIZE,
-        maxWidth = screen?.width,
-        maxHeight = screen?.height)
+    val size =
+        saved.size.coerceForScreen(
+            min = MIN_WINDOW_SIZE,
+            maxWidth = screen?.width,
+            maxHeight = screen?.height,
+        )
     return PersistedWindowState.of(size, saved.placement)
 }
 
 /** Runs [block] on a fresh thread and waits for it, rethrowing whatever it threw. */
-private fun runOnWorkerThread(name: String, block: () -> Unit) {
+private fun runOnWorkerThread(
+    name: String,
+    block: () -> Unit,
+) {
     var failure: Throwable? = null
     val thread = Thread({ runCatching(block).onFailure { failure = it } }, name)
     thread.start()
@@ -175,7 +196,10 @@ private fun runOnWorkerThread(name: String, block: () -> Unit) {
  * RPC_E_CHANGED_MODE, so on Windows they run elsewhere. COM doesn't exist on macOS/Linux, where [block] stays on the
  * main thread.
  */
-private fun runOffWindowsMainThread(name: String, block: () -> Unit) {
+private fun runOffWindowsMainThread(
+    name: String,
+    block: () -> Unit,
+) {
     if (getPlatform().type == PlatformType.Windows) runOnWorkerThread(name, block) else block()
 }
 
@@ -220,11 +244,11 @@ fun main(args: Array<String>) {
             snapshotFlow { windowState.placement to windowState.size }
                 .onEach { (placement, size) ->
                     if (placement == WindowPlacement.Floating && size.isSpecified &&
-                        size.width > 0.dp && size.height > 0.dp) {
+                        size.width > 0.dp && size.height > 0.dp
+                    ) {
                         normalSize = size
                     }
-                }
-                .debounce(WINDOW_STATE_SAVE_DEBOUNCE_MS)
+                }.debounce(WINDOW_STATE_SAVE_DEBOUNCE_MS)
                 .collect { windowStateRepository.save(currentWindowState()) }
         }
 
@@ -236,7 +260,19 @@ fun main(args: Array<String>) {
 
         var isWindowVisible by remember { mutableStateOf(true) }
 
-        val onToggleWindowVisibility = { isWindowVisible = !isWindowVisible }
+        // The mini window stands in for the main one, which stays composed but hidden meanwhile.
+        val desktopShell = remember { KoinServicesProvider.desktopShellState.also { it.miniPlayerSupported = true } }
+        val isMiniPlayerOpen by desktopShell.miniPlayerOpen.collectAsState()
+        val returnToMainWindow = {
+            desktopShell.closeMiniPlayer()
+            isWindowVisible = true
+        }
+        // Nucleus brings every window back on a second launch, so the state has to follow.
+        SingleInstanceRestoreEffect(returnToMainWindow)
+
+        val onToggleWindowVisibility = {
+            if (isMiniPlayerOpen) returnToMainWindow() else isWindowVisible = !isWindowVisible
+        }
         val onExit = {
             persistWindowStateBlocking()
             trayService.close()
@@ -250,9 +286,9 @@ fun main(args: Array<String>) {
             // The tray lives outside App(), so it needs its own provider to follow the app language.
             AppLocaleProvider(settings?.language ?: SupportedLanguages.SYSTEM) {
                 SystemTray(
-                    isWindowVisible = isWindowVisible,
+                    isWindowVisible = isWindowVisible && !isMiniPlayerOpen,
                     onToggleWindowVisibility = onToggleWindowVisibility,
-                    onExit = onExit
+                    onExit = onExit,
                 )
             }
         }
@@ -271,7 +307,7 @@ fun main(args: Array<String>) {
             },
             title = "Spotube",
             icon = painterResource(Res.drawable.spotube_logo),
-            visible = isWindowVisible
+            visible = isWindowVisible && !isMiniPlayerOpen,
         ) {
             val desktopClipboard = remember { DesktopClipboard() }
             val desktopClipboardManager = remember { DesktopClipboardManager() }
@@ -281,10 +317,12 @@ fun main(args: Array<String>) {
                 LocalWindowScope provides this@DecoratedWindow,
                 LocalWindowState provides windowState,
                 LocalClipboard provides desktopClipboard,
-                LocalClipboardManager provides desktopClipboardManager
+                LocalClipboardManager provides desktopClipboardManager,
             ) {
                 App()
             }
         }
+
+        if (isMiniPlayerOpen) MiniPlayerWindow(onClose = returnToMainWindow)
     }
 }

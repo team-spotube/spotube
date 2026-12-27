@@ -721,8 +721,6 @@
     <string name="player_alternative_source_content_description">Alternatif kaynak</string>
     <string name="player_download">İndir</string>
     <string name="player_download_status_downloaded">İndirildi</string>
-    <string name="player_download_status_downloading">İndiriliyor...</string>
-    <string name="player_download_already_downloaded">Zaten indirildi</string>
     <string name="player_download_retrying">İndirme yeniden deneniyor...</string>
     <string name="player_download_started">%1$s indiriliyor</string>
     <string name="player_sleep_timer_remaining">Çalma %1$s sonra duraklatılacak.</string>

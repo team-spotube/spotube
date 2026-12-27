@@ -58,6 +58,10 @@ data class UserSettings(
     val selectedThemeId: String? = null,
     /** The user's values for each theme's parameters, keyed `"<themeId>.<parameter>"`; absent means the theme's default. */
     val themeParameters: Map<String, String> = emptyMap(),
+    /** Keeps decorative motion still (`LocalReducedMotion`). */
+    val reducedMotion: Boolean = false,
+    /** Plays a track's canvas video in Now Playing, instead of its cover, when the lyrics source has one. */
+    val nowPlayingCanvas: Boolean = true,
     // Playback
     val streamingMusicFormat: AudioFormat = defaultStreamingMusicFormat(),
     val streamingMusicQuality: AudioQuality = AudioQuality.Lossy(bitrate = 256_000),
@@ -81,6 +85,8 @@ data class UserSettings(
      * fade-out, and tracks of one album play back to back (`CrossfadeService`).
      */
     val smartTransitions: Boolean = true,
+    /** Remembers what was played, on this device only (`ListeningHistoryRecorder`). */
+    val listeningHistoryEnabled: Boolean = true,
     // Remote Control (LAN)
     val allowRemoteControl: Boolean = false,
     val allowedRemoteDevices: List<String> = emptyList(),

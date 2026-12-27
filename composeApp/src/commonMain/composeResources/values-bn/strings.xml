@@ -721,8 +721,6 @@
     <string name="player_alternative_source_content_description">বিকল্প সোর্স</string>
     <string name="player_download">ডাউনলোড</string>
     <string name="player_download_status_downloaded">ডাউনলোড হয়েছে</string>
-    <string name="player_download_status_downloading">ডাউনলোড হচ্ছে...</string>
-    <string name="player_download_already_downloaded">আগেই ডাউনলোড করা হয়েছে</string>
     <string name="player_download_retrying">আবার ডাউনলোডের চেষ্টা হচ্ছে...</string>
     <string name="player_download_started">%1$s ডাউনলোড হচ্ছে</string>
     <string name="player_sleep_timer_remaining">%1$s পর প্লেব্যাক পজ হবে।</string>

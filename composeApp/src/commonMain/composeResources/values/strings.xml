@@ -319,7 +319,6 @@
     <string name="settings_accent_midnight_blue">Midnight Blue</string>
     <string name="settings_accent_metallic_slate">Metallic Slate</string>
 
-
     <string name="settings_themes_title">Themes</string>
     <string name="settings_themes_install">Install theme</string>
     <string name="settings_theme_details">Details</string>
@@ -1015,7 +1014,6 @@
     <string name="jam_error_connection_failed">Connection failed</string>
     <string name="jam_error_connection_lost">Connection lost</string>
 
-
     <!-- Group Jam: queue snackbar -->
     <string name="jam_queue_added_track">Added to the jam queue</string>
     <plurals name="jam_queue_added_tracks">
@@ -1035,36 +1033,9 @@
     <string name="search_tab_all">All</string>
     <string name="search_section_tracks">Tracks</string>
     <string name="search_section_users">Users</string>
-    <string name="search_no_search_types">No search types available</string>
-    <string name="search_start_typing">Start typing to search</string>
-    <string name="search_start_typing_tracks">Start typing to search tracks</string>
-    <string name="search_no_results">No results found</string>
     <string name="common_no_results">No results</string>
     <string name="search_see_all">See all</string>
     <string name="search_searching">Searching</string>
-    <string name="search_loading_tracks">Loading tracks...</string>
-    <string name="search_loading_albums">Loading albums...</string>
-    <string name="search_loading_artists">Loading artists...</string>
-    <string name="search_loading_playlists">Loading playlists...</string>
-    <string name="search_loading_users">Loading users...</string>
-    <string name="search_no_albums">No albums found</string>
-    <string name="search_no_artists">No artists found</string>
-    <string name="search_no_playlists">No playlists found</string>
-    <string name="search_no_users">No users found</string>
-    <string name="search_warm_crates">Digging through the crates...</string>
-    <string name="search_warm_cosmos">Searching the cosmos...</string>
-    <string name="search_warm_speakers">Warming up the speakers...</string>
-    <string name="search_warm_vinyl">Dusting off the vinyl...</string>
-    <string name="search_warm_music_gods">Consulting the music gods...</string>
-    <string name="search_warm_antennas">Tuning the antennas...</string>
-    <string name="search_warm_records">Flipping through the records...</string>
-    <string name="search_error_capabilities">Failed to load search capabilities</string>
-    <string name="search_error_search">Failed to search</string>
-    <string name="search_error_tracks">Failed to search tracks</string>
-    <string name="search_error_albums">Failed to search albums</string>
-    <string name="search_error_artists">Failed to search artists</string>
-    <string name="search_error_playlists">Failed to search playlists</string>
-    <string name="search_error_users">Failed to search users</string>
 
     <!-- Home -->
     <string name="home_title_browse">Browse</string>
@@ -1263,12 +1234,9 @@
     <string name="player_alternative_source_content_description">Alternative source</string>
     <string name="player_download">Download</string>
     <string name="player_download_status_downloaded">Downloaded</string>
-    <string name="player_download_status_downloading">Downloading...</string>
-    <string name="player_download_already_downloaded">Already downloaded</string>
     <string name="player_download_retrying">Retrying download...</string>
     <string name="player_download_started">Downloading %1$s</string>
     <string name="player_download_completed">Downloaded %1$s</string>
-    <string name="player_download_in_progress">Download is already in progress</string>
     <string name="player_sleep_timer_remaining">Playback will pause in %1$s.</string>
     <string name="player_sleep_timer_description">Pause playback after the selected number of minutes.</string>
     <string name="player_sleep_timer_minutes_label">Minutes</string>
@@ -1604,4 +1572,97 @@
     <string name="media_browser_featured">Featured</string>
     <string name="media_browser_saved_tracks">Saved Tracks</string>
     <string name="media_browser_top_tracks">Top Tracks</string>
+
+    <!-- Messages shared by every screen -->
+    <string name="common_undo">Undo</string>
+    <string name="queue_cleared">Queue cleared</string>
+    <string name="radio_starting">Finding songs like %1$s…</string>
+    <string name="radio_started">Playing radio for %1$s</string>
+    <string name="radio_queued_next">Similar songs are up next</string>
+    <string name="radio_failed">Couldn't find similar songs</string>
+    <string name="track_added_to_playlist">Added to playlist</string>
+    <string name="track_add_to_playlist_failed">Couldn't add to the playlist</string>
+
+    <!-- Now Playing views -->
+    <string name="now_playing_from">Playing from</string>
+    <string name="now_playing_from_album">Playing from album</string>
+    <string name="now_playing_from_playlist">Playing from playlist</string>
+    <string name="now_playing_artwork">Artwork of %1$s</string>
+    <string name="now_playing_go_to_artist">Go to artist</string>
+    <string name="now_playing_go_to_artist_named">Go to %1$s</string>
+    <string name="now_playing_download_retry">Try the download again</string>
+    <string name="now_playing_sleep_timer_running">Pauses in %1$s</string>
+
+    <!-- Desktop panel and mini window -->
+    <string name="panel_tab_queue">Queue</string>
+    <string name="panel_tab_lyrics">Lyrics</string>
+    <string name="panel_tab_track">Track</string>
+    <string name="panel_tab_source">Source</string>
+    <string name="panel_close">Close panel</string>
+    <string name="panel_resize">Resize panel</string>
+    <string name="panel_lyrics_full_screen">Open full lyrics</string>
+    <string name="panel_nothing_playing">Play something to see it here</string>
+    <string name="panel_source_title">Audio source</string>
+    <string name="panel_source_local">On this device</string>
+    <string name="panel_source_local_message">This track plays from your device, so there are no other sources to pick</string>
+    <string name="panel_source_none">Not matched yet</string>
+    <string name="panel_details_title">Details</string>
+    <string name="panel_details_released">Released</string>
+    <string name="panel_details_length">Length</string>
+    <string name="panel_details_track_number">Track number</string>
+    <string name="panel_details_genres">Genres</string>
+    <string name="panel_details_quality_lossy">%1$s, %2$d kbps</string>
+    <string name="panel_details_quality_lossless">%1$s, %2$s kHz</string>
+    <string name="queue_section_played">Played</string>
+    <string name="queue_section_now_playing">Now playing</string>
+    <string name="queue_section_next_up">Next up</string>
+    <string name="player_open_mini_window">Mini player</string>
+    <string name="player_close_mini_window">Back to the main window</string>
+    <string name="shortcut_hint">%1$s (%2$s)</string>
+    <string name="shortcut_key_ctrl">Ctrl</string>
+    <string name="shortcut_key_shift">Shift</string>
+    <string name="shortcut_key_space">Space</string>
+
+    <!-- Motion and canvas settings -->
+    <string name="settings_now_playing_canvas_title">Canvas videos in Now Playing</string>
+    <string name="settings_now_playing_canvas_subtitle">Short looping videos instead of the cover, when a track has one. Uses more data and battery; off while motion is reduced</string>
+    <string name="settings_reduced_motion_title">Reduce motion</string>
+    <string name="settings_reduced_motion_subtitle">Plain fades instead of animations and moving artwork</string>
+
+    <!-- Listening history and Search -->
+    <string name="settings_listening_history_title">Listening history</string>
+    <string name="settings_listening_history_subtitle">Remember what you play to show it on Home and in Search. It never leaves this device.</string>
+    <string name="settings_clear_history_title">Clear listening history</string>
+    <string name="settings_clear_history_subtitle">Forget everything played so far</string>
+    <string name="settings_clear_history_confirm_title">Clear listening history?</string>
+    <string name="settings_clear_history_confirm_message">Recently played disappears from Home and Search. This can't be undone.</string>
+    <string name="settings_clear_history_confirm">Clear</string>
+    <string name="home_recent_title">Recently played</string>
+    <string name="home_section_see_all">See all of %1$s</string>
+    <string name="home_play_item">Play %1$s</string>
+    <string name="home_pause_item">Pause %1$s</string>
+    <string name="home_load_more_failed">Couldn't load more.</string>
+    <string name="browse_section_empty">Nothing in here</string>
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_recent_clear">Clear all</string>
+    <string name="search_recent_clear_description">Clear all recent searches</string>
+    <string name="search_recent_remove">Remove %1$s from recent searches</string>
+    <string name="search_categories_title">Browse</string>
+    <string name="search_landing_title">Find something to play</string>
+    <string name="search_landing_message">Search for songs, artists, albums and playlists.</string>
+    <string name="search_unsupported_title">This plugin can't search</string>
+    <string name="search_unsupported_message">Choose another metadata plugin to search for music.</string>
+    <string name="search_top_result">Top result</string>
+    <string name="search_nothing_for">Nothing found for “%1$s”</string>
+    <string name="search_no_tracks_for">No tracks found for “%1$s”</string>
+    <string name="search_no_artists_for">No artists found for “%1$s”</string>
+    <string name="search_no_albums_for">No albums found for “%1$s”</string>
+    <string name="search_no_playlists_for">No playlists found for “%1$s”</string>
+    <string name="search_no_users_for">No users found for “%1$s”</string>
+    <string name="search_nothing_hint">Check the spelling, or try fewer words.</string>
+    <string name="search_everything">Search everything</string>
+    <string name="search_kind_track">Track</string>
+    <string name="search_kind_album">Album</string>
+    <string name="search_kind_by">%1$s • %2$s</string>
+    <string name="search_artists_title">Artists</string>
 </resources>
