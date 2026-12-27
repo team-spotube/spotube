@@ -149,7 +149,16 @@ jobs:
           fi
 
           if [ -n "$RS_FILES" ]; then
-            echo "$RS_FILES" | xargs -d '\n' rustfmt --edition 2024 --check
+            # Pipe each file via stdin so checking lib.rs/mod.rs does not pull in untouched child modules.
+            FAILED=0
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+              if ! rustfmt --edition 2024 --check < "$file"; then
+                echo "Formatting diff in $file"
+                FAILED=1
+              fi
+            done <<< "$RS_FILES"
+            exit $FAILED
           else
             echo "No changed Rust files to format-check."
           fi
