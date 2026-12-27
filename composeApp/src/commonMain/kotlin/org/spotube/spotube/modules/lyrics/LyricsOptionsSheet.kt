@@ -37,10 +37,12 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.settings.LYRICS_OFFSET_RANGE
 import org.spotube.spotube.modules.settings.LYRICS_SIZE_RANGE
+import org.spotube.spotube.modules.settings.LyricsCanvasMode
 import org.spotube.spotube.modules.settings.LyricsSettings
 import org.spotube.spotube.modules.settings.components.SwitchSettingCard
 import spotube.composeapp.generated.resources.Res
@@ -50,6 +52,11 @@ import spotube.composeapp.generated.resources.lyrics_option_bg_vocals
 import spotube.composeapp.generated.resources.lyrics_option_bg_vocals_desc
 import spotube.composeapp.generated.resources.lyrics_option_blur
 import spotube.composeapp.generated.resources.lyrics_option_blur_desc
+import spotube.composeapp.generated.resources.lyrics_option_canvas
+import spotube.composeapp.generated.resources.lyrics_option_canvas_background
+import spotube.composeapp.generated.resources.lyrics_option_canvas_cover
+import spotube.composeapp.generated.resources.lyrics_option_canvas_desc
+import spotube.composeapp.generated.resources.lyrics_option_canvas_off
 import spotube.composeapp.generated.resources.lyrics_option_center
 import spotube.composeapp.generated.resources.lyrics_option_center_desc
 import spotube.composeapp.generated.resources.lyrics_option_dots
@@ -88,32 +95,34 @@ fun LyricsOptionsSheet(
         onDismiss = onDismiss,
         title = { Text(title, style = AppTheme.typography.titleMedium) },
         dialogTitle = title,
-        modifier = Modifier.widthIn(max = 560.dp)
+        modifier = Modifier.widthIn(max = 560.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 620.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 620.dp)
+                    .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Stepper(
                 label = stringResource(Res.string.lyrics_option_size),
                 value = stringResource(Res.string.lyrics_option_size_value, settings.sizePercent),
                 onMinus = { onSizeChange((settings.sizePercent - SIZE_STEP).coerceIn(LYRICS_SIZE_RANGE)) },
                 onPlus = { onSizeChange((settings.sizePercent + SIZE_STEP).coerceIn(LYRICS_SIZE_RANGE)) },
-                onReset = { onSizeChange(100) }
+                onReset = { onSizeChange(100) },
             )
             Stepper(
                 label = stringResource(Res.string.lyrics_option_offset),
                 value = stringResource(Res.string.lyrics_option_offset_value, settings.offsetMs),
                 onMinus = { onOffsetChange((settings.offsetMs - OFFSET_STEP).coerceIn(LYRICS_OFFSET_RANGE)) },
                 onPlus = { onOffsetChange((settings.offsetMs + OFFSET_STEP).coerceIn(LYRICS_OFFSET_RANGE)) },
-                onReset = { onOffsetChange(0) }
+                onReset = { onOffsetChange(0) },
             )
             Toggle(Res.string.lyrics_option_background, Res.string.lyrics_option_background_desc, settings.dynamicBackground) {
                 onOptionsChange { copy(dynamicBackground = it) }
             }
+            CanvasModePicker(settings.canvasMode) { mode -> onOptionsChange { copy(canvasMode = mode) } }
             Toggle(Res.string.lyrics_option_glow, Res.string.lyrics_option_glow_desc, settings.glow) {
                 onOptionsChange { copy(glow = it) }
             }
@@ -137,20 +146,56 @@ fun LyricsOptionsSheet(
                 Res.string.lyrics_option_romanization,
                 Res.string.lyrics_option_romanization_desc,
                 settings.showRomanization,
-                onRomanizationChange
+                onRomanizationChange,
             )
+        }
+    }
+}
 
+/** Off / Background / Cover, as three buttons in a row; the chosen one is highlighted. */
+@Composable
+private fun CanvasModePicker(
+    selected: LyricsCanvasMode,
+    onSelect: (LyricsCanvasMode) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(stringResource(Res.string.lyrics_option_canvas), style = AppTheme.typography.bodyLarge)
+        Text(
+            stringResource(Res.string.lyrics_option_canvas_desc),
+            style = AppTheme.typography.bodySmall,
+            color = MillenniumTheme.colors.muted,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((mode, label) in listOf(
+                LyricsCanvasMode.OFF to Res.string.lyrics_option_canvas_off,
+                LyricsCanvasMode.BACKGROUND to Res.string.lyrics_option_canvas_background,
+                LyricsCanvasMode.COVER to Res.string.lyrics_option_canvas_cover,
+            )) {
+                MillenniumButton(
+                    onClick = { onSelect(mode) },
+                    modifier = Modifier.weight(1f),
+                    style = if (mode == selected) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary,
+                ) { Text(stringResource(label), maxLines = 1, textAlign = TextAlign.Center) }
+            }
         }
     }
 }
 
 @Composable
-private fun Toggle(title: StringResource, subtitle: StringResource, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun Toggle(
+    title: StringResource,
+    subtitle: StringResource,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
     SwitchSettingCard(
         title = stringResource(title),
         subtitle = stringResource(subtitle),
         checked = checked,
-        onCheckedChange = onChange
+        onCheckedChange = onChange,
     )
 }
 
@@ -165,13 +210,13 @@ private fun Stepper(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(label, style = AppTheme.typography.bodyLarge)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             MillenniumButton(onClick = onMinus, style = MillenniumButtonStyle.Secondary) { Text("−") }
             Text(
@@ -179,11 +224,11 @@ private fun Stepper(
                 style = AppTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.widthIn(min = 72.dp)
+                modifier = Modifier.widthIn(min = 72.dp),
             )
             MillenniumButton(onClick = onPlus, style = MillenniumButtonStyle.Secondary) { Text("+") }
             Spacer(Modifier.weight(1f))
-            MillenniumButton(onClick = onReset, style = MillenniumButtonStyle.Quiet) {
+            MillenniumButton(onClick = onReset, style = MillenniumButtonStyle.Secondary) {
                 Text(stringResource(Res.string.lyrics_option_reset), maxLines = 1)
             }
         }

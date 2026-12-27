@@ -310,7 +310,7 @@ kotlin {
         val mobileMain by creating {
             dependsOn(commonMain)
             dependencies {
-//                implementation(libs.kmedia)
+                implementation(libs.nucleus.media.player)
             }
         }
         // Shared code between Java compatible targets (Android + Desktop)
