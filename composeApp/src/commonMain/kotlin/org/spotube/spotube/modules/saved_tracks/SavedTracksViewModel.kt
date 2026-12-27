@@ -110,8 +110,8 @@ class SavedTracksViewModel(
     KoinComponent {
     private val logger by injectLogger<SavedTracksViewModel>()
 
-    private val _state = MutableStateFlow<SavedTracksScreenState>(SavedTracksScreenState.Loading)
-    val uiState: StateFlow<SavedTracksScreenState> = _state.asStateFlow()
+    private val _uiState = MutableStateFlow<SavedTracksScreenState>(SavedTracksScreenState.Loading)
+    val uiState: StateFlow<SavedTracksScreenState> = _uiState.asStateFlow()
 
     /** Loading flags for this screen's play / shuffle / add-to-queue buttons. */
     val playbackUiState: StateFlow<CollectionPlaybackUiState> =
@@ -127,7 +127,7 @@ class SavedTracksViewModel(
     private val _blacklistedArtistIds = MutableStateFlow<Set<String>>(emptySet())
     val blacklistedArtistIds: StateFlow<Set<String>> = _blacklistedArtistIds.asStateFlow()
 
-    private val _tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
+    private val tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
     private val _showAddToPlaylistPicker = MutableStateFlow(false)
     val showAddToPlaylistPicker: StateFlow<Boolean> = _showAddToPlaylistPicker.asStateFlow()
 
@@ -184,7 +184,7 @@ class SavedTracksViewModel(
         runCatching {
             val tracksResult = repository.getSavedTracks()
             val totalCount = repository.getSavedTracksCount() ?: 0
-            _state.value =
+            _uiState.value =
                 SavedTracksScreenState.Data.Loaded(
                     tracks = tracksResult?.items ?: emptyList(),
                     nextPagination = tracksResult?.nextPagination,
@@ -192,20 +192,20 @@ class SavedTracksViewModel(
                 )
         }.onFailure { e ->
             logger.e(e) { "Failed to load saved tracks" }
-            _state.value = SavedTracksScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+            _uiState.value = SavedTracksScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
         }
     }
 
     fun loadNextTracksPage() {
         viewModelScope.launch {
-            val currentState = _state.value
+            val currentState = _uiState.value
             if (currentState is SavedTracksScreenState.Data.Loaded && currentState.nextPagination != null) {
-                _state.value = currentState.toLoadingMore()
+                _uiState.value = currentState.toLoadingMore()
                 runCatching {
                     val result = repository.getSavedTracks(currentState.nextPagination)
                     val existingIds = currentState.tracks.mapTo(HashSet()) { it.id }
                     val newItems = result?.items.orEmpty().filter { it.id !in existingIds }
-                    _state.value =
+                    _uiState.value =
                         SavedTracksScreenState.Data.Loaded(
                             tracks = currentState.tracks + newItems,
                             nextPagination = result?.nextPagination,
@@ -213,7 +213,7 @@ class SavedTracksViewModel(
                         )
                 }.onFailure { e ->
                     logger.e(e) { "Failed to load more tracks" }
-                    _state.value = SavedTracksScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+                    _uiState.value = SavedTracksScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
                 }
             }
         }
@@ -325,7 +325,7 @@ class SavedTracksViewModel(
                 }
 
                 is TrackOptionsAction.AddToPlaylist -> {
-                    _tracksToAddToPlaylist.value = listOf(track)
+                    tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
 
@@ -339,7 +339,7 @@ class SavedTracksViewModel(
             runCatching {
                 libraryRepository.addTracksToPlaylist(
                     playlistId,
-                    _tracksToAddToPlaylist.value.map { it.id },
+                    tracksToAddToPlaylist.value.map { it.id },
                 )
             }.onFailure { e ->
                 logger.e(e) { "Failed to add tracks to playlist" }
@@ -350,7 +350,7 @@ class SavedTracksViewModel(
     }
 
     fun showAddToPlaylistPicker(tracks: List<MetadataTrack>) {
-        _tracksToAddToPlaylist.value = tracks
+        tracksToAddToPlaylist.value = tracks
         _showAddToPlaylistPicker.value = true
     }
 
@@ -359,7 +359,7 @@ class SavedTracksViewModel(
     }
 
     fun downloadTracks(tracks: List<MetadataTrack>) {
-        val data = _state.value as? SavedTracksScreenState.Data
+        val data = _uiState.value as? SavedTracksScreenState.Data
         if (data != null && tracks.size == data.tracks.size && data.nextPagination != null) {
             viewModelScope.launch {
                 val all =

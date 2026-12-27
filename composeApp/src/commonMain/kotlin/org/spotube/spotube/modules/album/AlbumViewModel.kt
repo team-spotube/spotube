@@ -112,8 +112,8 @@ class AlbumViewModel(
     KoinComponent {
     private val logger by injectLogger<AlbumViewModel>()
 
-    private val _state = MutableStateFlow<AlbumScreenState>(AlbumScreenState.Loading)
-    val uiState: StateFlow<AlbumScreenState> = _state.asStateFlow()
+    private val _uiState = MutableStateFlow<AlbumScreenState>(AlbumScreenState.Loading)
+    val uiState: StateFlow<AlbumScreenState> = _uiState.asStateFlow()
 
     /** Loading flags for this screen's play / shuffle / add-to-queue buttons. */
     val playbackUiState: StateFlow<CollectionPlaybackUiState> =
@@ -132,7 +132,7 @@ class AlbumViewModel(
     private val _blacklistedArtistIds = MutableStateFlow<Set<String>>(emptySet())
     val blacklistedArtistIds: StateFlow<Set<String>> = _blacklistedArtistIds.asStateFlow()
 
-    private val _tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
+    private val tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
     private val _showAddToPlaylistPicker = MutableStateFlow(false)
     val showAddToPlaylistPicker: StateFlow<Boolean> = _showAddToPlaylistPicker.asStateFlow()
 
@@ -186,13 +186,13 @@ class AlbumViewModel(
 
     private suspend fun loadInitialData() =
         runCatching {
-            _state.value = AlbumScreenState.Loading
+            _uiState.value = AlbumScreenState.Loading
             val albumInfo = repository.getAlbumInfo(albumId)
             val tracksResult = repository.getAlbumTracks(albumId)
             tracksResult?.items?.let { items ->
                 runCatching { savedTracksRepository.isSavedTracks(items.map { item -> item.id }) }
             }
-            _state.value =
+            _uiState.value =
                 AlbumScreenState.Data.Loaded(
                     album = albumInfo?.first,
                     isSaved = albumInfo?.second ?: false,
@@ -201,19 +201,19 @@ class AlbumViewModel(
                 )
         }.onFailure { e ->
             logger.e(e) { "Failed to load album" }
-            _state.value = AlbumScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+            _uiState.value = AlbumScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
         }
 
     suspend fun loadMoreTracks() =
         runCatching {
-            val currentState = _state.value
+            val currentState = _uiState.value
             if (currentState is AlbumScreenState.Data.Loaded && currentState.nextPagination != null) {
-                _state.value = currentState.toLoadingMore()
+                _uiState.value = currentState.toLoadingMore()
                 val result = repository.getAlbumTracks(albumId, currentState.nextPagination)
                 result?.items?.let { items ->
                     runCatching { savedTracksRepository.isSavedTracks(items.map { item -> item.id }) }
                 }
-                _state.value =
+                _uiState.value =
                     AlbumScreenState.Data.Loaded(
                         album = currentState.album,
                         isSaved = currentState.isSaved,
@@ -224,7 +224,7 @@ class AlbumViewModel(
             }
         }.onFailure { e ->
             logger.e(e) { "Failed to load more tracks" }
-            _state.value = AlbumScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+            _uiState.value = AlbumScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
         }
 
     fun loadNextTracksPage() {
@@ -234,7 +234,7 @@ class AlbumViewModel(
     }
 
     fun toggleSavedAlbum() {
-        if ((_state.value as? AlbumScreenState.Data)?.isSaving == true) return
+        if ((_uiState.value as? AlbumScreenState.Data)?.isSaving == true) return
         setSaving(true)
         viewModelScope.launch {
             runCatching {
@@ -253,7 +253,7 @@ class AlbumViewModel(
     }
 
     private fun setSaving(isSaving: Boolean) {
-        _state.update { state ->
+        _uiState.update { state ->
             when (state) {
                 is AlbumScreenState.Data.Loaded -> state.copy(isSaving = isSaving)
                 is AlbumScreenState.Data.LoadingMore -> state.copy(isSaving = isSaving)
@@ -263,27 +263,27 @@ class AlbumViewModel(
     }
 
     fun playAlbum() {
-        val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
+        val title = (_uiState.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
         remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Album, albumId, title)
     }
 
     fun shufflePlayAlbum() {
-        val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
+        val title = (_uiState.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
         remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Album, albumId, title, shuffle = true)
     }
 
     fun addAlbumToQueue() {
-        val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
+        val title = (_uiState.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
         remotePlaybackController.requestCollectionAddToQueue(RemoteCollectionType.Album, albumId, title)
     }
 
     fun playAlbumNext() {
-        val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
+        val title = (_uiState.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
         remotePlaybackController.requestCollectionPlayNext(RemoteCollectionType.Album, albumId, title)
     }
 
     fun playAlbumFromTrack(track: MetadataTrack) {
-        val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
+        val title = (_uiState.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
         remotePlaybackController.requestCollectionPlay(
             type = RemoteCollectionType.Album,
             id = albumId,
@@ -363,7 +363,7 @@ class AlbumViewModel(
                 }
 
                 is TrackOptionsAction.AddToPlaylist -> {
-                    _tracksToAddToPlaylist.value = listOf(track)
+                    tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
 
@@ -377,7 +377,7 @@ class AlbumViewModel(
             runCatching {
                 libraryRepository.addTracksToPlaylist(
                     playlistId,
-                    _tracksToAddToPlaylist.value.map { it.id },
+                    tracksToAddToPlaylist.value.map { it.id },
                 )
             }.onFailure { e ->
                 logger.e(e) { "Failed to add tracks to playlist" }
@@ -388,7 +388,7 @@ class AlbumViewModel(
     }
 
     fun showAddToPlaylistPicker(tracks: List<MetadataTrack>) {
-        _tracksToAddToPlaylist.value = tracks
+        tracksToAddToPlaylist.value = tracks
         _showAddToPlaylistPicker.value = true
     }
 
@@ -397,7 +397,7 @@ class AlbumViewModel(
     }
 
     fun downloadTracks(tracks: List<MetadataTrack>) {
-        val data = _state.value as? AlbumScreenState.Data
+        val data = _uiState.value as? AlbumScreenState.Data
         if (data != null && tracks.size == data.tracks.size && data.nextPagination != null) {
             viewModelScope.launch {
                 val all =
@@ -416,12 +416,12 @@ class AlbumViewModel(
     }
 
     fun addTracksToQueue(tracks: List<MetadataTrack>) {
-        val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
+        val title = (_uiState.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
         remotePlaybackController.requestTracksAddToQueue(tracks, title)
     }
 
     fun playTracksNext(tracks: List<MetadataTrack>) {
-        val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
+        val title = (_uiState.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
         remotePlaybackController.requestTracksPlayNext(tracks, title)
     }
 
