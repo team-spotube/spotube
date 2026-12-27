@@ -38,6 +38,7 @@ import org.jetbrains.compose.resources.painterResource
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.spotube_logo
 import dev.nucleusframework.application.DecoratedWindow
+import dev.nucleusframework.application.SingleInstanceRestoreEffect
 import dev.nucleusframework.application.nucleusApplication
 import dev.nucleusframework.graalvm.GraalVmInitializer
 import dev.nucleusframework.window.tao.TaoScreenGeometry
@@ -67,11 +68,13 @@ import org.spotube.spotube.core.systemtray.SystemTrayService
 import org.spotube.spotube.core.ui.component.LocalApplicationScope
 import org.spotube.spotube.core.ui.component.LocalWindowScope
 import org.spotube.spotube.core.ui.component.LocalWindowState
+import org.spotube.spotube.core.window.MiniPlayerWindow
 import org.spotube.spotube.core.window.PersistedWindowState
 import org.spotube.spotube.core.window.WindowStateRepository
 import org.spotube.spotube.core.window.coerceForScreen
 import org.spotube.spotube.modules.settings.SettingsProvider
 import org.spotube.spotube.modules.settings.SupportedLanguages
+import org.spotube.spotube.modules.shell.desktop.DesktopShellState
 
 object KoinPathsProvider : KoinComponent {
     val paths: Paths get() = get()
@@ -81,6 +84,7 @@ private object KoinServicesProvider : KoinComponent {
     val systemTrayService: SystemTrayService get() = get()
     val settingsProvider: SettingsProvider get() = get()
     val windowStateRepository: WindowStateRepository get() = get()
+    val desktopShellState: DesktopShellState get() = get()
 }
 
 private const val WINDOW_SCREEN_FRACTION = 0.85f
@@ -236,7 +240,19 @@ fun main(args: Array<String>) {
 
         var isWindowVisible by remember { mutableStateOf(true) }
 
-        val onToggleWindowVisibility = { isWindowVisible = !isWindowVisible }
+        // The mini window stands in for the main one, which stays composed but hidden meanwhile.
+        val desktopShell = remember { KoinServicesProvider.desktopShellState.also { it.miniPlayerSupported = true } }
+        val isMiniPlayerOpen by desktopShell.miniPlayerOpen.collectAsState()
+        val returnToMainWindow = {
+            desktopShell.closeMiniPlayer()
+            isWindowVisible = true
+        }
+        // Nucleus brings every window back on a second launch, so the state has to follow.
+        SingleInstanceRestoreEffect(returnToMainWindow)
+
+        val onToggleWindowVisibility = {
+            if (isMiniPlayerOpen) returnToMainWindow() else isWindowVisible = !isWindowVisible
+        }
         val onExit = {
             persistWindowStateBlocking()
             trayService.close()
@@ -250,7 +266,7 @@ fun main(args: Array<String>) {
             // The tray lives outside App(), so it needs its own provider to follow the app language.
             AppLocaleProvider(settings?.language ?: SupportedLanguages.SYSTEM) {
                 SystemTray(
-                    isWindowVisible = isWindowVisible,
+                    isWindowVisible = isWindowVisible && !isMiniPlayerOpen,
                     onToggleWindowVisibility = onToggleWindowVisibility,
                     onExit = onExit
                 )
@@ -271,7 +287,7 @@ fun main(args: Array<String>) {
             },
             title = "Spotube",
             icon = painterResource(Res.drawable.spotube_logo),
-            visible = isWindowVisible
+            visible = isWindowVisible && !isMiniPlayerOpen
         ) {
             val desktopClipboard = remember { DesktopClipboard() }
             val desktopClipboardManager = remember { DesktopClipboardManager() }
@@ -286,5 +302,7 @@ fun main(args: Array<String>) {
                 App()
             }
         }
+
+        if (isMiniPlayerOpen) MiniPlayerWindow(onClose = returnToMainWindow)
     }
 }

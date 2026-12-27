@@ -36,24 +36,27 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.unit.dp
 import org.spotube.millennium.composables.MillenniumSlider
 import org.spotube.millennium.theme.MillenniumTheme
-import org.spotube.spotube.core.ui.theming.AppTheme
-
-private const val SHIMMER_DURATION_MILLIS = 1200
+import org.spotube.spotube.core.ui.theming.engine.AppComponents
+import org.spotube.spotube.core.ui.theming.engine.AppState
+import org.spotube.spotube.core.ui.theming.engine.NowPlayingSlots
 
 @Composable
-private fun rememberBufferingShimmerState(label: String): State<Float> {
+private fun rememberBufferingShimmerState(
+    label: String,
+    millis: Int,
+): State<Float> {
     val transition = rememberInfiniteTransition(label = label)
     return transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = SHIMMER_DURATION_MILLIS, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "bufferingShimmer"
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(durationMillis = millis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+        label = "bufferingShimmer",
     )
 }
 
@@ -73,14 +76,13 @@ fun PlayerSeekBar(
     onValueChangeFinished: () -> Unit,
     enabled: Boolean,
     label: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val played = value.coerceIn(0f, 1f)
     val buffered = bufferedProgress.coerceIn(0f, 1f)
-    val bufferedColor = AppTheme.colors.onSurfaceVariant
-    val highlightColor = AppTheme.colors.primary
+    val look = AppComponents.slot(NowPlayingSlots.SeekBar)[AppState.Default]
     val halfThumb = MillenniumTheme.sliderTheme.states.default.thumbSize / 2
-    val shimmerState = if (isBuffering) rememberBufferingShimmerState("playerSeekShimmer") else null
+    val shimmerState = if (isBuffering) rememberBufferingShimmerState("playerSeekShimmer", look.shimmerMillis) else null
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         MillenniumSlider(
@@ -89,11 +91,11 @@ fun PlayerSeekBar(
             onValueChangeFinished = onValueChangeFinished,
             enabled = enabled,
             label = label,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
         Canvas(modifier = Modifier.matchParentSize()) {
             val trackInset = halfThumb.toPx()
-            val barHeight = 4.dp.toPx()
+            val barHeight = look.overlayHeight.toPx()
             val trackLeft = trackInset
             val trackRight = size.width - trackInset
             val trackWidth = trackRight - trackLeft
@@ -109,10 +111,10 @@ fun PlayerSeekBar(
 
             if (bufferedX > overlayStartX) {
                 drawRoundRect(
-                    color = bufferedColor.copy(alpha = 0.30f),
+                    color = look.bufferedColor,
                     topLeft = Offset(overlayStartX, barTop),
                     size = Size(bufferedX - overlayStartX, barHeight),
-                    cornerRadius = cornerRadius
+                    cornerRadius = cornerRadius,
                 )
             }
 
@@ -122,26 +124,28 @@ fun PlayerSeekBar(
                 val travel = trackWidth + bandWidth
                 val bandStart = trackLeft - bandWidth + travel * shimmer
                 val bandEnd = bandStart + bandWidth
-                val sweep = Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        highlightColor.copy(alpha = 0.38f),
-                        Color.Transparent
-                    ),
-                    startX = bandStart,
-                    endX = bandEnd
-                )
+                val sweep =
+                    Brush.horizontalGradient(
+                        colors =
+                            listOf(
+                                Color.Transparent,
+                                look.shimmerColor,
+                                Color.Transparent,
+                            ),
+                        startX = bandStart,
+                        endX = bandEnd,
+                    )
                 clipRect(
                     left = overlayStartX,
                     top = barTop,
                     right = trackRight,
-                    bottom = barTop + barHeight
+                    bottom = barTop + barHeight,
                 ) {
                     drawRoundRect(
                         brush = sweep,
                         topLeft = Offset(trackLeft, barTop),
                         size = Size(trackWidth, barHeight),
-                        cornerRadius = cornerRadius
+                        cornerRadius = cornerRadius,
                     )
                 }
             }
@@ -158,35 +162,33 @@ fun PlayerLinearProgressBar(
     progress: Float,
     bufferedProgress: Float,
     isBuffering: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val played = progress.coerceIn(0f, 1f)
     val buffered = bufferedProgress.coerceIn(0f, 1f)
-    val trackColor = AppTheme.colors.surfaceVariant
-    val bufferedColor = AppTheme.colors.onSurfaceVariant
-    val playedColor = AppTheme.colors.primary
-    val shimmerState = if (isBuffering) rememberBufferingShimmerState("playerLinearShimmer") else null
+    val look = AppComponents.slot(NowPlayingSlots.ProgressLine)[AppState.Default]
+    val shimmerState = if (isBuffering) rememberBufferingShimmerState("playerLinearShimmer", look.shimmerMillis) else null
 
     Canvas(modifier = modifier) {
         if (size.width <= 0f || size.height <= 0f) return@Canvas
         val cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
         drawRoundRect(
-            color = trackColor.copy(alpha = 0.45f),
+            color = look.trackColor,
             size = size,
-            cornerRadius = cornerRadius
+            cornerRadius = cornerRadius,
         )
         if (buffered > 0f) {
             drawRoundRect(
-                color = bufferedColor.copy(alpha = 0.35f),
+                color = look.bufferedColor,
                 size = Size(size.width * buffered, size.height),
-                cornerRadius = cornerRadius
+                cornerRadius = cornerRadius,
             )
         }
         if (played > 0f) {
             drawRoundRect(
-                color = playedColor,
+                color = look.playedColor,
                 size = Size(size.width * played, size.height),
-                cornerRadius = cornerRadius
+                cornerRadius = cornerRadius,
             )
         }
         if (isBuffering) {
@@ -195,19 +197,21 @@ fun PlayerLinearProgressBar(
             val travel = size.width + bandWidth
             val bandStart = -bandWidth + travel * shimmer
             val bandEnd = bandStart + bandWidth
-            val sweep = Brush.horizontalGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    playedColor.copy(alpha = 0.38f),
-                    Color.Transparent
-                ),
-                startX = bandStart,
-                endX = bandEnd
-            )
+            val sweep =
+                Brush.horizontalGradient(
+                    colors =
+                        listOf(
+                            Color.Transparent,
+                            look.shimmerColor,
+                            Color.Transparent,
+                        ),
+                    startX = bandStart,
+                    endX = bandEnd,
+                )
             drawRoundRect(
                 brush = sweep,
                 size = size,
-                cornerRadius = cornerRadius
+                cornerRadius = cornerRadius,
             )
         }
     }

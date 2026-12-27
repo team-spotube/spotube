@@ -128,7 +128,7 @@ class JamLayoutTest {
                                             modifier = modifier.onGloballyPositioned {
                                                 playerBottom = it.boundsInRoot().bottom
                                             },
-                                            onPlayPause = {},
+                                            onEvent = {},
                                             heartButton = {})
                                     },
                                     bottomBar = { modifier ->

@@ -122,6 +122,14 @@ class Database(val paths: Paths) {
         )
     }
 
+    /** Playlists and albums the user pinned ([org.spotube.spotube.core.library.PinnedCollectionsRepository]). */
+    val pinnedCollectionsDataStore: DataStore<Preferences> by lazy {
+        PreferenceDataStoreFactory.createWithPath(
+            produceFile = { "${paths.getApplicationDataDirPath()}/spotube_pinned_collections.preferences_pb".toPath() }
+        )
+    }
+
+    /** The window's size and the layout of the desktop shell (side panel, sidebar). */
     val windowStateDataStore: DataStore<Preferences> by lazy {
         PreferenceDataStoreFactory.createWithPath(
             produceFile = { "${paths.getApplicationDataDirPath()}/spotube_window.preferences_pb".toPath() }
@@ -172,4 +180,5 @@ object DatabaseKeys {
     val LOCAL_PLAYLISTS_STATE_KEY = stringPreferencesKey("local_playlists_state")
     val LISTENING_HISTORY_KEY = stringPreferencesKey("listening_history")
     val WINDOW_STATE_KEY = stringPreferencesKey("window_state")
+    val DESKTOP_SHELL_LAYOUT_KEY = stringPreferencesKey("desktop_shell_layout")
 }

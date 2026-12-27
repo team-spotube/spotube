@@ -30,7 +30,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import com.composeunstyled.Text
-import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.core.ui.theming.engine.AppComponents
+import org.spotube.spotube.core.ui.theming.engine.AppState
+import org.spotube.spotube.core.ui.theming.engine.NowPlayingSlots
 
 /**
  * Renders a track's artists on a single, ellipsized line. Artists that have an [PlayerArtist.id]
@@ -43,33 +45,35 @@ internal fun PlayerArtistsText(
     style: TextStyle,
     color: Color,
     modifier: Modifier = Modifier,
-    textAlign: TextAlign = TextAlign.Unspecified) {
+    textAlign: TextAlign = TextAlign.Unspecified,
+) {
     if (artists.isEmpty()) return
-    val hoverColor = AppTheme.colors.primary
-    val annotatedArtists = buildAnnotatedString {
-        artists.forEachIndexed { index, artist ->
-            if (index > 0) append(", ")
-            val artistId = artist.id
-            if (artistId == null) {
-                append(artist.name)
-            } else {
-                withLink(
-                    LinkAnnotation.Clickable(
-                        tag = artistId,
-                        styles = TextLinkStyles(
-                            style = SpanStyle(textDecoration = TextDecoration.Underline),
-                            hoveredStyle = SpanStyle(
-                                color = hoverColor,
-                                textDecoration = TextDecoration.Underline),
-                        ),
-                        linkInteractionListener = { onArtistClick(artistId) },
-                    )
-                ) {
+    val hoverColor = AppComponents.slot(NowPlayingSlots.Artists)[AppState.Default].hoverColor
+    val linkStyle = SpanStyle(color = hoverColor, textDecoration = TextDecoration.Underline)
+    val annotatedArtists =
+        buildAnnotatedString {
+            artists.forEachIndexed { index, artist ->
+                if (index > 0) append(", ")
+                val artistId = artist.id
+                if (artistId == null) {
                     append(artist.name)
+                } else {
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = artistId,
+                            styles =
+                                TextLinkStyles(
+                                    focusedStyle = linkStyle,
+                                    hoveredStyle = linkStyle,
+                                ),
+                            linkInteractionListener = { onArtistClick(artistId) },
+                        ),
+                    ) {
+                        append(artist.name)
+                    }
                 }
             }
         }
-    }
     Text(
         text = annotatedArtists,
         modifier = modifier,

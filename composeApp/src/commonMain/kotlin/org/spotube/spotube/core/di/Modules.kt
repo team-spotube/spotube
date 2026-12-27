@@ -140,8 +140,13 @@ import org.spotube.spotube.modules.settings.SettingsViewModel
 import org.spotube.spotube.modules.settings.ThemeStoreViewModel
 import org.spotube.spotube.modules.settings.JamSettingsViewModel
 import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
+import org.spotube.spotube.core.library.PinnedCollectionsRepository
 import org.spotube.spotube.modules.shell.AppShellViewModel
+import org.spotube.spotube.modules.shell.desktop.DesktopShellState
+import org.spotube.spotube.modules.shell.desktop.SidebarLibraryViewModel
+import org.spotube.spotube.modules.shell.desktop.TrackPanelViewModel
 import org.spotube.spotube.modules.shell.PlayerOptionsViewModel
+import org.spotube.spotube.modules.shell.nowplaying.NowPlayingViewModel
 import org.spotube.spotube.modules.shell.output.AudioOutputViewModel
 import org.spotube.spotube.modules.equalizer.EqualizerViewModel
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackContentViewModel
@@ -174,7 +179,11 @@ val sharedModules = module {
 
     // Shell
     viewModelOf(::AppShellViewModel)
+    single { DesktopShellState(get<Database>().windowStateDataStore) }
+    viewModelOf(::TrackPanelViewModel)
+    viewModelOf(::SidebarLibraryViewModel)
     viewModelOf(::PlayerOptionsViewModel)
+    viewModelOf(::NowPlayingViewModel)
     viewModelOf(::EqualizerViewModel)
     viewModelOf(::AudioOutputViewModel)
     viewModelOf(::PlayerQueueContentViewModel)
@@ -210,6 +219,7 @@ val sharedModules = module {
     singleOf(::LocalMediaLibraryCoordinator)
     singleOf(::LocalMediaCollectionsRepository)
     single { LocalPlaylistRepository(get<Database>().localPlaylistsDataStore) }
+    single { PinnedCollectionsRepository(get<Database>().pinnedCollectionsDataStore) }
     viewModel { LibraryPlaylistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get(), get()) }
     viewModel { LibraryAlbumsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get()) }
     viewModel { LibraryArtistsViewModel(get(), get<PluginManager>().metadataSource(), get(), get(), get(), get()) }
@@ -435,7 +445,7 @@ val sharedModules = module {
     single { CollectionPlayback(get(), get(), get()) }
     single { TrackActionHandler(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { PlayerController(get(), get(), get(), get(), get()) }
-    single { AppShortcuts(get(), get(), get()) }
+    single { AppShortcuts(get(), get(), get(), get(), get()) }
     singleOf(::JamRoomClient)
     single {
         JamRoomService(

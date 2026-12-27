@@ -28,16 +28,14 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import co.touchlab.kermit.Logger
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
-import org.spotube.spotube.core.audioplayer.PlayerState
-import org.spotube.spotube.core.jam.JamRole
-import org.spotube.spotube.core.jam.JamRoomService
+import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.core.playback.PlayerController
+import org.spotube.spotube.core.playback.PlayerEvent
+import org.spotube.spotube.modules.shell.desktop.DesktopShellState
+import org.spotube.spotube.modules.shell.desktop.SidePanelTab
 import kotlin.time.Duration
 
 /** Everything a keyboard shortcut can trigger. */
@@ -55,8 +53,22 @@ enum class ShortcutAction {
     OpenSearch,
     OpenHome,
     OpenLibrary,
+
+    /** The lyrics panel next to the page; the lyrics page where there is no panel. */
     OpenLyrics,
-    Back
+    ToggleQueue,
+    ToggleNowPlaying,
+    ToggleMiniPlayer,
+    Back,
+    ;
+
+    /** Acts on the main window's pages and panels rather than on playback. */
+    val opensSomething: Boolean
+        get() =
+            when (this) {
+                OpenSettings, OpenSearch, OpenHome, OpenLibrary, OpenLyrics, ToggleQueue, ToggleNowPlaying, Back -> true
+                else -> false
+            }
 }
 
 /**
@@ -67,49 +79,78 @@ fun resolveShortcut(
     key: Key,
     ctrl: Boolean,
     shift: Boolean,
-    alt: Boolean): ShortcutAction? = when {
-    !ctrl && !shift && !alt -> when (key) {
-        Key.Spacebar -> ShortcutAction.PlayPause
-        Key.DirectionRight -> ShortcutAction.SeekForward
-        Key.DirectionLeft -> ShortcutAction.SeekBackward
-        Key.DirectionUp -> ShortcutAction.VolumeUp
-        Key.DirectionDown -> ShortcutAction.VolumeDown
-        else -> null
+    alt: Boolean,
+): ShortcutAction? =
+    when {
+        !ctrl && !shift && !alt -> {
+            when (key) {
+                Key.Spacebar -> ShortcutAction.PlayPause
+                Key.DirectionRight -> ShortcutAction.SeekForward
+                Key.DirectionLeft -> ShortcutAction.SeekBackward
+                Key.DirectionUp -> ShortcutAction.VolumeUp
+                Key.DirectionDown -> ShortcutAction.VolumeDown
+                else -> null
+            }
+        }
+
+        alt && !ctrl && !shift && key == Key.DirectionLeft -> {
+            ShortcutAction.Back
+        }
+
+        ctrl && !alt && !shift -> {
+            when (key) {
+                Key.Comma -> ShortcutAction.OpenSettings
+                Key.DirectionRight -> ShortcutAction.Next
+                Key.DirectionLeft -> ShortcutAction.Previous
+                Key.DirectionUp -> ShortcutAction.VolumeUp
+                Key.DirectionDown -> ShortcutAction.VolumeDown
+                Key.S -> ShortcutAction.ToggleShuffle
+                Key.R -> ShortcutAction.ToggleLoop
+                Key.K, Key.F -> ShortcutAction.OpenSearch
+                Key.H -> ShortcutAction.OpenHome
+                Key.L -> ShortcutAction.OpenLibrary
+                Key.J -> ShortcutAction.ToggleQueue
+                else -> null
+            }
+        }
+
+        ctrl && shift && !alt -> {
+            when (key) {
+                Key.L -> ShortcutAction.OpenLyrics
+                Key.N -> ShortcutAction.ToggleNowPlaying
+                Key.M -> ShortcutAction.ToggleMiniPlayer
+                else -> null
+            }
+        }
+
+        else -> {
+            null
+        }
     }
-    alt && !ctrl && !shift && key == Key.DirectionLeft -> ShortcutAction.Back
-    ctrl && !alt && !shift -> when (key) {
-        Key.Comma -> ShortcutAction.OpenSettings
-        Key.DirectionRight -> ShortcutAction.Next
-        Key.DirectionLeft -> ShortcutAction.Previous
-        Key.DirectionUp -> ShortcutAction.VolumeUp
-        Key.DirectionDown -> ShortcutAction.VolumeDown
-        Key.S -> ShortcutAction.ToggleShuffle
-        Key.R -> ShortcutAction.ToggleLoop
-        Key.K, Key.F -> ShortcutAction.OpenSearch
-        Key.H -> ShortcutAction.OpenHome
-        Key.L -> ShortcutAction.OpenLibrary
-        else -> null
-    }
-    ctrl && shift && !alt && key == Key.L -> ShortcutAction.OpenLyrics
-    else -> null
-}
 
 /**
  * Executes in-app keyboard shortcuts. Fed from the shell's key-event hook; it owns the
  * logic so no composable has to decide what a key does.
  */
 class AppShortcuts(
+    private val controller: PlayerController,
     private val audioPlayer: AudioPlayerInterface,
-    private val jamRoomService: JamRoomService,
-    private val navigationCommands: NavigationCommands) {
+    private val nowPlaying: NowPlayingDisplay,
+    private val navigationCommands: NavigationCommands,
+    private val desktopShell: DesktopShellState,
+) {
     private val logger = Logger.withTag("AppShortcuts")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
      * Returns true when [event] was a shortcut and has been handled. Unmodified keys are
-     * ignored while [textInputActive], so typing and moving the caret keep working.
+     * ignored while [textInputActive], so typing and moving the caret keep working. With
+     * [playerOnly], the ones that open a page or a panel are ignored.
      */
-    fun onKeyEvent(event: KeyEvent, textInputActive: Boolean = false): Boolean {
+    fun onKeyEvent(
+        event: KeyEvent,
+        textInputActive: Boolean = false,
+        playerOnly: Boolean = false,
+    ): Boolean {
         if (event.isTypedSpace()) {
             if (textInputActive) return false
             logger.d { "Shortcut ${ShortcutAction.PlayPause}" }
@@ -119,59 +160,103 @@ class AppShortcuts(
         if (event.type != KeyEventType.KeyDown) return false
         val ctrl = event.isCtrlPressed || event.isMetaPressed
         if (textInputActive && !ctrl && !event.isAltPressed) return false
-        val action = resolveShortcut(
-            key = event.key,
-            ctrl = ctrl,
-            shift = event.isShiftPressed,
-            alt = event.isAltPressed) ?: return false
+        val action =
+            resolveShortcut(
+                key = event.key,
+                ctrl = ctrl,
+                shift = event.isShiftPressed,
+                alt = event.isAltPressed,
+            ) ?: return false
+        if (playerOnly && action.opensSomething) return false
         logger.d { "Shortcut $action" }
         perform(action)
         return true
     }
 
     fun perform(action: ShortcutAction) {
-        val isJamGuest = jamRoomService.role.value == JamRole.Guest
         when (action) {
-            ShortcutAction.PlayPause -> scope.launch {
-                if (audioPlayer.playerStateFlow.value == PlayerState.PLAYING) {
-                    audioPlayer.pause()
-                } else {
-                    audioPlayer.play()
-                }
+            ShortcutAction.PlayPause -> {
+                controller.onEvent(PlayerEvent.TogglePlay)
             }
-            ShortcutAction.Next -> if (!isJamGuest) scope.launch { audioPlayer.skipToNext() }
-            ShortcutAction.Previous -> if (!isJamGuest) scope.launch { audioPlayer.skipToPrevious() }
-            ShortcutAction.SeekForward -> if (!isJamGuest) seekBy(SEEK_FRACTION)
-            ShortcutAction.SeekBackward -> if (!isJamGuest) seekBy(-SEEK_FRACTION)
-            ShortcutAction.VolumeUp -> scope.launch {
-                audioPlayer.setVolume((audioPlayer.volumeFlow.value + VOLUME_STEP).coerceIn(0f, 1f))
+
+            ShortcutAction.Next -> {
+                controller.onEvent(PlayerEvent.Next)
             }
-            ShortcutAction.VolumeDown -> scope.launch {
-                audioPlayer.setVolume((audioPlayer.volumeFlow.value - VOLUME_STEP).coerceIn(0f, 1f))
+
+            ShortcutAction.Previous -> {
+                controller.onEvent(PlayerEvent.Previous)
             }
-            ShortcutAction.ToggleShuffle -> if (!isJamGuest) scope.launch {
-                audioPlayer.shuffle(!audioPlayer.shuffleModeFlow.value)
+
+            ShortcutAction.SeekForward -> {
+                seekBy(SEEK_FRACTION)
             }
-            ShortcutAction.ToggleLoop -> if (!isJamGuest) scope.launch {
-                audioPlayer.loop(audioPlayer.loopStateFlow.value.next())
+
+            ShortcutAction.SeekBackward -> {
+                seekBy(-SEEK_FRACTION)
             }
-            ShortcutAction.OpenSettings -> navigationCommands.navigateTo(Routes.Settings)
-            ShortcutAction.OpenSearch -> navigationCommands.navigateTo(Routes.Search)
-            ShortcutAction.OpenHome -> navigationCommands.navigateTo(Routes.Home)
-            ShortcutAction.OpenLibrary -> navigationCommands.navigateTo(Routes.Library)
-            ShortcutAction.OpenLyrics -> navigationCommands.navigateTo(Routes.Lyrics)
-            ShortcutAction.Back -> navigationCommands.pop()
+
+            ShortcutAction.VolumeUp -> {
+                changeVolume(VOLUME_STEP)
+            }
+
+            ShortcutAction.VolumeDown -> {
+                changeVolume(-VOLUME_STEP)
+            }
+
+            ShortcutAction.ToggleShuffle -> {
+                controller.onEvent(PlayerEvent.ToggleShuffle)
+            }
+
+            ShortcutAction.ToggleLoop -> {
+                controller.onEvent(PlayerEvent.CycleLoop)
+            }
+
+            ShortcutAction.OpenSettings -> {
+                navigationCommands.navigateTo(Routes.Settings)
+            }
+
+            ShortcutAction.OpenSearch -> {
+                navigationCommands.navigateTo(Routes.Search)
+            }
+
+            ShortcutAction.OpenHome -> {
+                navigationCommands.navigateTo(Routes.Home)
+            }
+
+            ShortcutAction.OpenLibrary -> {
+                navigationCommands.navigateTo(Routes.Library)
+            }
+
+            ShortcutAction.OpenLyrics -> {
+                if (!desktopShell.togglePanel(SidePanelTab.Lyrics)) navigationCommands.navigateTo(Routes.Lyrics)
+            }
+
+            ShortcutAction.ToggleQueue -> {
+                desktopShell.togglePanel(SidePanelTab.Queue)
+            }
+
+            ShortcutAction.ToggleNowPlaying -> {
+                desktopShell.toggleNowPlaying()
+            }
+
+            ShortcutAction.ToggleMiniPlayer -> {
+                desktopShell.toggleMiniPlayer()
+            }
+
+            ShortcutAction.Back -> {
+                navigationCommands.pop()
+            }
         }
     }
 
     private fun seekBy(fraction: Float) {
-        val duration = audioPlayer.durationFlow.value
+        val duration = nowPlaying.duration.value
         if (duration <= Duration.ZERO) return
-        scope.launch {
-            val target = audioPlayer.positionFlow.value + duration * fraction.toDouble()
-            audioPlayer.seekTo(target.coerceIn(Duration.ZERO, duration))
-        }
+        val current = (nowPlaying.position.value / duration).toFloat()
+        controller.onEvent(PlayerEvent.Seek((current + fraction).coerceIn(0f, 1f)))
     }
+
+    private fun changeVolume(step: Float) = controller.onEvent(PlayerEvent.SetVolume(audioPlayer.volumeFlow.value + step))
 
     private companion object {
         /** Share of the track a plain left/right press moves by. */
@@ -189,5 +274,4 @@ fun KeyEvent.isTypedSpace(): Boolean =
     type == KeyEventType.Unknown && utf16CodePoint == ' '.code &&
         !isCtrlPressed && !isMetaPressed && !isAltPressed
 
-fun KeyEvent.isPlainSpaceKey(): Boolean =
-    key == Key.Spacebar && !isCtrlPressed && !isMetaPressed && !isAltPressed && !isShiftPressed
+fun KeyEvent.isPlainSpaceKey(): Boolean = key == Key.Spacebar && !isCtrlPressed && !isMetaPressed && !isAltPressed && !isShiftPressed
