@@ -30,6 +30,10 @@ import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.theme.MillenniumTheme
 import androidx.compose.foundation.background
+import spotube.composeapp.generated.resources.home_background
+import org.jetbrains.compose.resources.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,91 +152,99 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
             }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .appBackground()
-    ) {
-        ApplicationMainBar(
-            backButton = false,
-            title = {
-                if (isSmallScreen) {
-                    Text(
-                        "Spotube",
-                        style = AppTheme.typography.headlineLarge.copy(
-                            fontFamily = FontFamily(
-                                listOf(Font(Res.font.cookie_regular, weight = FontWeight.Normal))
-                            )
-                        ),
-                        color = AppTheme.colors.onSurface
-                    )
-                } else {
-                    Text(stringResource(Res.string.home_title_browse))
-                }
+    Box(modifier = Modifier.fillMaxSize().appBackground()) {
+        Image(
+            painter = painterResource(Res.drawable.home_background),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.matchParentSize()
+        )
+        // Tint with the theme's background color so text stays readable in light and dark.
+        Box(Modifier.matchParentSize().background(MillenniumTheme.colors.background.copy(alpha = 0.7f)))
+        Column(modifier = Modifier.fillMaxSize()) {
+            ApplicationMainBar(
+                backButton = false,
+                transparent = true,
+                title = {
+                    if (isSmallScreen) {
+                        Text(
+                            "Spotube",
+                            style = AppTheme.typography.headlineLarge.copy(
+                                fontFamily = FontFamily(
+                                    listOf(Font(Res.font.cookie_regular, weight = FontWeight.Normal))
+                                )
+                            ),
+                            color = AppTheme.colors.onSurface
+                        )
+                    } else {
+                        Text(stringResource(Res.string.home_title_browse))
+                    }
 
-            },
-            actions = {
-                if (isSmallScreen) {
-                    MillenniumIconButton(
-                        onClick = { navigationCommands.navigateTo(Routes.Devices) },
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxMirrorScreenRegular,
-                            contentDescription = stringResource(Res.string.devices_title)
-                        )
+                },
+                actions = {
+                    if (isSmallScreen) {
+                        MillenniumIconButton(
+                            onClick = { navigationCommands.navigateTo(Routes.Devices) },
+                            style = MillenniumIconButtonStyle.Quiet
+                        ) {
+                            AppIcon(
+                                imageVector = Iconsax.IconsaxMirrorScreenRegular,
+                                contentDescription = stringResource(Res.string.devices_title)
+                            )
+                        }
+                        MillenniumIconButton(
+                            onClick = { navigationCommands.navigateTo(Routes.Jam) },
+                            style = MillenniumIconButtonStyle.Quiet
+                        ) {
+                            AppIcon(
+                                imageVector = Iconsax.IconsaxSoundTwotone,
+                                contentDescription = stringResource(Res.string.jam_screen_title)
+                            )
+                        }
+                        val supportLabel = stringResource(Res.string.support_button_label)
+                        MillenniumIconButton(
+                            onClick = openSupport,
+                            style = MillenniumIconButtonStyle.Quiet
+                        ) {
+                            AppIcon(
+                                imageVector = Iconsax.IconsaxHeart2,
+                                contentDescription = supportLabel
+                            )
+                        }
                     }
-                    MillenniumIconButton(
-                        onClick = { navigationCommands.navigateTo(Routes.Jam) },
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxSoundTwotone,
-                            contentDescription = stringResource(Res.string.jam_screen_title)
-                        )
-                    }
-                    val supportLabel = stringResource(Res.string.support_button_label)
-                    MillenniumIconButton(
-                        onClick = openSupport,
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxHeart2,
-                            contentDescription = supportLabel
-                        )
-                    }
-                }
-            })
-        if (isSmallScreen) {
-            ConnectStatusBanner(
-                onOpenRemote = { navigationCommands.navigateTo(Routes.RemoteControl) },
-                onOpenJam = { navigationCommands.navigateTo(Routes.Jam) }
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f)
-        ) {
-            if (!isSmallScreen) {
-                HomeContent(
-                    listState = listState,
-                    state = state,
-                    onRetry = { viewModel.refresh() },
-                    onGenreSelected = { viewModel.selectGenre(it) })
-            } else {
-                MillenniumPullToRefreshBox(
-                    isRefreshing = state is HomeScreenState.Loading,
-                    onRefresh = {
-                        viewModel.refresh()
-                    },
-                    modifier = Modifier.fillMaxSize()
-                ) {
+                })
+            if (isSmallScreen) {
+                ConnectStatusBanner(
+                    onOpenRemote = { navigationCommands.navigateTo(Routes.RemoteControl) },
+                    onOpenJam = { navigationCommands.navigateTo(Routes.Jam) }
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f)
+            ) {
+                if (!isSmallScreen) {
                     HomeContent(
                         listState = listState,
                         state = state,
                         onRetry = { viewModel.refresh() },
                         onGenreSelected = { viewModel.selectGenre(it) })
+                } else {
+                    MillenniumPullToRefreshBox(
+                        isRefreshing = state is HomeScreenState.Loading,
+                        onRefresh = {
+                            viewModel.refresh()
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        HomeContent(
+                            listState = listState,
+                            state = state,
+                            onRetry = { viewModel.refresh() },
+                            onGenreSelected = { viewModel.selectGenre(it) })
+                    }
                 }
             }
         }
