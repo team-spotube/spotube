@@ -36,7 +36,6 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -249,11 +248,6 @@ class DeviceAudioPlayerQueue(
         logger.i { "Loading queue with ${entries.size} entries, autoPlay=$autoPlay, startPosition=$startPosition, lazy=${pager != null}" }
         pagerMutex.withLock { detachActivePager() }
         val resolved = resolveMediaItems(entries)
-        if (load != latestLoad) {
-            // Resolving waits for a proxy that is still starting; something else was played meanwhile.
-            logger.i { "Skipping queue load: replaced by a newer one" }
-            return
-        }
         val mediaItems = resolved.map { it.first }
         if (mediaItems.isEmpty()) {
             logger.w { "load: no valid media items after filtering blanks" }
@@ -261,9 +255,16 @@ class DeviceAudioPlayerQueue(
         val normalizedStartPosition =
             if (mediaItems.isEmpty()) 0 else startPosition.coerceIn(0, mediaItems.lastIndex)
         logger.d { "Normalized start position: $startPosition -> $normalizedStartPosition" }
-        entryByMediaUrl.value = entriesByUrl(resolved)
-        updateCollectionContext(collectionEntry)
-        audioPlayer.load(mediaItems, autoPlay, normalizedStartPosition)
+        queueMutationMutex.withLock {
+            if (load != latestLoad) {
+                // Resolving waits for a proxy that is still starting; something else was played meanwhile.
+                logger.i { "Skipping queue load: replaced by a newer one" }
+                return
+            }
+            entryByMediaUrl.value = entriesByUrl(resolved)
+            updateCollectionContext(collectionEntry)
+            audioPlayer.load(mediaItems, autoPlay, normalizedStartPosition)
+        }
         pagerMutex.withLock { attachPager(pager, mediaItems.size) }
         persistQueueStateIfReady()
         if (pager != null && pager.hasMore && (mediaItems.size - normalizedStartPosition - 1) <= LAZY_LOOKAHEAD_THRESHOLD) {
@@ -434,8 +435,10 @@ class DeviceAudioPlayerQueue(
         if (resolved.isEmpty()) return
         val mediaItems = resolved.map { it.first }
         val wasCompleted = audioPlayer.playerStateFlow.value == PlayerState.COMPLETED
-        entryByMediaUrl.update { it + entriesByUrl(resolved) }
-        audioPlayer.addMediaItems(mediaItems)
+        queueMutationMutex.withLock {
+            entryByMediaUrl.update { it + entriesByUrl(resolved) }
+            audioPlayer.addMediaItems(mediaItems)
+        }
         persistTrigger.tryEmit(Unit)
         if (wasCompleted && audioPlayer.playerStateFlow.value == PlayerState.COMPLETED) {
             // The old last track had already ended when a final lazy batch arrived; move on to it.
@@ -449,10 +452,11 @@ class DeviceAudioPlayerQueue(
                 logger.w { "addToQueue: skipping entry with blank url" }
                 return
             }
-        markUserMutation()
         logger.d { "Adding entry to queue: ${mediaItem.title}" }
-        entryByMediaUrl.update { it + (mediaItem.url to entry) }
-        audioPlayer.addMediaItem(mediaItem)
+        mutateQueue {
+            entryByMediaUrl.update { it + (mediaItem.url to entry) }
+            audioPlayer.addMediaItem(mediaItem)
+        }
         persistQueueStateIfReady()
         logger.d { "Entry added successfully" }
     }
@@ -507,10 +511,11 @@ class DeviceAudioPlayerQueue(
                 return
             }
             val mediaItems = resolved.map { it.first }
-            entryByMediaUrl.update { it + entriesByUrl(resolved) }
-
-            updateCollectionContext(collectionEntry)
-            audioPlayer.addMediaItems(mediaItems)
+            mutateQueue {
+                entryByMediaUrl.update { it + entriesByUrl(resolved) }
+                updateCollectionContext(collectionEntry)
+                audioPlayer.addMediaItems(mediaItems)
+            }
             persistQueueStateIfReady()
         }
 
@@ -542,8 +547,10 @@ class DeviceAudioPlayerQueue(
             return
         }
         val mediaItems = resolved.map { it.first }
-        entryByMediaUrl.update { it + entriesByUrl(resolved) }
-        audioPlayer.insertMediaItemsAtNextIndex(mediaItems)
+        mutateQueue {
+            entryByMediaUrl.update { it + entriesByUrl(resolved) }
+            audioPlayer.insertMediaItemsAtNextIndex(mediaItems)
+        }
 
         persistQueueStateIfReady()
         logger.d { "All entries added after current successfully" }
@@ -569,10 +576,11 @@ class DeviceAudioPlayerQueue(
             logger.w { "Attempted to remove non-existent media item: $mediaUrl" }
             return
         }
-        markUserMutation()
         logger.d { "Removing media item from queue: ${mediaItem.title}" }
-        audioPlayer.removeMediaItem(mediaItem)
-        entryByMediaUrl.update { it - mediaUrl }
+        mutateQueue {
+            audioPlayer.removeMediaItem(mediaItem)
+            entryByMediaUrl.update { it - mediaUrl }
+        }
         persistQueueStateIfReady()
         logger.d { "Media item removed successfully" }
     }
@@ -581,9 +589,8 @@ class DeviceAudioPlayerQueue(
         fromIndex: Int,
         toIndex: Int,
     ) {
-        markUserMutation()
         logger.d { "Moving queue item from index $fromIndex to $toIndex" }
-        audioPlayer.moveMediaItem(fromIndex, toIndex)
+        mutateQueue { audioPlayer.moveMediaItem(fromIndex, toIndex) }
         persistQueueStateIfReady()
         logger.d { "Queue item moved successfully" }
     }
@@ -599,10 +606,9 @@ class DeviceAudioPlayerQueue(
         }
 
         val normalizedIndex = index.coerceIn(0, queueSize - 1)
-        markUserMutation()
         logger.d { "Jumping to queue index $index (normalized: $normalizedIndex), autoPlay=$autoPlay" }
         Breadcrumbs.playback("Jump to track", "index" to normalizedIndex)
-        audioPlayer.jumpTo(normalizedIndex, autoPlay)
+        mutateQueue { audioPlayer.jumpTo(normalizedIndex, autoPlay) }
         persistQueueStateIfReady()
     }
 
@@ -643,10 +649,12 @@ class DeviceAudioPlayerQueue(
         markQueueReplaced()
         logger.i { "Clearing queue and collection history" }
         pagerMutex.withLock { detachActivePager() }
-        entryByMediaUrl.value = emptyMap()
-        currentCollectionEntryState.value = null
-        collectionHistoryState.value = emptyList()
-        audioPlayer.load(emptyList(), autoPlay = false, startPosition = 0)
+        queueMutationMutex.withLock {
+            entryByMediaUrl.value = emptyMap()
+            currentCollectionEntryState.value = null
+            collectionHistoryState.value = emptyList()
+            audioPlayer.load(emptyList(), autoPlay = false, startPosition = 0)
+        }
         repository.clearState()
         logger.i { "Queue cleared successfully" }
     }
@@ -819,9 +827,17 @@ class DeviceAudioPlayerQueue(
         }
     }
 
-    private suspend fun markUserMutation() {
-        queueMutationMutex.withLock { userMutationEpoch++ }
-    }
+    private suspend fun markUserMutation() = mutateQueue {}
+
+    /**
+     * Applies a user's change to the player. Not while [moveQueueToPort] replaces the playlist, which
+     * would undo the change. Resolve entries before: that may wait for the proxy.
+     */
+    private suspend fun mutateQueue(change: suspend () -> Unit) =
+        queueMutationMutex.withLock {
+            userMutationEpoch++
+            change()
+        }
 
     /** Marks a user mutation that replaces the whole queue. A load that isn't [latestLoad] anymore must not apply. */
     private suspend fun markQueueReplaced(): Long =
@@ -832,17 +848,12 @@ class DeviceAudioPlayerQueue(
 
     /**
      * Converts each entry once and asks for the proxy port once per batch. Without a running proxy
-     * tracks get the configured port: they fail like any unreachable track instead of blocking the
-     * queue, and [followProxyPort] repairs them if the proxy comes up later.
+     * tracks get [NO_PROXY_PORT]: they fail like any unreachable track instead of blocking the queue,
+     * and [followProxyPort] repairs them if the proxy comes up later.
      */
     private suspend fun resolveMediaItems(entries: List<QueueEntry>): List<Pair<MediaItem, QueueEntry>> {
         val needsPort = entries.any { it is QueueEntry.StreamingTrack && it.url.isBlank() }
-        val port =
-            if (needsPort) {
-                proxyPort.await() ?: settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
-            } else {
-                null
-            }
+        val port = if (needsPort) proxyPort.await() ?: NO_PROXY_PORT else null
         return entries.mapNotNull { entry -> entry.toMediaItem(port)?.let { it to entry } }
     }
 
@@ -921,8 +932,12 @@ class DeviceAudioPlayerQueue(
         // The old urls stay known until the queue is replaced: observers may still hold an item with one.
         entryByMediaUrl.update { it + movedEntries }
         val completed = audioPlayer.playerStateFlow.value == PlayerState.COMPLETED
-        audioPlayer.load(moved, autoPlay = playback.isPlaying, startPosition = index)
-        if (!completed && playback.position > Duration.ZERO) audioPlayer.seekTo(playback.position)
+        audioPlayer.load(
+            moved,
+            autoPlay = playback.isPlaying,
+            startPosition = index,
+            startAt = if (completed) Duration.ZERO else playback.position,
+        )
     }
 
     /** First entry wins for a repeated url, as before. */
@@ -1083,6 +1098,9 @@ class DeviceAudioPlayerQueue(
         const val LAZY_LOOKAHEAD_THRESHOLD = 10
         const val LAZY_BATCH_SIZE = 20
         private const val PERSIST_DEBOUNCE_MS = 400L
+
+        /** Without a proxy. Not the configured port, where another program may listen: nothing does here. */
+        private const val NO_PROXY_PORT = 1
         private const val MAX_PERSISTED_QUEUE_ENTRIES = 400
     }
 }

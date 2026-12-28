@@ -45,6 +45,20 @@ interface AudioPlayerInterface {
         startPosition: Int,
     )
 
+    /**
+     * [load] with the first track starting at [startAt]. Players do it in one step: a seek after the
+     * load can hit another track if the user skips in between, and iOS ignores it while VLC opens.
+     */
+    suspend fun load(
+        playlist: List<MediaItem>,
+        autoPlay: Boolean,
+        startPosition: Int,
+        startAt: Duration,
+    ) {
+        load(playlist, autoPlay, startPosition)
+        seekTo(startAt)
+    }
+
     suspend fun addMediaItem(mediaItem: MediaItem)
 
     suspend fun addMediaItems(mediaItems: List<MediaItem>) {

@@ -57,6 +57,9 @@ class FakeAudioPlayer : AudioPlayerInterface {
         TODO("Not yet implemented")
     }
 
+    /** Runs before a load applies, to do something else meanwhile. */
+    var beforeLoad: suspend () -> Unit = {}
+
     var loadCallCount = 0
     var lastLoadPlaylist: List<MediaItem>? = null
     var lastLoadAutoPlay: Boolean = true
@@ -85,12 +88,14 @@ class FakeAudioPlayer : AudioPlayerInterface {
         autoPlay: Boolean,
         startPosition: Int,
     ) {
+        beforeLoad()
         loadCallCount++
         lastLoadPlaylist = playlist
         lastLoadAutoPlay = autoPlay
         lastLoadStartPosition = startPosition
         _playlistFlow.value = playlist.toList()
         _currentMediaItemFlow.value = playlist.getOrNull(startPosition)
+        _positionFlow.value = Duration.ZERO
     }
 
     override suspend fun play() {

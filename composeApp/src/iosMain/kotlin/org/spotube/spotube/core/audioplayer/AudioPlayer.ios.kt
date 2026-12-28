@@ -364,6 +364,13 @@ actual class AudioPlayer actual constructor(
         playlist: List<MediaItem>,
         autoPlay: Boolean,
         startPosition: Int,
+    ) = load(playlist, autoPlay, startPosition, Duration.ZERO)
+
+    override suspend fun load(
+        playlist: List<MediaItem>,
+        autoPlay: Boolean,
+        startPosition: Int,
+        startAt: Duration,
     ) {
         lock.withLock {
             if (disposed) return
@@ -393,9 +400,11 @@ actual class AudioPlayer actual constructor(
             currentIndex = startPosition.coerceIn(0, currentPlaylist.lastIndex)
             mutableCurrentMediaItem.tryEmit(currentPlaylist[currentIndex])
             mutableDuration.tryEmit(currentPlaylist[currentIndex].duration)
+            pendingStartMs = startAt.inWholeMilliseconds
+            mutablePosition.tryEmit(startAt)
             mediaSession.update(
                 mutableCurrentMediaItem.value,
-                0.0,
+                startAt.inWholeMilliseconds / 1000.0,
                 mutableDuration.value.inWholeMilliseconds / 1000.0,
                 false,
             )

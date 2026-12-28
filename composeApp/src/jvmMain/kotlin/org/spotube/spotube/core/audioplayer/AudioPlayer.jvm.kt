@@ -273,6 +273,13 @@ actual class AudioPlayer actual constructor(
         playlist: List<MediaItem>,
         autoPlay: Boolean,
         startPosition: Int,
+    ) = load(playlist, autoPlay, startPosition, Duration.ZERO)
+
+    override suspend fun load(
+        playlist: List<MediaItem>,
+        autoPlay: Boolean,
+        startPosition: Int,
+        startAt: Duration,
     ) {
         lock.withLock {
             if (disposed) return
@@ -306,10 +313,10 @@ actual class AudioPlayer actual constructor(
             completionHandledForUrl = null
             lastReportedError = null
             mutableDuration.tryEmit(item.duration)
-            mutablePosition.tryEmit(Duration.ZERO)
-            mutableBufferingPosition.tryEmit(Duration.ZERO)
+            mutablePosition.tryEmit(startAt)
+            mutableBufferingPosition.tryEmit(startAt)
             applyTrackGain(item.url)
-            engine.load(item.url, item.protocol.name, 0L, autoPlay)
+            engine.load(item.url, item.protocol.name, startAt.inWholeMilliseconds, autoPlay)
             loadedUrl = item.url
             if (autoPlay) {
                 mutablePlayerState.tryEmit(PlayerState.BUFFERING)

@@ -150,6 +150,14 @@ class RustAudioEngineJvmTest {
                 delay(500)
                 assertEquals(PlayerState.PLAYING, player.playerStateFlow.value)
                 assertTrue(player.positionFlow.value >= 900.milliseconds, "Seek did not work: ${player.positionFlow.value}")
+
+                player.load(listOf(item), autoPlay = false, startPosition = 0, startAt = 1000.milliseconds)
+                delay(500)
+                assertEquals(1000.milliseconds, player.positionFlow.value, "Paused load lost its start")
+                player.play()
+                delay(500)
+                assertEquals(PlayerState.PLAYING, player.playerStateFlow.value)
+                assertTrue(player.positionFlow.value >= 1000.milliseconds, "Load ignored its start: ${player.positionFlow.value}")
             } finally {
                 player.dispose()
                 runCatching { stopKoin() }

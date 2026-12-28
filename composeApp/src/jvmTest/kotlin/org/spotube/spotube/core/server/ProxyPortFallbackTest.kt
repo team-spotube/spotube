@@ -23,6 +23,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -44,6 +45,8 @@ import org.spotube.spotube.modules.settings.UserSettings
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -215,7 +218,7 @@ class ProxyPortFallbackTest {
             val queue = queue()
 
             withTimeout(5.seconds) { queue.play("a") }
-            assertEquals(urlsOn(takenPort, "a"), urls())
+            assertNotEquals(urlsOn(takenPort, "a"), urls(), "another program may listen there")
 
             server.restart(LOCAL, takenPort)
             eventually { urls() == urlsOn(server.port.value!!, "a") }
@@ -273,6 +276,26 @@ class ProxyPortFallbackTest {
         }
 
     @Test
+    fun `tracks added while the queue moves are kept`() =
+        runBlocking {
+            val queue = playing("a", "b")
+
+            whileTheQueueMoves { queue.addAllToQueue(listOf(track("c"))) }
+
+            eventually { urls() == urlsOn(1, "a", "b", "c") }
+        }
+
+    @Test
+    fun `a queue played while the old one moves replaces it`() =
+        runBlocking {
+            val queue = playing("a", "b")
+
+            whileTheQueueMoves { queue.play("new") }
+
+            assertEquals(urlsOn(1, "new"), urls())
+        }
+
+    @Test
     fun `an entry can be removed after the port changed`() =
         runBlocking {
             val queue = playing("a", "b")
@@ -313,6 +336,25 @@ class ProxyPortFallbackTest {
         delay(200.milliseconds)
         return queue
     }
+
+    /** [action] waits for the new port, then goes on after the move has read the queue but before the player gets it. */
+    private suspend fun whileTheQueueMoves(action: suspend () -> Unit) =
+        coroutineScope {
+            proxyPort.update(ProxyPort.State.Starting)
+            val running = launch(start = CoroutineStart.UNDISPATCHED) { action() }
+            val moving = CountDownLatch(1)
+            player.beforeLoad = {
+                player.beforeLoad = {}
+                moving.countDown()
+                delay(300.milliseconds)
+            }
+            proxyPort.update(ProxyPort.State.Bound(1))
+            // Blocks this thread on purpose: the action resumes on it, so the move always comes first.
+            assertTrue(moving.await(10, TimeUnit.SECONDS))
+            running.join()
+            // The move ends by itself; without the lock it would apply after the action.
+            delay(500.milliseconds)
+        }
 
     private companion object {
         const val LOCAL = "127.0.0.1"
