@@ -1280,8 +1280,8 @@
     <string name="alternative_track_search_action">Шукаць</string>
     <string name="alternative_track_search_clear">Ачысціць пошук</string>
     <string name="alternative_track_no_track">Зараз нічога не прайграецца</string>
-    <string name="alternative_track_searching">Пошук альтэрнатыўных крыніц...</string>
-    <string name="alternative_track_empty">Альтэрнатыўныя крыніцы не знойдзены</string>
+    <string name="alternative_track_searching">Пошук іншых крыніц...</string>
+    <string name="alternative_track_empty">Іншыя крыніцы не знойдзены</string>
     <string name="alternative_track_confidence">Дакладнасць: %1$d%</string>
     <string name="alternative_track_active_source">Актыўная крыніца</string>
 
