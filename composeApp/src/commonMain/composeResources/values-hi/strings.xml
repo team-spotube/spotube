@@ -720,8 +720,6 @@
     <string name="player_alternative_source_content_description">वैकल्पिक सोर्स</string>
     <string name="player_download">डाउनलोड करें</string>
     <string name="player_download_status_downloaded">डाउनलोड हो गया</string>
-    <string name="player_download_status_downloading">डाउनलोड हो रहा है...</string>
-    <string name="player_download_already_downloaded">पहले से डाउनलोड है</string>
     <string name="player_download_retrying">डाउनलोड फिर से शुरू हो रहा है...</string>
     <string name="player_download_started">%1$s डाउनलोड हो रहा है</string>
     <string name="player_sleep_timer_remaining">प्लेबैक %1$s में रुक जाएगा।</string>

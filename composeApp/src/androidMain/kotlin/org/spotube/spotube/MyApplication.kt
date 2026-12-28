@@ -21,6 +21,8 @@ import android.app.Application
 import android.os.Process
 import org.spotube.spotube.core.di.initKoin
 import org.spotube.spotube.core.newpipe.NewPipeDownloader
+import org.spotube.spotube.core.diagnostics.AndroidDiagnostics
+import org.spotube.spotube.core.diagnostics.RustLogBridge
 import org.spotube.spotube.core.paths.Paths
 import org.spotube.spotube.core.server.PlayTrace
 import org.spotube.spotube.widget.NowPlayingWidget
@@ -43,6 +45,9 @@ class MyApplication : Application(), KoinComponent {
         WidgetTrace.log(this, "process started (pid=${Process.myPid()})")
         installCrashTrace()
         Paths.init(this)
+        // Before anything else, so that startup crashes are recorded
+        AndroidDiagnostics.install(this)
+        RustLogBridge.start()
         // The YouTube audio plugin resolves through NewPipe, whose global downloader used to be
         // initialised in MainActivity only. Play from the widget starts the process without any
         // Activity, so every track failed there with "NullPointerException: downloader is null".

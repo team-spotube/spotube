@@ -715,8 +715,6 @@
     <string name="player_alternative_source_content_description">替代來源</string>
     <string name="player_download">下載</string>
     <string name="player_download_status_downloaded">已下載</string>
-    <string name="player_download_status_downloading">下載中...</string>
-    <string name="player_download_already_downloaded">已經下載過了</string>
     <string name="player_download_retrying">正在重試下載...</string>
     <string name="player_download_started">正在下載 %1$s</string>
     <string name="player_sleep_timer_remaining">播放將在 %1$s 後暫停。</string>

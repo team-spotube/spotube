@@ -21,6 +21,8 @@ import com.yushosei.newpipe.extractor.NewPipe
 import com.yushosei.newpipe.util.DefaultDownloaderImpl
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.spotube.spotube.core.diagnostics.IosDiagnostics
+import org.spotube.spotube.core.diagnostics.RustLogBridge
 import org.spotube.spotube.core.di.initKoin
 import org.spotube.spotube.core.webview.SafariUserAgent
 
@@ -39,6 +41,9 @@ object AppBootstrap {
     fun start() {
         if (started) return
         started = true
+        // Before anything else, so that startup crashes are recorded
+        IosDiagnostics.install()
+        RustLogBridge.start()
         initKoin()
         SafariUserAgent.prime()
     }

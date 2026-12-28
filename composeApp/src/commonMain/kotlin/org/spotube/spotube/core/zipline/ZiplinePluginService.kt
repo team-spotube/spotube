@@ -61,6 +61,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUserAPI
 import org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUserAPI_SERVICE_NAME
 import org.spotube.plugin_interfaces.plugin_apis.scrobble.ScrobbleAPI
 import org.spotube.plugin_interfaces.plugin_apis.scrobble.ScrobbleAPI_SERVICE_NAME
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.webview.WebViewController
 import org.spotube.spotube.core.zipline.host_apis.RealCryptoAPI
@@ -145,7 +146,8 @@ open class ZiplinePluginService(
         ziplineLoader = ZiplineLoader(
             dispatcher = ziplineDispatcher.dispatcher,
             manifestVerifier = ManifestVerifier.NO_SIGNATURE_CHECKS,
-            httpClient = FileSystemHTTPClient(baseDir)
+            httpClient = FileSystemHTTPClient(baseDir),
+            eventListener = PluginConsole(applicationName)
         )
     }
 
@@ -282,6 +284,9 @@ open class ZiplinePluginService(
     private fun runLogInFlowObservers() = scope.launch {
         val coreAPI = serviceRegistry[CoreAPI::class] as CoreAPI
         coreAPI.loggedInFlow.collect { isLoggedIn ->
+            if (loggedInStateFlow.value != isLoggedIn) {
+                Breadcrumbs.plugin(if (isLoggedIn) "Logged in" else "Logged out", "name" to applicationName, "id" to pluginId)
+            }
             loggedInStateFlow.value = isLoggedIn
         }
     }

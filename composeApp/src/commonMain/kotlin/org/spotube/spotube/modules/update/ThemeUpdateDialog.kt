@@ -29,6 +29,7 @@ import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.spotube.core.ui.component.AppMarkdown
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.theme_update_dialog_current_version
 import spotube.composeapp.generated.resources.theme_update_dialog_no_notes

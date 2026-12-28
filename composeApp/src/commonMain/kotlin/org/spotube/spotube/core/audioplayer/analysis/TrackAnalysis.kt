@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.core.audioplayer.analysis
 
+import org.spotube.spotube.core.server.proxiedTrackId
 import kotlinx.serialization.Serializable
 import org.spotube.spotube.core.audioplayer.MediaItem
 import org.spotube.spotube.core.audioplayer.QueueEntry
@@ -152,16 +153,7 @@ fun fallbackGainDb(recentLufs: List<Double>, targetLufs: Double): Double {
  */
 fun analysisKeyForMediaUrl(url: String): String? {
     if (url.isBlank()) return null
-    val withoutQuery = url.substringBefore('?').substringBefore('#')
-    if (withoutQuery.startsWith("http://127.0.0.1:") || withoutQuery.startsWith("http://localhost:")) {
-        val afterHost = withoutQuery.substringAfter("://").substringAfter('/', missingDelimiterValue = "")
-        val trackId = when {
-            afterHost.startsWith("stream/") -> afterHost.removePrefix("stream/")
-            afterHost.startsWith("manifest/") -> afterHost.removePrefix("manifest/")
-            else -> null
-        }?.takeIf { it.isNotBlank() && '/' !in it }
-        if (trackId != null) return "stream:$trackId"
-    }
+    proxiedTrackId(url)?.let { return "stream:$it" }
     return "local:$url"
 }
 

@@ -29,6 +29,10 @@ actual class Paths {
         return AppDirsFactory.getInstance().getUserDataDir("Spotube", null, "Spotube")
     }
 
+    actual fun getDeviceOnlyDataDirPath(): String {
+        return getApplicationDataDirPath() + "/device_only"
+    }
+
     actual fun getUserDownloadsDirPath(): String {
         return AppDirsFactory.getInstance().getUserDownloadsDir("Spotube", null, null)
     }

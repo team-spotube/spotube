@@ -39,8 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
-import com.mikepenz.markdown.m3.Markdown
-import com.mikepenz.markdown.m3.markdownColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -211,16 +209,4 @@ fun UnfoldAlertDialog(
         }
         MillenniumDialogFooter(content = actions)
     }
-}
-
-/**
- * Markdown in the app's text colour. The Material 3 renderer would otherwise draw in Material's dark on-background
- * colour, which can't be read on Millennium's dark dialogs.
- */
-@Composable
-fun AppMarkdown(content: String, modifier: Modifier = Modifier) {
-    Markdown(
-        content = content,
-        colors = markdownColor(text = MillenniumTheme.colors.text),
-        modifier = modifier)
 }

@@ -332,6 +332,7 @@ class AlbumViewModel(
                     _tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
+                is TrackOptionsAction.RemoveFromPlaylist -> {}
             }
         }
     }

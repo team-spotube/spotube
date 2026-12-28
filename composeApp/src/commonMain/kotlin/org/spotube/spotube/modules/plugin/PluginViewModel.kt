@@ -23,6 +23,7 @@ import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.webview.WebViewController
 import org.spotube.spotube.core.zipline.PluginService
 import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,6 +50,10 @@ import okio.Path
 import okio.Path.Companion.toPath
 import okio.SYSTEM
 import org.koin.core.component.KoinComponent
+import org.spotube.spotube.core.i18n.getString
+import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.common_unknown_error
+import spotube.composeapp.generated.resources.plugin_install_file_picker_error
 
 data class PluginAuthState(
     val requiresAuth: Boolean = false,
@@ -104,6 +109,7 @@ sealed interface PluginUiState {
         val urlError: UrlError? = null,
         val isLoadingUrl: Boolean = false,
         val isPreparingFile: Boolean = false,
+        val installFileError: String? = null,
         val isConfirmingInstall: Boolean = false,
         val showInstallSheet: Boolean = false,
         val showPluginInfo: PluginEntry? = null,
@@ -136,6 +142,7 @@ private data class PluginScreenState(
     val urlError: UrlError? = null,
     val isLoadingUrl: Boolean = false,
     val isPreparingFile: Boolean = false,
+    val installFileError: String? = null,
     val isConfirmingInstall: Boolean = false,
     val authInProgressIds: Set<String> = emptySet(),
     val configuringIds: Set<String> = emptySet(),
@@ -290,6 +297,7 @@ class PluginViewModel(
                 urlError = screen.urlError,
                 isLoadingUrl = screen.isLoadingUrl,
                 isPreparingFile = screen.isPreparingFile,
+                installFileError = screen.installFileError,
                 isConfirmingInstall = screen.isConfirmingInstall,
                 showInstallSheet = screen.showInstallSheet,
                 showPluginInfo = screen.showPluginInfo,
@@ -387,16 +395,31 @@ class PluginViewModel(
         }
     }
 
+    fun onFilePickerError(error: Throwable) {
+        logger.e(error) { "Failed to open plugin file picker" }
+        viewModelScope.launch {
+            val message = getString(Res.string.plugin_install_file_picker_error)
+            _screenState.update { it.copy(installFileError = message) }
+        }
+    }
+
+    fun clearInstallFileError() {
+        _screenState.update { it.copy(installFileError = null) }
+    }
+
     fun onFileSelected(file: PlatformFile?) {
         if (file == null || _screenState.value.isPreparingFile) return
-        _screenState.update { it.copy(isPreparingFile = true) }
+        _screenState.update { it.copy(isPreparingFile = true, installFileError = null) }
         viewModelScope.launch {
             try {
                 runCatching {
                     pluginManager.preparePlugin(file.readBytes())
                 }.onFailure { e ->
                     if (e is CancellationException) throw e
-                    logger.e(e) { "Failed to prepare plugin from file" }
+                    logger.e(e) { "Failed to prepare plugin from file ${file.name}" }
+                    val message = e.message?.takeIf { it.isNotBlank() }
+                        ?: getString(Res.string.common_unknown_error)
+                    _screenState.update { it.copy(installFileError = message) }
                 }
             } finally {
                 _screenState.update { it.copy(isPreparingFile = false) }
@@ -405,11 +428,11 @@ class PluginViewModel(
     }
 
     fun showInstallSheet() {
-        _screenState.update { it.copy(showInstallSheet = true) }
+        _screenState.update { it.copy(showInstallSheet = true, installFileError = null) }
     }
 
     fun dismissInstallSheet() {
-        _screenState.update { it.copy(showInstallSheet = false) }
+        _screenState.update { it.copy(showInstallSheet = false, installFileError = null) }
     }
 
     private var supportJob: Job? = null

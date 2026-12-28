@@ -32,6 +32,11 @@ actual class Paths {
         return context.filesDir.absolutePath
     }
 
+    /** Excluded in `res/xml/data_extraction_rules.xml` and `backup_rules.xml`. */
+    actual fun getDeviceOnlyDataDirPath(): String {
+        return getApplicationDataDirPath() + "/device_only"
+    }
+
     actual fun getUserDownloadsDirPath(): String {
         return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath + java.io.File.separator + "Spotube"
     }

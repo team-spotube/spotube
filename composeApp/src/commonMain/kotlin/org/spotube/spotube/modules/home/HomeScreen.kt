@@ -17,18 +17,6 @@
 
 package org.spotube.spotube.modules.home
 
-
-import org.spotube.spotube.core.ui.theming.engine.AppComponents
-import org.spotube.spotube.core.ui.theming.engine.AppSlots
-import org.spotube.spotube.core.ui.theming.engine.AppState
-import org.spotube.spotube.core.ui.theming.engine.ScreensSlots
-import org.spotube.spotube.core.ui.theming.appBackground
-import org.spotube.spotube.core.ui.theming.AppIcon
-import org.spotube.millennium.composables.MillenniumIconButton
-import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import org.spotube.millennium.composables.MillenniumButton
-import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.theme.MillenniumTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,10 +31,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-
-import org.spotube.spotube.core.ui.theming.AppTheme
-import com.composeunstyled.Text
-import org.spotube.millennium.composables.MillenniumPullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,46 +48,61 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composeunstyled.Text
 import com.composeunstyled.currentWindowWidthBreakpoint
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import org.jetbrains.compose.resources.Font
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+import org.spotube.millennium.adaptive.WindowBreakpoints
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.composables.MillenniumPullToRefreshBox
+import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseGenre
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseSection
 import org.spotube.spotube.PlatformType
+import org.spotube.spotube.core.history.RecentCollection
+import org.spotube.spotube.core.navigation.NavigationCommands
+import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.ui.component.AlbumCard
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.ArtistCard
 import org.spotube.spotube.core.ui.component.ErrorDisplay
+import org.spotube.spotube.core.ui.component.FeaturedCarousel
 import org.spotube.spotube.core.ui.component.PlaylistCard
 import org.spotube.spotube.core.ui.component.TrackCard
 import org.spotube.spotube.core.ui.component.UserCard
-import org.spotube.spotube.core.ui.component.FeaturedCarousel
-import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.component.dragScrollable
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.SkeletonTree
-import org.spotube.spotube.core.navigation.NavigationCommands
-import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.modules.shell.ConnectStatusBanner
-import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
+import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.core.ui.theming.AppTheme
+import org.spotube.spotube.core.ui.theming.appBackground
+import org.spotube.spotube.core.ui.theming.engine.AppComponents
+import org.spotube.spotube.core.ui.theming.engine.AppSlots
+import org.spotube.spotube.core.ui.theming.engine.AppState
+import org.spotube.spotube.core.ui.theming.engine.ScreensSlots
 import org.spotube.spotube.getPlatform
+import org.spotube.spotube.modules.shell.ConnectStatusBanner
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import org.spotube.spotube.modules.support.LocalSupportPrompt
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxHeart2
+import org.spotube.spotube.resources.iconsax.IconsaxMirrorScreenRegular
 import org.spotube.spotube.resources.iconsax.IconsaxMirroringScreen
-import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
+import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
 import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.support_button_label
+import spotube.composeapp.generated.resources.cookie_regular
 import spotube.composeapp.generated.resources.devices_title
 import spotube.composeapp.generated.resources.home_title_browse
 import spotube.composeapp.generated.resources.jam_screen_title
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import org.jetbrains.compose.resources.Font
-import org.spotube.millennium.adaptive.WindowBreakpoints
-import org.spotube.spotube.resources.iconsax.IconsaxMirrorScreenRegular
-import spotube.composeapp.generated.resources.cookie_regular
+import spotube.composeapp.generated.resources.support_button_label
 
 @Composable
 fun HomeScreen(viewModel: HomeScreenViewModel) {
@@ -113,12 +112,14 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
     // top-bar actions whenever the sidebar is absent so Medium-width screens don't lose them (#3273).
     val isSmallScreen = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
-    val selectedGenreId = when (val s = state) {
-        is HomeScreenState.Data -> s.selectedGenreId
-        else -> null
-    }
+    val selectedGenreId =
+        when (val s = state) {
+            is HomeScreenState.Data -> s.selectedGenreId
+            else -> null
+        }
 
     // Only reset scroll when the user switches genres; do not clobber restored scroll on back navigation.
     var lastGenreId by rememberSaveable { mutableStateOf(selectedGenreId) }
@@ -135,8 +136,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
                 val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index
                 val totalItems = layoutInfo.totalItemsCount
                 Pair(lastVisibleIndex, totalItems)
-            }
-            .distinctUntilChanged()
+            }.distinctUntilChanged()
             .collect { (lastVisibleIndex, totalItems) ->
                 if (
                     lastVisibleIndex != null &&
@@ -149,35 +149,45 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .appBackground()
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .appBackground(),
     ) {
         HomeAppBar()
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .weight(1f),
         ) {
             if (!isSmallScreen) {
                 HomeContent(
                     listState = listState,
                     state = state,
+                    recentlyPlayed = recentlyPlayed,
+                    onOpenRecent = viewModel::openRecent,
+                    onToggleRecent = viewModel::toggleRecent,
                     onRetry = { viewModel.refresh() },
-                    onGenreSelected = { viewModel.selectGenre(it) })
+                    onGenreSelected = { viewModel.selectGenre(it) },
+                )
             } else {
                 MillenniumPullToRefreshBox(
                     isRefreshing = state is HomeScreenState.Loading,
                     onRefresh = {
                         viewModel.refresh()
                     },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     HomeContent(
                         listState = listState,
                         state = state,
+                        recentlyPlayed = recentlyPlayed,
+                        onOpenRecent = viewModel::openRecent,
+                        onToggleRecent = viewModel::toggleRecent,
                         onRetry = { viewModel.refresh() },
-                        onGenreSelected = { viewModel.selectGenre(it) })
+                        onGenreSelected = { viewModel.selectGenre(it) },
+                    )
                 }
             }
         }
@@ -188,49 +198,54 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
 private fun HomeContent(
     listState: androidx.compose.foundation.lazy.LazyListState,
     state: HomeScreenState,
+    recentlyPlayed: List<RecentCollection>,
+    onOpenRecent: (RecentCollection) -> Unit,
+    onToggleRecent: (RecentCollection) -> Unit,
     onRetry: () -> Unit,
-    onGenreSelected: (String) -> Unit
+    onGenreSelected: (String) -> Unit,
 ) {
     val shellBottomInset = LocalAppShellBottomInset.current
     val screen = AppComponents.slot(ScreensSlots.ScreenRoot)[AppState.Default]
-    val contentPadding = remember(shellBottomInset, screen) {
-        PaddingValues(top = screen.topPadding, bottom = screen.bottomPadding + shellBottomInset)
-    }
+    val contentPadding =
+        remember(shellBottomInset, screen) {
+            PaddingValues(top = screen.topPadding, bottom = screen.bottomPadding + shellBottomInset)
+        }
 
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing)
+        verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing),
     ) {
         when (state) {
             is HomeScreenState.Loading -> {
                 item {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         repeat(3) {
                             SkeletonTree(true) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(180.dp)
-                                            .padding(horizontal = 16.dp)
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(180.dp)
+                                                .padding(horizontal = 16.dp),
                                     )
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 16.dp)
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
                                     ) {
                                         items(4) {
                                             PlayableCard(
                                                 title = "Item Title",
                                                 subtitle = "Subtitle",
-                                                imageURL = "https://placehold.co/600x400"
+                                                imageURL = "https://placehold.co/600x400",
                                             )
                                         }
                                     }
@@ -245,7 +260,7 @@ private fun HomeContent(
                 item {
                     ErrorDisplay(
                         errorMessage = state.message,
-                        onRetry = onRetry
+                        onRetry = onRetry,
                     )
                 }
             }
@@ -262,8 +277,14 @@ private fun HomeContent(
                         GenreTabs(
                             genres = state.genres,
                             selectedGenreId = state.selectedGenreId,
-                            onGenreSelected = onGenreSelected
+                            onGenreSelected = onGenreSelected,
                         )
+                    }
+                }
+
+                if (recentlyPlayed.isNotEmpty()) {
+                    item {
+                        RecentRow(recentlyPlayed, onOpenRecent, onToggleRecent)
                     }
                 }
 
@@ -274,23 +295,24 @@ private fun HomeContent(
                         SkeletonTree(true) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(180.dp)
-                                        .padding(horizontal = 16.dp)
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(180.dp)
+                                            .padding(horizontal = 16.dp),
                                 )
                                 LazyRow(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp)
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
                                 ) {
                                     items(4) {
                                         PlayableCard(
                                             title = "Item Title",
                                             subtitle = "Subtitle",
-                                            imageURL = "https://placehold.co/600x400"
+                                            imageURL = "https://placehold.co/600x400",
                                         )
                                     }
                                 }
@@ -302,7 +324,7 @@ private fun HomeContent(
                         HomeSection(
                             title = section.title,
                             subtitle = section.description,
-                            items = section.items
+                            items = section.items,
                         )
                     }
                 }
@@ -312,23 +334,24 @@ private fun HomeContent(
                         SkeletonTree(true) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(180.dp)
-                                        .padding(horizontal = 16.dp)
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(180.dp)
+                                            .padding(horizontal = 16.dp),
                                 )
                                 LazyRow(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp)
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
                                 ) {
                                     items(4) {
                                         PlayableCard(
                                             title = "Item Title",
                                             subtitle = "Subtitle",
-                                            imageURL = "https://placehold.co/600x400"
+                                            imageURL = "https://placehold.co/600x400",
                                         )
                                     }
                                 }
@@ -338,7 +361,6 @@ private fun HomeContent(
                 }
             }
         }
-
     }
 }
 
@@ -347,24 +369,26 @@ private fun HomeSection(
     title: String,
     subtitle: String? = null,
     items: List<MetadataBrowseItem>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val rowState = rememberLazyListState()
     val header = AppComponents.slot(ScreensSlots.SectionHeader)[AppState.Default]
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(header.spacing)
+        verticalArrangement = Arrangement.spacedBy(header.spacing),
     ) {
-        if (!subtitle.isNullOrEmpty()) Text(
-            text = subtitle,
-            style = header.subtitleStyle,
-            modifier = Modifier.padding(horizontal = header.horizontalPadding)
-        )
+        if (!subtitle.isNullOrEmpty()) {
+            Text(
+                text = subtitle,
+                style = header.subtitleStyle,
+                modifier = Modifier.padding(horizontal = header.horizontalPadding),
+            )
+        }
         Text(
             text = title,
             style = header.titleStyle,
-            modifier = Modifier.padding(horizontal = header.horizontalPadding).offset(y = header.titleOffset)
+            modifier = Modifier.padding(horizontal = header.horizontalPadding).offset(y = header.titleOffset),
         )
 
         LazyRow(
@@ -372,7 +396,7 @@ private fun HomeSection(
             modifier = Modifier.dragScrollable(rowState),
             contentPadding = PaddingValues(horizontal = header.horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(header.itemSpacing),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.Top,
         ) {
             items(items) { browseItem ->
                 when (browseItem) {
@@ -391,7 +415,7 @@ private fun HomeSection(
 private fun GenreTabs(
     genres: List<MetadataBrowseGenre>,
     selectedGenreId: String?,
-    onGenreSelected: (String) -> Unit
+    onGenreSelected: (String) -> Unit,
 ) {
     val rowState = rememberLazyListState()
 
@@ -399,16 +423,17 @@ private fun GenreTabs(
         state = rowState,
         modifier = Modifier.dragScrollable(rowState),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(genres) { genre ->
             MillenniumButton(
                 onClick = { onGenreSelected(genre.id) },
-                style = if (selectedGenreId == genre.id) {
-                    MillenniumButtonStyle.Primary
-                } else {
-                    MillenniumButtonStyle.Secondary
-                }
+                style =
+                    if (selectedGenreId == genre.id) {
+                        MillenniumButtonStyle.Primary
+                    } else {
+                        MillenniumButtonStyle.Secondary
+                    },
             ) {
                 Text(genre.name)
             }

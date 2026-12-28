@@ -715,8 +715,6 @@
     <string name="player_alternative_source_content_description">대체 소스</string>
     <string name="player_download">다운로드</string>
     <string name="player_download_status_downloaded">다운로드 완료</string>
-    <string name="player_download_status_downloading">다운로드 중...</string>
-    <string name="player_download_already_downloaded">이미 다운로드됨</string>
     <string name="player_download_retrying">다운로드 다시 시도 중...</string>
     <string name="player_download_started">%1$s 다운로드 중</string>
     <string name="player_sleep_timer_remaining">%1$s 후 재생이 일시정지돼요.</string>

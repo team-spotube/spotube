@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -57,6 +58,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
@@ -67,9 +71,12 @@ import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.component.CanvasVideo
+import org.spotube.spotube.core.ui.misc.LocalReducedMotion
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.appPanelBrush
+import org.spotube.spotube.modules.settings.LyricsCanvasMode
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
 import org.spotube.spotube.resources.iconsax.IconsaxSetting2
@@ -83,10 +90,17 @@ import spotube.composeapp.generated.resources.lyrics_options
 fun LyricsScreen(
     viewModel: LyricsViewModel = koinViewModel(),
     modifier: Modifier = Modifier,
-    onClose: (() -> Unit)? = null) {
+    onClose: (() -> Unit)? = null,
+) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = MillenniumTheme.colors
     var showOptions by remember { mutableStateOf(false) }
+    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = backState,
+        isBackEnabled = onClose != null,
+        onBackCompleted = { onClose?.invoke() },
+    )
 
     if (showOptions) {
         LyricsOptionsSheet(
@@ -96,81 +110,83 @@ fun LyricsScreen(
             onBlurChange = viewModel::setBlurInactiveLines,
             onRomanizationChange = viewModel::setShowRomanization,
             onOffsetChange = viewModel::setOffsetMs,
-            onOptionsChange = viewModel::updateLyricsOptions
+            onOptionsChange = viewModel::updateLyricsOptions,
         )
     }
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to colors.accent.copy(alpha = 0.14f),
-                    0.55f to colors.background,
-                    1f to colors.background
-                )
-            )
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to colors.accent.copy(alpha = 0.14f),
+                        0.55f to colors.background,
+                        1f to colors.background,
+                    ),
+                ),
     ) {
         val isWide = maxWidth >= 840.dp
-        if (uiState.settings.dynamicBackground) {
-            CoverBackground(uiState.coverUrl, colors.background, Modifier.matchParentSize())
+        val reducedMotion = LocalReducedMotion.current
+        val canvasUrl = uiState.canvasUrl.takeUnless { reducedMotion }
+        val canvasBackground = canvasUrl != null && uiState.settings.canvasMode == LyricsCanvasMode.BACKGROUND
+        if (uiState.settings.dynamicBackground || canvasBackground) {
+            // The cover stays underneath a canvas: it shows while the video loads and if it fails.
+            if (uiState.settings.dynamicBackground) {
+                CoverBackground(uiState.coverUrl, colors.background, Modifier.matchParentSize())
+            }
+            if (canvasBackground) {
+                CanvasBackground(canvasUrl, colors.background, Modifier.matchParentSize())
+            }
         }
 
         Column(Modifier.fillMaxSize()) {
-            if (onClose != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MillenniumIconButton(
-                        onClick = onClose,
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxArrowDown4,
-                            contentDescription = stringResource(Res.string.common_close)
-                        )
-                    }
-                    MillenniumIconButton(
-                        onClick = { showOptions = true },
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = Iconsax.IconsaxSetting2,
-                            contentDescription = stringResource(Res.string.lyrics_options)
-                        )
-                    }
-                }
-            } else {
-                ApplicationMainBar(
-                    transparent = true,
-                    actions = {
+            // Always draw the app bar: on desktop it carries the window controls, which must stay
+            // available over full-screen lyrics (including the compact in-window overlay).
+            ApplicationMainBar(
+                transparent = true,
+                backButton = onClose == null,
+                title = {
+                    if (onClose != null) {
                         MillenniumIconButton(
-                            onClick = { showOptions = true },
-                            style = MillenniumIconButtonStyle.Quiet
+                            onClick = onClose,
+                            style = MillenniumIconButtonStyle.Quiet,
                         ) {
                             AppIcon(
-                                imageVector = Iconsax.IconsaxSetting2,
-                                contentDescription = stringResource(Res.string.lyrics_options)
+                                imageVector = Iconsax.IconsaxArrowDown4,
+                                contentDescription = stringResource(Res.string.common_close),
                             )
                         }
                     }
-                )
-            }
+                },
+                actions = {
+                    MillenniumIconButton(
+                        onClick = { showOptions = true },
+                        style = MillenniumIconButtonStyle.Quiet,
+                    ) {
+                        AppIcon(
+                            imageVector = Iconsax.IconsaxSetting2,
+                            contentDescription = stringResource(Res.string.lyrics_options),
+                        )
+                    }
+                },
+            )
 
             if (isWide) {
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 40.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 40.dp),
                     horizontalArrangement = Arrangement.spacedBy(40.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TrackPane(uiState, Modifier.weight(0.38f))
+                    TrackPane(
+                        uiState,
+                        canvasUrl.takeIf { uiState.settings.canvasMode == LyricsCanvasMode.COVER },
+                        Modifier.weight(0.38f),
+                    )
                     Column(Modifier.weight(0.62f).fillMaxHeight()) {
                         LyricsBody(uiState, viewModel)
                     }
@@ -178,13 +194,14 @@ fun LyricsScreen(
             } else {
                 CompactTrackHeader(
                     uiState,
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
+                    canvasUrl.takeIf { uiState.settings.canvasMode == LyricsCanvasMode.COVER },
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                 )
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 8.dp),
                 ) {
                     LyricsBody(uiState, viewModel)
                 }
@@ -194,80 +211,108 @@ fun LyricsScreen(
 }
 
 @Composable
-private fun ColumnScope.LyricsBody(uiState: LyricsUiState, viewModel: LyricsViewModel) {
+private fun ColumnScope.LyricsBody(
+    uiState: LyricsUiState,
+    viewModel: LyricsViewModel,
+) {
     when {
-        uiState.isLoading -> CenteredMessage {
-            MillenniumBarsLoader(size = 48.dp)
+        uiState.isLoading -> {
+            CenteredMessage {
+                MillenniumBarsLoader(size = 48.dp)
+            }
         }
 
-        uiState.error != null -> CenteredMessage {
-            Text(
-                text = uiState.error ?: stringResource(Res.string.common_unknown_error),
-                style = AppTheme.typography.bodyLarge,
-                color = MillenniumTheme.colors.danger,
-                textAlign = TextAlign.Center
+        uiState.error != null -> {
+            CenteredMessage {
+                Text(
+                    text = uiState.error ?: stringResource(Res.string.common_unknown_error),
+                    style = AppTheme.typography.bodyLarge,
+                    color = MillenniumTheme.colors.danger,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        uiState.lines.isEmpty() -> {
+            CenteredMessage {
+                Text(
+                    text = stringResource(Res.string.lyrics_no_lyrics),
+                    style = AppTheme.typography.bodyLarge,
+                    color = MillenniumTheme.colors.muted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        else -> {
+            LyricsView(
+                lines = uiState.lines,
+                focusIndex = uiState.focusIndex,
+                activeIndices = uiState.activeIndices,
+                // Collected inside the view, so position updates never recompose this screen.
+                clock = viewModel.clock,
+                settings = uiState.settings,
+                songwriters = uiState.songwriters,
+                attribution = uiState.attribution,
+                onSeek = viewModel::seekToMs,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }
-
-        uiState.lines.isEmpty() -> CenteredMessage {
-            Text(
-                text = stringResource(Res.string.lyrics_no_lyrics),
-                style = AppTheme.typography.bodyLarge,
-                color = MillenniumTheme.colors.muted,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        else -> LyricsView(
-            lines = uiState.lines,
-            focusIndex = uiState.focusIndex,
-            activeIndices = uiState.activeIndices,
-            // Collected inside the view, so position updates never recompose this screen.
-            clock = viewModel.clock,
-            settings = uiState.settings,
-            songwriters = uiState.songwriters,
-            attribution = uiState.attribution,
-            onSeek = viewModel::seekToMs,
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        )
     }
 }
 
 @Composable
-private fun CoverArt(url: String, size: Dp, radius: Dp, elevation: Dp, modifier: Modifier = Modifier) {
+private fun CoverArt(
+    url: String,
+    size: Dp,
+    radius: Dp,
+    elevation: Dp,
+    modifier: Modifier = Modifier,
+    canvasUrl: String? = null,
+) {
     val colors = MillenniumTheme.colors
     Box(
-        modifier = modifier
-            .size(size)
-            .millenniumSurface(
-                background = appPanelBrush(),
-                shape = RoundedCornerShape(radius),
-                borderColor = colors.border,
-                borderWidth = 1.dp,
-                shadowElevation = elevation
-            )
+        modifier =
+            modifier
+                .size(size)
+                .millenniumSurface(
+                    background = appPanelBrush(),
+                    shape = RoundedCornerShape(radius),
+                    borderColor = colors.border,
+                    borderWidth = 1.dp,
+                    shadowElevation = elevation,
+                ),
     ) {
         AsyncImage(
             model = url.takeIf { it.isNotBlank() },
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Crop,
         )
+        if (canvasUrl != null) {
+            // Drawn over the still cover, which shows while the video loads or if it fails.
+            CanvasVideo(canvasUrl, Modifier.fillMaxSize().clip(RoundedCornerShape(radius)))
+        }
     }
 }
 
 @Composable
-private fun TrackPane(uiState: LyricsUiState, modifier: Modifier = Modifier) {
+private fun TrackPane(
+    uiState: LyricsUiState,
+    canvasUrl: String?,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier.fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Center,
     ) {
         CoverArt(
             url = uiState.coverUrl,
             size = 280.dp,
             radius = 24.dp,
-            elevation = 14.dp
+            elevation = 14.dp,
+            canvasUrl = canvasUrl,
         )
         Spacer(Modifier.height(24.dp))
         Text(
@@ -276,7 +321,7 @@ private fun TrackPane(uiState: LyricsUiState, modifier: Modifier = Modifier) {
             color = MillenniumTheme.colors.text,
             textAlign = TextAlign.Center,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -285,33 +330,43 @@ private fun TrackPane(uiState: LyricsUiState, modifier: Modifier = Modifier) {
             color = MillenniumTheme.colors.muted,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
-private fun CompactTrackHeader(uiState: LyricsUiState, modifier: Modifier = Modifier) {
+private fun CompactTrackHeader(
+    uiState: LyricsUiState,
+    canvasUrl: String?,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverArt(url = uiState.coverUrl, size = 48.dp, radius = 12.dp, elevation = 4.dp)
+        CoverArt(
+            url = uiState.coverUrl,
+            size = if (canvasUrl != null) 72.dp else 48.dp,
+            radius = 12.dp,
+            elevation = 4.dp,
+            canvasUrl = canvasUrl,
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 text = uiState.trackTitle,
                 style = AppTheme.typography.titleSmall,
                 color = MillenniumTheme.colors.text,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = uiState.trackArtists,
                 style = AppTheme.typography.bodySmall,
                 color = MillenniumTheme.colors.muted,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -321,8 +376,29 @@ private fun CompactTrackHeader(uiState: LyricsUiState, modifier: Modifier = Modi
 private fun ColumnScope.CenteredMessage(content: @Composable () -> Unit) {
     Box(
         modifier = Modifier.weight(1f).fillMaxWidth(),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/** The track's canvas video behind the lyrics, dimmed so the text stays readable. */
+@Composable
+private fun CanvasBackground(
+    url: String,
+    base: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.clipToBounds()) {
+        CanvasVideo(url, Modifier.fillMaxSize())
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to base.copy(alpha = 0.35f),
+                    0.5f to base.copy(alpha = 0.55f),
+                    1f to base.copy(alpha = 0.8f),
+                ),
+            ),
+        )
+    }
 }
 
 /**
@@ -330,37 +406,47 @@ private fun ColumnScope.CenteredMessage(content: @Composable () -> Unit) {
  * Where the platform can't blur (Android before 12), it is only dimmed further.
  */
 @Composable
-private fun CoverBackground(url: String, base: Color, modifier: Modifier = Modifier) {
+private fun CoverBackground(
+    url: String,
+    base: Color,
+    modifier: Modifier = Modifier,
+) {
     if (url.isBlank()) return
-    val turn = rememberInfiniteTransition()
-    val angle by turn.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart)
-    )
+    val angle = if (LocalReducedMotion.current) 0f else turningAngle()
     Box(modifier.clipToBounds()) {
         AsyncImage(
             model = url,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 2.4f
-                    scaleY = 2.4f
-                    rotationZ = angle
-                    val radius = 72.dp.toPx()
-                    renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
-                }
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 2.4f
+                        scaleY = 2.4f
+                        rotationZ = angle
+                        val radius = 72.dp.toPx()
+                        renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                    },
         )
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     0f to base.copy(alpha = 0.45f),
                     0.5f to base.copy(alpha = 0.55f),
-                    1f to base.copy(alpha = 0.8f)
-                )
-            )
+                    1f to base.copy(alpha = 0.8f),
+                ),
+            ),
         )
     }
+}
+
+@Composable
+private fun turningAngle(): Float {
+    val angle by rememberInfiniteTransition().animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart),
+    )
+    return angle
 }

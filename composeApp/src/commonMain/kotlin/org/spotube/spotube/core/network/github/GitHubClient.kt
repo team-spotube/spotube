@@ -20,16 +20,19 @@ package org.spotube.spotube.core.network.github
 import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.head
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.contentLength
+import io.ktor.http.decodeURLPart
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readBuffer
 import io.ktor.utils.io.readRemaining
@@ -69,10 +72,14 @@ object GitHubTtl {
 }
 
 /** GitHub refused, or would refuse, the request because the rate limit is spent; nothing usable was cached. */
-class GitHubRateLimitedException(val retryAfterSeconds: Long) : Exception("GitHub rate limit, retry in ${retryAfterSeconds}s")
+class GitHubRateLimitedException(
+    val retryAfterSeconds: Long,
+) : Exception("GitHub rate limit, retry in ${retryAfterSeconds}s")
 
 /** GitHub answered with a non-success status (and nothing usable was cached). */
-class GitHubHttpException(val status: Int) : Exception("GitHub answered $status")
+class GitHubHttpException(
+    val status: Int,
+) : Exception("GitHub answered $status")
 
 /** One rate-limit bucket (`core` or `search`) as GitHub last reported it. Times are epoch seconds. */
 data class GitHubRateLimit(
@@ -84,7 +91,12 @@ data class GitHubRateLimit(
 )
 
 /** A cached or fresh answer. [stale] is true when it is an expired copy served because GitHub could not be asked. */
-data class GitHubResponse(val status: Int, val body: String, val etag: String?, val stale: Boolean = false) {
+data class GitHubResponse(
+    val status: Int,
+    val body: String,
+    val etag: String?,
+    val stale: Boolean = false,
+) {
     val isSuccess: Boolean get() = status in 200..299
 
     /** The body of a successful answer; throws [GitHubHttpException] for any other status. */
@@ -123,6 +135,7 @@ class GitHubClient(
     private val keyLocks = HashMap<String, Mutex>()
 
     private val _rateLimits = MutableStateFlow<Map<String, GitHubRateLimit>>(emptyMap())
+
     /** Last known state of each rate-limit bucket (`core`, `search`). */
     val rateLimits: StateFlow<Map<String, GitHubRateLimit>> = _rateLimits.asStateFlow()
     private var rateLimitsLoaded = false
@@ -149,7 +162,10 @@ class GitHubClient(
     }
 
     /** Downloads a release asset from `https://github.com/...` (asset downloads don't count against the API limit). */
-    suspend fun download(url: String, maxBytes: Long): ByteArray {
+    suspend fun download(
+        url: String,
+        maxBytes: Long,
+    ): ByteArray {
         require(isGitHubAssetUrl(url)) { "not a GitHub release asset" }
         val response = httpClient.get(url) { header(HttpHeaders.UserAgent, userAgent) }
         if (!response.status.isSuccess()) throw GitHubHttpException(response.status.value)
@@ -186,43 +202,50 @@ class GitHubClient(
             }
 
             try {
-                httpClient.prepareGet(pageUrl) {
-                    header(HttpHeaders.Accept, "text/html")
-                    header(HttpHeaders.UserAgent, userAgent)
-                }.execute { response ->
-                    when {
-                        response.status.isSuccess() -> {
-                            val head = response.bodyAsChannel()
-                                .readBuffer(MAX_SOCIAL_PREVIEW_HEAD_BYTES)
-                                .readByteArray()
-                                .decodeToString()
-                            val previewUrl = extractGitHubSocialPreviewUrl(head)
-                            remember(
-                                key,
-                                GitHubCacheEntry(
-                                    url = key,
-                                    status = response.status.value,
-                                    body = previewUrl.orEmpty(),
-                                    fetchedAt = clock.now().toEpochMilliseconds(),
-                                ),
-                            )
-                            previewUrl
+                httpClient
+                    .prepareGet(pageUrl) {
+                        header(HttpHeaders.Accept, "text/html")
+                        header(HttpHeaders.UserAgent, userAgent)
+                    }.execute { response ->
+                        when {
+                            response.status.isSuccess() -> {
+                                val head =
+                                    response
+                                        .bodyAsChannel()
+                                        .readBuffer(MAX_SOCIAL_PREVIEW_HEAD_BYTES)
+                                        .readByteArray()
+                                        .decodeToString()
+                                val previewUrl = extractGitHubSocialPreviewUrl(head)
+                                remember(
+                                    key,
+                                    GitHubCacheEntry(
+                                        url = key,
+                                        status = response.status.value,
+                                        body = previewUrl.orEmpty(),
+                                        fetchedAt = clock.now().toEpochMilliseconds(),
+                                    ),
+                                )
+                                previewUrl
+                            }
+
+                            response.status == HttpStatusCode.NotFound -> {
+                                remember(
+                                    key,
+                                    GitHubCacheEntry(
+                                        url = key,
+                                        status = response.status.value,
+                                        body = "",
+                                        fetchedAt = clock.now().toEpochMilliseconds(),
+                                    ),
+                                )
+                                null
+                            }
+
+                            else -> {
+                                entry?.body?.takeIf { it.isNotEmpty() }
+                            }
                         }
-                        response.status == HttpStatusCode.NotFound -> {
-                            remember(
-                                key,
-                                GitHubCacheEntry(
-                                    url = key,
-                                    status = response.status.value,
-                                    body = "",
-                                    fetchedAt = clock.now().toEpochMilliseconds(),
-                                ),
-                            )
-                            null
-                        }
-                        else -> entry?.body?.takeIf { it.isNotEmpty() }
                     }
-                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 logger.w { "GitHub social preview fetch failed for $owner/$repo (${e.message})" }
@@ -231,7 +254,56 @@ class GitHubClient(
         }
     }
 
-    private suspend fun fetch(key: String, ttl: Duration, force: Boolean, background: Boolean): GitHubResponse {
+    /**
+     * Resolves the latest release tag and its downloadable assets via `github.com` web pages
+     * (`/releases/latest` + `/releases/expanded_assets/<tag>`), which do not count against the
+     * `api.github.com` rate limit. Returns `null` when the repository has no releases or the pages
+     * cannot be read.
+     */
+    suspend fun latestReleaseWeb(
+        owner: String,
+        repo: String,
+    ): GitHubWebRelease? {
+        if (!isSafeRepoSegment(owner) || !isSafeRepoSegment(repo)) return null
+        return try {
+            val latestResponse =
+                httpClient.head("https://github.com/$owner/$repo/releases/latest") {
+                    header(HttpHeaders.UserAgent, userAgent)
+                }
+            val resolvedUrl = latestResponse.headers[HttpHeaders.Location] ?: latestResponse.request.url.toString()
+            val tag = extractGitHubReleaseTag(resolvedUrl) ?: return null
+            val assetsResponse =
+                httpClient.get("https://github.com/$owner/$repo/releases/expanded_assets/$tag") {
+                    header(HttpHeaders.Accept, "text/html")
+                    header(HttpHeaders.UserAgent, userAgent)
+                }
+            if (!assetsResponse.status.isSuccess()) return null
+            val html =
+                assetsResponse
+                    .bodyAsChannel()
+                    .readBuffer(MAX_EXPANDED_ASSETS_BYTES)
+                    .readByteArray()
+                    .decodeToString()
+            val assets = extractGitHubReleaseAssets(html, tag)
+            if (assets.isEmpty()) return null
+            GitHubWebRelease(
+                tagName = tag.decodeURLPart(),
+                htmlUrl = "https://github.com/$owner/$repo/releases/tag/$tag",
+                assets = assets,
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logger.w { "GitHub web latest-release fallback failed for $owner/$repo (${e.message})" }
+            null
+        }
+    }
+
+    private suspend fun fetch(
+        key: String,
+        ttl: Duration,
+        force: Boolean,
+        background: Boolean,
+    ): GitHubResponse {
         val now = clock.now()
         val entry = cached(key)
         val age = entry?.let { now.toEpochMilliseconds() - it.fetchedAt }
@@ -246,18 +318,19 @@ class GitHubClient(
             return entry?.toResponse(stale = true) ?: throw GitHubRateLimitedException(wait)
         }
 
-        val response = try {
-            httpClient.get(key) {
-                header(HttpHeaders.Accept, "application/vnd.github+json")
-                header("X-GitHub-Api-Version", "2022-11-28")
-                header(HttpHeaders.UserAgent, userAgent)
-                entry?.etag?.let { header(HttpHeaders.IfNoneMatch, it) }
+        val response =
+            try {
+                httpClient.get(key) {
+                    header(HttpHeaders.Accept, "application/vnd.github+json")
+                    header("X-GitHub-Api-Version", "2022-11-28")
+                    header(HttpHeaders.UserAgent, userAgent)
+                    entry?.etag?.let { header(HttpHeaders.IfNoneMatch, it) }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logger.w { "GitHub request failed (${e.message}); ${if (entry != null) "serving cached copy" else "nothing cached"}" }
+                return entry?.toResponse(stale = true) ?: throw e
             }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            logger.w { "GitHub request failed (${e.message}); ${if (entry != null) "serving cached copy" else "nothing cached"}" }
-            return entry?.toResponse(stale = true) ?: throw e
-        }
         recordRateLimit(bucket, response)
 
         val status = response.status
@@ -267,6 +340,7 @@ class GitHubClient(
                 remember(key, refreshed)
                 refreshed.toResponse(stale = false)
             }
+
             status == HttpStatusCode.Forbidden || status == HttpStatusCode.TooManyRequests -> {
                 val wait = rateLimitWaitSeconds(response)
                 if (wait != null) {
@@ -280,20 +354,25 @@ class GitHubClient(
                     entry?.toResponse(stale = true) ?: GitHubResponse(status.value, response.bodyAsText(), null)
                 }
             }
+
             // Success and "no such thing" (e.g. `releases/latest` of a repo without releases) are both answers worth
             // keeping; server errors are not.
             status.isSuccess() || status == HttpStatusCode.NotFound -> {
-                val fresh = GitHubCacheEntry(
-                    url = key,
-                    status = status.value,
-                    body = response.bodyAsText(),
-                    etag = response.headers[HttpHeaders.ETag],
-                    fetchedAt = clock.now().toEpochMilliseconds(),
-                )
+                val fresh =
+                    GitHubCacheEntry(
+                        url = key,
+                        status = status.value,
+                        body = response.bodyAsText(),
+                        etag = response.headers[HttpHeaders.ETag],
+                        fetchedAt = clock.now().toEpochMilliseconds(),
+                    )
                 remember(key, fresh)
                 fresh.toResponse(stale = false)
             }
-            else -> entry?.toResponse(stale = true) ?: GitHubResponse(status.value, response.bodyAsText(), null)
+
+            else -> {
+                entry?.toResponse(stale = true) ?: GitHubResponse(status.value, response.bodyAsText(), null)
+            }
         }
     }
 
@@ -306,7 +385,10 @@ class GitHubClient(
         return loaded
     }
 
-    private suspend fun remember(key: String, entry: GitHubCacheEntry) {
+    private suspend fun remember(
+        key: String,
+        entry: GitHubCacheEntry,
+    ) {
         memoryLock.withLock { memory[key] = entry }
         runCatching { store.write(key, entry) }.onFailure { logger.w(it) { "Failed to persist GitHub cache entry" } }
     }
@@ -326,7 +408,11 @@ class GitHubClient(
     }
 
     /** Seconds to hold a request for [bucket] back, or null when it may go out. */
-    private fun holdBackSeconds(bucket: String, background: Boolean, nowSeconds: Long): Long? {
+    private fun holdBackSeconds(
+        bucket: String,
+        background: Boolean,
+        nowSeconds: Long,
+    ): Long? {
         val state = _rateLimits.value[bucket] ?: return null
         state.blockedUntil?.let { if (it > nowSeconds) return it - nowSeconds }
         val reset = state.resetAt ?: return null
@@ -336,7 +422,10 @@ class GitHubClient(
         return if (remaining <= reserve) reset - nowSeconds else null
     }
 
-    private suspend fun recordRateLimit(bucket: String, response: HttpResponse) {
+    private suspend fun recordRateLimit(
+        bucket: String,
+        response: HttpResponse,
+    ) {
         val h = response.headers
         val remaining = h["X-RateLimit-Remaining"]?.toIntOrNull() ?: return
         val limit = h["X-RateLimit-Limit"]?.toIntOrNull()
@@ -346,7 +435,10 @@ class GitHubClient(
         persistRateLimits()
     }
 
-    private suspend fun block(buckets: List<String>, untilSeconds: Long) {
+    private suspend fun block(
+        buckets: List<String>,
+        untilSeconds: Long,
+    ) {
         _rateLimits.update { limits ->
             limits + buckets.map { b -> b to (limits[b] ?: GitHubRateLimit()).copy(blockedUntil = untilSeconds, remaining = 0) }
         }
@@ -376,45 +468,94 @@ class GitHubClient(
         /** Requests of each bucket that background work leaves for the user (of 60 core / 10 search per hour). */
         fun backgroundReserve(bucket: String): Int = if (bucket == "search") 3 else 15
 
-        fun isApiUrl(url: String): Boolean = runCatching {
-            val u = Url(url)
-            u.protocol.name == "https" && u.host == API_HOST
-        }.getOrDefault(false)
+        fun isApiUrl(url: String): Boolean =
+            runCatching {
+                val u = Url(url)
+                u.protocol.name == "https" && u.host == API_HOST
+            }.getOrDefault(false)
 
         /** The rate-limit bucket GitHub bills a request to. */
         fun bucketOf(url: String): String = if (Url(url).encodedPath.startsWith("/search/")) "search" else "core"
 
         /** The URL with [params] appended; also the cache key, so equal requests share an entry. */
-        fun cacheKey(url: String, params: List<Pair<String, String>>): String =
-            if (params.isEmpty()) url
-            else URLBuilder(url).apply { params.forEach { (k, v) -> parameters.append(k, v) } }.buildString()
+        fun cacheKey(
+            url: String,
+            params: List<Pair<String, String>>,
+        ): String =
+            if (params.isEmpty()) {
+                url
+            } else {
+                URLBuilder(url).apply { params.forEach { (k, v) -> parameters.append(k, v) } }.buildString()
+            }
     }
 }
 
 /** Release assets are only downloaded from github.com (which redirects to GitHub's own asset hosts). */
-fun isGitHubAssetUrl(url: String): Boolean =
-    url.startsWith("https://github.com/") && url.none { it.isWhitespace() || it.code < 0x20 }
+fun isGitHubAssetUrl(url: String): Boolean = url.startsWith("https://github.com/") && url.none { it.isWhitespace() || it.code < 0x20 }
 
 private const val REPO_IMAGES_PREFIX = "https://repository-images.githubusercontent.com/"
 private const val MAX_SOCIAL_PREVIEW_HEAD_BYTES = 96L * 1024L
+private const val MAX_EXPANDED_ASSETS_BYTES = 256L * 1024L
 private val META_TAG_REGEX = Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE)
 private val OG_IMAGE_PROP_REGEX = Regex("""\bproperty\s*=\s*["']og:image["']""", RegexOption.IGNORE_CASE)
 private val CONTENT_ATTR_REGEX = Regex("""\bcontent\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+private val RELEASE_TAG_REGEX = Regex("""/releases/tag/([^/?#]+)""")
+private val RELEASE_ASSET_HREF_REGEX = Regex("""href\s*=\s*["'](/[^"'?#]+/releases/download/([^/"'?#]+)/([^/"'?#]+))["']""")
 private val SAFE_REPO_SEGMENT = Regex("""^[A-Za-z0-9._-]+$""")
 
-/** Custom GitHub repository social preview images are always hosted on `repository-images.githubusercontent.com`. */
-fun isGitHubSocialPreviewUrl(url: String): Boolean =
-    url.startsWith(REPO_IMAGES_PREFIX) && url.none { it.isWhitespace() || it.code < 0x20 }
+/** A release discovered through `github.com`'s web pages when the REST API rate limit is exhausted. */
+data class GitHubWebRelease(
+    val tagName: String,
+    val htmlUrl: String,
+    val assets: List<GitHubWebAsset>,
+)
 
-private fun isSafeRepoSegment(segment: String): Boolean =
-    segment.isNotEmpty() && segment != "." && segment != ".." && SAFE_REPO_SEGMENT.matches(segment)
+data class GitHubWebAsset(
+    val name: String,
+    val downloadUrl: String,
+)
+
+internal fun extractGitHubReleaseTag(url: String): String? =
+    RELEASE_TAG_REGEX
+        .find(url)
+        ?.groupValues
+        ?.get(1)
+        ?.takeIf { it.isNotEmpty() }
+
+internal fun extractGitHubReleaseAssets(
+    html: String,
+    expectedTag: String,
+): List<GitHubWebAsset> {
+    val seen = LinkedHashSet<String>()
+    return buildList {
+        for (match in RELEASE_ASSET_HREF_REGEX.findAll(html)) {
+            val path = match.groupValues[1]
+            val tag = match.groupValues[2]
+            val rawName = match.groupValues[3]
+            if (tag != expectedTag) continue
+            val downloadUrl = "https://github.com$path"
+            if (!isGitHubAssetUrl(downloadUrl) || !seen.add(downloadUrl)) continue
+            add(GitHubWebAsset(name = rawName.decodeURLPart(), downloadUrl = downloadUrl))
+        }
+    }
+}
+
+/** Custom GitHub repository social preview images are always hosted on `repository-images.githubusercontent.com`. */
+fun isGitHubSocialPreviewUrl(url: String): Boolean = url.startsWith(REPO_IMAGES_PREFIX) && url.none { it.isWhitespace() || it.code < 0x20 }
+
+private fun isSafeRepoSegment(segment: String): Boolean = segment.isNotEmpty() && segment != "." && segment != ".." && SAFE_REPO_SEGMENT.matches(segment)
 
 /** Extracts a custom `repository-images.githubusercontent.com` `og:image` URL from a GitHub repo page's HTML. */
 internal fun extractGitHubSocialPreviewUrl(html: String): String? {
     for (match in META_TAG_REGEX.findAll(html)) {
         val tag = match.value
         if (!OG_IMAGE_PROP_REGEX.containsMatchIn(tag)) continue
-        val url = CONTENT_ATTR_REGEX.find(tag)?.groupValues?.get(1)?.trim() ?: continue
+        val url =
+            CONTENT_ATTR_REGEX
+                .find(tag)
+                ?.groupValues
+                ?.get(1)
+                ?.trim() ?: continue
         if (isGitHubSocialPreviewUrl(url)) return url
     }
     return null

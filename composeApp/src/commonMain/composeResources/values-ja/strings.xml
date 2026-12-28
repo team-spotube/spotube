@@ -715,8 +715,6 @@
     <string name="player_alternative_source_content_description">代替ソース</string>
     <string name="player_download">ダウンロード</string>
     <string name="player_download_status_downloaded">ダウンロード済み</string>
-    <string name="player_download_status_downloading">ダウンロード中...</string>
-    <string name="player_download_already_downloaded">ダウンロード済みです</string>
     <string name="player_download_retrying">ダウンロードを再試行中...</string>
     <string name="player_download_started">%1$sをダウンロード中</string>
     <string name="player_sleep_timer_remaining">%1$s後に再生を一時停止します。</string>

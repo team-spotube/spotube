@@ -353,6 +353,7 @@ class ArtistViewModel(
                     _tracksToAddToPlaylist.value = listOf(track)
                     _showAddToPlaylistPicker.value = true
                 }
+                is TrackOptionsAction.RemoveFromPlaylist -> {}
             }
         }
     }
@@ -407,7 +408,7 @@ class ArtistViewModel(
                 }
             }.onFailure { e ->
                 logger.e(e) { "Failed to load artist overview" }
-                _state.value = ArtistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+                _state.value = ArtistScreenState.Error(getString(Res.string.artist_error_load_failed))
             }
         }
     }

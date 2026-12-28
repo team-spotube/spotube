@@ -48,6 +48,7 @@ internal data class PlayerUiState(
     val artistList: List<PlayerArtist> = emptyList(),
     val album: String = "",
     val position: Duration = 0.milliseconds,
+    val bufferingPosition: Duration = 0.milliseconds,
     val actualDuration: Duration = 0.milliseconds,
     val metadataDuration: Duration = 0.milliseconds,
     val playerState: PlayerState = PlayerState.IDLE,
@@ -56,6 +57,7 @@ internal data class PlayerUiState(
     val volume: Float = 0f
 ) {
     val isPlaying: Boolean get() = playerState == PlayerState.PLAYING
+    val isBuffering: Boolean get() = playerState == PlayerState.BUFFERING
 
     val coverModel: Any? get() = currentQueueEntry?.artworkModel
     val displayDuration: Duration
@@ -64,6 +66,8 @@ internal data class PlayerUiState(
         get() = if (actualDuration.inWholeMilliseconds > 0L) actualDuration else Duration.ZERO
     val progress: Float
         get() = playbackProgress(position, seekDuration)
+    val bufferedProgress: Float
+        get() = playbackProgress(bufferingPosition, seekDuration)
 
     fun toDebugString(): String {
         return """PlayerUiState(
@@ -96,6 +100,11 @@ internal fun rememberPlayerUiState(
     val currentQueueEntry by nowPlaying.entry.collectAsState()
     val playerState by audioPlayer.playerStateFlow.collectAsState()
     val position = if (observePosition) nowPlaying.position.collectAsState().value else Duration.ZERO
+    val bufferingPosition = if (observePosition) {
+        audioPlayer.bufferingPositionFlow.collectAsState().value
+    } else {
+        Duration.ZERO
+    }
     val duration by nowPlaying.duration.collectAsState()
     val loopState by audioPlayer.loopStateFlow.collectAsState()
     val isShuffling by audioPlayer.shuffleModeFlow.collectAsState()
@@ -113,6 +122,7 @@ internal fun rememberPlayerUiState(
         artistList = currentQueueEntry?.displayArtistList().orEmpty(),
         album = currentQueueEntry?.displayAlbum(unknownAlbum).orEmpty(),
         position = position,
+        bufferingPosition = bufferingPosition,
         actualDuration = duration,
         metadataDuration = metadataDuration,
         playerState = playerState,
