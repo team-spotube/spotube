@@ -715,8 +715,6 @@
     <string name="player_alternative_source_content_description">Nguồn thay thế</string>
     <string name="player_download">Tải xuống</string>
     <string name="player_download_status_downloaded">Đã tải xuống</string>
-    <string name="player_download_status_downloading">Đang tải xuống...</string>
-    <string name="player_download_already_downloaded">Đã tải xuống trước đó</string>
     <string name="player_download_retrying">Đang thử tải lại...</string>
     <string name="player_download_started">Đang tải xuống %1$s</string>
     <string name="player_sleep_timer_remaining">Nhạc sẽ tạm dừng sau %1$s.</string>

@@ -20,6 +20,8 @@ package org.spotube.spotube.core.di
 import org.spotube.spotube.core.audioplayer.AudioPlayer
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.mediacontrol.SystemMediaControlService
+import org.spotube.spotube.core.network.connectivity.JvmNetworkMonitor
+import org.spotube.spotube.core.network.connectivity.NetworkMonitor
 import org.spotube.spotube.core.paths.Paths
 import org.spotube.spotube.core.share.JvmShareService
 import org.spotube.spotube.core.share.ShareService
@@ -27,6 +29,7 @@ import org.spotube.spotube.core.systemtray.SystemTrayService
 import org.spotube.spotube.modules.library.local_tracks.media.JvmLocalMediaDiscoveryService
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaDiscoveryService
 import org.koin.core.module.dsl.createdAtStart
+import org.koin.core.module.dsl.onClose
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.withOptions
 import org.koin.dsl.module
@@ -35,6 +38,10 @@ import org.spotube.spotube.core.window.WindowStateRepository
 
 actual val platformModules = module {
     singleOf(::Paths)
+    single<NetworkMonitor> { JvmNetworkMonitor() } withOptions {
+        createdAtStart()
+        onClose { it?.dispose() }
+    }
     single { WindowStateRepository(get<Database>()) }
     single<AudioPlayerInterface> { AudioPlayer(Unit) }
     single<LocalMediaDiscoveryService> { JvmLocalMediaDiscoveryService() }

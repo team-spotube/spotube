@@ -20,11 +20,11 @@ package org.spotube.spotube.modules.update
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import com.composeunstyled.Text
-import com.mikepenz.markdown.m3.Markdown
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumAlertDialog
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.spotube.core.ui.component.AppMarkdown
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.app_update_dialog_no_notes
 import spotube.composeapp.generated.resources.app_update_dialog_title
@@ -41,7 +41,8 @@ fun AppUpdateDialog(
     update: AvailableAppUpdate,
     onDismiss: () -> Unit,
     onIgnore: () -> Unit,
-    onUpdate: () -> Unit) {
+    onUpdate: () -> Unit,
+) {
     MillenniumAlertDialog(
         visible = true,
         onDismissRequest = onDismiss,
@@ -49,15 +50,17 @@ fun AppUpdateDialog(
         content = {
             if (update.releaseNotesMarkdown.isNotBlank()) {
                 SelectionContainer {
-                    Markdown(content = update.releaseNotesMarkdown)
+                    AppMarkdown(content = update.releaseNotesMarkdown)
                 }
             } else {
                 Text(stringResource(Res.string.app_update_dialog_no_notes))
             }
-        }) {
+        },
+    ) {
         MillenniumButton(
             onClick = onIgnore,
-            style = MillenniumButtonStyle.Secondary) {
+            style = MillenniumButtonStyle.Secondary,
+        ) {
             Text(stringResource(Res.string.update_action_ignore))
         }
         MillenniumButton(onClick = onUpdate) {

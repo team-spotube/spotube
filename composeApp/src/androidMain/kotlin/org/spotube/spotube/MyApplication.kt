@@ -19,6 +19,8 @@ package org.spotube.spotube
 
 import android.app.Application
 import org.spotube.spotube.core.di.initKoin
+import org.spotube.spotube.core.diagnostics.AndroidDiagnostics
+import org.spotube.spotube.core.diagnostics.RustLogBridge
 import org.spotube.spotube.core.paths.Paths
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,9 @@ class MyApplication : Application(), KoinComponent {
     override fun onCreate() {
         super.onCreate()
         Paths.init(this)
+        // Before anything else, so that startup crashes are recorded
+        AndroidDiagnostics.install(this)
+        RustLogBridge.start()
         initKoin {
             androidContext(this@MyApplication)
         }

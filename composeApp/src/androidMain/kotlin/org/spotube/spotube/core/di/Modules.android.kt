@@ -18,8 +18,13 @@
 package org.spotube.spotube.core.di
 
 import android.content.Context
+import org.koin.core.module.dsl.createdAtStart
+import org.koin.core.module.dsl.onClose
+import org.koin.core.module.dsl.withOptions
 import org.spotube.spotube.core.audioplayer.AudioPlayer
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.network.connectivity.AndroidNetworkMonitor
+import org.spotube.spotube.core.network.connectivity.NetworkMonitor
 import org.spotube.spotube.core.paths.Paths
 import org.spotube.spotube.core.share.AndroidShareService
 import org.spotube.spotube.core.share.ShareService
@@ -30,6 +35,10 @@ import org.koin.dsl.module
 
 actual val platformModules = module {
     single { Paths() }
+    single<NetworkMonitor> { AndroidNetworkMonitor(get()) } withOptions {
+        createdAtStart()
+        onClose { it?.dispose() }
+    }
     single<AudioPlayerInterface> { AudioPlayer(get<Context>()) }
     single<LocalMediaDiscoveryService> { AndroidLocalMediaDiscoveryService(get()) }
     single<ShareService> { AndroidShareService(get()) }

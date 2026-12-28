@@ -96,7 +96,7 @@ class AddTracksToPlaylistViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                logger.e(e) { "Failed to search tracks for \"$query\"" }
+                logger.e(e) { "Failed to search tracks" }
                 state.update { it.copy(results = emptyList()) }
             } finally {
                 state.update { it.copy(isSearching = false) }

@@ -22,6 +22,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.util.Log
@@ -29,7 +31,9 @@ import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.MediaItem as Media3MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -39,8 +43,10 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionError
 import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.AsyncFunction
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import com.google.common.util.concurrent.SettableFuture
 import org.spotube.spotube.MainActivity
 import org.spotube.spotube.R
@@ -117,9 +123,16 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             Log.w(TAG, "startForeground not allowed; continuing without notification", e)
         }
 
+        val bitmapLoader = SafeBitmapLoader(
+            DataSourceBitmapLoader.Builder(this)
+                .setMaximumOutputDimension(resolveMaxBitmapDimension())
+                .build()
+        )
+
         librarySession =
             MediaLibrarySession.Builder(this, audioPlayer.player, LibrarySessionCallback())
                 .setSessionActivity(sessionActivity)
+                .setBitmapLoader(bitmapLoader)
                 .build()
 
         addSession(librarySession)
@@ -450,9 +463,112 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
             items
         }
 
+    @SuppressLint("DiscouragedApi")
+    private fun resolveMaxBitmapDimension(): Int {
+        val resId = resources.getIdentifier("config_maxBitmapSizePx", "dimen", "android")
+        val dimenPx = if (resId != 0) {
+            runCatching { resources.getDimensionPixelSize(resId) }.getOrDefault(0)
+        } else {
+            0
+        }
+        return (if (dimenPx > 0) dimenPx else DEFAULT_MAX_BITMAP_DIM_PX)
+            .coerceAtLeast(MIN_MAX_BITMAP_DIM_PX)
+    }
+
+    /**
+     * Wraps a [BitmapLoader] with single-entry caching (like Media3's `CacheBitmapLoader`), but
+     * hands out a fresh copy on each request and reloads if a cached [Bitmap] was recycled
+     * (Android 15's MediaSession/notification pipeline can recycle bitmaps it receives, causing
+     * crashes if a shared or recycled instance is handed back).
+     */
+    @OptIn(UnstableApi::class)
+    private class SafeBitmapLoader(private val delegate: BitmapLoader) : BitmapLoader {
+        private val lock = Any()
+        private var lastUri: Uri? = null
+        private var lastData: ByteArray? = null
+        private var lastFuture: ListenableFuture<Bitmap>? = null
+
+        override fun supportsMimeType(mimeType: String): Boolean =
+            delegate.supportsMimeType(mimeType)
+
+        override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> {
+            val cached = synchronized(lock) {
+                val existing = if (lastData != null && lastData.contentEquals(data)) reusable(lastFuture) else null
+                existing ?: delegate.decodeBitmap(data).also { fresh ->
+                    lastUri = null
+                    lastData = data.copyOf()
+                    lastFuture = fresh
+                }
+            }
+            return copyOrReload(cached) {
+                delegate.decodeBitmap(data).also { fresh ->
+                    synchronized(lock) {
+                        lastUri = null
+                        lastData = data.copyOf()
+                        lastFuture = fresh
+                    }
+                }
+            }
+        }
+
+        override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
+            val cached = synchronized(lock) {
+                val existing = if (lastUri == uri) reusable(lastFuture) else null
+                existing ?: delegate.loadBitmap(uri).also { fresh ->
+                    lastUri = uri
+                    lastData = null
+                    lastFuture = fresh
+                }
+            }
+            return copyOrReload(cached) {
+                delegate.loadBitmap(uri).also { fresh ->
+                    synchronized(lock) {
+                        lastUri = uri
+                        lastData = null
+                        lastFuture = fresh
+                    }
+                }
+            }
+        }
+
+        private fun reusable(existing: ListenableFuture<Bitmap>?): ListenableFuture<Bitmap>? {
+            if (existing == null) return null
+            if (!existing.isDone) return existing
+            val bitmap = runCatching { Futures.getDone(existing) }.getOrNull()
+            return if (bitmap != null && !bitmap.isRecycled) existing else null
+        }
+
+        private fun copyOrReload(
+            future: ListenableFuture<Bitmap>,
+            reload: () -> ListenableFuture<Bitmap>
+        ): ListenableFuture<Bitmap> = Futures.transformAsync(
+            future,
+            AsyncFunction { bitmap ->
+                val copy = bitmap?.takeUnless { it.isRecycled }?.let { safeCopy(it) }
+                if (copy != null) {
+                    Futures.immediateFuture(copy)
+                } else {
+                    Futures.transform(
+                        reload(),
+                        { reloaded -> reloaded?.let { safeCopy(it) ?: it } },
+                        MoreExecutors.directExecutor()
+                    )
+                }
+            },
+            MoreExecutors.directExecutor()
+        )
+
+        private fun safeCopy(bitmap: Bitmap): Bitmap? {
+            val config = bitmap.config ?: Bitmap.Config.ARGB_8888
+            return runCatching { bitmap.copy(config, false) }.getOrNull()
+        }
+    }
+
     companion object {
         private const val TAG = "PlaybackService"
         private const val CHANNEL_ID = "spotube_playback"
         private const val NOTIFICATION_ID = 1
+        private const val DEFAULT_MAX_BITMAP_DIM_PX = 512
+        private const val MIN_MAX_BITMAP_DIM_PX = 128
     }
 }

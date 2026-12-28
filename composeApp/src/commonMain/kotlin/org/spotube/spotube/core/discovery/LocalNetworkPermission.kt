@@ -23,6 +23,11 @@ import androidx.compose.runtime.Composable
  * Returns a lambda that requests the OS permission needed for local network
  * discovery (mDNS/NSD). No-op on platforms where such a permission doesn't
  * exist or is granted implicitly.
+ *
+ * Each call ends in one of two callbacks: [onNotNeeded] right away when there is
+ * nothing to ask, or [onAnswered] once the user grants or denies the request.
  */
 @Composable
-expect fun rememberLocalNetworkPermissionRequester(): () -> Unit
+expect fun rememberLocalNetworkPermissionRequester(
+    onAnswered: () -> Unit,
+    onNotNeeded: () -> Unit = {}): () -> Unit

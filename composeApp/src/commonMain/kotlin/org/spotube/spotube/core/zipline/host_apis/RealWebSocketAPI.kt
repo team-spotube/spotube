@@ -87,7 +87,7 @@ class RealWebSocketAPI(
             "WebSocket URL must use ws:// or wss:// scheme: $url"
         }
 
-        logger.i { "[WS CONNECT] $url" }
+        logger.i { "[WS CONNECT] ${redactUrlForLog(url)}" }
 
         return withContext(Dispatchers.IO) {
             val customPing = config?.pingIntervalMillis

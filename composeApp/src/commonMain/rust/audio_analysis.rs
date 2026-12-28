@@ -117,6 +117,8 @@ static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
 
 fn analyze_source(source: Box<dyn MediaSource>, extension: Option<String>) -> Result<TrackAnalysis, AudioAnalysisError> {
     let unsupported = |e: SymphoniaError| AudioAnalysisError::UnsupportedFormat { reason: e.to_string() };
+    let (source, _) = crate::mpeg_ts::unwrap_file(source)
+        .map_err(|e| AudioAnalysisError::DecodeError { reason: e.to_string() })?;
     let stream = MediaSourceStream::new(source, Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = extension.as_deref() {

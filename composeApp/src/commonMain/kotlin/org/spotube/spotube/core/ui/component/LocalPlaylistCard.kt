@@ -19,22 +19,25 @@ package org.spotube.spotube.core.ui.component
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.pluralStringResource
+import org.koin.compose.koinInject
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.core.playback.CollectionPlayback
+import org.spotube.spotube.core.playback.CollectionPlaybackState
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
-import org.spotube.spotube.modules.library.local.indexByReferencePath
 import org.spotube.spotube.modules.library.local.LocalPlaylist
 import org.spotube.spotube.modules.library.local.decodeLocalCoverBase64
-import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.pluralStringResource
-import org.koin.compose.koinInject
+import org.spotube.spotube.modules.library.local.indexByReferencePath
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.library_local_tracks_count
 
@@ -49,11 +52,14 @@ fun LocalPlaylistCard(
     modifier: Modifier = Modifier,
     artworkOverride: ByteArray? = null,
     audioPlayerQueue: AudioPlayerQueue = koinInject(),
+    collectionPlayback: CollectionPlayback = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
-    listMode: Boolean = false
+    listMode: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
-    val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
+    val collection = remember(playlist.id) { QueueCollectionEntry.Playlist(playlist.id) }
+    val playback by remember(collection) { collectionPlayback.state(collection) }
+        .collectAsStateWithLifecycle(CollectionPlaybackState.Idle)
     val collectionsRepository: LocalMediaCollectionsRepository = koinInject()
 
     // Resolved on demand from the current index snapshot; missing paths are skipped.
@@ -67,7 +73,7 @@ fun LocalPlaylistCard(
                     duration = track.durationMs,
                     album = track.album,
                     coverBytes = track.coverBytes,
-                    url = track.path
+                    url = track.path,
                 )
             }
         }
@@ -75,28 +81,29 @@ fun LocalPlaylistCard(
 
     PlayableCard(
         title = playlist.name,
-        subtitle = playlist.description?.takeIf { it.isNotBlank() }
-            ?: pluralStringResource(
-                Res.plurals.library_local_tracks_count,
-                playlist.trackPaths.size,
-                playlist.trackPaths.size
-            ),
+        subtitle =
+            playlist.description?.takeIf { it.isNotBlank() }
+                ?: pluralStringResource(
+                    Res.plurals.library_local_tracks_count,
+                    playlist.trackPaths.size,
+                    playlist.trackPaths.size,
+                ),
         imageModel = artworkOverride ?: decodeLocalCoverBase64(playlist.coverBase64),
-        isPlaying = currentCollectionEntry?.id == playlist.id,
+        isPlaying = playback == CollectionPlaybackState.Playing,
         onClick = {
             navigationCommands.navigateTo(Routes.LocalPlaylist(playlist.id))
         },
         onPlay = {
-            if (audioPlayerQueue.isPlaylistPlaying(playlist.id)) return@PlayableCard
-            val entries = resolveEntries()
-            if (entries.isEmpty()) return@PlayableCard
-            scope.launch {
-                audioPlayerQueue.load(
-                    entries = entries,
-                    autoPlay = true,
-                    startPosition = 0,
-                    collectionEntry = QueueCollectionEntry.Playlist(playlist.id)
-                )
+            collectionPlayback.toggle(collection) {
+                val entries = resolveEntries()
+                if (entries.isNotEmpty()) {
+                    audioPlayerQueue.load(
+                        entries = entries,
+                        autoPlay = true,
+                        startPosition = 0,
+                        collectionEntry = collection,
+                    )
+                }
             }
         },
         onAddToQueue = {
@@ -106,6 +113,6 @@ fun LocalPlaylistCard(
         },
         modifier = modifier,
         sharedElementKey = "local_playlist_art_${playlist.id}",
-        listMode = listMode
+        listMode = listMode,
     )
 }

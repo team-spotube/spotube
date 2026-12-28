@@ -20,7 +20,13 @@ package org.spotube.spotube.core.paths
 @Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
 expect class Paths() {
     fun getApplicationCacheDirPath(): String
+
     fun getApplicationDataDirPath(): String
+
+    /** For data that must stay on this device: no cloud backup, no transfer to a new one. */
+    fun getDeviceOnlyDataDirPath(): String
+
     fun getUserDownloadsDirPath(): String
+
     fun getMusicCacheDirPath(): String
 }

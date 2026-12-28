@@ -733,8 +733,6 @@
     <string name="player_alternative_source_content_description">Alternatywne źródło</string>
     <string name="player_download">Pobierz</string>
     <string name="player_download_status_downloaded">Pobrano</string>
-    <string name="player_download_status_downloading">Pobieranie...</string>
-    <string name="player_download_already_downloaded">Już pobrano</string>
     <string name="player_download_retrying">Ponawianie pobierania...</string>
     <string name="player_download_started">Pobieranie: %1$s</string>
     <string name="player_sleep_timer_remaining">Odtwarzanie zostanie wstrzymane za %1$s.</string>

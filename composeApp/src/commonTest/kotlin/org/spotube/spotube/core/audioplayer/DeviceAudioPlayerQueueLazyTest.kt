@@ -18,6 +18,7 @@
 package org.spotube.spotube.core.audioplayer
 
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
@@ -137,6 +138,60 @@ class DeviceAudioPlayerQueueLazyTest {
         assertEquals(21, progress.loadedCount)
         assertEquals(60, progress.totalCount)
         assertTrue(progress.hasMore)
+    }
+
+    @Test
+    fun `only one batch is loaded at a time`() = runTest {
+        repeat(100) {
+            fakePlayer = FakeAudioPlayer()
+            fakeRepo = FakeAudioPlayerQueueRepository() // or the last round's queue is restored
+            val queue = createQueue()
+            val pager = SequentialLazyQueuePager(
+                initialNextPagination = PaginationStrategy.Offset(1, 20),
+                totalCount = 61,
+                initialSeenIds = setOf("t0"),
+                fetchPage = { strategy ->
+                    val offset = (strategy as PaginationStrategy.Offset).offset
+                    val next = if (offset + 20 < 61) PaginationStrategy.Offset(offset + 20, 20) else null
+                    PaginationResult((offset until offset + 20).map { track("t$it") }, 61, next)
+                }
+            )
+            queue.loadLazy(listOf(entry("t0")), autoPlay = true, startPosition = 0, pager = pager)
+            withContext(Dispatchers.IO) { delay(30.milliseconds) }
+            awaitCondition { fakePlayer.playlistFlow.value.size >= 21 }
+            assertEquals((0..20).map { "Track t$it" }, fakePlayer.playlistFlow.value.map { it.title })
+        }
+    }
+
+    @Test
+    fun `adding a collection while a batch loads loses no tracks`() = runTest {
+        val queue = createQueue()
+        val fetching = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        val pager = SequentialLazyQueuePager(
+            initialNextPagination = PaginationStrategy.Offset(1, 5),
+            totalCount = 11,
+            initialSeenIds = setOf("a0"),
+            fetchPage = { strategy ->
+                val offset = (strategy as PaginationStrategy.Offset).offset
+                if (offset == 6) {
+                    fetching.complete(Unit)
+                    answer.await()
+                }
+                val next = if (offset == 1) PaginationStrategy.Offset(6, 5) else null
+                PaginationResult((offset until offset + 5).map { track("a$it") }, 11, next)
+            }
+        )
+        queue.loadLazy(listOf(entry("a0")), autoPlay = true, startPosition = 0, pager = pager)
+        fetching.await()
+        queue.addAllToQueueLazy((0..2).map { entry("b$it") }, QueueCollectionEntry.Playlist("pl-b"), pager = null)
+        answer.complete(Unit)
+
+        // Ten tracks after the current one still count as low, so the second collection follows.
+        awaitCondition { fakePlayer.playlistFlow.value.size >= 14 }
+        assertEquals(
+            (0..10).map { "Track a$it" } + (0..2).map { "Track b$it" },
+            fakePlayer.playlistFlow.value.map { it.title })
     }
 
     @Test
