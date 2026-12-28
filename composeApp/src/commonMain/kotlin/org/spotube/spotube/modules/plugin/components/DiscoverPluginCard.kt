@@ -17,6 +17,9 @@
 
 package org.spotube.spotube.modules.plugin.components
 
+import spotube.composeapp.generated.resources.plugin_discover_installed
+import spotube.composeapp.generated.resources.plugin_discover_bundled_description
+import org.spotube.spotube.modules.plugin.BUNDLED_PLUGIN_REPO
 import org.spotube.spotube.core.ui.theming.appPanelBrush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +83,8 @@ internal fun DiscoverPluginCard(
     repo: GitHubRepo,
     isInstalling: Boolean,
     onInstall: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier,
+    isInstalled: Boolean = false) {
     Column(
         modifier = modifier
             .millenniumSurface(
@@ -130,9 +134,15 @@ internal fun DiscoverPluginCard(
             }
         }
 
-        if (!repo.description.isNullOrBlank()) {
+        val description =
+            if (repo.id == BUNDLED_PLUGIN_REPO.id) {
+                stringResource(Res.string.plugin_discover_bundled_description)
+            } else {
+                repo.description
+            }
+        if (!description.isNullOrBlank()) {
             Text(
-                repo.description,
+                description,
                 style = AppTheme.typography.bodySmall,
                 color = AppTheme.colors.onSurfaceVariant,
                 maxLines = 2,
@@ -172,12 +182,18 @@ internal fun DiscoverPluginCard(
             MillenniumButton(
                 onClick = onInstall,
                 loading = isInstalling,
+                enabled = !isInstalled,
                 style = MillenniumButtonStyle.Secondary) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AppIcon(Iconsax.IconsaxAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(stringResource(Res.string.plugin_section_install))
+                    AppIcon(
+                        if (isInstalled) Iconsax.IconsaxCheckCircle else Iconsax.IconsaxAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp))
+                    Text(
+                        stringResource(
+                            if (isInstalled) Res.string.plugin_discover_installed else Res.string.plugin_section_install))
                 }
             }
         }

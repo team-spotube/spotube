@@ -124,6 +124,7 @@ import org.spotube.spotube.modules.playlist.PlaylistViewModel
 import org.spotube.spotube.modules.plugin.AudioPluginSource
 import org.spotube.spotube.modules.plugin.MetadataAuthViewModel
 import org.spotube.spotube.modules.plugin.PluginAbility
+import org.spotube.spotube.modules.plugin.BundledPluginInstaller
 import org.spotube.spotube.modules.plugin.PluginManager
 import org.spotube.spotube.modules.plugin.PluginManagerStates
 import org.spotube.spotube.modules.plugin.PluginProvider
@@ -235,6 +236,7 @@ val sharedModules =
             bind<AudioPluginSource>()
             bind<ScrobblePluginSource>()
         }
+        single { BundledPluginInstaller(get(), get()) } withOptions { createdAtStart() }
         viewModelOf(::PluginViewModel)
         viewModelOf(::MetadataPluginGuardViewModel)
 
@@ -340,6 +342,7 @@ val sharedModules =
         singleOf(::PlaylistRepository)
         viewModel { (playlistId: String) ->
             PlaylistViewModel(
+                collectionPlayback = get(),
                 repository = get(),
                 savedTracksRepository = get(),
                 libraryRepository = get(),
@@ -359,6 +362,7 @@ val sharedModules =
         singleOf(::SavedTracksRepository)
         viewModel {
             SavedTracksViewModel(
+                collectionPlayback = get(),
                 repository = get(),
                 playbackHelper = get(),
                 audioPlayerQueue = get(),
@@ -407,6 +411,7 @@ val sharedModules =
         singleOf(::AlbumRepository)
         viewModel { (albumId: String) ->
             AlbumViewModel(
+                collectionPlayback = get(),
                 repository = get(),
                 savedTracksRepository = get(),
                 playbackHelper = get(),
@@ -455,7 +460,7 @@ val sharedModules =
         single { RemoteControlService(get(), get(), get()) } withOptions {
             createdAtStart()
         }
-        single { RemotePlaybackController(get(), get(), get(), get(), get()) }
+        single { RemotePlaybackController(get(), get(), get(), get(), get(), get()) }
         single { AppMessenger() }
         single { QueueUndo(get(), get()) }
         single { CollectionPlayback(get(), get(), get()) }

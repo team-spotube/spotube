@@ -347,13 +347,7 @@ fun AppShell(
                                     Modifier
                                         .fillMaxSize()
                                         .appBackground()
-                                        .pointerInput(Unit) {
-                                            awaitPointerEventScope {
-                                                while (true) {
-                                                    awaitPointerEvent().changes.forEach { it.consume() }
-                                                }
-                                            }
-                                        },
+                                        .blockTouchesBelow(),
                             ) {
                                 LyricsScreen(
                                     modifier = Modifier.fillMaxSize(),
@@ -385,6 +379,12 @@ fun AppShell(
         }
     }
 }
+
+/**
+ * Stops touches reaching whatever is drawn below. It must not consume events: a parent that does
+ * cancels its own buttons as soon as the finger moves a little during a tap.
+ */
+internal fun Modifier.blockTouchesBelow(): Modifier = pointerInput(Unit) {}
 
 @OptIn(
     ExperimentalSharedTransitionApi::class,

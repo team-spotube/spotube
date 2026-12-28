@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.settings
 
+import spotube.composeapp.generated.resources.Res
+import org.jetbrains.compose.resources.ExperimentalResourceApi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +53,20 @@ class SettingsViewModel(
     val updateCheckState: StateFlow<AppUpdateCheckState> = appUpdateService.checkState
 
     fun checkForUpdates() = appUpdateService.checkNow()
+
+    private val _changelog = MutableStateFlow<String?>(null)
+
+    /** The bundled changelog while its dialog is open. */
+    val changelog: StateFlow<String?> = _changelog.asStateFlow()
+
+    @OptIn(ExperimentalResourceApi::class)
+    fun showChangelog() {
+        viewModelScope.launch { _changelog.value = Res.readBytes("files/changelog.md").decodeToString() }
+    }
+
+    fun dismissChangelog() {
+        _changelog.value = null
+    }
 
     private val _isEqualizerOpen = MutableStateFlow(false)
     val isEqualizerOpen: StateFlow<Boolean> = _isEqualizerOpen.asStateFlow()

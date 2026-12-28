@@ -10,6 +10,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -411,6 +412,85 @@ class DeviceAudioPlayerQueueTest {
         assertEquals(1, history.size)
     }
 
+    // --- tracks added on their own ---
+
+    private val playlist = QueueCollectionEntry.Playlist("pl-1")
+
+    private suspend fun DeviceAudioPlayerQueue.playInserted(id: String) {
+        addAllAfterCurrent(listOf(streamingEntry(id)))
+        jumpTo(fakePlayer.playlistFlow.value.indexOfFirst { it.url.endsWith("/$id") })
+    }
+
+    @Test
+    fun `a track played on its own does not count as the playlist playing`() = runTest {
+        val queue = createQueue()
+        queue.load(listOf(streamingEntry("t1"), streamingEntry("t2")), collectionEntry = playlist)
+
+        queue.playInserted("video")
+        assertNull(queue.getCurrentCollectionEntry())
+        // The flow is what the play buttons read.
+        withContext(Dispatchers.Default) { withTimeout(5_000) { queue.currentCollectionEntryFlow.first { it == null } } }
+
+        queue.jumpTo(1)
+        assertEquals(playlist, queue.getCurrentCollectionEntry())
+        withContext(Dispatchers.Default) { withTimeout(5_000) { queue.currentCollectionEntryFlow.first { it == playlist } } }
+    }
+
+    @Test
+    fun `playing the playlist again makes it current even if it has the inserted track`() = runTest {
+        val queue = createQueue()
+        queue.load(listOf(streamingEntry("t1")), collectionEntry = playlist)
+        queue.playInserted("video")
+
+        queue.load(listOf(streamingEntry("video"), streamingEntry("t1")), collectionEntry = playlist)
+
+        assertEquals(playlist, queue.getCurrentCollectionEntry())
+    }
+
+    @Test
+    fun `play next on a track of the playlist keeps it part of the playlist`() = runTest {
+        val queue = createQueue()
+        queue.load(listOf(streamingEntry("t1"), streamingEntry("t2")), collectionEntry = playlist)
+
+        queue.removeFromQueue(streamingEntry("t2"))
+        queue.playInserted("t2")
+
+        assertEquals(playlist, queue.getCurrentCollectionEntry())
+    }
+
+    @Test
+    fun `a jam stays current whatever is playing`() = runTest {
+        val queue = createQueue()
+        queue.load(listOf(streamingEntry("t1")), collectionEntry = QueueCollectionEntry.Jam)
+        queue.playInserted("video")
+
+        assertEquals(QueueCollectionEntry.Jam, queue.getCurrentCollectionEntry())
+    }
+
+    @Test
+    fun `restore remembers a track added on its own, and drops the playlist of an older save`() = runTest {
+        suspend fun restoredCollection(standalone: Set<String>?, index: Int): QueueCollectionEntry? {
+            fakePlayer = FakeAudioPlayer()
+            fakeRepo.setState(
+                PersistedQueueState(
+                    entries = listOf(streamingEntry("t1"), streamingEntry("video")),
+                    currentIndex = index,
+                    currentCollectionEntry = playlist,
+                    standaloneKeys = standalone
+                )
+            )
+            val queue = createQueue()
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { while (fakePlayer.loadCallCount == 0) delay(10) }
+            }
+            return queue.getCurrentCollectionEntry()
+        }
+
+        assertNull(restoredCollection(setOf("video"), index = 1))
+        assertEquals(playlist, restoredCollection(setOf("video"), index = 0))
+        assertNull(restoredCollection(null, index = 0))
+    }
+
     // --- persistence ---
 
     @Test
@@ -421,7 +501,8 @@ class DeviceAudioPlayerQueueTest {
                 entries = entries,
                 currentIndex = 0,
                 currentCollectionEntry = QueueCollectionEntry.Playlist("pl-1"),
-                collectionHistory = listOf(QueueCollectionEntry.Playlist("pl-1"))
+                collectionHistory = listOf(QueueCollectionEntry.Playlist("pl-1")),
+                standaloneKeys = emptySet()
             )
         )
 

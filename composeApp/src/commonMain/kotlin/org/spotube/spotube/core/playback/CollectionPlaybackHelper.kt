@@ -32,6 +32,9 @@ import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.core.remote.RemoteCollectionType
 import kotlin.random.Random
 
+/** A collection that was asked to play turned out to hold nothing playable. */
+class NoPlayableTracksException : Exception("No playable tracks")
+
 class CollectionPlaybackHelper(
     private val albumRepository: AlbumRepository,
     private val playlistRepository: PlaylistRepository,
@@ -257,7 +260,7 @@ class CollectionPlaybackHelper(
         shuffle: Boolean,
         fetchPage: suspend (PaginationStrategy?) -> PaginationResult<MetadataTrack>?
     ) {
-        val firstPage = fetchPage(null) ?: return
+        val firstPage = fetchPage(null) ?: throw NoPlayableTracksException()
         val isBlacklisted = blacklistPredicate()
         val totalCount = firstPage.totalCount.takeIf { it > 0 }
 
@@ -281,7 +284,7 @@ class CollectionPlaybackHelper(
                 nextPagination = page.nextPagination
                 appendFiltered(page.items)
             }
-            if (initialEntries.isEmpty()) return
+            if (initialEntries.isEmpty()) throw NoPlayableTracksException()
 
             (initialEntries.first() as? QueueEntry.StreamingTrack)?.track?.let { trackPreloader?.warmTrack(it) }
             val pager = nextPagination?.let { next ->
@@ -308,7 +311,7 @@ class CollectionPlaybackHelper(
                 .distinctBy { it.id.ifBlank { it.title } }
                 .shuffled()
                 .map { QueueEntry.StreamingTrack(track = it, url = "") }
-            if (entries.isEmpty()) return
+            if (entries.isEmpty()) throw NoPlayableTracksException()
             (entries.first() as? QueueEntry.StreamingTrack)?.track?.let { trackPreloader?.warmTrack(it) }
             audioPlayerQueue.loadLazy(
                 entries = entries,
@@ -329,7 +332,7 @@ class CollectionPlaybackHelper(
                 isBlacklisted = isBlacklisted,
                 random = Random.Default,
                 fetchPage = { strategy -> fetchPage(strategy) })
-            val firstEntry = pager.drawOne() ?: return
+            val firstEntry = pager.drawOne() ?: throw NoPlayableTracksException()
             (firstEntry as? QueueEntry.StreamingTrack)?.track?.let { trackPreloader?.warmTrack(it) }
             audioPlayerQueue.loadLazy(
                 entries = listOf(firstEntry),
@@ -357,7 +360,7 @@ class CollectionPlaybackHelper(
             fetchPage = { strategy -> fetchPage(strategy) })
 
         val seedEntries = initialEntries.ifEmpty { pager.nextBatch(1) }
-        if (seedEntries.isEmpty()) return
+        if (seedEntries.isEmpty()) throw NoPlayableTracksException()
         (seedEntries.first() as? QueueEntry.StreamingTrack)?.track?.let { trackPreloader?.warmTrack(it) }
         audioPlayerQueue.loadLazy(
             entries = seedEntries,
@@ -391,7 +394,7 @@ class CollectionPlaybackHelper(
         val isBlacklisted = blacklistPredicate()
         val seenIds = mutableSetOf<String>()
         val entries = mutableListOf<QueueEntry>()
-        var page = fetchPage(null) ?: return
+        var page = fetchPage(null) ?: throw NoPlayableTracksException()
         val totalCount = page.totalCount.takeIf { it > 0 }
         var startPosition = -1
 
@@ -409,7 +412,7 @@ class CollectionPlaybackHelper(
             page = fetchPage(page.nextPagination) ?: break
         }
 
-        if (entries.isEmpty()) return
+        if (entries.isEmpty()) throw NoPlayableTracksException()
         val resolvedStart = startPosition.coerceAtLeast(0)
         val pager = page.nextPagination?.let { next ->
             SequentialLazyQueuePager(

@@ -63,7 +63,7 @@ sealed interface AppUpdateCheckState {
 }
 
 /**
- * Checks the download repository's `version.json` ([APP_UPDATE_MANIFEST_URL]) for a newer app version on startup and
+ * Checks the download repository's `latest.json` ([APP_UPDATE_MANIFEST_URL]) for a newer app version on startup and
  * exposes it for [AppUpdateDialog]. Where the platform can install packages ([installer], Android) the dialog's
  * Update button downloads and installs it; elsewhere it opens [APP_UPDATE_PAGE_URL]. This is an app-scoped singleton
  * (not a ViewModel) since the check runs once for the whole process, independent of any screen's lifecycle.

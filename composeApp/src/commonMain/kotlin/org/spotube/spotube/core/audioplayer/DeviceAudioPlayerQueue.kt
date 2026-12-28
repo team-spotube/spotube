@@ -74,6 +74,12 @@ class DeviceAudioPlayerQueue(
     private val entryByMediaUrl = MutableStateFlow<Map<String, QueueEntry>>(emptyMap())
     private val currentCollectionEntryState = MutableStateFlow<QueueCollectionEntry?>(null)
     private val collectionHistoryState = MutableStateFlow<List<QueueCollectionEntry>>(emptyList())
+
+    /** Entries added on their own (a search result, "play next") rather than by the current collection. */
+    private val standaloneKeys = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Collection entries taken out of the queue: "play next" removes and re-adds, which must not make them standalone. */
+    private val removedCollectionKeys = MutableStateFlow<Set<String>>(emptySet())
     private val lazyQueueProgressState = MutableStateFlow<LazyQueueProgress?>(null)
 
     private val pagerMutex = Mutex()
@@ -112,7 +118,8 @@ class DeviceAudioPlayerQueue(
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     override val currentCollectionEntryFlow: StateFlow<QueueCollectionEntry?> =
-        currentCollectionEntryState.asStateFlow()
+        combine(currentCollectionEntryState, currentQueueEntryFlow, standaloneKeys, ::playingCollection)
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
     override val collectionHistoryFlow: StateFlow<List<QueueCollectionEntry>> =
         collectionHistoryState.asStateFlow()
@@ -236,6 +243,7 @@ class DeviceAudioPlayerQueue(
             if (mediaItems.isEmpty()) 0 else startPosition.coerceIn(0, mediaItems.lastIndex)
         logger.d { "Normalized start position: $startPosition -> $normalizedStartPosition" }
         entryByMediaUrl.value = entriesByUrl(resolved)
+        resetStandalone()
         updateCollectionContext(collectionEntry)
         audioPlayer.load(mediaItems, autoPlay, normalizedStartPosition)
         pagerMutex.withLock { attachPager(pager, mediaItems.size) }
@@ -408,6 +416,7 @@ class DeviceAudioPlayerQueue(
         }
         markUserMutation()
         logger.d { "Adding entry to queue: ${mediaItem.title}" }
+        markStandalone(listOf(entry))
         entryByMediaUrl.update { it + (mediaItem.url to entry) }
         audioPlayer.addMediaItem(mediaItem)
         persistQueueStateIfReady()
@@ -493,6 +502,7 @@ class DeviceAudioPlayerQueue(
             return
         }
         val mediaItems = resolved.map { it.first }
+        markStandalone(resolved.map { it.second })
         entryByMediaUrl.update { it + entriesByUrl(resolved) }
         audioPlayer.insertMediaItemsAtNextIndex(mediaItems)
 
@@ -513,6 +523,9 @@ class DeviceAudioPlayerQueue(
         }
         markUserMutation()
         logger.d { "Removing media item from queue: ${mediaItem.title}" }
+        entryByMediaUrl.value[mediaUrl]?.queueKey?.let { key ->
+            if (key !in standaloneKeys.value) removedCollectionKeys.update { it + key }
+        }
         audioPlayer.removeMediaItem(mediaItem)
         entryByMediaUrl.update { it - mediaUrl }
         persistQueueStateIfReady()
@@ -574,6 +587,7 @@ class DeviceAudioPlayerQueue(
         logger.i { "Clearing queue and collection history" }
         pagerMutex.withLock { detachActivePager() }
         entryByMediaUrl.value = emptyMap()
+        resetStandalone()
         currentCollectionEntryState.value = null
         collectionHistoryState.value = emptyList()
         audioPlayer.load(emptyList(), autoPlay = false, startPosition = 0)
@@ -594,7 +608,26 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun getCurrentCollectionEntry(): QueueCollectionEntry? {
-        return currentCollectionEntryState.value
+        return playingCollection(currentCollectionEntryState.value, getCurrentQueueEntry(), standaloneKeys.value)
+    }
+
+    /** The collection being heard: none while a track that was added on its own is the current one. */
+    private fun playingCollection(
+        collection: QueueCollectionEntry?,
+        current: QueueEntry?,
+        standalone: Set<String>
+    ): QueueCollectionEntry? =
+        // A Jam room's list is followed as a whole, whatever is playing.
+        collection.takeIf { it == QueueCollectionEntry.Jam || current == null || current.queueKey !in standalone }
+
+    private fun markStandalone(entries: List<QueueEntry>) {
+        val ofCollection = entryByMediaUrl.value.values.mapTo(HashSet()) { it.queueKey } + removedCollectionKeys.value
+        standaloneKeys.update { it + (entries.map { entry -> entry.queueKey } - ofCollection) }
+    }
+
+    private fun resetStandalone() {
+        standaloneKeys.value = emptySet()
+        removedCollectionKeys.value = emptySet()
     }
 
     override suspend fun getCollectionHistory(): List<QueueCollectionEntry> {
@@ -709,7 +742,10 @@ class DeviceAudioPlayerQueue(
                 logger.i { "Skipping persisted state restore: queue was changed before it completed" }
                 return
             }
+            // An older save can't tell which entries were added on their own: better no collection than a wrong one.
             currentCollectionEntryState.value = state.currentCollectionEntry
+                .takeIf { state.standaloneKeys != null || it == QueueCollectionEntry.Jam }
+            standaloneKeys.value = state.standaloneKeys.orEmpty()
             collectionHistoryState.value = state.collectionHistory.ifEmpty {
                 state.currentCollectionEntry?.let(::listOf) ?: emptyList()
             }
@@ -826,7 +862,8 @@ class DeviceAudioPlayerQueue(
                 entries = persistedEntries,
                 currentIndex = persistedCurrentIndex,
                 currentCollectionEntry = currentCollectionEntryState.value,
-                collectionHistory = collectionHistoryState.value)
+                collectionHistory = collectionHistoryState.value,
+                standaloneKeys = standaloneKeys.value)
         )
     }
 

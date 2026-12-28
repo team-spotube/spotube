@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.saved_tracks
 
+import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
+import org.spotube.spotube.core.playback.CollectionPlayback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,7 +101,8 @@ class SavedTracksViewModel(
     private val libraryRepository: LibraryRepository,
     private val shareService: ShareService,
     private val downloadManager: DownloadManager,
-    private val remotePlaybackController: RemotePlaybackController) : ViewModel(), KoinComponent {
+    private val remotePlaybackController: RemotePlaybackController,
+    private val collectionPlayback: CollectionPlayback) : ViewModel(), KoinComponent {
     private val logger by injectLogger<SavedTracksViewModel>()
 
     private val _state = MutableStateFlow<SavedTracksScreenState>(SavedTracksScreenState.Loading)
@@ -202,13 +205,7 @@ class SavedTracksViewModel(
     }
 
     fun playSavedTracks() {
-        viewModelScope.launch {
-            remotePlaybackController.requestCollectionPlay(
-                RemoteCollectionType.SavedTracks,
-                SAVED_TRACKS_COLLECTION_ID,
-                getString(Res.string.saved_tracks_title),
-            )
-        }
+        collectionPlayback.toggle(QueueCollectionEntry.SavedTracks, "")
     }
 
     fun shufflePlaySavedTracks() {
@@ -400,7 +397,9 @@ fun rememberIsSavedTracks(
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<SavedState<List<Boolean>>>(SavedState.Loading) }
 
-    LaunchedEffect(trackIds) {
+    val session by repository.sessionChanges.collectAsStateWithLifecycle()
+
+    LaunchedEffect(trackIds, session) {
         scope.launch {
             state = SavedState.Loading
             runCatching {

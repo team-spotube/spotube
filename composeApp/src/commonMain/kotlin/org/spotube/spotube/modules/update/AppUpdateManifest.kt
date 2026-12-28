@@ -25,18 +25,24 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonTransformingSerializer
 
-/** Where this build looks for new versions: a `version.json` in the download repository. */
+/**
+ * Where this build looks for new versions. Apps before 6.3.3 read `version.json` and only accept an APK stored in
+ * the repository, so that file and `spotube.apk` stay at 6.3.3 for good: it is the step they take to get here.
+ */
 internal const val APP_UPDATE_MANIFEST_URL =
-    "https://raw.githubusercontent.com/ejjat0909/spotube-download/main/version.json"
+    "https://raw.githubusercontent.com/ejjat0909/spotube-download/main/latest.json"
 
 /** Opened in the browser when this platform can't install an update itself. */
-internal const val APP_UPDATE_PAGE_URL = "https://github.com/ejjat0909/spotube-download"
+internal const val APP_UPDATE_PAGE_URL = "https://github.com/ejjat0909/spotube-download/releases/latest"
 
 /** APKs are only ever fetched from the download repository, whatever the manifest says. */
-private const val APP_UPDATE_APK_PREFIX = "https://raw.githubusercontent.com/ejjat0909/spotube-download/"
+private val APP_UPDATE_APK_PREFIXES = listOf(
+    "https://raw.githubusercontent.com/ejjat0909/spotube-download/",
+    // Release assets: files in the repository itself can't be over 100 MiB. Apps before 6.3.3 refuse this address.
+    "https://github.com/ejjat0909/spotube-download/releases/download/")
 
 /**
- * `version.json` of the download repository: `version` and `url` always; `sha256` (hex digest of the APK)
+ * `latest.json` of the download repository: `version` and `url` always; `sha256` (hex digest of the APK)
  * and `notes` (a list of lines, one per change; a plain string still works) when the publisher adds them.
  */
 @Serializable
@@ -52,7 +58,7 @@ internal data class AppUpdateManifest(
             .takeIf { it.isNotEmpty() }?.joinToString("\n") { "- $it" }
 
     /** True when [url] points into the download repository over https. */
-    val hasTrustedUrl: Boolean get() = url.startsWith(APP_UPDATE_APK_PREFIX)
+    val hasTrustedUrl: Boolean get() = APP_UPDATE_APK_PREFIXES.any(url::startsWith)
 }
 
 /** Reads `"notes": ["a", "b"]`, and the older `"notes": "a"` as a one-item list. */

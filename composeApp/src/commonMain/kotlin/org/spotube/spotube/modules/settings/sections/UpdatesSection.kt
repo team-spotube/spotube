@@ -17,6 +17,15 @@
 
 package org.spotube.spotube.modules.settings.sections
 
+import spotube.composeapp.generated.resources.settings_updates_changelog_title
+import spotube.composeapp.generated.resources.settings_updates_changelog_subtitle
+import org.spotube.spotube.core.ui.component.AppMarkdown
+import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
+import com.composeunstyled.Text
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,6 +102,23 @@ internal fun LazyListScope.updatesSection(
                         settingsViewModel.appVersion,
                         settingsViewModel.appBuildNumber),
                     icon = { SettingsItemIcon(Iconsax.IconsaxInformation, versionTitle) })
+            },
+            {
+                val changelog by settingsViewModel.changelog.collectAsStateWithLifecycle()
+                val changelogTitle = stringResource(Res.string.settings_updates_changelog_title)
+                SettingCardItem(
+                    title = changelogTitle,
+                    subtitle = stringResource(Res.string.settings_updates_changelog_subtitle),
+                    icon = { SettingsItemIcon(Iconsax.IconsaxInformation, changelogTitle) },
+                    onClick = settingsViewModel::showChangelog)
+                changelog?.let { text ->
+                    AdaptiveDialogBottomSheet(
+                        onDismiss = settingsViewModel::dismissChangelog,
+                        dialogTitle = changelogTitle,
+                        title = { Text(changelogTitle) }) {
+                        AppMarkdown(content = text, modifier = Modifier.fillMaxWidth().padding(16.dp))
+                    }
+                }
             }
         )
     )

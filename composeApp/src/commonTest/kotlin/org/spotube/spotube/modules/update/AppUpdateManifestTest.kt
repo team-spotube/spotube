@@ -62,6 +62,21 @@ class AppUpdateManifestTest {
     }
 
     @Test
+    fun readsItsOwnManifestAndNotTheOneFrozenForOlderApps() {
+        assertEquals("$repo/latest.json", APP_UPDATE_MANIFEST_URL)
+    }
+
+    @Test
+    fun releaseAssetsOfTheDownloadRepositoryAreTrusted() {
+        fun trusts(url: String) = parse("""{"version":"6.3.4","url":"$url"}""").hasTrustedUrl
+
+        assertTrue(trusts("https://github.com/ejjat0909/spotube-download/releases/download/v6.3.4/Spotube-6.3.4.apk"))
+        assertFalse(trusts("http://github.com/ejjat0909/spotube-download/releases/download/v6.3.4/Spotube-6.3.4.apk"))
+        assertFalse(trusts("https://github.com/someone/spotube-download/releases/download/v6.3.4/Spotube-6.3.4.apk"))
+        assertFalse(trusts("https://github.com/ejjat0909/other/releases/download/v6.3.4/Spotube-6.3.4.apk"))
+    }
+
+    @Test
     fun offersOnlyANewerVersionThatIsNotIgnored() {
         val manifest = parse("""{"version":"6.2.1","url":"$repo/a.apk"}""")
         assertEquals("6.2.1", offered("6.2.0", manifest))

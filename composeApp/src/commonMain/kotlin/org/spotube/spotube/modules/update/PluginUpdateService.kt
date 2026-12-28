@@ -17,6 +17,9 @@
 
 package org.spotube.spotube.modules.update
 
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlin.time.Duration.Companion.seconds
 import co.touchlab.kermit.Logger
 import org.spotube.plugin_interfaces.plugin_apis.core.PluginUpdateInfo
 import org.spotube.spotube.core.zipline.PluginService
@@ -67,6 +70,7 @@ data class PluginPermissionReview(
  * singleton (not a ViewModel) since plugin runtimes are owned by [PluginManager]
  * independent of any screen's lifecycle.
  */
+@OptIn(FlowPreview::class)
 class PluginUpdateService(
     private val pluginManager: PluginManager,
     private val settingsRepository: SettingsRepository) : KoinComponent {
@@ -82,7 +86,8 @@ class PluginUpdateService(
 
     init {
         scope.launch {
-            pluginManager.ziplineServices.filterNotNull().collect { services ->
+            // Services are published one by one while they start; check once they settle.
+            pluginManager.ziplineServices.filterNotNull().debounce(5.seconds).collect { services ->
                 checkForUpdates(services.values.filterNotNull())
             }
         }

@@ -43,6 +43,7 @@ import org.spotube.spotube.modules.plugin.PluginAbility
 import org.spotube.spotube.modules.plugin.PluginEntry
 import org.spotube.spotube.modules.plugin.PluginManager
 import org.spotube.spotube.modules.plugin.PluginManagerStates
+import org.spotube.spotube.modules.plugin.bundledPlugin
 
 sealed interface MetadataPluginGuardState {
     data object Loading : MetadataPluginGuardState
@@ -59,8 +60,8 @@ enum class QuickLoginService(val repoNames: List<String>) {
     YouTubeMusic(listOf("youtube-music", "youtube_music", "ytmusic"))
 }
 
-/** A [service] whose plugin was found in plugin discovery. */
-data class QuickLoginOption(val service: QuickLoginService, val repo: GitHubRepo)
+/** A [service] that can be set up in one tap; [repo] is null for the plugin bundled with the app. */
+data class QuickLoginOption(val service: QuickLoginService, val repo: GitHubRepo?)
 
 data class QuickLoginState(
     /** Empty when discovery has none of the services (or can't be reached): the screen stays as it was. */
@@ -113,10 +114,10 @@ class MetadataPluginGuardViewModel(
     private val options = MutableStateFlow<List<QuickLoginOption>>(emptyList())
     private val progress = MutableStateFlow(QuickProgress())
 
-    val quickLogin: StateFlow<QuickLoginState> = combine(options, progress, pluginManager.pendingPlugin) { found, p, pending ->
+    val quickLogin: StateFlow<QuickLoginState> = combine(options, progress, pluginManager.pendingPlugin, pluginManager.state) { found, p, pending, manager ->
         val review = pending?.takeIf { p.reviewing }
         QuickLoginState(
-            options = found,
+            options = withBundledOption(found, hasBundled = manager.bundledPlugin != null),
             isBusy = p.isBusy,
             hasError = p.hasError,
             pending = review,
@@ -147,16 +148,21 @@ class MetadataPluginGuardViewModel(
 
     fun quickLogin(option: QuickLoginOption) {
         if (progress.value.isBusy || progress.value.isConfirming) return
-        installedFor(option.repo)?.let { return selectAndLogin(it) }
+        val repo = option.repo
+        if (repo == null) {
+            pluginManager.state.value.bundledPlugin?.let(::selectAndLogin)
+            return
+        }
+        installedFor(repo)?.let { return selectAndLogin(it) }
         progress.value = QuickProgress(isBusy = true)
         viewModelScope.launch {
             try {
-                val (owner, name) = option.repo.fullName.split("/")
+                val (owner, name) = repo.fullName.split("/")
                 val url = gitHub.getReleases(owner, name)
                     .filter { !it.draft && !it.prerelease }
                     .firstNotNullOfOrNull { release -> release.assets.firstOrNull { it.name.endsWith(".smplug") } }
                     ?.browserDownloadUrl
-                    ?: error("${option.repo.fullName} has no .smplug release")
+                    ?: error("${repo.fullName} has no .smplug release")
                 pluginManager.addPluginFromURL(url)
                 progress.value = QuickProgress(reviewing = true)
             } catch (e: Exception) {
@@ -216,3 +222,15 @@ class MetadataPluginGuardViewModel(
 }
 
 private const val SERVICE_WAIT_MS = 20_000L
+
+/** The bundled plugin replaces whatever discovery found for YouTube Music, and needs no network. */
+internal fun withBundledOption(found: List<QuickLoginOption>, hasBundled: Boolean): List<QuickLoginOption> {
+    if (!hasBundled) return found
+    return QuickLoginService.entries.mapNotNull { service ->
+        if (service == QuickLoginService.YouTubeMusic) {
+            QuickLoginOption(service, repo = null)
+        } else {
+            found.firstOrNull { it.service == service }
+        }
+    }
+}

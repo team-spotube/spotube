@@ -117,7 +117,7 @@ fun PlaylistScreen(
     val isOwner = currentUserId != null && playlist?.owner?.id == currentUserId
     val artworkUrl = playlist?.thumbnails?.firstOrNull()?.url.orEmpty()
     val isPlaying = currentCollectionEntry?.id == playlistId &&
-        playerState == PlayerState.PLAYING
+        (playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING)
 
     val errorMessage = (state as? PlaylistScreenState.Error)?.message
     val isLoading = state is PlaylistScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())

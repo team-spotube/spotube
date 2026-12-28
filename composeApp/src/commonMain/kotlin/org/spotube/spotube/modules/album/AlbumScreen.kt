@@ -64,7 +64,7 @@ fun AlbumScreen(
     val firstArtistId = album?.artists?.firstOrNull()?.id
     val artworkUrl = album?.thumbnails?.firstOrNull()?.url.orEmpty()
     val isAlbumPlaying = currentCollectionEntry?.id == albumId &&
-        playerState == PlayerState.PLAYING
+        (playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING)
 
     val errorMessage = (state as? AlbumScreenState.Error)?.message
     val isLoading = state is AlbumScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())

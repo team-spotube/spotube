@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.album
 
+import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
+import org.spotube.spotube.core.playback.CollectionPlayback
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
@@ -101,7 +103,8 @@ class AlbumViewModel(
     private val blacklistRepository: BlacklistRepository,
     private val shareService: ShareService,
     private val downloadManager: DownloadManager,
-    private val remotePlaybackController: RemotePlaybackController) : ViewModel(), KoinComponent {
+    private val remotePlaybackController: RemotePlaybackController,
+    private val collectionPlayback: CollectionPlayback) : ViewModel(), KoinComponent {
     private val logger by injectLogger<AlbumViewModel>()
 
     private val _state = MutableStateFlow<AlbumScreenState>(AlbumScreenState.Loading)
@@ -244,7 +247,7 @@ class AlbumViewModel(
 
     fun playAlbum() {
         val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
-        remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Album, albumId, title)
+        collectionPlayback.toggle(QueueCollectionEntry.Album(albumId), title)
     }
 
     fun shufflePlayAlbum() {

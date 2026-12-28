@@ -33,7 +33,6 @@ import org.spotube.spotube.core.zipline.permissions.PublicSuffixListRepository
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.readRemaining
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -286,34 +285,32 @@ class PluginManager(
                 val ziplineServicesByPluginID = mutableMapOf<String, PluginService>()
                 val failedPluginIds = mutableSetOf<String>()
                 try {
-                    for (ability in PluginAbility.entries) {
-                        val plugin = plugins[ability] ?: continue
-
+                    // Built-ins first: they are local, so a slow or failing downloaded plugin
+                    // never holds back audio or lyrics. Each service is published as it starts.
+                    val selected = PluginAbility.entries
+                        .mapNotNull { ability -> plugins[ability]?.let { ability to it } }
+                        .sortedByDescending { (_, plugin) -> plugin.isBuiltIn }
+                    for ((ability, plugin) in selected) {
                         if (plugin.id in failedPluginIds) continue
 
-                        val existing = ziplineServicesByPluginID[plugin.id]
-                        if (existing != null) {
-                            ziplineServices[ability] = existing
-                        } else {
+                        var service = ziplineServicesByPluginID[plugin.id]
+                        if (service == null) {
                             logger.d { "ziplineServices: creating service for ${plugin.name} (${plugin.id})" }
-                            val service = createService(plugin)
-                            try {
-                                service.start()
-                                Breadcrumbs.plugin("Loaded", "name" to plugin.name, "version" to plugin.version, "id" to plugin.id)
-                                ziplineServices[ability] = service
-                                ziplineServicesByPluginID[plugin.id] = service
-                            } catch (e: CancellationException) {
-                                withContext(NonCancellable) { runCatching { service.stop() } }
-                                throw e
-                            } catch (e: Exception) {
+                            service = startWithRetry(create = { createService(plugin) }) { attempt, e ->
+                                logger.e(e) { "ziplineServices: attempt $attempt to start ${plugin.name} (${plugin.id}) failed" }
+                            }
+                            if (service == null) {
                                 failedPluginIds += plugin.id
                                 Breadcrumbs.plugin("Failed to load", "name" to plugin.name, "version" to plugin.version, "id" to plugin.id)
-                                logger.e(e) { "ziplineServices: failed to start ${plugin.name} (${plugin.id})" }
-                                withContext(NonCancellable) { runCatching { service.stop() } }
+                                continue
                             }
+                            Breadcrumbs.plugin("Loaded", "name" to plugin.name, "version" to plugin.version, "id" to plugin.id)
+                            ziplineServicesByPluginID[plugin.id] = service
                         }
+                        ziplineServices[ability] = service
+                        emit(ziplineServices.toMap())
                     }
-                    emit(ziplineServices)
+                    emit(ziplineServices.toMap())
                     // Keep the flow alive until the next plugin is selected.
                     awaitCancellation()
                 } finally {
@@ -484,7 +481,7 @@ class PluginManager(
     }
 
     /** Reads plugin.json straight from a plugin archive, without extracting anything else. */
-    private suspend fun readPluginEntry(bytes: ByteArray): PluginEntry {
+    internal suspend fun readPluginEntry(bytes: ByteArray): PluginEntry {
         val pluginJson = try {
             readZipEntryCapped(bytes, "plugin.json", MAX_PLUGIN_JSON_BYTES)?.decodeToString()
         } catch (e: UnsafeZipException) {

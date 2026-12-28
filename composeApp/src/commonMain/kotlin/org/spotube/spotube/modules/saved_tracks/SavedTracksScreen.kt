@@ -58,7 +58,7 @@ fun SavedTracksScreen(
 
     val dataState = state as? SavedTracksScreenState.Data
     val isPlaying = currentCollectionEntry is QueueCollectionEntry.SavedTracks &&
-        playerState == PlayerState.PLAYING
+        (playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING)
 
     val errorMessage = (state as? SavedTracksScreenState.Error)?.message
     val isLoading = state is SavedTracksScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())

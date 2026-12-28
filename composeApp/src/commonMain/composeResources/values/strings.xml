@@ -1227,6 +1227,10 @@
     <!-- Saved tracks -->
     <string name="saved_tracks_title">Liked Tracks</string>
     <string name="saved_tracks_owner_you">You</string>
+    <string name="saved_tracks_login_required">Log in to your music provider to like songs</string>
+    <string name="saved_tracks_update_failed">Couldn't update Liked Tracks. Your music provider may not allow this song.</string>
+    <string name="playback_no_tracks">“%1$s” has no songs to play</string>
+    <string name="playback_load_failed">Couldn't load “%1$s”. Check your connection and try again.</string>
 
     <!-- Artist -->
     <string name="artist_following">Following</string>
@@ -1724,4 +1728,8 @@
     <string name="search_kind_album">Album</string>
     <string name="search_kind_by">%1$s • %2$s</string>
     <string name="search_artists_title">Artists</string>
+    <string name="plugin_discover_bundled_description">YouTube Music for Spotube, built into this app. Paste a YouTube link in search to play it.</string>
+    <string name="plugin_discover_installed">Installed</string>
+    <string name="settings_updates_changelog_title">Changelog</string>
+    <string name="settings_updates_changelog_subtitle">What changed in each version</string>
 </resources>

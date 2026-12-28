@@ -18,6 +18,7 @@
 package org.spotube.spotube.core.remote
 
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,11 +43,16 @@ import org.spotube.spotube.core.i18n.getPluralString
 import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
+import org.spotube.spotube.core.messages.AppMessage
+import org.spotube.spotube.core.messages.AppMessenger
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.core.playback.NoPlayableTracksException
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.jam_queue_added_track
 import spotube.composeapp.generated.resources.jam_queue_added_tracks
+import spotube.composeapp.generated.resources.playback_load_failed
+import spotube.composeapp.generated.resources.playback_no_tracks
 import kotlin.time.Duration.Companion.seconds
 
 enum class PlaybackDestinationAction {
@@ -121,6 +127,7 @@ class RemotePlaybackController(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val blacklistRepository: BlacklistRepository,
     private val jamRoomService: JamRoomService,
+    private val messenger: AppMessenger,
 ) : KoinComponent {
     private val logger = Logger.withTag("RemotePlaybackController")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -278,8 +285,13 @@ class RemotePlaybackController(
         scope.launch {
             try {
                 executeLocallyNow(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NoPlayableTracksException) {
+                messenger.show(getString(Res.string.playback_no_tracks, request.title))
             } catch (e: Exception) {
                 logger.e(e) { "Failed to play ${request.title} locally" }
+                messenger.show(AppMessage(getString(Res.string.playback_load_failed, request.title), isError = true))
             } finally {
                 busyKey?.let { key -> _busyCollections.update { it - key } }
             }
