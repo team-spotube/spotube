@@ -957,6 +957,6 @@
     <string name="lyrics_option_canvas">Canvas-Video</string>
     <string name="lyrics_option_canvas_desc">Ein kurzes Endlosvideo zum Song, wenn die Lyrics-Quelle eins hat</string>
     <string name="lyrics_option_canvas_off">Aus</string>
-    <string name="lyrics_option_canvas_background">Hintergrund</string>
+    <string name="lyrics_option_canvas_background">Dahinter</string>
     <string name="lyrics_option_canvas_cover">Cover</string>
 </resources>
