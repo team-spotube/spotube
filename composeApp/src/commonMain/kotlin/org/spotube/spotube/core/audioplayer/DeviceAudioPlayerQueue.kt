@@ -557,32 +557,31 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun removeFromQueue(entry: QueueEntry) {
-        // By track rather than url, which depends on the port the proxy had when it was queued.
-        val mediaUrl =
-            audioPlayer.playlistFlow.value
-                .firstOrNull { item ->
-                    item.url == entry.url ||
-                        (entry is QueueEntry.StreamingTrack && proxiedTrackId(item.url) == entry.track.id)
-                }?.url ?: run {
-                logger.w { "Attempted to remove an entry that isn't queued" }
-                return
-            }
-        removeFromQueueByMediaUrl(mediaUrl)
+        val trackId = (entry as? QueueEntry.StreamingTrack)?.track?.id
+        removeFirst { it.url == entry.url || (trackId != null && proxiedTrackId(it.url) == trackId) }
     }
 
     override suspend fun removeFromQueueByMediaUrl(mediaUrl: String) {
-        val mediaItem = audioPlayer.playlistFlow.value.firstOrNull { it.url == mediaUrl }
-        if (mediaItem == null) {
-            logger.w { "Attempted to remove non-existent media item: $mediaUrl" }
-            return
-        }
-        logger.d { "Removing media item from queue: ${mediaItem.title}" }
+        val trackId = proxiedTrackId(mediaUrl)
+        removeFirst { it.url == mediaUrl || (trackId != null && proxiedTrackId(it.url) == trackId) }
+    }
+
+    /**
+     * Matches by track where it can: the url depends on the port the proxy had when it was queued. The
+     * item is looked up once no move is in progress, because the player only removes its current url.
+     */
+    private suspend fun removeFirst(matches: (MediaItem) -> Boolean) {
         mutateQueue {
+            val mediaItem = audioPlayer.playlistFlow.value.firstOrNull(matches)
+            if (mediaItem == null) {
+                logger.w { "Attempted to remove an item that isn't queued" }
+                return@mutateQueue
+            }
+            logger.d { "Removing media item from queue: ${mediaItem.title}" }
             audioPlayer.removeMediaItem(mediaItem)
-            entryByMediaUrl.update { it - mediaUrl }
+            entryByMediaUrl.update { it - mediaItem.url }
         }
         persistQueueStateIfReady()
-        logger.d { "Media item removed successfully" }
     }
 
     override suspend fun move(

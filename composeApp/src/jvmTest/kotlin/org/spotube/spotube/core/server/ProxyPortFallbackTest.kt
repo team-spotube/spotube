@@ -286,6 +286,19 @@ class ProxyPortFallbackTest {
         }
 
     @Test
+    fun `a track removed while the queue moves is gone`() =
+        runBlocking {
+            val queue = playing("a", "b")
+
+            whileTheQueueMoves {
+                proxyPort.await()
+                queue.removeFromQueue(track("b"))
+            }
+
+            assertEquals(urlsOn(1, "a"), urls())
+        }
+
+    @Test
     fun `a queue played while the old one moves replaces it`() =
         runBlocking {
             val queue = playing("a", "b")

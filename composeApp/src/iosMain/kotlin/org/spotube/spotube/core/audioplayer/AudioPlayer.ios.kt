@@ -471,6 +471,11 @@ actual class AudioPlayer actual constructor(
             // Items before the playing one shift it down, so keep the index on the same item.
             val removedBefore = removalIndices.count { it < currentIndex }
             removalIndices.asReversed().forEach { currentPlaylist.removeAt(it) }
+            if (removedCurrent) {
+                // It was where the removed track would have started.
+                pendingStartMs = 0L
+                mutablePosition.tryEmit(Duration.ZERO)
+            }
 
             if (currentPlaylist.isEmpty()) {
                 currentIndex = -1
