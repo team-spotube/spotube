@@ -54,6 +54,9 @@ actual val platformModules = module {
             collectionPlaybackHelper = get(),
             audioPlayerQueue = get(),
             settingsRepository = get(),
-            blacklistRepository = get())
+            blacklistRepository = get(),
+            localMediaCoordinator = get(),
+            localPlaylistRepository = get(),
+            paths = get())
     }
 }
