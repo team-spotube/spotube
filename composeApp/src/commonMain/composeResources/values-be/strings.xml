@@ -288,6 +288,9 @@
     <string name="settings_section_updates">Абнаўленні</string>
     <string name="settings_section_support">Падтрымка</string>
     <string name="settings_section_about">Пра праграму</string>
+    <string name="settings_section_developers">Распрацоўшчыкам</string>
+    <string name="settings_logs_subtitle">Паглядзіце, што запісала праграма, або падзяліцеся журналам, каб атрымаць дапамогу</string>
+    <string name="settings_report_problem_subtitle">Апішыце, што пайшло не так, і стварыце зварот на GitHub</string>
 
     <string name="common_close">Закрыць</string>
     <string name="common_save">Захаваць</string>
@@ -567,12 +570,13 @@
     <string name="plugin_tutorial_select_body">Выберыце тут усталяваны плагін метаданых, каб праглядаць музыку. Калі яму патрэбны ўліковы запіс, увайсці можна тут жа, побач з ім.</string>
     <plurals name="plugin_installed_plugins_count">
         <item quantity="one">Усталяваны %1$d плагін</item>
-        <item quantity="few">Усталявана %1$d плагіны</item>
+        <item quantity="few">Усталяваны %1$d плагіны</item>
         <item quantity="many">Усталявана %1$d плагінаў</item>
         <item quantity="other">Усталявана %1$d плагіна</item>
     </plurals>
     <string name="plugin_install_sheet_subtitle">Дадайце плагін па спасылцы або з файла на прыладзе.</string>
     <string name="plugin_install_file_hint">Выберыце файл .smplug на прыладзе</string>
+    <string name="plugin_install_file_picker_error">Не ўдалося адкрыць выбар файла</string>
     <string name="plugin_install_or">або</string>
     <string name="plugin_info_dialog_title">Звесткі пра плагін</string>
     <string name="plugin_install_section_title">Усталяваць плагін</string>
@@ -1019,36 +1023,9 @@
     <string name="search_tab_all">Усе</string>
     <string name="search_section_tracks">Трэкі</string>
     <string name="search_section_users">Карыстальнікі</string>
-    <string name="search_no_search_types">Няма даступных тыпаў пошуку</string>
-    <string name="search_start_typing">Пачніце ўводзіць тэкст для пошуку</string>
-    <string name="search_start_typing_tracks">Пачніце ўводзіць тэкст для пошуку трэкаў</string>
-    <string name="search_no_results">Нічога не знойдзена</string>
     <string name="common_no_results">Няма вынікаў</string>
     <string name="search_see_all">Паказаць усе</string>
     <string name="search_searching">Пошук</string>
-    <string name="search_loading_tracks">Загрузка трэкаў...</string>
-    <string name="search_loading_albums">Загрузка альбомаў...</string>
-    <string name="search_loading_artists">Загрузка выканаўцаў...</string>
-    <string name="search_loading_playlists">Загрузка плэйлістоў...</string>
-    <string name="search_loading_users">Загрузка карыстальнікаў...</string>
-    <string name="search_no_albums">Альбомы не знойдзены</string>
-    <string name="search_no_artists">Выканаўцы не знойдзены</string>
-    <string name="search_no_playlists">Плэйлісты не знойдзены</string>
-    <string name="search_no_users">Карыстальнікі не знойдзены</string>
-    <string name="search_warm_crates">Перабіраем скрыні з пласцінкамі...</string>
-    <string name="search_warm_cosmos">Шукаем у космасе...</string>
-    <string name="search_warm_speakers">Разаграваем дынамікі...</string>
-    <string name="search_warm_vinyl">Здзімаем пыл з вінілу...</string>
-    <string name="search_warm_music_gods">Раімся з багамі музыкі...</string>
-    <string name="search_warm_antennas">Наладжваем антэны...</string>
-    <string name="search_warm_records">Гартаем пласцінкі...</string>
-    <string name="search_error_capabilities">Не ўдалося загрузіць магчымасці пошуку</string>
-    <string name="search_error_search">Не ўдалося выканаць пошук</string>
-    <string name="search_error_tracks">Не ўдалося знайсці трэкі</string>
-    <string name="search_error_albums">Не ўдалося знайсці альбомы</string>
-    <string name="search_error_artists">Не ўдалося знайсці выканаўцаў</string>
-    <string name="search_error_playlists">Не ўдалося знайсці плэйлісты</string>
-    <string name="search_error_users">Не ўдалося знайсці карыстальнікаў</string>
 
     <!-- Home -->
     <string name="home_title_browse">Агляд</string>
@@ -1068,6 +1045,11 @@
     <string name="lyrics_option_reset">Скінуць</string>
     <string name="lyrics_option_background">Фон з вокладкі</string>
     <string name="lyrics_option_background_desc">Размытая вокладка, якая павольна круціцца за тэкстам</string>
+    <string name="lyrics_option_canvas">Відэа Canvas</string>
+    <string name="lyrics_option_canvas_desc">Кароткае зацыкленае відэа для трэка, калі яно ёсць у крыніцы тэксту</string>
+    <string name="lyrics_option_canvas_off">Выключана</string>
+    <string name="lyrics_option_canvas_background">Фон</string>
+    <string name="lyrics_option_canvas_cover">Вокладка</string>
     <string name="lyrics_option_glow">Ззянне</string>
     <string name="lyrics_option_glow_desc">Мяккі арэол вакол слова, якое спяваецца</string>
     <string name="lyrics_option_letters">Вылучэнне літар</string>
@@ -1136,6 +1118,7 @@
     <string name="track_options_remove_from_favorites">Выдаліць з упадабанага</string>
     <string name="track_options_save_as_favorite">Дадаць ва ўпадабанае</string>
     <string name="track_options_add_to_playlist">Дадаць у плэйліст</string>
+    <string name="track_options_remove_from_playlist">Выдаліць з плэйліста</string>
     <string name="track_options_download">Спампаваць</string>
     <string name="track_options_share">Падзяліцца</string>
 
@@ -1184,7 +1167,7 @@
     <string name="downloads_error_video_only">Для гэтага трэка даступна толькі відэа, таму ён не быў спампаваны</string>
 
     <!-- Saved tracks -->
-    <string name="saved_tracks_title">Захаваныя трэкі</string>
+    <string name="saved_tracks_title">Упадабаныя трэкі</string>
     <string name="saved_tracks_owner_you">Вы</string>
 
     <!-- Artist -->
@@ -1209,8 +1192,8 @@
     <!-- Player -->
     <string name="player_like_content_description">Падабаецца</string>
     <string name="player_unlike_content_description">Прыбраць адзнаку «Падабаецца»</string>
-    <string name="player_fallback_title">Назва трэка-заглушкі</string>
-    <string name="player_fallback_artists">Выканаўцы-заглушкі</string>
+    <string name="player_fallback_title">Нічога не прайграецца</string>
+    <string name="player_fallback_artists">Невядомы выканаўца</string>
     <string name="player_unknown_album">Невядомы альбом</string>
     <string name="player_seek_label">Перамотка</string>
     <string name="player_volume_label">Гучнасць</string>
@@ -1243,12 +1226,9 @@
     <string name="player_alternative_source_content_description">Альтэрнатыўная крыніца</string>
     <string name="player_download">Спампаваць</string>
     <string name="player_download_status_downloaded">Спампавана</string>
-    <string name="player_download_status_downloading">Спампоўванне...</string>
-    <string name="player_download_already_downloaded">Ужо спампавана</string>
     <string name="player_download_retrying">Паўторнае спампоўванне...</string>
     <string name="player_download_started">Спампоўваецца «%1$s»</string>
     <string name="player_download_completed">Спампавана «%1$s»</string>
-    <string name="player_download_in_progress">Спампоўванне ўжо ідзе</string>
     <string name="player_sleep_timer_remaining">Прайграванне спыніцца праз %1$s.</string>
     <string name="player_sleep_timer_description">Паставіць прайграванне на паўзу праз выбраную колькасць хвілін.</string>
     <string name="player_sleep_timer_minutes_label">Хвіліны</string>
@@ -1327,6 +1307,7 @@
     <string name="playlist_add_tracks_done">Гатова</string>
     <string name="playlist_add_tracks_add">Дадаць</string>
     <string name="playlist_add_tracks_added_content_description">Дададзена</string>
+    <string name="playlist_remove_track_failed">Не ўдалося выдаліць трэк з гэтага плэйліста</string>
 
     <!-- Album -->
     <string name="album_loading_title">Загрузка альбома...</string>
@@ -1445,6 +1426,60 @@
         <item quantity="other">У джэме · %1$d слухача</item>
     </plurals>
 
+    <!-- Network status & playback recovery -->
+    <string name="network_status_offline">Няма падключэння да інтэрнэту</string>
+    <string name="network_status_waiting_to_resume">Няма сеткі — прайграванне працягнецца, калі падключэнне адновіцца</string>
+    <string name="network_status_reconnecting">Злучэнне страчана — паўторнае падключэнне (%1$d/%2$d)…</string>
+    <string name="network_status_playback_interrupted">Прайграванне перапынена з-за памылкі сеткі</string>
+    <string name="network_status_retry">Паўтарыць</string>
+    <string name="network_status_dismiss">Закрыць</string>
+
+    <!-- Crash prompt and problem report -->
+    <string name="crash_prompt_title">У мінулы раз Spotube аварыйна завяршыў працу</string>
+    <string name="crash_prompt_not_responding_title">У мінулы раз Spotube перастаў адказваць</string>
+    <string name="crash_prompt_message">Прабачце за гэта. Вы можаце дапамагчы выправіць праблему, адправіўшы справаздачу. Без вашай згоды нічога не адпраўляецца.</string>
+    <string name="crash_prompt_dismiss">Закрыць</string>
+    <string name="crash_prompt_view">Паказаць журнал</string>
+    <string name="crash_prompt_report">Паведаміць</string>
+    <string name="issue_report_title">Паведаміць пра праблему</string>
+    <string name="issue_report_intro">Апішыце праблему сваімі словамі, па магчымасці па-англійску. Вы ўбачыце ўсё, што будзе адпраўлена, перш чым яно пакіне вашу прыладу.</string>
+    <string name="issue_report_intro_crash">Звесткі пра збой ужо дададзены. Проста раскажыце, што вы рабілі, па магчымасці па-англійску. Вы ўбачыце ўсё, што будзе адпраўлена, перш чым яно пакіне вашу прыладу.</string>
+    <string name="issue_report_what_label">Што здарылася?</string>
+    <string name="issue_report_what_placeholder">Пасля націскання кнопкі прайгравання праграма закрылася.</string>
+    <string name="issue_report_what_missing">Напішыце некалькі слоў пра тое, што здарылася.</string>
+    <string name="issue_report_expected_label">Што павінна было адбыцца?</string>
+    <string name="issue_report_expected_placeholder">Песня павінна была пачаць прайгравацца.</string>
+    <string name="issue_report_steps_label">Як нам паўтарыць гэту праблему?</string>
+    <string name="issue_report_steps_placeholder">1. Адкрыць плэйліст\n2. Націснуць на першую песню</string>
+    <string name="issue_report_title_label">Загаловак</string>
+    <string name="issue_report_title_placeholder">Пакіньце пустым, каб выкарыстаць ваша апісанне</string>
+    <string name="issue_report_review">Працягнуць</string>
+    <string name="issue_report_file_title">1. Захавайце файл справаздачы</string>
+    <string name="issue_report_file_message">У гэтым zip-файле — журнал, звесткі пра збой і ваша апісанне. Spotube спрабуе выдаліць з журнала і звестак пра збой паролі, токены ўваходу і ваша імя карыстальніка.</string>
+    <string name="issue_report_save_file">Захаваць файл</string>
+    <string name="issue_report_share_file">Падзяліцца</string>
+    <string name="issue_report_file_saved">Файл справаздачы захаваны. Цяпер адкрыйце GitHub і дадайце файл там.</string>
+    <string name="issue_report_file_failed">Не ўдалося стварыць файл справаздачы. Паспрабуйце яшчэ раз або выберыце іншую папку.</string>
+    <string name="issue_report_github_title">2. Завяршыце на GitHub</string>
+    <string name="issue_report_github_message">У браўзеры адкрыецца ўжо запоўненая форма. Вам спатрэбіцца бясплатны ўліковы запіс GitHub. Файл не далучаецца аўтаматычна: самі дадайце яго ў поле «Additional information», пастаўце першы сцяжок і націсніце «Create». Зварот будзе публічным.</string>
+    <string name="issue_report_open_github">Адкрыць GitHub</string>
+    <string name="issue_report_browser_opened">Форма адкрыта ў вашым браўзеры. Не забудзьце дадаць файл справаздачы.</string>
+    <string name="issue_report_browser_failed">Не ўдалося адкрыць браўзер. Скапіюйце спасылку і адкрыйце яе самі.</string>
+    <string name="issue_report_copy_link">Скапіяваць спасылку</string>
+    <string name="issue_report_existing_open">Пра гэта ўжо паведамілі: #%1$d</string>
+    <string name="issue_report_existing_closed">Пра гэта ўжо паведамлялі, зварот закрыты: #%1$d</string>
+    <string name="issue_report_existing_message">Падобна, гэта той самы збой. Каментарый з вашым файлам справаздачы там дапаможа больш, чым новы зварот.</string>
+    <string name="issue_report_existing_open_action">Адкрыць гэты зварот</string>
+    <string name="issue_report_create_anyway">Стварыць новы</string>
+    <string name="issue_report_preview_title">Што будзе ў форме</string>
+    <string name="issue_report_preview_message">Гэта дакладны тэкст. Каб змяніць свае словы, вярніцеся назад. Перад адпраўкай усё можна адрэдагаваць і на GitHub.</string>
+    <string name="issue_report_preview_shortened">Частка тэксту скарочана, бо даўжыня спасылкі абмежавана. У файле справаздачы ёсць увесь тэкст.</string>
+    <string name="issue_report_field_logs">Журнал</string>
+    <string name="issue_report_field_os">Аперацыйная сістэма</string>
+    <string name="issue_report_field_version">Версія Spotube</string>
+    <string name="issue_report_field_install_source">Крыніца ўсталявання</string>
+    <string name="issue_report_field_additional">Дадатковая інфармацыя</string>
+
     <!-- System tray (desktop) -->
     <string name="tray_hide_window">Схаваць акно</string>
     <string name="tray_show_window">Паказаць акно</string>
@@ -1464,6 +1499,61 @@
     <string name="tray_unlike_track">Прыбраць з упадабаных</string>
     <string name="tray_exit">Выйсці</string>
 
+    <!-- Log viewer (Settings > Developers > Logs) -->
+    <string name="logs_title">Журналы</string>
+    <string name="logs_action_report">Паведаміць пра праблему</string>
+    <string name="logs_action_report_short">Паведаміць</string>
+    <string name="logs_action_share">Падзяліцца</string>
+    <string name="logs_action_save">Захаваць як zip</string>
+    <string name="logs_action_copy">Скапіяваць журналы</string>
+    <string name="logs_action_clear">Выдаліць журналы</string>
+    <string name="logs_action_more">Іншыя дзеянні</string>
+    <string name="logs_choose_session">Выберыце сеанс</string>
+    <string name="logs_session_current">Гэты сеанс</string>
+    <string name="logs_session_crashed">Аварыйнае завяршэнне</string>
+    <string name="logs_session_unexpected">Нечаканае закрыццё</string>
+    <string name="logs_search_placeholder">Пошук у журналах</string>
+    <string name="logs_filter_level">Фільтр па ўзроўні</string>
+    <string name="logs_filter_tag">Фільтр па крыніцы</string>
+    <string name="logs_filters">Фільтры</string>
+    <string name="logs_clear_filters">Скінуць фільтры</string>
+    <string name="logs_level_all">Усе ўзроўні</string>
+    <string name="logs_level_info">Інфармацыя і вышэй</string>
+    <string name="logs_level_warnings">Папярэджанні і памылкі</string>
+    <string name="logs_level_errors">Толькі памылкі</string>
+    <string name="logs_tag_all">Усе крыніцы</string>
+    <string name="logs_tag_timeline">Храналогія</string>
+    <string name="logs_tag_timeline_description">Толькі экраны, прайграванне і іншыя падзеі</string>
+    <string name="logs_severity_debug">Адладка</string>
+    <string name="logs_severity_info">Інфармацыя</string>
+    <string name="logs_severity_warning">Папярэджанне</string>
+    <string name="logs_severity_error">Памылка</string>
+    <string name="logs_severity_crash">Збой</string>
+    <string name="logs_show_more">Паказаць больш</string>
+    <string name="logs_show_trace">Паказаць трасіроўку стэка</string>
+    <string name="logs_show_less">Паказаць менш</string>
+    <string name="logs_copy_entry">Скапіяваць запіс</string>
+    <string name="logs_jump_to_latest">Перайсці да апошніх</string>
+    <string name="logs_empty_title">Журналаў пакуль няма</string>
+    <string name="logs_empty_message">Spotube захоўвае на гэтай прыладзе журналы некалькіх апошніх сеансаў. Яны пакідаюць яе, толькі калі вы імі дзеліцеся.</string>
+    <string name="logs_no_match_title">Няма адпаведных запісаў</string>
+    <string name="logs_no_match_message">Паспрабуйце іншы запыт або скіньце фільтры.</string>
+    <string name="logs_clear_title">Выдаліць усе журналы?</string>
+    <string name="logs_clear_message">З гэтай прылады будуць выдалены журналы і справаздачы пра збоі ўсіх сеансаў. Гэта дзеянне незваротнае.</string>
+    <string name="logs_clear_confirm">Выдаліць</string>
+    <string name="logs_cleared">Журналы выдалены</string>
+    <plurals name="logs_copied">
+        <item quantity="one">Скапіяваны %1$d запіс</item>
+        <item quantity="few">Скапіявана %1$d апошнія запісы</item>
+        <item quantity="many">Скапіявана %1$d апошніх запісаў</item>
+        <item quantity="other">Скапіявана %1$d апошняга запісу</item>
+    </plurals>
+    <string name="logs_saved">Журналы захаваны</string>
+    <string name="logs_export_failed">Не ўдалося стварыць zip-файл</string>
+    <string name="logs_share_title">Журналы Spotube</string>
+    <string name="logs_share_failed">Не ўдалося падзяліцца журналамі. Паспрабуйце замест гэтага захаваць іх.</string>
+    <string name="logs_share_shown_in_folder">Zip-файл паказаны ў файлавым менеджары. Далучыце яго адтуль.</string>
+
     <!-- Desktop window controls -->
     <string name="app_window_minimize">Згарнуць</string>
     <string name="app_window_maximize">Разгарнуць</string>
@@ -1480,4 +1570,97 @@
     <string name="media_browser_featured">Рэкамендаванае</string>
     <string name="media_browser_saved_tracks">Захаваныя трэкі</string>
     <string name="media_browser_top_tracks">Папулярныя трэкі</string>
+
+    <!-- Messages shared by every screen -->
+    <string name="common_undo">Адрабіць</string>
+    <string name="queue_cleared">Чарга ачышчана</string>
+    <string name="radio_starting">Шукаем песні, падобныя да «%1$s»…</string>
+    <string name="radio_started">Прайграецца радыё: %1$s</string>
+    <string name="radio_queued_next">Далей прагучаць падобныя песні</string>
+    <string name="radio_failed">Не ўдалося знайсці падобныя песні</string>
+    <string name="track_added_to_playlist">Дададзена ў плэйліст</string>
+    <string name="track_add_to_playlist_failed">Не ўдалося дадаць у плэйліст</string>
+
+    <!-- Now Playing views -->
+    <string name="now_playing_from">Крыніца прайгравання</string>
+    <string name="now_playing_from_album">Прайграецца з альбома</string>
+    <string name="now_playing_from_playlist">Прайграецца з плэйліста</string>
+    <string name="now_playing_artwork">Вокладка: %1$s</string>
+    <string name="now_playing_go_to_artist">Перайсці да выканаўцы</string>
+    <string name="now_playing_go_to_artist_named">Перайсці: %1$s</string>
+    <string name="now_playing_download_retry">Паспрабаваць спампаваць зноў</string>
+    <string name="now_playing_sleep_timer_running">Паўза праз %1$s</string>
+
+    <!-- Desktop panel and mini window -->
+    <string name="panel_tab_queue">Чарга</string>
+    <string name="panel_tab_lyrics">Тэкст</string>
+    <string name="panel_tab_track">Трэк</string>
+    <string name="panel_tab_source">Крыніца</string>
+    <string name="panel_close">Закрыць панэль</string>
+    <string name="panel_resize">Змяніць памер панэлі</string>
+    <string name="panel_lyrics_full_screen">Адкрыць тэкст цалкам</string>
+    <string name="panel_nothing_playing">Уключыце што-небудзь, каб убачыць гэта тут</string>
+    <string name="panel_source_title">Крыніца аўдыя</string>
+    <string name="panel_source_local">На гэтай прыладзе</string>
+    <string name="panel_source_local_message">Гэты трэк прайграецца з вашай прылады, таму іншых крыніц для выбару няма</string>
+    <string name="panel_source_none">Крыніца яшчэ не падабрана</string>
+    <string name="panel_details_title">Падрабязнасці</string>
+    <string name="panel_details_released">Дата выхаду</string>
+    <string name="panel_details_length">Працягласць</string>
+    <string name="panel_details_track_number">Нумар трэка</string>
+    <string name="panel_details_genres">Жанры</string>
+    <string name="panel_details_quality_lossy">%1$s, %2$d кбіт/с</string>
+    <string name="panel_details_quality_lossless">%1$s, %2$s кГц</string>
+    <string name="queue_section_played">Прайграна</string>
+    <string name="queue_section_now_playing">Зараз іграе</string>
+    <string name="queue_section_next_up">Далей</string>
+    <string name="player_open_mini_window">Міні-прайгравальнік</string>
+    <string name="player_close_mini_window">Вярнуцца ў галоўнае акно</string>
+    <string name="shortcut_hint">%1$s (%2$s)</string>
+    <string name="shortcut_key_ctrl">Ctrl</string>
+    <string name="shortcut_key_shift">Shift</string>
+    <string name="shortcut_key_space">Прабел</string>
+
+    <!-- Motion and canvas settings -->
+    <string name="settings_now_playing_canvas_title">Відэа Canvas на экране прайгравання</string>
+    <string name="settings_now_playing_canvas_subtitle">Кароткія зацыкленыя відэа замест вокладкі, калі яны ёсць у трэка. Расходуе больш трафіка і зараду; не працуе, калі паменшаны рух</string>
+    <string name="settings_reduced_motion_title">Паменшыць рух</string>
+    <string name="settings_reduced_motion_subtitle">Простае знікненне замест анімацый і рухомых вокладак</string>
+
+    <!-- Listening history and Search -->
+    <string name="settings_listening_history_title">Гісторыя праслухоўвання</string>
+    <string name="settings_listening_history_subtitle">Запамінаць, што вы слухаеце, каб паказваць гэта на галоўнай і ў пошуку. Гісторыя ніколі не пакідае гэту прыладу.</string>
+    <string name="settings_clear_history_title">Ачысціць гісторыю праслухоўвання</string>
+    <string name="settings_clear_history_subtitle">Забыць усё, што прайгравалася дагэтуль</string>
+    <string name="settings_clear_history_confirm_title">Ачысціць гісторыю праслухоўвання?</string>
+    <string name="settings_clear_history_confirm_message">Нядаўна праслуханае знікне з галоўнай і з пошуку. Гэта дзеянне незваротнае.</string>
+    <string name="settings_clear_history_confirm">Ачысціць</string>
+    <string name="home_recent_title">Нядаўна праслуханае</string>
+    <string name="home_section_see_all">Паказаць усё: %1$s</string>
+    <string name="home_play_item">Прайграць %1$s</string>
+    <string name="home_pause_item">Прыпыніць %1$s</string>
+    <string name="home_load_more_failed">Не ўдалося загрузіць больш.</string>
+    <string name="browse_section_empty">Тут нічога няма</string>
+    <string name="search_recent_title">Нядаўнія пошукі</string>
+    <string name="search_recent_clear">Ачысціць усё</string>
+    <string name="search_recent_clear_description">Ачысціць усе нядаўнія пошукі</string>
+    <string name="search_recent_remove">Выдаліць %1$s з нядаўніх пошукаў</string>
+    <string name="search_categories_title">Агляд</string>
+    <string name="search_landing_title">Знайдзіце, што паслухаць</string>
+    <string name="search_landing_message">Шукайце песні, выканаўцаў, альбомы і плэйлісты.</string>
+    <string name="search_unsupported_title">Гэты плагін не падтрымлівае пошук</string>
+    <string name="search_unsupported_message">Каб шукаць музыку, выберыце іншы плагін метаданых.</string>
+    <string name="search_top_result">Найлепшы вынік</string>
+    <string name="search_nothing_for">Нічога не знойдзена па запыце «%1$s»</string>
+    <string name="search_no_tracks_for">Трэкі па запыце «%1$s» не знойдзены</string>
+    <string name="search_no_artists_for">Выканаўцы па запыце «%1$s» не знойдзены</string>
+    <string name="search_no_albums_for">Альбомы па запыце «%1$s» не знойдзены</string>
+    <string name="search_no_playlists_for">Плэйлісты па запыце «%1$s» не знойдзены</string>
+    <string name="search_no_users_for">Карыстальнікі па запыце «%1$s» не знойдзены</string>
+    <string name="search_nothing_hint">Праверце правапіс або скараціце запыт.</string>
+    <string name="search_everything">Шукаць усюды</string>
+    <string name="search_kind_track">Трэк</string>
+    <string name="search_kind_album">Альбом</string>
+    <string name="search_kind_by">%1$s • %2$s</string>
+    <string name="search_artists_title">Выканаўцы</string>
 </resources>
