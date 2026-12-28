@@ -21,7 +21,10 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class CountryCode(val code: String, val displayName: String) {
+enum class CountryCode(
+    val code: String,
+    val displayName: String,
+) {
     AD("AD", "Andorra"),
     AE("AE", "United Arab Emirates"),
     AF("AF", "Afghanistan"),
@@ -270,7 +273,8 @@ enum class CountryCode(val code: String, val displayName: String) {
     YT("YT", "Mayotte"),
     ZA("ZA", "South Africa"),
     ZM("ZM", "Zambia"),
-    ZW("ZW", "Zimbabwe");
+    ZW("ZW", "Zimbabwe"),
+    ;
 
     companion object {
         fun fromCode(code: String): CountryCode? {
@@ -289,12 +293,13 @@ enum class SupportedLanguages(
     val locale: String,
     val country: String,
     val displayName: String,
-    val isRtl: Boolean = false
+    val isRtl: Boolean = false,
 ) {
     /** Follow the device/OS language. */
     SYSTEM("", "", ""),
     EN("en", "", "English"),
     AR("ar", "", "العربية", isRtl = true),
+    BE("be", "", "Беларуская"),
     BN("bn", "", "বাংলা"),
     DE("de", "", "Deutsch"),
     ES("es", "", "Español"),
@@ -314,19 +319,24 @@ enum class SupportedLanguages(
     UK("uk", "", "Українська"),
     VI("vi", "", "Tiếng Việt"),
     ZH_CN("zh", "CN", "简体中文"),
-    ZH_TW("zh", "TW", "繁體中文");
+    ZH_TW("zh", "TW", "繁體中文"),
+    ;
 
     /** BCP 47 tag (e.g. "zh-TW"), or null for [SYSTEM]. */
     val languageTag: String?
-        get() = when {
-            this == SYSTEM -> null
-            country.isEmpty() -> locale
-            else -> "$locale-$country"
-        }
+        get() =
+            when {
+                this == SYSTEM -> null
+                country.isEmpty() -> locale
+                else -> "$locale-$country"
+            }
 }
 
 @Serializable
-enum class AccentColors(val lightHex: Long, val darkHex: Long) {
+enum class AccentColors(
+    val lightHex: Long,
+    val darkHex: Long,
+) {
     // High-contrast Forest / Neon Mint
     GREEN_GOBLIN(0xFF006D3A, 0xFF80DB92),
 
@@ -346,14 +356,19 @@ enum class AccentColors(val lightHex: Long, val darkHex: Long) {
     MIDNIGHT_BLUE(0xFF0056D2, 0xFFB1C5FF),
 
     // Slate Gray / Silver
-    METALLIC_SLATE(0xFF5A5F6B, 0xFFC2C7D4);
+    METALLIC_SLATE(0xFF5A5F6B, 0xFFC2C7D4),
+    ;
 
     companion object {
-        fun fromHex(lightHex: Long, darkHex: Long): AccentColors? {
+        fun fromHex(
+            lightHex: Long,
+            darkHex: Long,
+        ): AccentColors? {
             return entries.find { it.lightHex == lightHex && it.darkHex == darkHex }
         }
     }
 
     fun toLightColor() = Color(lightHex)
+
     fun toDarkColor() = Color(darkHex)
 }
