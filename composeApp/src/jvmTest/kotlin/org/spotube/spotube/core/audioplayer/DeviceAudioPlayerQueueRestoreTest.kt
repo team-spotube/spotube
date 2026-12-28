@@ -19,10 +19,12 @@ package org.spotube.spotube.core.audioplayer
 
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -82,10 +84,9 @@ class DeviceAudioPlayerQueueRestoreTest {
         ProxyPort().apply { update(ProxyPort.State.Bound(1)) },
     )
 
-    @Test
-    fun `a queue played before the saved one is restored is kept and saved`() =
-        runBlocking {
-            // Restoring runs on Dispatchers.IO. Keep that busy until the user's queue is loaded.
+    /** Restoring runs on Dispatchers.IO. Keeps that busy until [action] is done. */
+    private suspend fun beforeRestoring(action: suspend () -> Unit) =
+        coroutineScope {
             val release = CountDownLatch(1)
             val threads = maxOf(64, Runtime.getRuntime().availableProcessors())
             val busy = CountDownLatch(threads)
@@ -95,13 +96,21 @@ class DeviceAudioPlayerQueueRestoreTest {
                     release.await()
                 }
             }
-            val player = FakeAudioPlayer()
-            val repository = saved()
             try {
                 busy.await()
-                queue(player, repository).load(listOf(entry("new")), autoPlay = true, startPosition = 0, collectionEntry = null)
+                action()
             } finally {
                 release.countDown()
+            }
+        }
+
+    @Test
+    fun `a queue played before the saved one is restored is kept and saved`() =
+        runBlocking {
+            val player = FakeAudioPlayer()
+            val repository = saved()
+            beforeRestoring {
+                queue(player, repository).load(listOf(entry("new")), autoPlay = true, startPosition = 0, collectionEntry = null)
             }
             // The queue is saved again once restoring is over.
             withTimeout(5_000) {
@@ -111,6 +120,18 @@ class DeviceAudioPlayerQueueRestoreTest {
                 }
             }
             assertEquals(listOf("new"), player.playlistFlow.value.map { it.title })
+        }
+
+    @Test
+    fun `removing a track that is not queued keeps the saved queue`() =
+        runBlocking {
+            val player = FakeAudioPlayer()
+            beforeRestoring { queue(player, saved()).removeFromQueue(entry("other")) }
+
+            withTimeoutOrNull(5_000) {
+                while (player.playlistFlow.value.isEmpty()) delay(10)
+            }
+            assertEquals(listOf("old"), player.playlistFlow.value.map { it.title })
         }
 
     private fun QueueEntry.title() = (this as QueueEntry.StreamingTrack).track.title

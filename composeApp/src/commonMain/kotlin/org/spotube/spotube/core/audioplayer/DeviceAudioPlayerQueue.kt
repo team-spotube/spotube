@@ -571,12 +571,14 @@ class DeviceAudioPlayerQueue(
      * item is looked up once no move is in progress, because the player only removes its current url.
      */
     private suspend fun removeFirst(matches: (MediaItem) -> Boolean) {
-        mutateQueue {
+        queueMutationMutex.withLock {
             val mediaItem = audioPlayer.playlistFlow.value.firstOrNull(matches)
             if (mediaItem == null) {
+                // Nothing changed: counting this as a mutation would discard a saved queue still being restored.
                 logger.w { "Attempted to remove an item that isn't queued" }
-                return@mutateQueue
+                return
             }
+            userMutationEpoch++
             logger.d { "Removing media item from queue: ${mediaItem.title}" }
             audioPlayer.removeMediaItem(mediaItem)
             entryByMediaUrl.update { it - mediaItem.url }
