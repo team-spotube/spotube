@@ -4,6 +4,8 @@
     GH_TOKEN=<token> tools/publish-download.py [--dry-run] [--prerelease] <apk> <version> ["one change" ["another change" ...]]
 
 --prerelease only marks the GitHub Release; the app is offered the version either way.
+The app and the bundled plugin must be committed and pushed first: the release notes link to their exact source.
+The plugin is looked for next to this repo, or in PLUGIN_REPO_DIR.
 version.json and spotube.apk in the download repo are never touched: they stay at 6.3.3 for older apps.
 """
 import base64
@@ -11,12 +13,15 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
 
 REPO = "ejjat0909/spotube-download"
 API = f"https://api.github.com/repos/{REPO}"
+APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLUGIN_DIR = os.environ.get("PLUGIN_REPO_DIR") or os.path.join(os.path.dirname(APP_DIR), "spotube-plugin-youtube-music")
 
 
 def call(method, url, data=None, content_type="application/json", missing_ok=False):
@@ -33,6 +38,24 @@ def call(method, url, data=None, content_type="application/json", missing_ok=Fal
         if e.code == 404 and missing_ok:
             return None
         sys.exit(f"{method} {url}: {e.code} {e.read()[:300]!r}")
+
+
+def git(directory, *args):
+    done = subprocess.run(["git", "-C", directory, *args], capture_output=True, text=True)
+    if done.returncode:
+        sys.exit(f"git {' '.join(args)} in {directory}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def pushed_source(directory, repo):
+    """The public link to the checked-out commit of [directory], which must be exactly what is on GitHub."""
+    if git(directory, "status", "--porcelain"):
+        sys.exit(f"{directory} has uncommitted changes: commit and push them first")
+    commit = git(directory, "rev-parse", "HEAD")
+    heads = git(directory, "ls-remote", "--heads", "origin").splitlines()
+    if commit not in [line.split()[0] for line in heads]:
+        sys.exit(f"{directory}: commit {commit[:8]} is not the tip of a branch on origin, push it first")
+    return f"https://github.com/{repo}/tree/{commit}"
 
 
 def key(version):
@@ -55,6 +78,12 @@ def main():
     sha256 = hashlib.sha256(blob).hexdigest()
     tag, name = f"v{version}", f"Spotube-{version}.apk"
 
+    app_source = pushed_source(APP_DIR, "ejjat0909/spotube")
+    plugin_source = pushed_source(PLUGIN_DIR, "ejjat0909/spotube-plugin-youtube-music")
+    with open(os.path.join(APP_DIR, "composeApp", "build.gradle.kts")) as f:
+        if f'val version = "{version}"' not in f.read():
+            sys.exit(f"the source is not version {version}")
+
     old = call("GET", API + "/contents/latest.json", missing_ok=True)
     if old:
         current = json.loads(base64.b64decode(old["content"]))["version"]
@@ -69,7 +98,7 @@ def main():
     }
     text = json.dumps(manifest, indent=4) + "\n"
     if dry_run:
-        print(text + "dry run: nothing published")
+        print(f"{text}app source: {app_source}\nplugin source: {plugin_source}\ndry run: nothing published")
         return
 
     release = next((r for r in call("GET", API + "/releases") if r["tag_name"] == tag), None)
@@ -78,7 +107,8 @@ def main():
         release = call("POST", API + "/releases", {
             "tag_name": tag, "target_commitish": "main", "name": f"Spotube {version}", "draft": True,
             "body": f"### What's new\n{changes}\n\n### Install\nDownload `{name}` and open it on your Android phone. "
-                    f"It installs over an older version; no need to uninstall.\n\nSHA-256: `{sha256}`"})
+                    f"It installs over an older version; no need to uninstall.\n\nSHA-256: `{sha256}`\n\n"
+                    f"### Source code\n- App: {app_source}\n- Built-in YouTube Music plugin: {plugin_source}\n"})
     elif not release["draft"]:
         # Its APK may have been downloaded already: only finish latest.json, and only for the same file.
         if not any(a["name"] == name and a.get("digest") == "sha256:" + sha256 for a in release["assets"]):
