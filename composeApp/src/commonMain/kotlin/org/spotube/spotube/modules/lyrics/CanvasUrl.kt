@@ -28,7 +28,12 @@ fun safeCanvasUrl(url: String?): String? {
     if (value.isEmpty() || value.length > MAX_CANVAS_URL_LENGTH) return null
     if (!value.startsWith("https://", ignoreCase = true)) return null
     if (value.any { it.isWhitespace() || it.isISOControl() }) return null
-    val host = value.substring("https://".length).substringBefore('/').substringBefore('?').substringBefore('#')
+    val host =
+        value
+            .substring("https://".length)
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
     if (host.isEmpty() || '@' in host) return null
     return value
 }

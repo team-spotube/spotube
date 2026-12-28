@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.core.audioplayer
 
+import org.spotube.spotube.core.server.proxiedTrackId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.analysis.entriesByMediaUrl
 import org.spotube.spotube.core.audioplayer.crossfade.naturalNextIndex
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.server.StreamingUrlRepository
@@ -136,7 +138,7 @@ internal fun upcomingStreamingTracks(
     if (current == null || playlist.isEmpty() || count <= 0) return emptyList()
     if (loopState == LoopState.ONE) return emptyList()
 
-    val entryByIndex = entries
+    val entryByUrl = entriesByMediaUrl(playlist, entries)
     val seenUrls = mutableSetOf(current.url)
     val result = mutableListOf<MetadataTrack>()
     var cursor: MediaItem = current
@@ -149,8 +151,8 @@ internal fun upcomingStreamingTracks(
         if (!seenUrls.add(nextMedia.url)) return result
         cursor = nextMedia
 
-        val entry = entryByIndex.getOrNull(nextIdx)
-            ?: entries.firstOrNull { it is QueueEntry.StreamingTrack && nextMedia.url.endsWith("/${it.track.id}") }
+        val entry = entryByUrl[nextMedia.url]
+            ?: entries.firstOrNull { it is QueueEntry.StreamingTrack && proxiedTrackId(nextMedia.url) == it.track.id }
         if (entry is QueueEntry.StreamingTrack) {
             result.add(entry.track)
         }

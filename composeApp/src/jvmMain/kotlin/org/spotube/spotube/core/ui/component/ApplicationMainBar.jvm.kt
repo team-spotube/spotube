@@ -17,10 +17,6 @@
 
 package org.spotube.spotube.core.ui.component
 
-
-import org.spotube.millennium.composables.MillenniumIcon
-import org.spotube.millennium.composables.MillenniumIconButton
-import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -28,35 +24,38 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.foundation.window.WindowDraggableArea
-
-import org.spotube.millennium.composables.MillenniumTopAppBar
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.WindowPlacement
-import org.spotube.spotube.core.systemtray.SystemTrayService
-import org.spotube.spotube.modules.settings.SettingsProvider
-import org.spotube.spotube.resources.iconsax.FluentDismiss
-import org.spotube.spotube.resources.iconsax.FluentMaximize
-import org.spotube.spotube.resources.iconsax.FluentMinus
-import org.spotube.spotube.resources.iconsax.FluentSquareMultiple
-import org.spotube.spotube.resources.iconsax.Iconsax
+import androidx.compose.ui.zIndex
+import dev.nucleusframework.window.NucleusDecoratedWindowTheme
 import dev.nucleusframework.window.WindowControls
 import dev.nucleusframework.window.WindowControlsRenderer
 import dev.nucleusframework.window.WindowDoubleClickAction
 import dev.nucleusframework.window.windowDragArea
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import org.spotube.millennium.composables.MillenniumIcon
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.composables.MillenniumTopAppBar
+import org.spotube.spotube.core.systemtray.SystemTrayService
+import org.spotube.spotube.core.ui.theming.isLightAppearance
+import org.spotube.spotube.modules.settings.SettingsProvider
+import org.spotube.spotube.resources.iconsax.FluentDismiss
+import org.spotube.spotube.resources.iconsax.FluentMaximize
+import org.spotube.spotube.resources.iconsax.FluentMinus
+import org.spotube.spotube.resources.iconsax.FluentSquareMultiple
+import org.spotube.spotube.resources.iconsax.Iconsax
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.app_window_close
 import spotube.composeapp.generated.resources.app_window_maximize
@@ -65,17 +64,39 @@ import spotube.composeapp.generated.resources.app_window_restore
 
 private val WindowControlsReservedWidth = 132.dp
 
+actual val WindowControlsHeight: Dp = 48.dp
+
+@Composable
+actual fun WindowControlButtons(modifier: Modifier) {
+    // Nucleus defaults LocalIsDarkTheme to true and LocalTitleBarStyle to its dark style,
+    // which draws white caption glyphs. Follow the app's actual appearance so the Windows
+    // controls (which pick glyph color from LocalIsDarkTheme) stay visible on light chrome.
+    NucleusDecoratedWindowTheme(isDark = !isLightAppearance()) {
+        LocalWindowScope.current.WindowControls(
+            modifier = modifier.heightIn(max = WindowControlsHeight).zIndex(1f),
+            renderer = WindowControlsRenderer.Platform, // default
+        )
+    }
+}
+
+@Composable
+actual fun Modifier.movesWindow(): Modifier = windowDragArea(doubleClickAction = WindowDoubleClickAction.ToggleMaximize)
+
 @Composable
 actual fun ApplicationMainBar(
     title: @Composable (() -> Unit),
     subtitle: @Composable () -> Unit,
     actions: @Composable (RowScope.() -> Unit),
     backButton: Boolean,
-    transparent: Boolean) {
+    transparent: Boolean,
+) {
+    val controls = LocalWindowControlsPlacement.current
     Box(
-        modifier = Modifier.fillMaxWidth()
-            .zIndex(1f)
-            .windowDragArea(doubleClickAction = WindowDoubleClickAction.ToggleMaximize)
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .zIndex(1f)
+                .movesWindow(),
     ) {
         MillenniumTopAppBar(
             title = title,
@@ -83,7 +104,7 @@ actual fun ApplicationMainBar(
                 actions()
                 // Reserve room for the platform window controls instead of shrinking the
                 // whole bar, so it spans the full width with no seam under the controls.
-                Spacer(Modifier.width(WindowControlsReservedWidth))
+                if (controls != WindowControlsPlacement.Elsewhere) Spacer(Modifier.width(WindowControlsReservedWidth))
             },
             navigationIcon = {
                 if (backButton) {
@@ -93,12 +114,9 @@ actual fun ApplicationMainBar(
             subtitle = subtitle,
             background = if (transparent) SolidColor(Color.Transparent) else null,
             separatorColor = if (transparent) Color.Transparent else null,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
-        LocalWindowScope.current.WindowControls(
-            modifier = Modifier.align(Alignment.TopEnd).heightIn(max = 48.dp).zIndex(1f),
-            renderer = WindowControlsRenderer.Platform, // default
-        )
+        if (controls == WindowControlsPlacement.InBar) WindowControlButtons(Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -112,19 +130,25 @@ private fun WindowButtons(modifier: Modifier = Modifier) {
 
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         MillenniumIconButton(
             onClick = { windowState.isMinimized = true },
-            style = MillenniumIconButtonStyle.Quiet) {
+            style = MillenniumIconButtonStyle.Quiet,
+        ) {
             MillenniumIcon(Iconsax.FluentMinus, stringResource(Res.string.app_window_minimize), modifier = Modifier.size(14.dp))
         }
         MillenniumIconButton(
             onClick = {
-                windowState.placement = if (windowState.placement == WindowPlacement.Maximized)
-                    WindowPlacement.Floating else WindowPlacement.Maximized
+                windowState.placement =
+                    if (windowState.placement == WindowPlacement.Maximized) {
+                        WindowPlacement.Floating
+                    } else {
+                        WindowPlacement.Maximized
+                    }
             },
-            style = MillenniumIconButtonStyle.Quiet) {
+            style = MillenniumIconButtonStyle.Quiet,
+        ) {
             if (windowState.placement == WindowPlacement.Floating) {
                 MillenniumIcon(Iconsax.FluentMaximize, stringResource(Res.string.app_window_maximize), modifier = Modifier.size(14.dp))
             } else {
@@ -139,7 +163,8 @@ private fun WindowButtons(modifier: Modifier = Modifier) {
                     applicationScope.exitApplication()
                 }
             },
-            style = MillenniumIconButtonStyle.Quiet) {
+            style = MillenniumIconButtonStyle.Quiet,
+        ) {
             MillenniumIcon(Iconsax.FluentDismiss, stringResource(Res.string.app_window_close), modifier = Modifier.size(14.dp))
         }
     }

@@ -715,8 +715,6 @@
     <string name="player_alternative_source_content_description">Sumber alternatif</string>
     <string name="player_download">Unduh</string>
     <string name="player_download_status_downloaded">Diunduh</string>
-    <string name="player_download_status_downloading">Mengunduh...</string>
-    <string name="player_download_already_downloaded">Sudah diunduh</string>
     <string name="player_download_retrying">Mencoba mengunduh lagi...</string>
     <string name="player_download_started">Mengunduh %1$s</string>
     <string name="player_sleep_timer_remaining">Pemutaran akan dijeda dalam %1$s.</string>

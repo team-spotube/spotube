@@ -721,8 +721,6 @@
     <string name="player_alternative_source_content_description">Alternatieve bron</string>
     <string name="player_download">Downloaden</string>
     <string name="player_download_status_downloaded">Gedownload</string>
-    <string name="player_download_status_downloading">Downloaden...</string>
-    <string name="player_download_already_downloaded">Al gedownload</string>
     <string name="player_download_retrying">Download opnieuw proberen...</string>
     <string name="player_download_started">%1$s downloaden</string>
     <string name="player_sleep_timer_remaining">Afspelen pauzeert over %1$s.</string>

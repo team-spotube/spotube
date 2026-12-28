@@ -53,6 +53,7 @@ import org.spotube.spotube.modules.library.playlist.transfer.PendingPlaylistExpo
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferCodec
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferFormat
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
+import org.spotube.spotube.modules.shell.SnackbarMessage
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.media_unknown_artist
 import spotube.composeapp.generated.resources.playlist_transfer_export_failed
@@ -148,7 +149,7 @@ class LocalPlaylistViewModel(
     private val _exportSaveRequests = Channel<PendingPlaylistExportFile>(Channel.BUFFERED)
     val exportSaveRequests = _exportSaveRequests.receiveAsFlow()
 
-    private val _toastMessages = Channel<String>(Channel.BUFFERED)
+    private val _toastMessages = Channel<SnackbarMessage>(Channel.BUFFERED)
     val toastMessages = _toastMessages.receiveAsFlow()
 
     private var pendingExportContent: String? = null
@@ -337,10 +338,10 @@ class LocalPlaylistViewModel(
         viewModelScope.launch {
             val saved = runCatching { playlistTransferService.writeExportFile(file, payload) }.isSuccess
             _toastMessages.trySend(
-                getString(
+                SnackbarMessage(getString(
                     if (saved) Res.string.playlist_transfer_export_success
                     else Res.string.playlist_transfer_export_failed
-                )
+                ), isError = !saved)
             )
         }
     }

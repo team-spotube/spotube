@@ -97,8 +97,8 @@ data class LyricsAttribution(
  * @property songwriters optional songwriter credits, shown after the last line.
  * @property attribution optional credit for the source of the lyrics, shown after the last line.
  * @property canvasUrl optional https URL of a short, looping, silent video for the track (a
- * "canvas"). The app shows it behind the lyrics or in place of the cover when the user turned
- * that on; anything that is not an https URL is ignored.
+ * "canvas"). Shown behind the lyrics or in place of the cover when enabled; non-https URLs are
+ * ignored.
  */
 @Serializable
 data class LyricsResponse(

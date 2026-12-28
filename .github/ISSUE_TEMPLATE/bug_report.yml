@@ -6,6 +6,7 @@ labels:
 
 body:
   - type: checkboxes
+    id: existing-issue
     attributes:
       label: Is there an existing issue for this? (Please read the description)
       description: |
@@ -18,6 +19,7 @@ body:
         - label: I have searched the existing issues
           required: true
   - type: textarea
+    id: current-behavior
     attributes:
       label: Current Behavior
       description: Write what you are experiencing currently.
@@ -26,6 +28,7 @@ body:
     validations:
       required: true
   - type: textarea
+    id: expected-behavior
     attributes:
       label: Expected Behavior
       description: Write what you expected to happen.
@@ -34,6 +37,7 @@ body:
     validations:
       required: true
   - type: textarea
+    id: steps-to-reproduce
     attributes:
       label: Steps to reproduce
       description: Steps to reproduce the issue. A not well written description might lead to the delay in fixing the issue.
@@ -43,6 +47,7 @@ body:
         3. And that
         4. Then this happened
   - type: textarea
+    id: logs
     attributes:
       label: Logs
       description: |
@@ -59,6 +64,7 @@ body:
     validations:
       required: true
   - type: input
+    id: operating-system
     attributes:
       label: Operating System
       description: The OS in which you used Spotube to face the issue. Use comma to separate multiple OS.
@@ -66,11 +72,13 @@ body:
     validations:
       required: true
   - type: input
+    id: spotube-version
     attributes:
       label: Spotube version
       description: In which version of Spotube did you encounter this bug?
       placeholder: (e.g.) v3.0.0
   - type: dropdown
+    id: installation-source
     attributes:
       label: Installation source
       description: Where did you install Spotube from?
@@ -89,12 +97,14 @@ body:
     validations:
       required: true
   - type: textarea
+    id: additional-information
     attributes:
       label: Additional information
       description: Anything else you'd like to include?
     validations:
       required: false
   - type: checkboxes
+    id: self-grab
     attributes:
       label: Self grab
       description: |

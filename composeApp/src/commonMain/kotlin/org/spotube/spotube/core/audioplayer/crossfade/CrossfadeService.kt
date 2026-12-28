@@ -115,6 +115,9 @@ class CrossfadeService(
     private suspend fun watch(support: CrossfadeSupport, fade: Duration) {
         // A track whose fade was given up on (a seek past it, a tail that never started) just ends.
         var skippedUrl: String? = null
+        // A same-album gapless decision is only valid for that exact current->next pair; if the
+        // queue changes while the track plays, plan again for the new next track.
+        var skippedPair: Pair<String, String?>? = null
         while (scope.isActive) {
             if (fadeJob?.isActive == true) {
                 delay(IDLE_POLL)
@@ -122,22 +125,32 @@ class CrossfadeService(
             }
             val current = audioPlayer.currentMediaItemFlow.value
             val duration = audioPlayer.durationFlow.value.takeIf { it > Duration.ZERO } ?: current?.duration ?: Duration.ZERO
-            val nextIndex = naturalNextIndex(audioPlayer.playlistFlow.value, current, audioPlayer.loopStateFlow.value)
+            val playlist = audioPlayer.playlistFlow.value
+            val nextIndex = naturalNextIndex(playlist, current, audioPlayer.loopStateFlow.value)
+            val next = nextIndex?.let(playlist::getOrNull)
             if (current == null || nextIndex == null || current.url == skippedUrl || !canCrossfade(duration, fade)) {
+                skippedPair = null
+                delay(IDLE_POLL)
+                continue
+            }
+            val pairKey = current.url to next?.url
+            if (skippedPair == pairKey) {
                 delay(IDLE_POLL)
                 continue
             }
             // Planned again on every turn until the tail is prepared: the measurements of the next
             // track usually arrive while this one plays.
-            val plan = plan(current, audioPlayer.playlistFlow.value.getOrNull(nextIndex), duration, fade)
+            val plan = plan(current, next, duration, fade)
             if (plan == null) {
                 log.i { "Transition ${current.title}: no crossfade, the next track is from the same album (gapless)" }
-                skippedUrl = current.url
+                skippedPair = pairKey
+                delay(IDLE_POLL)
                 continue
             }
+            skippedPair = null
             val fadeStart = plan.handOverAt
             val position = support.mainPosition()
-            val untilPrepare = fadeStart - CROSSFADE_PREPARE_LEAD - position
+            val untilPrepare = fadeStart - prepareLead(support) - position
             when {
                 untilPrepare > Duration.ZERO -> delay(untilPrepare.coerceAtMost(IDLE_POLL))
                 position >= fadeStart -> {
@@ -148,6 +161,10 @@ class CrossfadeService(
             }
         }
     }
+
+    /** How early to prepare the tail so players with a non-zero [CrossfadeSupport.handOverLead] still get enough budget. */
+    private fun prepareLead(support: CrossfadeSupport): Duration =
+        maxOf(CROSSFADE_PREPARE_LEAD, support.handOverLead + 4.seconds)
 
     /** The transition out of [current]: a smart one when enabled and measured, else the plain fade. */
     private fun plan(current: MediaItem, next: MediaItem?, duration: Duration, fade: Duration): TransitionPlan? {
@@ -225,11 +242,12 @@ class CrossfadeService(
 
             // Wait for the main player to reach the tail (or, for players that need it, to get close).
             val lead = support.handOverLead
+            val prepareLead = prepareLead(support)
             while (true) {
                 if (audioPlayer.currentMediaItemFlow.value?.url != current.url) return true
                 val position = support.mainPosition()
                 if (position >= handOverAt - lead) break
-                if (position < fadeStart - CROSSFADE_PREPARE_LEAD - SEEK_TOLERANCE) {
+                if (position < fadeStart - prepareLead - SEEK_TOLERANCE) {
                     log.d { "Seeked back before the crossfade of ${current.title}, preparing again later" }
                     return true
                 }
@@ -249,7 +267,10 @@ class CrossfadeService(
             }
             _outgoing.value = CrossfadeOutgoing(current, handOverAt, duration)
             val next = when (support.handOver(tail, handOverAt, plan.end, plan.fadeIn, plan.fadeOutFrom, plan.fadeInFrom)) {
-                null -> handOverTo(support, tail, current, planned)
+                null -> handOverTo(support, tail, current, planned) ?: run {
+                    log.d { "Track changed during the hand-over of ${current.title}, cancelling the crossfade" }
+                    return false
+                }
                 true -> jumpToNext(current, planned)
                 false -> {
                     log.w { "Hand-over to the tail failed, playing ${current.title} out without a crossfade" }
@@ -286,15 +307,18 @@ class CrossfadeService(
         support: CrossfadeSupport,
         tail: CrossfadeTailPlayer,
         current: MediaItem,
-        planned: Pair<Int, MediaItem>): MediaItem {
+        planned: Pair<Int, MediaItem>): MediaItem? {
         tail.resume()
         val steps = (CROSSFADE_HAND_OVER / FAST_POLL).toInt().coerceAtLeast(1)
         for (step in 1..steps) {
+            // A user skip/jump during the hand-over must not be undone by our planned jump.
+            if (audioPlayer.currentMediaItemFlow.value?.url != current.url) return null
             val progress = step.toFloat() / steps
             tail.setGain(crossfadeInGain(progress))
             support.setMainFadeGain(crossfadeOutGain(progress))
             delay(FAST_POLL)
         }
+        if (audioPlayer.currentMediaItemFlow.value?.url != current.url) return null
         return jumpToNext(current, planned)
     }
 

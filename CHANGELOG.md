@@ -1,5 +1,54 @@
 # Changelog
 
+## [6.3.0](https://github.com/team-spotube/spotube/compare/v6.2.0...v6.3.0) (2026-12-25)
+
+### Features
+
+- **plugin**: Add WebView-based plugin configuration API and UI
+- **lyrics**: Animated word-synced lyrics view and syllable timing in the plugin API
+- **player**: Show animated lyrics in the expanded-player preview card
+- **playback**: Add match scoring guardrails, cross-script parallel ISRC & album-art dHash tiebreaker
+- **ios**: Implement CoreGraphics album-art dHash decoder for platform parity
+- **playback**: Lazy AddToQueue/PlayNext chaining and remote-control scroll paging
+- **desktop**: Replace vlcj with Rust audio engine
+- **desktop**: Replace vlcj with Rust audio engine
+- Cross-platform network connectivity monitor and automatic playback recovery ([#3350](https://github.com/team-spotube/spotube/issues/3350))
+- Cache DASH and HLS tracks while they play
+- Play and measure MPEG-TS on desktop
+- Have the next DASH or HLS track cached and measured before it plays
+- Add local logs, crash reports and GitHub issue reporting
+
+### Bug Fixes
+
+- **ios**: Replace JVM-only MutableMap.putIfAbsent in RealNewPipeAudioAPI
+- **plugin**: Harden plugin id derivation, update identity checks, and HTTP logging
+- **desktop**: Pin Rust 1.99.1, fix light titlebar controls, and bundle VLC equalizer plugin
+- **desktop**: Reduce GPU memory from Skiko cache and coverflow layers
+- **desktop**: Scale GPU cache limit with display size
+- **desktop**: Make first play reliable and use native PulseAudio output on Linux
+- **desktop**: Address rust audio engine review findings
+- **desktop**: Stop idle memory growth from audio polling
+- **desktop**: Address audio engine source and retry review findings
+- **desktop**: Use low-latency PulseAudio buffer for responsive controls
+- **desktop**: Resolve audio engine, streaming, and player review issues
+- Resolve 6.2.0 bug triage batch (desktop clipboard, audio, Media3, queue & UI) ([#3349](https://github.com/team-spotube/spotube/issues/3349))
+- Play DASH and HLS streams on every platform
+- Address DASH review findings
+- Encode track ids in proxy urls
+- Keep track ids from breaking proxied manifests
+- Address segment cache review findings
+- Address HLS and WebM review findings
+- Load lazy queue batches one at a time ([#3364](https://github.com/team-spotube/spotube/issues/3364))
+- Keep a queue started right after launch ([#3365](https://github.com/team-spotube/spotube/issues/3365))
+- Hide the sidebar scrollbar when the menu fits ([#3366](https://github.com/team-spotube/spotube/issues/3366))
+- Never start a paused queue on Android ([#3367](https://github.com/team-spotube/spotube/issues/3367))
+- **android**: Request ACCESS_LOCAL_NETWORK for remote control on Android 17 ([#3352](https://github.com/team-spotube/spotube/issues/3352))
+- Keep log redaction fast on iOS
+- **ios**: Make the crash report subscriber a class so the app builds
+- **test**: Fix JS, JVM, and iOS CI test failures
+- **plugin**: Fall back to GitHub web latest release when API rate-limited
+- **flatpak**: Sync fork in publish workflow and fix manifest build-commands
+
 ## [6.2.0](https://github.com/team-spotube/spotube/compare/v6.1.0...v6.2.0) (2026-12-07)
 
 ### Features

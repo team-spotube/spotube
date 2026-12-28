@@ -715,8 +715,6 @@
     <string name="player_alternative_source_content_description">แหล่งที่มาสำรอง</string>
     <string name="player_download">ดาวน์โหลด</string>
     <string name="player_download_status_downloaded">ดาวน์โหลดแล้ว</string>
-    <string name="player_download_status_downloading">กำลังดาวน์โหลด...</string>
-    <string name="player_download_already_downloaded">ดาวน์โหลดไว้แล้ว</string>
     <string name="player_download_retrying">กำลังลองดาวน์โหลดอีกครั้ง...</string>
     <string name="player_download_started">กำลังดาวน์โหลด %1$s</string>
     <string name="player_sleep_timer_remaining">การเล่นจะหยุดชั่วคราวในอีก %1$s</string>

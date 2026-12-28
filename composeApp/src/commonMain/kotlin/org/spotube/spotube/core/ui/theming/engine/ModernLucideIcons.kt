@@ -17,7 +17,10 @@
 
 package org.spotube.spotube.core.ui.theming.engine
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPath
 import com.composables.icons.lucide.*
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertCircle
@@ -91,7 +94,7 @@ internal val lucideIconReplacements: Map<String, ImageVector> by lazy {
         Iconsax.IconsaxMusicSquareRemoveFilled to Lucide.ListMinus,
         Iconsax.IconsaxCd to Lucide.Disc3,
         Iconsax.IconsaxHeart to Lucide.Heart,
-        Iconsax.IconsaxHeart2 to Lucide.Heart,
+        Iconsax.IconsaxHeart2 to Lucide.Heart.filled(),
         Iconsax.IconsaxAdd to Lucide.Plus,
         Iconsax.IconsaxAddSquare to Lucide.SquarePlus,
         Iconsax.IconsaxCloseSquare to Lucide.SquareX,
@@ -161,4 +164,23 @@ internal val lucideIconReplacements: Map<String, ImageVector> by lazy {
         FeatherIcons.ArrowRight to Lucide.ChevronRight,
         FeatherIcons.AlertCircle to Lucide.CircleAlert,
     ).entries.associate { (from, to) -> from.name to to }
+}
+
+/** Lucide only has outlines; a liked heart must differ from an unliked one by more than its colour. */
+private fun ImageVector.filled(): ImageVector {
+    val source = this
+    return ImageVector
+        .Builder("$name-filled", defaultWidth, defaultHeight, viewportWidth, viewportHeight)
+        .apply {
+            source.root.filterIsInstance<VectorPath>().forEach { path ->
+                addPath(
+                    pathData = path.pathData,
+                    fill = SolidColor(Color.Black),
+                    stroke = path.stroke,
+                    strokeLineWidth = path.strokeLineWidth,
+                    strokeLineCap = path.strokeLineCap,
+                    strokeLineJoin = path.strokeLineJoin,
+                )
+            }
+        }.build()
 }

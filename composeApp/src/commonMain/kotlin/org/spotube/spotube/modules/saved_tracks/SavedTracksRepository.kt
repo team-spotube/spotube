@@ -113,8 +113,23 @@ class SavedTracksRepository(
                         tracks
                     }
                 }
-                savedTrackIds.value += tracks.items.map { it.id }.toSet()
-                tracks
+                val resolved = if (
+                    tracks.nextPagination == null &&
+                    paginationStrategy is PaginationStrategy.Offset &&
+                    tracks.items.size >= paginationStrategy.limit &&
+                    paginationStrategy.offset + tracks.items.size < tracks.totalCount
+                ) {
+                    tracks.copy(
+                        nextPagination = PaginationStrategy.Offset(
+                            offset = paginationStrategy.offset + tracks.items.size,
+                            limit = paginationStrategy.limit
+                        )
+                    )
+                } else {
+                    tracks
+                }
+                savedTrackIds.value += resolved.items.map { it.id }.toSet()
+                resolved
             }
         }
 

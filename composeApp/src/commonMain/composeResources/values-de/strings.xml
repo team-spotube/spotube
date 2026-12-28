@@ -759,8 +759,6 @@
     <string name="player_alternative_source_content_description">Alternative Quelle</string>
     <string name="player_download">Herunterladen</string>
     <string name="player_download_status_downloaded">Heruntergeladen</string>
-    <string name="player_download_status_downloading">Wird heruntergeladen...</string>
-    <string name="player_download_already_downloaded">Bereits heruntergeladen</string>
     <string name="player_download_retrying">Download wird wiederholt...</string>
     <string name="player_download_started">%1$s wird heruntergeladen</string>
     <string name="player_sleep_timer_remaining">Die Wiedergabe wird in %1$s pausiert.</string>
@@ -961,10 +959,9 @@
     <string name="media_browser_featured">Empfohlen</string>
     <string name="media_browser_saved_tracks">Gespeicherte Titel</string>
     <string name="media_browser_top_tracks">Top-Titel</string>
-    <string name="lyrics_option_locked">Braucht das Spicy-Lyrics-Plugin</string>
     <string name="lyrics_plugin_promo_title">Mehr mit dem Spicy-Lyrics-Plugin</string>
-    <string name="lyrics_plugin_promo_desc">Wort-für-Wort-Animation, Glow, Buchstabeneffekte, Hintergrundstimmen, Romanisierung und Canvas-Videos brauchen das Spicy-Lyrics-Plugin. Installiere es, um die abgedunkelten Optionen freizuschalten.</string>
-    <string name="lyrics_plugin_use_desc">Das Spicy-Lyrics-Plugin ist installiert, aber nicht deine Lyrics-Quelle. Wechsle dazu, um die abgedunkelten Optionen freizuschalten.</string>
+    <string name="lyrics_plugin_promo_desc">Community-Syncs mit Wort-für-Wort-Timing, Hintergrundstimmen, Romanisierung und Canvas-Videos.</string>
+    <string name="lyrics_plugin_use_desc">Das Spicy-Lyrics-Plugin ist installiert, aber eine andere Lyrics-Quelle ist aktiv.</string>
     <string name="lyrics_plugin_install">Plugin installieren</string>
     <string name="lyrics_plugin_installing">Wird geladen…</string>
     <string name="lyrics_plugin_use">Spicy Lyrics nutzen</string>

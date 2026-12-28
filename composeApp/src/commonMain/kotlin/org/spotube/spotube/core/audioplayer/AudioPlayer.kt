@@ -49,6 +49,16 @@ interface AudioPlayerInterface {
     suspend fun skipToPrevious()
     suspend fun jumpTo(index: Int)
 
+    /**
+     * Jumps to [index]; [autoPlay] chooses whether playback should run afterwards. Platforms with
+     * their own queue/engine can override this; the default keeps the existing jump-then-play
+     * behavior (players that preserve playWhenReady stay paused when [autoPlay] is false).
+     */
+    suspend fun jumpTo(index: Int, autoPlay: Boolean) {
+        jumpTo(index)
+        if (autoPlay) play()
+    }
+
     // State as flows StateFlow
 
     val playerStateFlow : StateFlow<PlayerState>

@@ -20,10 +20,13 @@ package org.spotube.spotube.core.ui.component
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
-import org.spotube.millennium.composables.MillenniumTopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.spotube.millennium.composables.MillenniumTopAppBar
 
 @Composable
 actual fun ApplicationMainBar(
@@ -31,7 +34,8 @@ actual fun ApplicationMainBar(
     subtitle: @Composable () -> Unit,
     actions: @Composable (RowScope.() -> Unit),
     backButton: Boolean,
-    transparent: Boolean) {
+    transparent: Boolean,
+) {
     return MillenniumTopAppBar(
         title = title,
         subtitle = subtitle,
@@ -43,6 +47,14 @@ actual fun ApplicationMainBar(
             if (backButton) {
                 ApplicationBackButton()
             }
-        }
+        },
     )
 }
+
+actual val WindowControlsHeight: Dp = 0.dp
+
+@Composable
+actual fun WindowControlButtons(modifier: Modifier) = Unit
+
+@Composable
+actual fun Modifier.movesWindow(): Modifier = this

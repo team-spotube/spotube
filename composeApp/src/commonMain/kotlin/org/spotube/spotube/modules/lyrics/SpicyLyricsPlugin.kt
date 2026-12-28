@@ -21,14 +21,14 @@ import org.spotube.spotube.modules.plugin.PluginAbility
 import org.spotube.spotube.modules.plugin.PluginEntry
 import org.spotube.spotube.modules.plugin.PluginManagerStates
 
-/** GitHub repository of the Spicy Lyrics plugin, which provides the features locked in the options. */
+/** GitHub repository of the Spicy Lyrics plugin, which the lyrics options suggest. */
 const val SPICY_PLUGIN_REPOSITORY = "nilscrafthd/spotube-plugin-spicy-lyrics"
 
 /** The plugin's latest release asset; the install goes through the usual permission prompt. */
 const val SPICY_PLUGIN_URL =
     "https://github.com/$SPICY_PLUGIN_REPOSITORY/releases/latest/download/plugin-production.smplug"
 
-/** Whether the lyrics options that need the Spicy Lyrics plugin can be used. */
+/** What the lyrics options can suggest about the Spicy Lyrics plugin. It never limits other plugins. */
 enum class SpicyPluginState {
     /** Installed and the selected lyrics source. */
     ACTIVE,
@@ -37,7 +37,7 @@ enum class SpicyPluginState {
     INSTALLED,
 
     /** Not installed. */
-    MISSING
+    MISSING,
 }
 
 /** A lyrics plugin that declares the Spicy Lyrics repository. */
@@ -45,10 +45,10 @@ fun isSpicyLyricsPlugin(entry: PluginEntry): Boolean =
     PluginAbility.LYRICS in entry.abilities &&
         entry.repository.contains(SPICY_PLUGIN_REPOSITORY, ignoreCase = true)
 
-/** The Spicy Lyrics plugin if installed. While the plugin list loads nothing is locked. */
-fun installedSpicyPlugin(state: PluginManagerStates): PluginEntry? =
-    (state as? PluginManagerStates.Data)?.plugins?.firstOrNull(::isSpicyLyricsPlugin)
+/** The Spicy Lyrics plugin if installed. */
+fun installedSpicyPlugin(state: PluginManagerStates): PluginEntry? = (state as? PluginManagerStates.Data)?.plugins?.firstOrNull(::isSpicyLyricsPlugin)
 
+/** While the plugin list loads nothing is suggested. */
 fun spicyPluginState(state: PluginManagerStates): SpicyPluginState {
     val data = state as? PluginManagerStates.Data ?: return SpicyPluginState.ACTIVE
     val spicy = data.plugins.firstOrNull(::isSpicyLyricsPlugin) ?: return SpicyPluginState.MISSING

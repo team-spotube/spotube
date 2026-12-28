@@ -139,12 +139,19 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.render.outputs.version }}
+      UPSTREAM: flathub/org.spotube.spotube
       FLATHUB_REPO: team-spotube/org.spotube.spotube
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: packaging
           path: packaging
+
+      - name: Sync fork with upstream
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
+        run: gh repo sync "$FLATHUB_REPO" --source "$UPSTREAM" --branch master
 
       - uses: actions/checkout@v7
         with:
@@ -163,16 +170,15 @@ jobs:
           git diff --cached
           git commit -m "Update to $VERSION"
 
-      - name: Push and open PR
+      - name: Push branch to fork
         if: ${{ !inputs.dry_run }}
         working-directory: flathub
-        env:
-          GH_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
         run: |
           git push -u origin "update-$VERSION"
-          gh pr create --repo "$FLATHUB_REPO" --head "update-$VERSION" \
-            --title "Update to $VERSION" \
-            --body "Release notes: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          pr_url="https://github.com/$UPSTREAM/compare/master...${FLATHUB_REPO%%/*}:${FLATHUB_REPO##*/}:update-$VERSION?expand=1"
+          echo "Open Flathub PR manually: $pr_url"
+          echo "### Flathub" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pushed \`update-$VERSION\` to \`$FLATHUB_REPO\`. [Open PR against \`$UPSTREAM\`]($pr_url)" >> "$GITHUB_STEP_SUMMARY"
 
   aur:
     name: AUR

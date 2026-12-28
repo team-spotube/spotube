@@ -24,7 +24,11 @@ import kotlin.test.assertTrue
 
 class LyricsClockTest {
     /** Plays [seconds] of real time at [fps] against a player that reports the true time. */
-    private fun run(fps: Int, seconds: Int, lag: Double = 0.0): Pair<Double, Double> {
+    private fun run(
+        fps: Int,
+        seconds: Int,
+        lag: Double = 0.0,
+    ): Pair<Double, Double> {
         val dt = 1000.0 / fps
         var real = 10_000.0
         var shown = real

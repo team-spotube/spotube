@@ -20,6 +20,7 @@ package org.spotube.spotube
 internal object AppBuildInfo {
     const val VERSION = "${appVersion}"
     const val BUILD_NUMBER = ${appBuildNumber}
+    const val IS_NIGHTLY = ${isNightly}
     const val REPOSITORY_URL = "${repositoryUrl}"
     const val RELEASES_API_URL = "${releasesApiUrl}"
 }

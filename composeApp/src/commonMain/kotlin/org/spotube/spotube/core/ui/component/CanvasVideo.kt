@@ -20,13 +20,13 @@ package org.spotube.spotube.core.ui.component
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/** False where the platform has no [CanvasVideo] yet (iOS); the lyrics view then ignores canvases. */
-expect val CanvasVideoSupported: Boolean
-
 /**
  * A muted, endlessly looping video (a track's canvas) that fills its box, cropped to cover it.
- * Transparent until the first frame arrives, so whatever is drawn behind it shows meanwhile.
- * [url] must already be checked with `safeCanvasUrl`.
+ * Transparent until the first frame arrives, so whatever is drawn behind it shows while loading
+ * or on error. [url] must already be validated with `safeCanvasUrl`.
  */
 @Composable
-expect fun CanvasVideo(url: String, modifier: Modifier)
+expect fun CanvasVideo(
+    url: String,
+    modifier: Modifier = Modifier,
+)
