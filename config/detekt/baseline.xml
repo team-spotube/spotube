@@ -95,6 +95,7 @@
     <ID>ForbiddenComment:RealSystemInformationAPI.kt:RealSystemInformationAPI$// TODO: Implement locale retrieval</ID>
     <ID>ForbiddenComment:UserCard.kt:// TODO: Route to user details screen.</ID>
     <ID>FunctionNaming:MainViewController.kt:fun MainViewController</ID>
+    <ID>LargeClass:AudioPlayer.jvm.kt:AudioPlayer : AudioPlayerInterfaceKoinComponent</ID>
     <ID>LargeClass:DeviceAudioPlayerQueue.kt:DeviceAudioPlayerQueue : AudioPlayerQueueKoinComponent</ID>
     <ID>LargeClass:JamRoomService.kt:JamRoomService</ID>
     <ID>LargeClass:MediaBrowseHelper.kt:MediaBrowseHelper</ID>
@@ -102,6 +103,7 @@
     <ID>LargeClass:PluginManager.kt:PluginManager : KoinComponentPluginProviderAudioPluginSourceScrobblePluginSource</ID>
     <ID>LargeClass:StreamProxy.kt:StreamProxy : KoinComponent</ID>
     <ID>LongMethod:AndroidLocalMediaDiscoveryService.kt:AndroidLocalMediaDiscoveryService$private suspend fun discoverFoldersBlocking: List&lt;LocalMediaFolder&gt;</ID>
+    <ID>LongMethod:AudioPlayer.android.kt:AudioPlayer.&lt;no name provided&gt;$@OptIn(UnstableApi::class) override suspend fun handOver: Boolean?</ID>
     <ID>LongMethod:DownloadManager.kt:DownloadManager$private suspend fun executeDownload</ID>
     <ID>LongMethod:DownloadsSection.kt:internal fun LazyListScope.downloadsSection</ID>
     <ID>LongMethod:FloatingScrollbar.kt:private fun Modifier.floatingScrollbar: Modifier</ID>

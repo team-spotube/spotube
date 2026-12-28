@@ -34,16 +34,16 @@ import okio.Path.Companion.toPath
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
+import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
+import org.spotube.spotube.core.audioplayer.crossfade.libVlcVolumeFor
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
 import org.spotube.spotube.core.audioplayer.output.IosAudioOutputs
-import org.spotube.spotube.core.audioplayer.crossfade.libVlcVolumeFor
-import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeTailPlayer
 import org.spotube.spotube.core.diagnostics.Breadcrumbs
-import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
 import org.spotube.spotube.modules.settings.SettingsRepository
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
 
 /**
@@ -52,13 +52,16 @@ import kotlin.time.TimeSource
  * The engine plays a single URL, so the playlist, loop, shuffle and auto-advance live here.
  */
 @Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
-actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface, KoinComponent {
-
+actual class AudioPlayer actual constructor(
+    context: Any,
+) : AudioPlayerInterface,
+    KoinComponent {
     actual val context: Any = context
 
-    private val engineFactory: NativePlayerEngineFactory = checkNotNull(NativePlayerRegistry.factory) {
-        "NativePlayerRegistry.factory must be set from Swift before the first AudioPlayer is created"
-    }
+    private val engineFactory: NativePlayerEngineFactory =
+        checkNotNull(NativePlayerRegistry.factory) {
+            "NativePlayerRegistry.factory must be set from Swift before the first AudioPlayer is created"
+        }
     private val engine: NativePlayerEngine = engineFactory.create()
 
     /** The volume the user chose (0..1); the engine gets this times [fadeGain]. */
@@ -91,82 +94,97 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private var engineHasMedia = false
     private var pendingStartMs = 0L
 
-    private val _playerState = MutableStateFlow(PlayerState.IDLE)
-    private val _currentMediaItem = MutableStateFlow<MediaItem?>(null)
-    private val _playlist = MutableStateFlow<List<MediaItem>>(emptyList())
-    private val _duration = MutableStateFlow(Duration.ZERO)
-    private val _position = MutableStateFlow(Duration.ZERO)
-    private val _bufferingPosition = MutableStateFlow(Duration.ZERO)
-    private val _loopState = MutableStateFlow(LoopState.NONE)
-    private val _shuffleMode = MutableStateFlow(false)
-    private val _playbackSpeed = MutableStateFlow(1.0f)
-    private val _volume = MutableStateFlow(1.0f)
-    private val _completion = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val _error = MutableSharedFlow<Throwable>(extraBufferCapacity = 1)
+    private val mutablePlayerState = MutableStateFlow(PlayerState.IDLE)
+    private val mutableCurrentMediaItem = MutableStateFlow<MediaItem?>(null)
+    private val mutablePlaylist = MutableStateFlow<List<MediaItem>>(emptyList())
+    private val mutableDuration = MutableStateFlow(Duration.ZERO)
+    private val mutablePosition = MutableStateFlow(Duration.ZERO)
+    private val mutableBufferingPosition = MutableStateFlow(Duration.ZERO)
+    private val mutableLoopState = MutableStateFlow(LoopState.NONE)
+    private val mutableShuffleMode = MutableStateFlow(false)
+    private val mutablePlaybackSpeed = MutableStateFlow(1.0f)
+    private val mutableVolume = MutableStateFlow(1.0f)
+    private val mutableCompletion = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val mutableError = MutableSharedFlow<Throwable>(extraBufferCapacity = 1)
 
-    actual override val playerStateFlow: StateFlow<PlayerState> = _playerState.asStateFlow()
-    actual override val currentMediaItemFlow: StateFlow<MediaItem?> = _currentMediaItem.asStateFlow()
-    actual override val playlistFlow: StateFlow<List<MediaItem>> = _playlist.asStateFlow()
-    actual override val durationFlow: StateFlow<Duration> = _duration.asStateFlow()
-    actual override val positionFlow: StateFlow<Duration> = _position.asStateFlow()
-    actual override val bufferingPositionFlow: StateFlow<Duration> = _bufferingPosition.asStateFlow()
-    actual override val loopStateFlow: StateFlow<LoopState> = _loopState.asStateFlow()
-    actual override val shuffleModeFlow: StateFlow<Boolean> = _shuffleMode.asStateFlow()
-    actual override val playbackSpeedFlow: StateFlow<Float> = _playbackSpeed.asStateFlow()
-    actual override val volumeFlow: StateFlow<Float> = _volume.asStateFlow()
-    actual override val completionFlow: Flow<Unit> = _completion.asSharedFlow()
-    actual override val errorFlow: Flow<Throwable> = _error.asSharedFlow()
+    actual override val playerStateFlow: StateFlow<PlayerState> = mutablePlayerState.asStateFlow()
+    actual override val currentMediaItemFlow: StateFlow<MediaItem?> = mutableCurrentMediaItem.asStateFlow()
+    actual override val playlistFlow: StateFlow<List<MediaItem>> = mutablePlaylist.asStateFlow()
+    actual override val durationFlow: StateFlow<Duration> = mutableDuration.asStateFlow()
+    actual override val positionFlow: StateFlow<Duration> = mutablePosition.asStateFlow()
+    actual override val bufferingPositionFlow: StateFlow<Duration> = mutableBufferingPosition.asStateFlow()
+    actual override val loopStateFlow: StateFlow<LoopState> = mutableLoopState.asStateFlow()
+    actual override val shuffleModeFlow: StateFlow<Boolean> = mutableShuffleMode.asStateFlow()
+    actual override val playbackSpeedFlow: StateFlow<Float> = mutablePlaybackSpeed.asStateFlow()
+    actual override val volumeFlow: StateFlow<Float> = mutableVolume.asStateFlow()
+    actual override val completionFlow: Flow<Unit> = mutableCompletion.asSharedFlow()
+    actual override val errorFlow: Flow<Throwable> = mutableError.asSharedFlow()
 
-    private val engineListener = object : NativePlayerListener {
-        override fun onState(state: NativePlayerState) {
-            if (disposed) return
-            positionClock.running = state == NativePlayerState.PLAYING
-            when (state) {
-                NativePlayerState.IDLE -> _playerState.tryEmit(PlayerState.IDLE)
-                NativePlayerState.OPENING,
-                NativePlayerState.BUFFERING -> _playerState.tryEmit(PlayerState.BUFFERING)
-                NativePlayerState.PLAYING -> {
-                    _playerState.tryEmit(PlayerState.PLAYING)
-                    mediaSession.update(
-                        _currentMediaItem.value,
-                        _position.value.inWholeMilliseconds / 1000.0,
-                        _duration.value.inWholeMilliseconds / 1000.0,
-                        true)
+    private val engineListener =
+        object : NativePlayerListener {
+            override fun onState(state: NativePlayerState) {
+                if (disposed) return
+                positionClock.running = state == NativePlayerState.PLAYING
+                when (state) {
+                    NativePlayerState.IDLE -> {
+                        mutablePlayerState.tryEmit(PlayerState.IDLE)
+                    }
+
+                    NativePlayerState.OPENING,
+                    NativePlayerState.BUFFERING,
+                    -> {
+                        mutablePlayerState.tryEmit(PlayerState.BUFFERING)
+                    }
+
+                    NativePlayerState.PLAYING -> {
+                        mutablePlayerState.tryEmit(PlayerState.PLAYING)
+                        mediaSession.update(
+                            mutableCurrentMediaItem.value,
+                            mutablePosition.value.inWholeMilliseconds / 1000.0,
+                            mutableDuration.value.inWholeMilliseconds / 1000.0,
+                            true,
+                        )
+                    }
+
+                    NativePlayerState.PAUSED -> {
+                        mutablePlayerState.tryEmit(PlayerState.PAUSED)
+                        mediaSession.update(
+                            mutableCurrentMediaItem.value,
+                            mutablePosition.value.inWholeMilliseconds / 1000.0,
+                            mutableDuration.value.inWholeMilliseconds / 1000.0,
+                            false,
+                        )
+                    }
+
+                    NativePlayerState.ENDED -> {
+                        scope.launch { lock.withLock { onMediaEndedLocked() } }
+                    }
                 }
-                NativePlayerState.PAUSED -> {
-                    _playerState.tryEmit(PlayerState.PAUSED)
-                    mediaSession.update(
-                        _currentMediaItem.value,
-                        _position.value.inWholeMilliseconds / 1000.0,
-                        _duration.value.inWholeMilliseconds / 1000.0,
-                        false)
-                }
-                NativePlayerState.ENDED -> scope.launch { lock.withLock { onMediaEndedLocked() } }
+            }
+
+            override fun onTime(positionMs: Long) {
+                if (disposed || positionMs < 0) return
+                positionClock.report(positionMs)
+                mutablePosition.tryEmit(positionMs.milliseconds)
+                mediaSession.update(
+                    mutableCurrentMediaItem.value,
+                    positionMs / 1000.0,
+                    mutableDuration.value.inWholeMilliseconds / 1000.0,
+                    mutablePlayerState.value == PlayerState.PLAYING,
+                )
+            }
+
+            override fun onDuration(durationMs: Long) {
+                if (disposed || durationMs <= 0) return
+                mutableDuration.tryEmit(durationMs.milliseconds)
+            }
+
+            override fun onError(message: String) {
+                if (disposed) return
+                mutablePlayerState.tryEmit(PlayerState.IDLE)
+                mutableError.tryEmit(IllegalStateException("VLC playback error: $message"))
             }
         }
-
-        override fun onTime(positionMs: Long) {
-            if (disposed || positionMs < 0) return
-            positionClock.report(positionMs)
-            _position.tryEmit(positionMs.milliseconds)
-            mediaSession.update(
-                _currentMediaItem.value,
-                positionMs / 1000.0,
-                _duration.value.inWholeMilliseconds / 1000.0,
-                _playerState.value == PlayerState.PLAYING)
-        }
-
-        override fun onDuration(durationMs: Long) {
-            if (disposed || durationMs <= 0) return
-            _duration.tryEmit(durationMs.milliseconds)
-        }
-
-        override fun onError(message: String) {
-            if (disposed) return
-            _playerState.tryEmit(PlayerState.IDLE)
-            _error.tryEmit(IllegalStateException("VLC playback error: $message"))
-        }
-    }
 
     init {
         engine.setListener(engineListener)
@@ -175,7 +193,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             onPause = { scope.launch { pause() } },
             onSeek = { seconds -> scope.launch { seekTo(seconds.milliseconds) } },
             onNext = { scope.launch { skipToNext() } },
-            onPrevious = { scope.launch { skipToPrevious() } })
+            onPrevious = { scope.launch { skipToPrevious() } },
+        )
     }
 
     /** Loads [currentPlaylist] at [currentIndex] into the engine. Caller holds [lock]. */
@@ -186,9 +205,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         engineHasMedia = true
         positionClock.running = false
         positionClock.report(startMs)
-        _position.tryEmit(startMs.milliseconds)
-        _bufferingPosition.tryEmit(Duration.ZERO)
-        _duration.tryEmit(item.duration)
+        mutablePosition.tryEmit(startMs.milliseconds)
+        mutableBufferingPosition.tryEmit(Duration.ZERO)
+        mutableDuration.tryEmit(item.duration)
         // The new track's loudness gain, before its audio starts.
         trackGain = trackGainSource?.gainFor(item.url) ?: 1f
         engine.setVolume(engineVolume())
@@ -204,29 +223,41 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             .mapNotNull { (rootPath, bookmark) ->
                 val root = rootPath.toPath(normalize = true)
                 val prefix = root.segments
-                if (!root.isAbsolute || segments.size <= prefix.size || segments.take(prefix.size) != prefix) null
-                else Triple(prefix.size, bookmark, segments.drop(prefix.size).joinToString("/"))
-            }
-            .maxByOrNull { it.first }?.let { it.second to it.third }
+                if (!root.isAbsolute || segments.size <= prefix.size || segments.take(prefix.size) != prefix) {
+                    null
+                } else {
+                    Triple(prefix.size, bookmark, segments.drop(prefix.size).joinToString("/"))
+                }
+            }.maxByOrNull { it.first }
+            ?.let { it.second to it.third }
     }
 
     /** Switches to [index] and starts it. Caller holds [lock]. */
     private fun playIndexLocked(index: Int) {
         currentIndex = index
-        _currentMediaItem.tryEmit(currentPlaylist[index])
+        mutableCurrentMediaItem.tryEmit(currentPlaylist[index])
         pendingStartMs = 0L
         loadCurrentIntoEngineLocked(autoPlay = true)
     }
 
     private fun onMediaEndedLocked() {
         if (disposed || currentPlaylist.isEmpty()) return
-        _completion.tryEmit(Unit)
+        mutableCompletion.tryEmit(Unit)
         when {
-            _loopState.value == LoopState.ONE -> playIndexLocked(currentIndex.coerceAtLeast(0))
-            currentIndex < currentPlaylist.lastIndex -> playIndexLocked(currentIndex + 1)
-            _loopState.value == LoopState.ALL -> playIndexLocked(0)
+            mutableLoopState.value == LoopState.ONE -> {
+                playIndexLocked(currentIndex.coerceAtLeast(0))
+            }
+
+            currentIndex < currentPlaylist.lastIndex -> {
+                playIndexLocked(currentIndex + 1)
+            }
+
+            mutableLoopState.value == LoopState.ALL -> {
+                playIndexLocked(0)
+            }
+
             else -> {
-                _playerState.tryEmit(PlayerState.COMPLETED)
+                mutablePlayerState.tryEmit(PlayerState.COMPLETED)
                 engineHasMedia = false
             }
         }
@@ -238,7 +269,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             mediaSession.activate()
             if (currentIndex !in currentPlaylist.indices) {
                 currentIndex = 0
-                _currentMediaItem.tryEmit(currentPlaylist[0])
+                mutableCurrentMediaItem.tryEmit(currentPlaylist[0])
             }
             if (engineHasMedia) engine.play() else loadCurrentIntoEngineLocked(autoPlay = true)
         }
@@ -257,26 +288,28 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             engine.stop()
             mediaSession.deactivate()
             mediaSession.update(
-                _currentMediaItem.value,
+                mutableCurrentMediaItem.value,
                 0.0,
-                _duration.value.inWholeMilliseconds / 1000.0,
-                false)
+                mutableDuration.value.inWholeMilliseconds / 1000.0,
+                false,
+            )
             engineHasMedia = false
             pendingStartMs = 0L
-            _position.tryEmit(Duration.ZERO)
-            _playerState.tryEmit(PlayerState.IDLE)
+            mutablePosition.tryEmit(Duration.ZERO)
+            mutablePlayerState.tryEmit(PlayerState.IDLE)
         }
     }
 
     actual override suspend fun seekTo(position: Duration) {
         lock.withLock {
             if (disposed) return
-            val maxMs = _duration.value.inWholeMilliseconds
-            val targetMs = if (maxMs > 0) {
-                position.inWholeMilliseconds.coerceIn(0, maxMs)
-            } else {
-                position.inWholeMilliseconds.coerceAtLeast(0)
-            }
+            val maxMs = mutableDuration.value.inWholeMilliseconds
+            val targetMs =
+                if (maxMs > 0) {
+                    position.inWholeMilliseconds.coerceIn(0, maxMs)
+                } else {
+                    position.inWholeMilliseconds.coerceAtLeast(0)
+                }
             if (engineHasMedia) {
                 engine.seekTo(targetMs)
                 // Crossfade reads the extrapolated clock: don't let it run on from before the seek.
@@ -284,14 +317,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             } else {
                 pendingStartMs = targetMs
             }
-            _position.tryEmit(targetMs.milliseconds)
+            mutablePosition.tryEmit(targetMs.milliseconds)
         }
     }
 
     actual override suspend fun loop(state: LoopState) {
         lock.withLock {
             if (disposed) return
-            _loopState.tryEmit(state)
+            mutableLoopState.tryEmit(state)
         }
     }
 
@@ -299,34 +332,38 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         lock.withLock {
             if (disposed || currentPlaylist.isEmpty() || shuffleEnabled == enabled) return
 
-            val currentItem = _currentMediaItem.value
-            val rebuilt = if (enabled) {
-                if (currentItem != null) {
-                    listOf(currentItem) + originalPlaylist.filterNot { it.url == currentItem.url }.shuffled()
+            val currentItem = mutableCurrentMediaItem.value
+            val rebuilt =
+                if (enabled) {
+                    if (currentItem != null) {
+                        listOf(currentItem) + originalPlaylist.filterNot { it.url == currentItem.url }.shuffled()
+                    } else {
+                        originalPlaylist.shuffled()
+                    }
                 } else {
-                    originalPlaylist.shuffled()
+                    originalPlaylist.toList()
                 }
-            } else {
-                originalPlaylist.toList()
-            }
 
             currentPlaylist.clear()
             currentPlaylist.addAll(rebuilt)
             shuffleEnabled = enabled
-            _shuffleMode.tryEmit(enabled)
-            _playlist.tryEmit(currentPlaylist.toList())
+            mutableShuffleMode.tryEmit(enabled)
+            mutablePlaylist.tryEmit(currentPlaylist.toList())
 
-            currentIndex = if (currentItem == null) 0 else {
-                currentPlaylist.indexOfFirst { it.url == currentItem.url }.takeIf { it >= 0 } ?: 0
-            }
-            _currentMediaItem.tryEmit(currentPlaylist.getOrNull(currentIndex))
+            currentIndex =
+                if (currentItem == null) {
+                    0
+                } else {
+                    currentPlaylist.indexOfFirst { it.url == currentItem.url }.takeIf { it >= 0 } ?: 0
+                }
+            mutableCurrentMediaItem.tryEmit(currentPlaylist.getOrNull(currentIndex))
         }
     }
 
     actual override suspend fun load(
         playlist: List<MediaItem>,
         autoPlay: Boolean,
-        startPosition: Int
+        startPosition: Int,
     ) {
         lock.withLock {
             if (disposed) return
@@ -336,36 +373,37 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             currentPlaylist.clear()
             currentPlaylist.addAll(playlist)
             shuffleEnabled = false
-            _shuffleMode.tryEmit(false)
-            _playlist.tryEmit(currentPlaylist.toList())
+            mutableShuffleMode.tryEmit(false)
+            mutablePlaylist.tryEmit(currentPlaylist.toList())
 
             engine.stop()
             engineHasMedia = false
             pendingStartMs = 0L
-            _position.tryEmit(Duration.ZERO)
-            _bufferingPosition.tryEmit(Duration.ZERO)
+            mutablePosition.tryEmit(Duration.ZERO)
+            mutableBufferingPosition.tryEmit(Duration.ZERO)
 
             if (currentPlaylist.isEmpty()) {
                 currentIndex = -1
-                _currentMediaItem.tryEmit(null)
-                _playerState.tryEmit(PlayerState.IDLE)
-                _duration.tryEmit(Duration.ZERO)
+                mutableCurrentMediaItem.tryEmit(null)
+                mutablePlayerState.tryEmit(PlayerState.IDLE)
+                mutableDuration.tryEmit(Duration.ZERO)
                 return
             }
 
             currentIndex = startPosition.coerceIn(0, currentPlaylist.lastIndex)
-            _currentMediaItem.tryEmit(currentPlaylist[currentIndex])
-            _duration.tryEmit(currentPlaylist[currentIndex].duration)
+            mutableCurrentMediaItem.tryEmit(currentPlaylist[currentIndex])
+            mutableDuration.tryEmit(currentPlaylist[currentIndex].duration)
             mediaSession.update(
-                _currentMediaItem.value,
+                mutableCurrentMediaItem.value,
                 0.0,
-                _duration.value.inWholeMilliseconds / 1000.0,
-                false)
+                mutableDuration.value.inWholeMilliseconds / 1000.0,
+                false,
+            )
 
             if (autoPlay) {
                 loadCurrentIntoEngineLocked(autoPlay = true)
             } else {
-                _playerState.tryEmit(PlayerState.PAUSED)
+                mutablePlayerState.tryEmit(PlayerState.PAUSED)
             }
         }
     }
@@ -380,10 +418,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (disposed) return
             originalPlaylist.addAll(mediaItems)
             currentPlaylist.addAll(mediaItems)
-            _playlist.tryEmit(currentPlaylist.toList())
+            mutablePlaylist.tryEmit(currentPlaylist.toList())
             if (currentIndex == -1) {
                 currentIndex = 0
-                _currentMediaItem.tryEmit(currentPlaylist.firstOrNull())
+                mutableCurrentMediaItem.tryEmit(currentPlaylist.firstOrNull())
             }
         }
     }
@@ -399,10 +437,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             val insertIndex = if (currentIndex >= 0) currentIndex + 1 else 0
             originalPlaylist.addAll(insertIndex.coerceAtMost(originalPlaylist.size), mediaItems)
             currentPlaylist.addAll(insertIndex, mediaItems)
-            _playlist.tryEmit(currentPlaylist.toList())
+            mutablePlaylist.tryEmit(currentPlaylist.toList())
             if (currentIndex == -1) {
                 currentIndex = 0
-                _currentMediaItem.tryEmit(currentPlaylist.firstOrNull())
+                mutableCurrentMediaItem.tryEmit(currentPlaylist.firstOrNull())
             }
         }
     }
@@ -412,11 +450,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (disposed || currentPlaylist.isEmpty()) return
 
             originalPlaylist.removeAll { it.url == mediaItem.url }
-            val currentUrl = _currentMediaItem.value?.url
+            val currentUrl = mutableCurrentMediaItem.value?.url
             val removedCurrent = currentUrl == mediaItem.url
-            val removalIndices = currentPlaylist.withIndex()
-                .filter { it.value.url == mediaItem.url }
-                .map { it.index }
+            val removalIndices =
+                currentPlaylist
+                    .withIndex()
+                    .filter { it.value.url == mediaItem.url }
+                    .map { it.index }
             if (removalIndices.isEmpty()) return
 
             // Items before the playing one shift it down, so keep the index on the same item.
@@ -425,24 +465,27 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
             if (currentPlaylist.isEmpty()) {
                 currentIndex = -1
-                _currentMediaItem.tryEmit(null)
+                mutableCurrentMediaItem.tryEmit(null)
                 engine.stop()
                 engineHasMedia = false
-                _playerState.tryEmit(PlayerState.IDLE)
+                mutablePlayerState.tryEmit(PlayerState.IDLE)
             } else if (removedCurrent) {
                 currentIndex = currentIndex.coerceIn(0, currentPlaylist.lastIndex)
-                _currentMediaItem.tryEmit(currentPlaylist[currentIndex])
+                mutableCurrentMediaItem.tryEmit(currentPlaylist[currentIndex])
                 engine.stop()
                 engineHasMedia = false
             } else {
                 currentIndex = (currentIndex - removedBefore).coerceIn(0, currentPlaylist.lastIndex)
             }
 
-            _playlist.tryEmit(currentPlaylist.toList())
+            mutablePlaylist.tryEmit(currentPlaylist.toList())
         }
     }
 
-    actual override suspend fun moveMediaItem(fromIndex: Int, toIndex: Int) {
+    actual override suspend fun moveMediaItem(
+        fromIndex: Int,
+        toIndex: Int,
+    ) {
         lock.withLock {
             if (disposed) return
             if (fromIndex !in currentPlaylist.indices || toIndex !in currentPlaylist.indices || fromIndex == toIndex) return
@@ -454,13 +497,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 originalPlaylist.add(toIndex, originalPlaylist.removeAt(fromIndex))
             }
 
-            val currentUrl = _currentMediaItem.value?.url
+            val currentUrl = mutableCurrentMediaItem.value?.url
             currentIndex = currentUrl?.let { url ->
                 currentPlaylist.indexOfFirst { it.url == url }.takeIf { it >= 0 }
             } ?: currentIndex.coerceIn(0, currentPlaylist.lastIndex)
 
-            _playlist.tryEmit(currentPlaylist.toList())
-            _currentMediaItem.tryEmit(currentPlaylist.getOrNull(currentIndex))
+            mutablePlaylist.tryEmit(currentPlaylist.toList())
+            mutableCurrentMediaItem.tryEmit(currentPlaylist.getOrNull(currentIndex))
         }
     }
 
@@ -493,7 +536,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             val clamped = volume.coerceIn(0f, 1f)
             userVolume = clamped
             engine.setVolume(engineVolume())
-            _volume.tryEmit(clamped)
+            mutableVolume.tryEmit(clamped)
         }
     }
 
@@ -502,7 +545,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             if (disposed) return
             val clamped = speed.coerceIn(0.25f, 4f)
             engine.setRate(clamped)
-            _playbackSpeed.tryEmit(clamped)
+            mutablePlaybackSpeed.tryEmit(clamped)
         }
     }
 
@@ -534,29 +577,31 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
     }
 
-    actual override val crossfadeSupport: CrossfadeSupport? = object : CrossfadeSupport {
-        override suspend fun mainPosition(): Duration =
-            positionClock.now(_playbackSpeed.value)?.milliseconds ?: _position.value
+    actual override val crossfadeSupport: CrossfadeSupport? =
+        object : CrossfadeSupport {
+            override suspend fun mainPosition(): Duration = positionClock.now(mutablePlaybackSpeed.value)?.milliseconds ?: mutablePosition.value
 
-        override suspend fun setMainFadeGain(gain: Float) {
-            lock.withLock {
-                if (disposed) return
-                fadeGain = gain.coerceIn(0f, 1f)
-                engine.setVolume(engineVolume())
+            override suspend fun setMainFadeGain(gain: Float) {
+                lock.withLock {
+                    if (disposed) return
+                    fadeGain = gain.coerceIn(0f, 1f)
+                    engine.setVolume(engineVolume())
+                }
             }
-        }
 
-        override suspend fun newTailPlayer(): CrossfadeTailPlayer = lock.withLock {
-            EngineTailPlayer(appliedEqualizer, _playbackSpeed.value, trackGain)
+            override suspend fun newTailPlayer(): CrossfadeTailPlayer =
+                lock.withLock {
+                    EngineTailPlayer(appliedEqualizer, mutablePlaybackSpeed.value, trackGain)
+                }
         }
-    }
 
     /** A second VLC engine for the end of a crossfaded track; see `CrossfadeService`. */
     private inner class EngineTailPlayer(
         curve: EqualizerCurve?,
         private val speed: Float,
         /** The outgoing track keeps the loudness gain it started with. */
-        private val trackGain: Float) : CrossfadeTailPlayer {
+        private val trackGain: Float,
+    ) : CrossfadeTailPlayer {
         private val tail: NativePlayerEngine = engineFactory.create()
         private val clock = EngineClock()
 
@@ -571,22 +616,24 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         private var released = false
 
         init {
-            tail.setListener(object : NativePlayerListener {
-                override fun onState(state: NativePlayerState) {
-                    this@EngineTailPlayer.state = state
-                    clock.running = state == NativePlayerState.PLAYING
-                }
+            tail.setListener(
+                object : NativePlayerListener {
+                    override fun onState(state: NativePlayerState) {
+                        this@EngineTailPlayer.state = state
+                        clock.running = state == NativePlayerState.PLAYING
+                    }
 
-                override fun onTime(positionMs: Long) {
-                    if (positionMs >= 0) clock.report(positionMs)
-                }
+                    override fun onTime(positionMs: Long) {
+                        if (positionMs >= 0) clock.report(positionMs)
+                    }
 
-                override fun onDuration(durationMs: Long) = Unit
+                    override fun onDuration(durationMs: Long) = Unit
 
-                override fun onError(message: String) {
-                    failed = true
-                }
-            })
+                    override fun onError(message: String) {
+                        failed = true
+                    }
+                },
+            )
             // The engine keeps its volume for the media it loads, so the tail starts silent.
             tail.setVolume(0f)
             tail.setRate(speed)
@@ -595,11 +642,19 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             }
         }
 
-        override suspend fun start(item: MediaItem, start: Duration) {
+        override suspend fun start(
+            item: MediaItem,
+            start: Duration,
+        ) {
             if (released) return
             val bookmark = folderBookmarkFor(item.url)
-            tail.load(item.url, autoPlay = true, startPositionMs = start.inWholeMilliseconds,
-                folderBookmark = bookmark?.first, relativePath = bookmark?.second)
+            tail.load(
+                item.url,
+                autoPlay = true,
+                startPositionMs = start.inWholeMilliseconds,
+                folderBookmark = bookmark?.first,
+                relativePath = bookmark?.second,
+            )
         }
 
         override suspend fun pause() {
@@ -650,12 +705,12 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         currentIndex = -1
         engineHasMedia = false
 
-        _playerState.tryEmit(PlayerState.IDLE)
-        _currentMediaItem.tryEmit(null)
-        _playlist.tryEmit(emptyList())
-        _duration.tryEmit(Duration.ZERO)
-        _position.tryEmit(Duration.ZERO)
-        _bufferingPosition.tryEmit(Duration.ZERO)
+        mutablePlayerState.tryEmit(PlayerState.IDLE)
+        mutableCurrentMediaItem.tryEmit(null)
+        mutablePlaylist.tryEmit(emptyList())
+        mutableDuration.tryEmit(Duration.ZERO)
+        mutablePosition.tryEmit(Duration.ZERO)
+        mutableBufferingPosition.tryEmit(Duration.ZERO)
     }
 }
 
@@ -669,7 +724,11 @@ private class EngineClock {
      * player, read from `CrossfadeService` on another thread, so the position and the time it was
      * taken at can never be mixed from two different reports.
      */
-    private class Reading(val positionMs: Long?, val at: TimeSource.Monotonic.ValueTimeMark, val running: Boolean)
+    private class Reading(
+        val positionMs: Long?,
+        val at: TimeSource.Monotonic.ValueTimeMark,
+        val running: Boolean,
+    )
 
     @Volatile
     private var reading = Reading(null, TimeSource.Monotonic.markNow(), false)
@@ -690,7 +749,10 @@ private class EngineClock {
     /** The position now, or null before the first report. */
     fun now(speed: Float): Long? = now(reading, speed)
 
-    private fun now(reading: Reading, speed: Float): Long? {
+    private fun now(
+        reading: Reading,
+        speed: Float,
+    ): Long? {
         val base = reading.positionMs ?: return null
         if (!reading.running) return base
         return base + (reading.at.elapsedNow().inWholeMilliseconds * speed).toLong()
