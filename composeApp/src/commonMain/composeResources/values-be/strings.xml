@@ -1275,7 +1275,7 @@
     <string name="shell_sidebar_toggle_content_description">Паказаць або схаваць бакавую панэль</string>
 
     <!-- Alternative track -->
-    <string name="alternative_track_title">Альтэрнатыўныя крыніцы</string>
+    <string name="alternative_track_title">Іншыя крыніцы</string>
     <string name="alternative_track_search_placeholder">Пошук крыніц аўдыя…</string>
     <string name="alternative_track_search_action">Шукаць</string>
     <string name="alternative_track_search_clear">Ачысціць пошук</string>
