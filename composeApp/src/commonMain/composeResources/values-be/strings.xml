@@ -1222,8 +1222,8 @@
     <string name="player_expand_lyrics_content_description">Разгарнуць тэкст песні</string>
     <string name="player_now_playing">Зараз грае</string>
     <string name="player_lyrics">Тэкст песні</string>
-    <string name="player_alternative_source">Альтэрнатыўная крыніца</string>
-    <string name="player_alternative_source_content_description">Альтэрнатыўная крыніца</string>
+    <string name="player_alternative_source">Іншая крыніца</string>
+    <string name="player_alternative_source_content_description">Іншая крыніца</string>
     <string name="player_download">Спампаваць</string>
     <string name="player_download_status_downloaded">Спампавана</string>
     <string name="player_download_retrying">Паўторнае спампоўванне...</string>
