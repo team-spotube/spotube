@@ -17,7 +17,18 @@
 
 <resources>
     <string name="queue_title">播放队列</string>
+    <plurals name="queue_track_count">
+        <item quantity="one">%1$d 首歌曲</item>
+        <item quantity="other">%1$d 首歌曲</item>
+    </plurals>
+    <string name="queue_track_count_lazy">%1$d / %2$d 首歌曲</string>
+    <string name="queue_track_count_lazy_more">%1$d+ 首歌曲</string>
+    <string name="queue_track_count_filtered">%1$d / %2$d</string>
     <string name="queue_clear_queue">清空队列</string>
+    <string name="queue_save_as_playlist">将队列保存为歌单</string>
+    <string name="queue_play_now">立即播放</string>
+    <string name="queue_play_next">下一首播放</string>
+    <string name="queue_go_to_artist">前往艺人</string>
     <string name="queue_filter_queue">筛选队列...</string>
     <string name="queue_no_queue_entries">队列为空</string>
 
@@ -44,20 +55,32 @@
     <string name="library_action_grid_view">切换到网格视图</string>
     <string name="library_action_list_view">切换到列表视图</string>
     <string name="library_playlists_empty">暂无收藏的歌单</string>
+    <string name="library_playlists_empty_local">暂无本地歌单</string>
     <string name="library_playlists_no_results">没有与“%1$s”匹配的歌单</string>
     <string name="library_albums_empty">暂无收藏的专辑</string>
+    <string name="library_albums_empty_local">暂无本地专辑</string>
     <string name="library_albums_no_results">没有与“%1$s”匹配的专辑</string>
     <string name="library_artists_empty">暂无关注的艺人</string>
+    <string name="library_artists_empty_local">暂无本地艺人</string>
     <string name="library_artists_no_results">没有与“%1$s”匹配的艺人</string>
+    <string name="library_filter_source_content_description">按来源筛选</string>
+    <string name="library_filter_source_all">全部</string>
+    <string name="library_filter_source_online">在线</string>
+    <string name="library_filter_source_local">本地</string>
+    <string name="library_online_hint_playlists">登录音乐账号后查看在线歌单。</string>
+    <string name="library_online_hint_albums">登录音乐账号后查看在线专辑。</string>
+    <string name="library_online_hint_artists">登录音乐账号后查看在线艺人。</string>
 
     <!-- Local media -->
     <string name="library_local_folders">文件夹</string>
     <string name="library_local_folder">文件夹</string>
     <string name="library_local_summary">%1$s • %2$s</string>
     <plurals name="library_local_tracks_count">
+        <item quantity="one">%1$d 首歌曲</item>
         <item quantity="other">%1$d 首歌曲</item>
     </plurals>
     <plurals name="library_local_folders_count">
+        <item quantity="one">%1$d 个文件夹</item>
         <item quantity="other">%1$d 个文件夹</item>
     </plurals>
     <string name="library_local_back">返回文件夹</string>
@@ -66,12 +89,156 @@
     <string name="library_local_permission_description">允许访问音频，以浏览设备上的音乐。</string>
     <string name="library_local_grant_access">授予权限</string>
     <string name="library_local_empty_folders">未找到本地文件夹</string>
+    <string name="library_local_empty_folders_description">添加包含音乐的文件夹，即可直接在此播放，无需插件。</string>
+    <string name="library_local_add_folder">添加文件夹</string>
     <string name="library_local_empty_tracks">此文件夹中没有歌曲</string>
     <string name="library_local_no_results">没有匹配的文件夹或歌曲</string>
     <string name="library_local_refresh_failed">刷新本地媒体失败</string>
+    <string name="library_browser_locations">音乐位置</string>
+    <string name="library_browser_home">主页</string>
+    <string name="library_browser_device_storage">设备存储</string>
+    <string name="library_browser_external_storage">外部存储</string>
+    <string name="library_browser_private_data">应用数据下载</string>
+    <string name="library_browser_private_cache">应用缓存下载</string>
+    <string name="library_browser_up">返回上一级文件夹</string>
+    <string name="library_browser_permission">允许音频访问以查看共享音乐。你仍可浏览私有下载内容。</string>
+    <string name="library_browser_empty">这里没有文件夹或可播放的音乐。</string>
+    <string name="library_browser_edit">编辑元数据</string>
+    <string name="library_browser_details">文件详情</string>
+    <string name="library_browser_file_name">文件名</string>
+    <string name="library_browser_path">路径</string>
+    <string name="library_browser_format">格式</string>
+    <string name="library_browser_size">大小</string>
+    <string name="library_browser_size_bytes">%1$d 字节</string>
+    <string name="library_browser_modified">上次修改</string>
+    <string name="library_browser_access">Spotube 的文件访问权限</string>
+    <string name="library_browser_access_summary">读取：%1$s • 写入：%2$s • 删除：%3$s</string>
+    <string name="library_browser_access_allowed">已允许</string>
+    <string name="library_browser_access_denied">已拒绝</string>
+    <string name="library_browser_details_failed">无法读取这首歌曲的详情。</string>
+    <string name="library_browser_cover">歌曲封面</string>
+    <string name="library_browser_cover_add">添加封面</string>
+    <string name="library_browser_cover_change">更换封面</string>
+    <string name="library_browser_cover_failed">无法读取封面。请选择小于 20 MB 的图片。</string>
+    <string name="library_browser_copy">复制歌曲</string>
+    <string name="library_browser_move">移动歌曲</string>
+    <string name="library_browser_delete">删除歌曲</string>
+    <string name="library_browser_delete_confirm">确定从存储中永久删除“%1$s”吗？</string>
+    <plurals name="library_browser_delete_many_confirm">
+        <item quantity="one">确定从存储中永久删除 %1$d 首歌曲吗？</item>
+        <item quantity="other">确定从存储中永久删除 %1$d 首歌曲吗？</item>
+    </plurals>
+    <string name="library_browser_select">选择歌曲</string>
+    <string name="library_browser_select_tracks">选择歌曲</string>
+    <string name="library_browser_deselect">取消选择歌曲</string>
+    <string name="library_browser_select_all">选择所有可见歌曲</string>
+    <string name="library_browser_clear_selection">清除选择</string>
+    <string name="library_browser_copy_selected">复制所选歌曲</string>
+    <string name="library_browser_move_selected">移动所选歌曲</string>
+    <string name="library_browser_delete_selected">删除所选歌曲</string>
+    <plurals name="library_browser_selected_count">
+        <item quantity="one">已选 %1$d 首歌曲</item>
+        <item quantity="other">已选 %1$d 首歌曲</item>
+    </plurals>
+    <plurals name="library_browser_copying_count">
+        <item quantity="one">正在复制 %1$d 首歌曲</item>
+        <item quantity="other">正在复制 %1$d 首歌曲</item>
+    </plurals>
+    <plurals name="library_browser_moving_count">
+        <item quantity="one">正在移动 %1$d 首歌曲</item>
+        <item quantity="other">正在移动 %1$d 首歌曲</item>
+    </plurals>
+    <string name="library_browser_batch_report">完成 %1$d 项 • 跳过 %2$d 项（名称已存在）• 失败 %3$d 项</string>
+    <string name="library_browser_add_location">添加音乐位置</string>
+    <string name="library_browser_new_folder">新建文件夹</string>
+    <string name="library_browser_folder_name">文件夹名称</string>
+    <string name="library_browser_create_folder">创建文件夹</string>
+    <string name="library_browser_folder_name_invalid">请输入有效的文件夹名称，不要包含斜杠或其他保留字符。</string>
+    <string name="library_browser_create_folder_failed">无法创建文件夹。请确认 Spotube 有权在此写入。</string>
+    <string name="library_browser_folder_exists">这里已存在同名项目。</string>
+    <string name="library_browser_folder_created">文件夹已创建。</string>
+    <string name="library_browser_folder_created_hidden">文件夹已创建。空文件夹仅在选择复制或移动目标时显示。</string>
+    <string name="library_browser_artists">艺人（用分号分隔）</string>
+    <string name="library_browser_actions">%1$s 的歌曲操作</string>
+    <string name="library_browser_move_to">移动“%1$s”：请打开目标文件夹。</string>
+    <string name="library_browser_copy_to">复制“%1$s”：请打开目标文件夹。</string>
+    <string name="library_browser_paste">粘贴到此处</string>
+    <string name="library_browser_open_failed">无法打开此文件夹。</string>
+    <string name="library_browser_edit_failed">无法读取这首歌曲的元数据。</string>
+    <string name="library_browser_add_failed">无法添加此文件夹。请确认 Spotube 有访问权限。</string>
+    <string name="library_browser_already_available">此文件夹已可在浏览器中使用。</string>
+    <string name="library_browser_folder_added">文件夹已添加。</string>
+    <string name="library_browser_transfer_failed">无法完成传输。请检查文件夹访问权限和可用空间。</string>
+    <string name="library_browser_file_exists">这里已存在同名文件，未覆盖任何内容。</string>
+    <string name="library_browser_moved">歌曲已移动。</string>
+    <string name="library_browser_copied">歌曲已复制。</string>
+    <string name="library_browser_delete_failed">无法删除歌曲。请确认 Spotube 有写入权限。</string>
+    <string name="library_browser_deleted">歌曲已删除。</string>
+    <string name="library_browser_invalid_tags">请输入标题。曲目号和碟号必须为正整数或留空。</string>
+    <string name="library_browser_save_failed">无法将元数据保存到此文件。你的修改仍保留在此。</string>
+    <string name="library_browser_unsupported_embedded_tags">Spotube 可以播放此文件，但无法向此格式写入元数据。文件未被修改。</string>
+    <string name="library_browser_write_access_not_granted">未授予写入权限。你的修改仍保留在此；点按“保存”重试。</string>
+    <string name="library_browser_wrong_write_file">请选择同一首歌曲以授予写入权限。未修改任何文件。</string>
+    <string name="library_browser_tags_saved">元数据已保存。</string>
+
+    <!-- Local playlists (on-device collections) -->
+    <string name="local_playlist_empty">此歌单暂无歌曲。</string>
+    <string name="local_playlist_empty_hint">从设备本地音乐库中添加一些吧。</string>
+    <string name="local_playlist_not_found">此歌单已不存在。</string>
+    <string name="local_playlist_add_tracks_title">添加本地歌曲</string>
+    <string name="local_playlist_add_tracks_search_placeholder">搜索本地歌曲…</string>
+    <string name="local_playlist_add_tracks_empty">未找到本地歌曲</string>
+    <string name="local_playlist_add_tracks_selected_count">已选 %1$d 首</string>
+    <string name="local_playlist_remove_track">从此歌单移除</string>
+    <string name="local_playlist_delete">删除歌单</string>
+    <string name="local_playlist_delete_title">删除歌单？</string>
+    <string name="local_playlist_delete_message">“%1$s”将从此设备移除，此操作无法撤销。</string>
+    <string name="local_playlist_picker_title">添加到本地歌单</string>
+    <string name="local_playlist_picker_empty">暂无本地歌单，请在“歌单”标签页中创建。</string>
+    <string name="playlist_transfer_export_action">导出歌单</string>
+    <string name="playlist_transfer_import_action">导入歌单</string>
+    <string name="playlist_transfer_export_title">导出歌单</string>
+    <string name="playlist_transfer_export_description">选择一种标准格式保存“%1$s”。</string>
+    <string name="playlist_transfer_export_success">歌单已导出</string>
+    <string name="playlist_transfer_export_failed">导出歌单失败</string>
+    <string name="playlist_transfer_format_m3u8">M3U8（扩展 M3U）</string>
+    <string name="playlist_transfer_format_m3u8_desc">本地音乐播放器的标准格式（VLC、foobar2000、Poweramp、Navidrome）</string>
+    <string name="playlist_transfer_format_jspf">JSPF（Xiph.org JSON）</string>
+    <string name="playlist_transfer_format_jspf_desc">开放标准，包含丰富的元数据、ISRC 和 URI（兼容 ListenBrainz）</string>
+    <string name="playlist_transfer_format_csv">CSV（电子表格 / Exportify）</string>
+    <string name="playlist_transfer_format_csv_desc">兼容 Exportify、Soundiiz、TuneMyMusic 和电子表格</string>
+    <string name="playlist_transfer_import_title">导入歌单</string>
+    <string name="playlist_transfer_import_summary">检测到 %1$d 首歌曲（%2$s）</string>
+    <string name="playlist_transfer_import_confirm">导入</string>
+    <string name="playlist_transfer_import_importing">正在导入歌曲…</string>
+    <string name="playlist_transfer_import_result">已导入“%1$s”（%3$d 首歌曲中匹配 %2$d 首）</string>
+    <string name="playlist_transfer_import_empty">所选文件中未找到歌曲</string>
+    <string name="playlist_transfer_import_failed">导入歌单失败</string>
+    <string name="playlist_transfer_default_name">导入的歌单</string>
+    <string name="playlist_transfer_file_too_large">所选文件过大，无法导入</string>
+    <string name="playlist_transfer_bulk_export_action">导出歌单</string>
+    <string name="playlist_transfer_bulk_export_title">批量导出歌单</string>
+    <string name="playlist_transfer_bulk_export_choose_folder">选择文件夹并导出（%1$d）</string>
+    <string name="playlist_transfer_bulk_export_exporting">正在导出 %1$d/%2$d…</string>
+    <string name="playlist_transfer_bulk_export_result">已导出 %1$d/%2$d 个歌单</string>
+    <string name="playlist_transfer_bulk_export_select_all">全选</string>
+    <string name="playlist_transfer_bulk_export_deselect_all">取消全选</string>
+    <string name="playlist_transfer_bulk_export_format_label">格式</string>
+    <string name="playlist_transfer_bulk_import_title">批量导入歌单</string>
+    <string name="playlist_transfer_bulk_import_summary">%1$d 个歌单（共 %2$d 首歌曲）</string>
+    <string name="playlist_transfer_bulk_import_importing">正在导入 %1$d/%2$d…</string>
+    <string name="playlist_transfer_bulk_import_result">已导入 %1$d 个歌单（%3$d 首歌曲中匹配 %2$d 首）</string>
+    <string name="library_browser_added_to_playlist">已添加到本地歌单</string>
+    <string name="library_browser_add_to_playlist_selected">将所选添加到歌单</string>
+
+    <!-- Local albums & artists (grouped from local track metadata) -->
+    <string name="local_album_not_found">此专辑已不在你的本地音乐库中。</string>
+    <string name="local_artist_not_found">此艺人已不在你的本地音乐库中。</string>
+    <string name="local_album_subtitle">%1$s • %2$s</string>
 
     <!-- Downloads -->
     <string name="downloads_summary">%1$d 个进行中 • %2$d 个已完成</string>
+    <string name="downloads_saved_to">已保存到 %1$s</string>
     <string name="downloads_clear_completed">清除已完成</string>
     <string name="downloads_empty">暂无下载</string>
     <string name="downloads_status_downloading">正在下载 %1$d%</string>
@@ -107,6 +274,9 @@
     <string name="settings_section_updates">更新</string>
     <string name="settings_section_support">支持</string>
     <string name="settings_section_about">关于</string>
+    <string name="settings_section_developers">开发者</string>
+    <string name="settings_logs_subtitle">查看应用记录的内容，或分享以获取帮助</string>
+    <string name="settings_report_problem_subtitle">描述出现的问题，并在 GitHub 上提交 issue</string>
 
     <string name="common_close">关闭</string>
     <string name="common_save">保存</string>
@@ -149,6 +319,75 @@
     <string name="settings_accent_midnight_blue">午夜蓝</string>
     <string name="settings_accent_metallic_slate">金属灰</string>
 
+    <string name="settings_themes_title">主题</string>
+    <string name="settings_themes_install">安装主题</string>
+    <string name="settings_theme_details">详情</string>
+    <string name="settings_themes_check_updates">检查更新</string>
+    <string name="settings_themes_checking_updates">正在检查…</string>
+    <string name="settings_themes_up_to_date">已是最新</string>
+    <string name="settings_themes_update_check_failed">检查失败</string>
+    <string name="settings_theme_update_available">更新到 %1$s</string>
+    <string name="settings_themes_discover_title">在 GitHub 上发现</string>
+    <string name="settings_themes_discover_loading">加载中…</string>
+    <string name="settings_themes_discover_failed">无法加载主题</string>
+    <string name="settings_themes_discover_rate_limited">GitHub 当前正在限制请求，请几分钟后再试。</string>
+    <string name="settings_themes_discover_retry">重试</string>
+    <string name="settings_themes_discover_empty">未找到主题</string>
+    <string name="settings_themes_discover_load_more">加载更多</string>
+    <string name="settings_theme_stars">%1$d ★</string>
+    <string name="settings_theme_releases_loading">正在加载发布版本…</string>
+    <string name="settings_theme_releases_failed">无法加载发布版本。</string>
+    <string name="settings_theme_releases_none">所有发布版本均不含 .zip 主题包。</string>
+    <string name="settings_theme_release_prerelease">预发布版</string>
+    <string name="settings_theme_downloading">下载中…</string>
+    <string name="settings_theme_download_failed">无法下载该文件。</string>
+    <string name="settings_theme_millennium_name">Millennium</string>
+    <string name="settings_theme_accent_label">强调色</string>
+    <string name="settings_theme_builtin_description">内置的 Millennium 风格：光泽凝胶按钮和珍珠质感表面。</string>
+    <string name="settings_theme_modern_name">Modern</string>
+    <string name="settings_theme_modern_description">受 shadcn/ui 启发的中性、扁平极简风格：纯色表面、细边框、无光泽。</string>
+    <string name="settings_theme_customize">自定义</string>
+    <string name="settings_theme_customize_reset">恢复默认</string>
+    <string name="settings_theme_customize_unselected">选择此主题即可查看更改。无论是否选择，更改都会为该主题保存。</string>
+    <string name="settings_theme_color_hint">十六进制颜色，例如 #3B82F6</string>
+    <string name="settings_theme_selected">已选择</string>
+    <string name="settings_theme_select">选择</string>
+    <string name="settings_theme_by_author">作者：%1$s</string>
+    <string name="settings_theme_version">v%1$s</string>
+    <string name="settings_theme_remove">移除主题</string>
+    <string name="settings_theme_close">关闭</string>
+    <string name="settings_theme_link_repository">代码仓库</string>
+    <string name="settings_theme_link_report">报告问题</string>
+    <string name="settings_theme_link_homepage">主页</string>
+    <string name="settings_theme_link_contact">联系作者</string>
+    <string name="settings_theme_license">许可证</string>
+    <string name="settings_theme_license_show">显示许可证文本</string>
+    <string name="settings_theme_license_hide">隐藏许可证文本</string>
+    <string name="settings_theme_contents">软件包</string>
+    <string name="settings_theme_contents_value">%1$d 种字体 · %2$d 个图标</string>
+    <string name="settings_theme_warnings">主题警告</string>
+    <string name="settings_theme_install_title">安装“%1$s”？</string>
+    <string name="settings_theme_update_title">更新“%1$s”？</string>
+    <string name="settings_theme_replace_title">替换“%1$s”？</string>
+    <string name="settings_theme_update_message">已安装旧版本（%1$s），要更新到 %2$s 吗？</string>
+    <string name="settings_theme_replace_same_version">版本 %1$s 已安装。要用这个副本替换已安装的主题吗？</string>
+    <string name="settings_theme_replace_downgrade">已安装的版本 %1$s 比这个版本（%2$s）更新。仍要替换吗？</string>
+    <string name="settings_theme_replace_invalid_incoming">这个主题使用了无效的语义化版本（%1$s），无法与已安装的版本比较。仍要替换吗？</string>
+    <string name="settings_theme_replace_invalid_installed">已安装的版本（%1$s）无法用语义化版本规则比较。要用 %2$s 替换它吗？</string>
+    <string name="settings_theme_install_size">%1$d KB</string>
+    <string name="settings_theme_install_warning">字体和图片由系统库解码，因此只安装你信任的人提供的主题。</string>
+    <string name="settings_theme_install_confirm">安装</string>
+    <string name="settings_theme_install_update">更新</string>
+    <string name="settings_theme_install_replace">替换</string>
+    <string name="settings_custom_theme_import_failed">该文件不是有效的 Spotube 主题。</string>
+    <string name="settings_custom_theme_error_unreadable">无法读取该文件。</string>
+    <string name="settings_custom_theme_error_too_large">该主题超过了允许的大小。</string>
+    <string name="settings_custom_theme_error_corrupt">该压缩包已损坏，或使用了不受支持的格式。</string>
+    <string name="settings_custom_theme_error_unsafe">该压缩包包含不安全的文件路径，已被拒绝。</string>
+    <string name="settings_custom_theme_error_disallowed">该压缩包包含主题不允许包含的文件。只允许 theme.json、标志、.ttf/.otf 字体和 .png 图片（以及 LICENSE）。</string>
+    <string name="settings_custom_theme_error_font">其中一种字体不是有效的 TrueType/OpenType 文件。</string>
+    <string name="settings_custom_theme_error_image">其中一张图片不是有效的 PNG（最大 512 x 512）。</string>
+    <string name="settings_custom_theme_error_metadata">主题必须在 theme.json 中声明名称、版本和作者（缺少：%1$s）。</string>
     <string name="settings_appearance_title">外观与风格</string>
     <string name="settings_appearance_subtitle_current">材质和强调色。当前：%1$s · %2$s</string>
     <string name="settings_appearance_dialog_title">外观与风格</string>
@@ -169,8 +408,17 @@
 
     <string name="settings_download_folder_title">自定义下载文件夹</string>
     <string name="settings_download_folder_current">当前文件夹：%1$s</string>
+    <string name="settings_download_folder_default_path">当前文件夹：%1$s（默认）</string>
     <string name="settings_download_folder_description">留空则使用默认音乐文件夹。</string>
     <string name="settings_download_folder_placeholder">C:\Music\Spotube</string>
+    <string name="settings_download_folder_private_path">当前文件夹：%1$s（应用私有存储）</string>
+    <string name="settings_download_storage_title">下载位置</string>
+    <string name="settings_download_storage_public">公开</string>
+    <string name="settings_download_storage_app_data">应用数据</string>
+    <string name="settings_download_storage_app_cache">应用缓存</string>
+    <string name="settings_download_storage_current_public">当前：公开文件夹</string>
+    <string name="settings_download_storage_current_app_data">当前：应用私有数据</string>
+    <string name="settings_download_storage_current_app_cache">当前：应用私有缓存（可能会被清除）</string>
     <string name="settings_local_media_folders_title">本地媒体文件夹</string>
     <string name="settings_local_media_folders_subtitle_current">桌面端要扫描的自定义文件夹。已添加：%1$d</string>
     <string name="settings_local_media_folders_subtitle_empty">尚未添加自定义文件夹</string>
@@ -186,12 +434,27 @@
     <string name="settings_local_media_folders_saving">正在保存…</string>
     <string name="settings_local_media_folders_save_error">无法保存文件夹。你的更改仍然保留，请重试。</string>
     <plurals name="settings_local_media_folders_count">
+        <item quantity="one">%1$d 个文件夹</item>
         <item quantity="other">%1$d 个文件夹</item>
     </plurals>
     <string name="settings_download_format_title">下载音乐格式</string>
     <string name="settings_download_format_subtitle_current">下载时首选的编解码器和封装格式。当前：%1$s</string>
     <string name="settings_download_quality_title">下载音质</string>
 
+    <string name="settings_equalizer_subtitle_off">关</string>
+    <string name="settings_crossfade_title">交叉淡化</string>
+    <string name="settings_crossfade_subtitle">将每首歌曲的结尾与下一首自然衔接</string>
+    <string name="settings_crossfade_off">关</string>
+    <string name="settings_crossfade_seconds">%1$d 秒</string>
+    <string name="settings_smart_transitions_title">智能过渡</string>
+    <string name="settings_smart_transitions_subtitle">跳过歌曲之间的静音，顺应歌曲自身的淡出，并无间隙播放专辑</string>
+    <string name="settings_loudness_normalization_title">响度均衡</string>
+    <string name="settings_loudness_normalization_subtitle">以相近的音量播放每首歌曲：%1$s</string>
+    <string name="settings_loudness_normalization_off">关</string>
+    <string name="settings_loudness_normalization_quiet">安静（−23 LUFS）</string>
+    <string name="settings_loudness_normalization_normal">正常（−14 LUFS）</string>
+    <string name="settings_loudness_normalization_loud">响亮（−11 LUFS）</string>
+    <string name="settings_equalizer_subtitle_on">开 · %1$s</string>
     <string name="settings_streaming_format_title">流媒体音乐格式</string>
     <string name="settings_streaming_format_subtitle_current">在线播放时首选的编解码器和封装格式。当前：%1$s</string>
     <string name="settings_streaming_quality_title">在线播放音质</string>
@@ -251,15 +514,52 @@
     <string name="settings_plugins_clear_content_description">清除</string>
 
     <string name="plugin_configure_title">配置</string>
+    <string name="plugin_defaults_title">正在使用</string>
+    <string name="plugin_selection_none">无</string>
+    <string name="plugin_ability_metadata_caption">歌曲、专辑、艺人和搜索</string>
+    <string name="plugin_ability_audio_caption">播放音乐</string>
+    <string name="plugin_ability_lyrics_caption">同步歌词</string>
+    <string name="plugin_ability_scrobble_caption">记录你的聆听内容</string>
+    <string name="plugin_installed_title">已安装</string>
+    <string name="plugin_action_details">插件详情</string>
+    <string name="plugin_action_support">支持</string>
+    <string name="plugin_action_more">更多选项</string>
     <string name="plugin_screen_title">插件管理器</string>
     <string name="plugin_error_enter_url">请输入 URL</string>
     <string name="plugin_error_url_scheme">URL 必须以 http:// 或 https:// 开头</string>
     <string name="plugin_error_download_failed">插件下载失败</string>
     <string name="plugin_empty_title">尚未安装任何插件</string>
     <string name="plugin_empty_subtitle">在上方粘贴下载 URL 或选择文件。</string>
+    <string name="no_metadata_plugin_title">未选择元数据插件</string>
+    <string name="no_metadata_plugin_description_install">Spotube 需要元数据插件来浏览、搜索和显示你的音乐。安装一个即可开始使用。</string>
+    <string name="no_metadata_plugin_description_select">你已安装插件，但还没有将任何插件设为元数据来源。选择一个即可开始浏览。</string>
+    <string name="no_metadata_plugin_step_discover">发现元数据插件</string>
+    <string name="no_metadata_plugin_step_install">查看其权限并安装</string>
+    <string name="no_metadata_plugin_step_select">将其选为你的元数据来源</string>
+    <string name="no_metadata_plugin_action_install">安装插件</string>
+    <string name="no_metadata_plugin_action_select">选择插件</string>
+    <string name="no_metadata_plugin_action_local">播放本地音乐</string>
+    <string name="no_metadata_plugin_local_hint">你的本地歌曲和下载内容无需插件即可使用。</string>
+    <string name="plugin_tutorial_step_counter">第 %1$d 步，共 %2$d 步</string>
+    <string name="plugin_tutorial_skip">跳过</string>
+    <string name="plugin_tutorial_next">下一步</string>
+    <string name="plugin_tutorial_done">知道了</string>
+    <string name="plugin_tutorial_open_plugins_title">设置你的音乐插件</string>
+    <string name="plugin_tutorial_open_plugins_body">Spotube 使用插件提供音乐曲库和音频播放。点这里打开插件页面。</string>
+    <string name="plugin_tutorial_open_plugins_action">打开插件</string>
+    <string name="plugin_tutorial_discover_title">安装曲库插件</string>
+    <string name="plugin_tutorial_discover_body">点这个插件上的“安装”来浏览歌曲、专辑和歌单，或点上方的“安装”，通过链接或 .smplug 文件添加插件。</string>
+    <string name="plugin_tutorial_select_title">选择你的元数据插件</string>
+    <string name="plugin_tutorial_select_body">在这里选择已安装的元数据插件来浏览音乐。如果它需要账号，你可以在旁边直接登录。</string>
     <plurals name="plugin_installed_plugins_count">
+        <item quantity="one">已安装 %1$d 个插件</item>
         <item quantity="other">已安装 %1$d 个插件</item>
     </plurals>
+    <string name="plugin_install_sheet_subtitle">通过链接或设备上的文件添加插件。</string>
+    <string name="plugin_install_file_hint">从设备中选择 .smplug 文件</string>
+    <string name="plugin_install_file_picker_error">打开文件选择器失败</string>
+    <string name="plugin_install_or">或</string>
+    <string name="plugin_info_dialog_title">插件详情</string>
     <string name="plugin_install_section_title">安装插件</string>
     <string name="plugin_url_placeholder">https://example.com/plugin.smplug</string>
     <string name="plugin_action_download">下载</string>
@@ -267,6 +567,7 @@
     <string name="plugin_state_active">已启用</string>
     <string name="plugin_version_label">v%1$s</string>
     <string name="plugin_state_builtin">内置</string>
+    <string name="plugin_action_configure">配置插件</string>
     <string name="plugin_action_remove">移除插件</string>
     <string name="plugin_action_login">登录</string>
     <string name="plugin_action_logout">退出登录</string>
@@ -287,13 +588,26 @@
     <string name="plugin_permissions_capability_network_desc">通过互联网收发数据</string>
     <string name="plugin_permissions_capability_webview_title">WebView</string>
     <string name="plugin_permissions_capability_webview_desc">在应用内显示网页内容</string>
+    <string name="plugin_permissions_capability_newpipe_title">NewPipe</string>
+    <string name="plugin_permissions_capability_newpipe_desc">通过 NewPipe 搜索 YouTube，并获取视频和音频流</string>
+    <string name="plugin_permissions_cookie_domains_title">可读取 Cookie 的来源</string>
+    <string name="plugin_permissions_cookie_domains_none">无 Cookie 访问权限</string>
+    <string name="plugin_permissions_cookie_domain_subdomains">%1$s 的任意子域名</string>
+    <string name="plugin_permissions_new_badge">新</string>
+    <string name="plugin_permissions_update_adds">此更新请求了已安装版本没有的权限。更新前请先查看。</string>
     <string name="settings_section_jam">一起听</string>
+    <string name="settings_jam_server_title">房间服务器</string>
+    <string name="settings_jam_server_url">服务器网址</string>
+    <string name="settings_jam_server_url_invalid">请输入以 https:// 开头的网址</string>
+    <string name="settings_jam_server_diagnostics_subtitle">创建房间前先检查房间服务器。</string>
+    <string name="settings_jam_server_note">一起听使用 Spotube 的免费房间服务器。如需自行托管，请部署 github.com/team-spotube/jam-server 中的服务器并填写其网址。</string>
     <string name="settings_jam_server_test">测试连接</string>
     <string name="settings_jam_server_testing">正在测试…</string>
     <string name="settings_jam_server_test_ok">已连接，耗时 %1$d 毫秒</string>
     <string name="settings_jam_server_test_fail">失败：%1$s</string>
     <string name="settings_jam_section_connection">连接</string>
     <string name="settings_jam_section_diagnostics">诊断</string>
+    <string name="settings_jam_section_you">你</string>
 
     <!-- Group Jam -->
     <string name="jam_screen_title">一起听</string>
@@ -305,6 +619,9 @@
     <string name="jam_setup_working">正在连接…</string>
     <string name="jam_setup_code_label">房间码</string>
     <string name="jam_setup_code_placeholder">ABC123</string>
+    <string name="jam_connection_host">服务器：%1$s</string>
+    <string name="jam_connection_missing">请在设置中指定房间服务器，以创建或加入房间。</string>
+    <string name="jam_connection_settings">服务器设置</string>
     <string name="jam_session_connected">已连接</string>
     <string name="jam_session_connecting">正在重新连接…</string>
     <string name="jam_invite_copy">复制房间码</string>
@@ -313,6 +630,7 @@
     <string name="jam_participants_heading">参与者（%1$d）</string>
     <string name="jam_participants_host">房主</string>
     <string name="jam_participants_guest">听众</string>
+    <string name="jam_participants_you">%1$s（你）</string>
     <string name="jam_participants_waiting">正在等待听众加入…</string>
     <string name="jam_participants_remove">移除</string>
     <string name="jam_participants_ban">封禁</string>
@@ -324,31 +642,181 @@
     <string name="jam_error_join">加入一起听会话失败</string>
     <string name="jam_error_invalid_code">请输入由字母和数字组成的六位房间码。</string>
     <string name="jam_share_message">用房间码加入我的 Spotube 一起听：%1$s</string>
-    <string name="settings_jam_server_title">房间服务器</string>
-    <string name="settings_jam_server_url">服务器网址</string>
-    <string name="settings_jam_server_url_invalid">请输入以 https:// 开头的网址</string>
-    <string name="settings_jam_server_diagnostics_subtitle">创建房间前先检查房间服务器。</string>
-    <string name="settings_jam_server_note">一起听使用 Spotube 的免费房间服务器。如需自行托管，请部署 github.com/team-spotube/jam-server 中的服务器并填写其网址。</string>
-    <string name="settings_jam_section_you">你</string>
-    <string name="jam_connection_host">服务器：%1$s</string>
-    <string name="jam_connection_missing">请在设置中指定房间服务器，以创建或加入房间。</string>
-    <string name="jam_connection_settings">服务器设置</string>
-    <string name="jam_participants_you">%1$s（你）</string>
     <string name="jam_name_title">你的名字</string>
     <string name="jam_name_subtitle">房间里的其他人看到你的名字是 %1$s</string>
     <string name="jam_name_description">房间里的所有人都能看到。留空则使用 %1$s。新名字将在你下次创建或加入房间时生效。</string>
     <string name="jam_name_too_long">最多 %1$d 个字符。</string>
-    <string name="jam_error_no_server">未配置一起听服务器</string>
-    <string name="jam_error_server_unreachable">无法连接到一起听服务器。请检查网络，或在 设置 → 一起听 中检查服务器网址。</string>
-    <string name="jam_error_server_incompatible">一起听服务器的版本不兼容。</string>
-    <string name="jam_error_room_not_found">没有使用该代码的房间。请检查后重试。</string>
-    <string name="jam_error_room_full">该房间已满。</string>
-    <string name="jam_error_banned">房主已将你从此房间封禁。</string>
-    <string name="jam_error_kicked">房主已将你移出房间。</string>
-    <string name="jam_error_replaced">此房间已在本设备上再次打开，因此此连接已关闭。</string>
+    <!-- A generated name: adjective, then animal (e.g. "Mellow Otter"). Reorder for your language if needed. -->
+    <string name="jam_name_format">%1$s %2$s</string>
+    <!-- Word lists for generated jam names. Translations may use their own words and any number of them. -->
+    <string-array name="jam_name_adjectives">
+        <item>勇敢的</item>
+        <item>明亮的</item>
+        <item>平静的</item>
+        <item>愉快的</item>
+        <item>悠闲的</item>
+        <item>聪明的</item>
+        <item>宇宙的</item>
+        <item>舒适的</item>
+        <item>好奇的</item>
+        <item>潇洒的</item>
+        <item>梦幻的</item>
+        <item>热切的</item>
+        <item>电光的</item>
+        <item>精致的</item>
+        <item>无畏的</item>
+        <item>冒泡的</item>
+        <item>毛茸茸的</item>
+        <item>时髦的</item>
+        <item>温柔的</item>
+        <item>晕乎乎的</item>
+        <item>发光的</item>
+        <item>金色的</item>
+        <item>律动的</item>
+        <item>快乐的</item>
+        <item>谦逊的</item>
+        <item>爵士的</item>
+        <item>欢乐的</item>
+        <item>活蹦乱跳的</item>
+        <item>善良的</item>
+        <item>活泼的</item>
+        <item>幸运的</item>
+        <item>月亮的</item>
+        <item>柔和的</item>
+        <item>欢快的</item>
+        <item>强大的</item>
+        <item>雾蒙蒙的</item>
+        <item>灵巧的</item>
+        <item>精力充沛的</item>
+        <item>勇敢果断的</item>
+        <item>礼貌的</item>
+        <item>敏捷的</item>
+        <item>安静的</item>
+        <item>迅速的</item>
+        <item>有节奏的</item>
+        <item>玫瑰色的</item>
+        <item>傻乎乎的</item>
+        <item>困倦的</item>
+        <item>顺滑的</item>
+        <item>干脆的</item>
+        <item>深情的</item>
+        <item>闪闪发光的</item>
+        <item>快速的</item>
+        <item>辛辣的</item>
+        <item>阳光的</item>
+        <item>迅捷的</item>
+        <item>整洁的</item>
+        <item>小小的</item>
+        <item>鲜艳的</item>
+        <item>波浪的</item>
+        <item>吹口哨的</item>
+        <item>机智的</item>
+        <item>滑稽的</item>
+        <item>热情的</item>
+        <item>疾风的</item>
+    </string-array>
+    <string-array name="jam_name_animals">
+        <item>羊驼</item>
+        <item>獾</item>
+        <item>河狸</item>
+        <item>野牛</item>
+        <item>兔子</item>
+        <item>水豚</item>
+        <item>猎豹</item>
+        <item>花栗鼠</item>
+        <item>眼镜蛇</item>
+        <item>柯基</item>
+        <item>郊狼</item>
+        <item>鹤</item>
+        <item>澳洲野犬</item>
+        <item>海豚</item>
+        <item>小鸭子</item>
+        <item>鹰</item>
+        <item>猎鹰</item>
+        <item>雪貂</item>
+        <item>雀</item>
+        <item>火烈鸟</item>
+        <item>狐狸</item>
+        <item>瞪羚</item>
+        <item>壁虎</item>
+        <item>长颈鹿</item>
+        <item>刺猬</item>
+        <item>鹭</item>
+        <item>河马</item>
+        <item>朱鹭</item>
+        <item>美洲豹</item>
+        <item>考拉</item>
+        <item>狐猴</item>
+        <item>美洲驼</item>
+        <item>猞猁</item>
+        <item>喜鹊</item>
+        <item>海牛</item>
+        <item>土拨鼠</item>
+        <item>猫鼬</item>
+        <item>獴</item>
+        <item>驼鹿</item>
+        <item>独角鲸</item>
+        <item>虎猫</item>
+        <item>章鱼</item>
+        <item>虎鲸</item>
+        <item>水獭</item>
+        <item>猫头鹰</item>
+        <item>熊猫</item>
+        <item>穿山甲</item>
+        <item>鹦鹉</item>
+        <item>鹈鹕</item>
+        <item>企鹅</item>
+        <item>海鹦</item>
+        <item>短尾矮袋鼠</item>
+        <item>浣熊</item>
+        <item>渡鸦</item>
+        <item>知更鸟</item>
+        <item>海豹</item>
+        <item>树懒</item>
+        <item>麻雀</item>
+        <item>松鼠</item>
+        <item>貘</item>
+        <item>老虎</item>
+        <item>巨嘴鸟</item>
+        <item>海象</item>
+        <item>袋熊</item>
+    </string-array>
 
     <string name="player_go_to_album">转到专辑</string>
     <string name="player_sleep_timer">睡眠定时器</string>
+    <string name="player_equalizer">均衡器</string>
+    <string name="player_equalizer_per_output">每个输出使用单独设置</string>
+    <string name="player_equalizer_per_output_description">耳机、扬声器和蓝牙设备各自记住自己的曲线。</string>
+    <string name="player_equalizer_per_output_editing">正在编辑 %1$s 的曲线</string>
+    <string name="player_equalizer_description">仅塑造此设备上的声音。远程设备和 Jam 访客使用各自的均衡器。</string>
+    <string name="player_equalizer_enable">启用均衡器</string>
+    <string name="player_equalizer_preset_value">预设：%1$s</string>
+    <string name="player_equalizer_preamp">前置放大</string>
+    <string name="player_equalizer_preamp_short">前置</string>
+    <string name="player_equalizer_reset">重置</string>
+    <string name="player_equalizer_gain_db">%1$s dB</string>
+    <string name="player_equalizer_frequency_hz">%1$s Hz</string>
+    <string name="player_equalizer_frequency_khz">%1$s kHz</string>
+    <string name="player_equalizer_frequency_khz_short">%1$sk</string>
+    <string name="player_equalizer_band_label">%1$s 频段</string>
+    <string name="player_equalizer_preset_custom">自定义</string>
+    <string name="player_equalizer_save_preset">保存预设</string>
+    <string name="player_equalizer_delete_preset">删除“%1$s”</string>
+    <string name="player_equalizer_preset_name">预设名称</string>
+    <string name="player_equalizer_preset_name_placeholder">我的预设</string>
+    <string name="player_equalizer_save">保存</string>
+    <string name="player_equalizer_preset_flat">平坦</string>
+    <string name="player_equalizer_preset_bass_boost">低音增强</string>
+    <string name="player_equalizer_preset_bass_reducer">低音减弱</string>
+    <string name="player_equalizer_preset_treble_boost">高音增强</string>
+    <string name="player_equalizer_preset_vocal">人声</string>
+    <string name="player_equalizer_preset_rock">摇滚</string>
+    <string name="player_equalizer_preset_pop">流行</string>
+    <string name="player_equalizer_preset_jazz">爵士</string>
+    <string name="player_equalizer_preset_classical">古典</string>
+    <string name="player_equalizer_preset_electronic">电子</string>
+    <string name="player_equalizer_preset_hip_hop">嘻哈</string>
+    <string name="player_equalizer_preset_acoustic">原声</string>
     <string name="player_track_details">歌曲详情</string>
     <string name="player_play_content_description">播放</string>
     <string name="player_pause_content_description">暂停</string>
@@ -359,6 +827,9 @@
     <string name="update_action_update">更新</string>
     <string name="app_update_dialog_title">Spotube %1$s 现已推出</string>
     <string name="app_update_dialog_no_notes">前往 Spotube 下载页面查看此版本的新功能。</string>
+    <string name="theme_update_dialog_title">%1$s %2$s 现已可用</string>
+    <string name="theme_update_dialog_current_version">当前已安装：%1$s</string>
+    <string name="theme_update_dialog_no_notes">在该主题的 GitHub 页面查看更新内容。</string>
     <string name="plugin_update_dialog_title">%1$s %2$s 现已推出</string>
     <string name="plugin_update_dialog_current_version">当前已安装：%1$s</string>
     <string name="plugin_update_dialog_no_notes">前往插件页面查看此更新的新功能。</string>
@@ -486,6 +957,7 @@
     <!-- Devices: connection errors -->
     <string name="devices_error_connection_failed">连接失败</string>
     <string name="devices_error_connection_lost">连接已断开</string>
+    <string name="devices_error_connection_denied">对方设备拒绝了请求，或已关闭远程控制。</string>
     <string name="devices_error_send_failed">发送失败</string>
     <string name="devices_error_discovery_failed">发现设备失败：%1$s</string>
     <string name="devices_error_connect_failed">连接失败：%1$s</string>
@@ -500,6 +972,13 @@
     <string name="devices_empty_hint">请确保另一台设备已在设置中启用“允许远程控制”。</string>
     <string name="devices_unknown_device">未知设备</string>
     <string name="devices_resolving">正在解析...</string>
+    <string name="devices_section_connected">已连接</string>
+    <string name="devices_section_available">可用设备</string>
+    <string name="devices_section_this_device">本设备</string>
+    <string name="devices_status_connected">已连接</string>
+    <string name="devices_open_remote">打开遥控</string>
+    <string name="devices_search_again">重新搜索</string>
+    <string name="devices_searching_more">还在查找更多设备…</string>
 
     <!-- Devices: remote control screen -->
     <string name="devices_remote_title">远程控制</string>
@@ -510,6 +989,12 @@
     <string name="devices_remote_volume">音量</string>
     <string name="devices_remote_remove_from_queue">从队列中移除</string>
     <string name="devices_remote_more_options">更多选项</string>
+    <string name="devices_remote_playing_on">正在 %1$s 上播放</string>
+    <string name="devices_remote_connecting_hint">如有提示，请先在另一台设备的 Spotube 上允许本设备连接。</string>
+    <string name="devices_remote_disconnected_hint">你已不再控制另一台设备。重新选择它即可重连。</string>
+    <string name="devices_remote_back_to_devices">返回设备列表</string>
+    <string name="devices_remote_nothing_playing">未在播放</string>
+    <string name="devices_remote_nothing_playing_hint">在另一台设备上开始播放，或从它的播放队列中选一首歌曲。</string>
 
     <!-- Group Jam: play destination picker -->
     <string name="jam_destination_title">在哪里播放？</string>
@@ -518,13 +1003,21 @@
     <string name="jam_destination_suggest">推荐到一起听</string>
 
     <!-- Group Jam: connection errors -->
+    <string name="jam_error_no_server">未配置一起听服务器</string>
+    <string name="jam_error_server_unreachable">无法连接到一起听服务器。请检查网络，或在 设置 → 一起听 中检查服务器网址。</string>
+    <string name="jam_error_server_incompatible">一起听服务器的版本不兼容。</string>
+    <string name="jam_error_room_not_found">没有使用该代码的房间。请检查后重试。</string>
+    <string name="jam_error_room_full">该房间已满。</string>
+    <string name="jam_error_banned">房主已将你从此房间封禁。</string>
+    <string name="jam_error_kicked">房主已将你移出房间。</string>
+    <string name="jam_error_replaced">此房间已在本设备上再次打开，因此此连接已关闭。</string>
     <string name="jam_error_connection_failed">连接失败</string>
     <string name="jam_error_connection_lost">连接已断开</string>
-
 
     <!-- Group Jam: queue snackbar -->
     <string name="jam_queue_added_track">已添加到一起听队列</string>
     <plurals name="jam_queue_added_tracks">
+        <item quantity="one">已将 %1$d 首歌曲添加到一起听队列</item>
         <item quantity="other">已将 %1$d 首歌曲添加到一起听队列</item>
     </plurals>
 
@@ -540,44 +1033,49 @@
     <string name="search_tab_all">全部</string>
     <string name="search_section_tracks">歌曲</string>
     <string name="search_section_users">用户</string>
-    <string name="search_no_search_types">没有可用的搜索类型</string>
-    <string name="search_start_typing">输入内容开始搜索</string>
-    <string name="search_start_typing_tracks">输入内容开始搜索歌曲</string>
-    <string name="search_no_results">未找到结果</string>
+    <string name="common_no_results">无结果</string>
     <string name="search_see_all">查看全部</string>
     <string name="search_searching">正在搜索</string>
-    <string name="search_loading_tracks">正在加载歌曲...</string>
-    <string name="search_loading_albums">正在加载专辑...</string>
-    <string name="search_loading_artists">正在加载艺人...</string>
-    <string name="search_loading_playlists">正在加载歌单...</string>
-    <string name="search_loading_users">正在加载用户...</string>
-    <string name="search_no_albums">未找到专辑</string>
-    <string name="search_no_artists">未找到艺人</string>
-    <string name="search_no_playlists">未找到歌单</string>
-    <string name="search_no_users">未找到用户</string>
-    <string name="search_warm_crates">正在翻箱倒柜找唱片...</string>
-    <string name="search_warm_cosmos">正在探索音乐宇宙...</string>
-    <string name="search_warm_speakers">正在预热音箱...</string>
-    <string name="search_warm_vinyl">正在擦拭黑胶唱片...</string>
-    <string name="search_warm_music_gods">正在请教音乐之神...</string>
-    <string name="search_warm_antennas">正在调试天线...</string>
-    <string name="search_warm_records">正在翻阅唱片...</string>
-    <string name="search_error_capabilities">加载搜索功能失败</string>
-    <string name="search_error_search">搜索失败</string>
-    <string name="search_error_tracks">搜索歌曲失败</string>
-    <string name="search_error_albums">搜索专辑失败</string>
-    <string name="search_error_artists">搜索艺人失败</string>
-    <string name="search_error_playlists">搜索歌单失败</string>
-    <string name="search_error_users">搜索用户失败</string>
 
     <!-- Home -->
     <string name="home_title_browse">浏览</string>
 
     <!-- Lyrics -->
-    <string name="lyrics_mode_synced">同步</string>
-    <string name="lyrics_mode_plain">纯文本</string>
-    <string name="lyrics_no_synced">暂无同步歌词</string>
-    <string name="lyrics_no_plain">暂无纯文本歌词</string>
+    <string name="lyrics_no_lyrics">暂无歌词</string>
+    <string name="lyrics_options">歌词选项</string>
+    <string name="lyrics_options_title">歌词选项</string>
+    <string name="lyrics_jump_to_current">回到当前歌词行</string>
+    <string name="lyrics_credit_written_by">创作：%1$s</string>
+    <string name="lyrics_credit_provider">歌词来源：</string>
+    <string name="lyrics_credit_source_unknown">歌词来源未知</string>
+    <string name="lyrics_option_size">文字大小</string>
+    <string name="lyrics_option_size_value">%1$d %</string>
+    <string name="lyrics_option_offset">时间偏移</string>
+    <string name="lyrics_option_offset_value">%1$d ms</string>
+    <string name="lyrics_option_reset">重置</string>
+    <string name="lyrics_option_background">封面背景</string>
+    <string name="lyrics_option_background_desc">歌词背后模糊、缓慢转动的封面图</string>
+    <string name="lyrics_option_canvas">Canvas 视频</string>
+    <string name="lyrics_option_canvas_desc">歌曲的短循环视频（当歌词来源提供时）</string>
+    <string name="lyrics_option_canvas_off">关闭</string>
+    <string name="lyrics_option_canvas_background">背景</string>
+    <string name="lyrics_option_canvas_cover">封面</string>
+    <string name="lyrics_option_glow">发光</string>
+    <string name="lyrics_option_glow_desc">正在演唱的词周围的柔和光晕</string>
+    <string name="lyrics_option_letters">字母强调</string>
+    <string name="lyrics_option_letters_desc">长音词逐个字母点亮</string>
+    <string name="lyrics_option_springs">弹性动画</string>
+    <string name="lyrics_option_springs_desc">词在放大和回落时会轻轻弹动</string>
+    <string name="lyrics_option_bg_vocals">背景和声</string>
+    <string name="lyrics_option_bg_vocals_desc">在主歌词行下方显示背景和声</string>
+    <string name="lyrics_option_dots">间奏圆点</string>
+    <string name="lyrics_option_dots_desc">器乐段落期间显示三个圆点</string>
+    <string name="lyrics_option_center">歌词居中</string>
+    <string name="lyrics_option_center_desc">将歌词居中显示，而不是左对齐</string>
+    <string name="lyrics_option_blur">模糊其他行</string>
+    <string name="lyrics_option_blur_desc">距离正在演唱的行越远，模糊程度越高</string>
+    <string name="lyrics_option_romanization">显示罗马音</string>
+    <string name="lyrics_option_romanization_desc">在附带罗马音的歌词下方显示罗马音行</string>
 
     <!-- Settings: audio format/quality labels -->
     <string name="settings_audio_format_label">%1$s（%2$s 封装）</string>
@@ -587,6 +1085,7 @@
 
     <!-- Common -->
     <string name="common_back">返回</string>
+    <string name="common_open">打开</string>
     <string name="common_retry">重试</string>
     <string name="common_close_dialog">关闭对话框</string>
     <string name="common_loading">正在加载...</string>
@@ -596,6 +1095,12 @@
     <!-- Media cards -->
     <string name="media_user">用户</string>
     <string name="media_playlist">歌单</string>
+
+    <!-- Login required -->
+    <string name="login_required_title">登录后继续</string>
+    <string name="login_required_description">Spotube 的这一部分需要你登录音乐服务商账号。登录一次后，这里就会显示全部内容。</string>
+    <string name="login_required_description_plugin">%1$s 需要你登录后才能显示此内容。登录一次后，这里就会显示全部内容。</string>
+    <string name="login_required_action">登录</string>
 
     <!-- Error display -->
     <string name="error_title">非常抱歉</string>
@@ -623,6 +1128,7 @@
     <string name="track_options_remove_from_favorites">从收藏中移除</string>
     <string name="track_options_save_as_favorite">收藏</string>
     <string name="track_options_add_to_playlist">添加到歌单</string>
+    <string name="track_options_remove_from_playlist">从歌单中移除</string>
     <string name="track_options_download">下载</string>
     <string name="track_options_share">分享</string>
 
@@ -666,6 +1172,9 @@
     <string name="downloads_error_no_metadata">没有歌曲元数据</string>
     <string name="downloads_error_stream_unresolved_short">无法解析音频流 URL</string>
     <string name="downloads_error_stream_unresolved">无法解析音频流 URL。请先尝试播放这首歌曲。</string>
+    <string name="downloads_error_http">服务器拒绝了下载（HTTP %1$d）</string>
+    <string name="downloads_error_range_ignored">服务器发送的下载内容不完整。请重试。</string>
+    <string name="downloads_error_video_only">这首歌曲只有视频可用，因此未下载</string>
 
     <!-- Saved tracks -->
     <string name="saved_tracks_title">收藏的歌曲</string>
@@ -684,6 +1193,7 @@
     <string name="artist_followers_millions">%1$sM 位粉丝</string>
     <string name="artist_followers_billions">%1$sB 位粉丝</string>
     <plurals name="artist_followers_count">
+        <item quantity="one">%1$d 位粉丝</item>
         <item quantity="other">%1$d 位粉丝</item>
     </plurals>
 
@@ -707,6 +1217,15 @@
     <string name="player_unmute_content_description">取消静音</string>
     <string name="player_more_options_content_description">更多选项</string>
     <string name="player_options_content_description">播放器选项</string>
+    <string name="player_audio_output_content_description">音频输出</string>
+    <string name="audio_output_automatic">自动</string>
+    <string name="audio_output_kind_speaker">扬声器</string>
+    <string name="audio_output_kind_wired">耳机</string>
+    <string name="audio_output_kind_bluetooth">蓝牙</string>
+    <string name="audio_output_kind_usb">USB 音频</string>
+    <string name="audio_output_kind_hdmi">HDMI</string>
+    <string name="audio_output_kind_airplay">AirPlay</string>
+    <string name="audio_output_kind_other">音频设备</string>
     <string name="player_collapse_content_description">收起播放器</string>
     <string name="player_expand_lyrics_content_description">展开歌词</string>
     <string name="player_now_playing">正在播放</string>
@@ -715,10 +1234,9 @@
     <string name="player_alternative_source_content_description">备用音源</string>
     <string name="player_download">下载</string>
     <string name="player_download_status_downloaded">已下载</string>
-    <string name="player_download_status_downloading">正在下载...</string>
-    <string name="player_download_already_downloaded">已下载过</string>
     <string name="player_download_retrying">正在重试下载...</string>
     <string name="player_download_started">正在下载 %1$s</string>
+    <string name="player_download_completed">已下载 %1$s</string>
     <string name="player_sleep_timer_remaining">将在 %1$s后暂停播放。</string>
     <string name="player_sleep_timer_description">在选定的分钟数后暂停播放。</string>
     <string name="player_sleep_timer_minutes_label">分钟</string>
@@ -747,6 +1265,7 @@
     <string name="player_track_details_album">专辑</string>
     <string name="player_track_details_confidence">匹配度</string>
     <string name="player_track_details_external_uri">外部 URI</string>
+    <string name="player_track_details_copy_url">复制 URL</string>
     <string name="player_track_details_album_id">专辑 ID</string>
     <string name="player_track_details_album_type">专辑类型</string>
     <string name="player_track_details_album_release_date">专辑发行日期</string>
@@ -765,6 +1284,9 @@
 
     <!-- Alternative track -->
     <string name="alternative_track_title">备用音源</string>
+    <string name="alternative_track_search_placeholder">搜索音频来源…</string>
+    <string name="alternative_track_search_action">搜索</string>
+    <string name="alternative_track_search_clear">清除搜索</string>
     <string name="alternative_track_no_track">当前没有正在播放的歌曲</string>
     <string name="alternative_track_searching">正在搜索备用音源...</string>
     <string name="alternative_track_empty">未找到备用音源</string>
@@ -793,6 +1315,7 @@
     <string name="playlist_add_tracks_done">完成</string>
     <string name="playlist_add_tracks_add">添加</string>
     <string name="playlist_add_tracks_added_content_description">已添加</string>
+    <string name="playlist_remove_track_failed">从此歌单移除歌曲失败</string>
 
     <!-- Album -->
     <string name="album_loading_title">正在加载专辑...</string>
@@ -819,10 +1342,16 @@
     <string name="library_playlist_form_no_image">无图片</string>
     <string name="library_playlist_form_change_image">更换图片</string>
     <string name="library_playlist_form_pick_image">选择图片</string>
+    <string name="library_playlist_form_source_label">保存到</string>
+    <string name="library_playlist_form_source_online">在线账号</string>
+    <string name="library_playlist_form_source_online_description">通过你已登录的音乐账号创建。</string>
+    <string name="library_playlist_form_source_local">在此设备上</string>
+    <string name="library_playlist_form_source_local_description">与你的本地歌曲一起保存在此设备上。</string>
 
     <!-- Plugin install / errors -->
     <string name="plugin_action_install">安装</string>
     <string name="plugin_action_replace">替换</string>
+    <string name="plugin_error_unsafe_archive">插件压缩包不安全或过大，已被拒绝（%1$s）。</string>
     <string name="plugin_error_plugin_json_missing">在 zip 文件中未找到 plugin.json</string>
     <string name="plugin_error_zipline_manifest_missing">在 zip 文件中未找到 manifest.zipline.json</string>
     <string name="plugin_error_invalid_plugin_json">plugin.json 格式无效：%1$s</string>
@@ -835,9 +1364,17 @@
     <string name="plugin_error_api_version_invalid">%1$s 声明了无效的 apiVersion（%2$s）。应为与 %3$s 兼容的语义化版本。</string>
     <string name="plugin_error_app_api_version_invalid">Spotube 插件 API 版本 %1$s 无效。</string>
     <string name="plugin_error_api_incompatible">%1$s 面向插件 API %2$s，但 Spotube 支持的是存在破坏性变更的插件 API %3$s。请安装针对相同主版本 API 构建的插件。</string>
+    <string name="plugin_error_api_too_new">%1$s 需要插件 API %2$s，但此版本的 Spotube 仅支持 %3$s。请更新 Spotube 以使用此插件。</string>
+    <string name="plugin_error_api_webview_outdated">%1$s 面向插件 API %2$s，那时 WebView 插件还不必声明它会读取哪些站点的 Cookie。请安装为插件 API 0.1 或更高版本构建的版本。</string>
+    <string name="plugin_error_invalid_cookie_domains">%1$s 在 plugin.json 中声明了无效的 cookieDomains：%2$s。请使用 example.com 这样的主机名，或用 *.example.com 表示其子域名。不允许 *.co.uk 或 *.github.io 等共享后缀。</string>
+    <string name="plugin_error_suffix_list_unavailable">%1$s 要求获取 %2$s 所有子域名的 Cookie。Spotube 会用 publicsuffix.org 的公共后缀列表来核查，而该列表尚未下载。请联网后重试。</string>
+    <string name="plugin_error_update_identity_mismatch">此更新压缩包是给 %2$s 的，不是 %1$s，已被拒绝。</string>
+    <string name="plugin_error_update_not_installed">无法更新未安装的插件。</string>
+    <string name="plugin_update_install_failed">无法安装更新：%1$s</string>
 
     <!-- Plugin install prompts -->
     <string name="plugin_prompt_incompatible_title">插件 API 不兼容</string>
+    <string name="plugin_prompt_invalid_title">无法安装插件</string>
     <string name="plugin_prompt_install_title">安装插件？</string>
     <string name="plugin_prompt_install_message">%1$s 将被添加到你已安装的插件中。</string>
     <string name="plugin_prompt_update_title">更新插件？</string>
@@ -856,17 +1393,20 @@
     <string name="plugin_info_author">作者</string>
     <string name="plugin_info_license">许可证</string>
     <string name="plugin_info_capabilities">权限</string>
+    <string name="plugin_info_cookie_domains">Cookie 访问权限</string>
     <string name="plugin_info_abilities">功能</string>
     <string name="plugin_info_repository">代码仓库</string>
     <string name="plugin_info_contact">联系方式</string>
     <string name="plugin_info_report_bugs">报告问题</string>
     <string name="plugin_support_dialog_title">支持 %1$s</string>
+    <string name="plugin_support_unavailable">此插件尚未提供任何支持它的方式。</string>
 
     <!-- Plugin discovery -->
     <string name="plugin_discover_badge_official">官方</string>
     <string name="plugin_discover_badge_verified">已验证</string>
     <string name="plugin_discover_stars_content_description">GitHub 星标</string>
     <string name="plugin_discover_repository_content_description">GitHub 仓库 URL</string>
+    <string name="plugin_discover_repository_host">github.com</string>
 
     <!-- Plugin release install dialog -->
     <string name="plugin_install_no_releases">未找到发布版本</string>
@@ -881,6 +1421,68 @@
     <string name="nav_group_on_device">本机</string>
     <string name="nav_group_connect">连接</string>
     <string name="nav_devices">设备</string>
+    <plurals name="connect_jam_hosting">
+        <item quantity="one">主持中 · %1$d 位听众</item>
+        <item quantity="other">主持中 · %1$d 位听众</item>
+    </plurals>
+    <plurals name="connect_jam_joined">
+        <item quantity="one">在 Jam 中 · %1$d 位听众</item>
+        <item quantity="other">在 Jam 中 · %1$d 位听众</item>
+    </plurals>
+
+    <!-- Network status & playback recovery -->
+    <string name="network_status_offline">你已离线</string>
+    <string name="network_status_waiting_to_resume">离线 — 恢复联网后将继续播放</string>
+    <string name="network_status_reconnecting">连接已断开 — 正在重连（%1$d/%2$d）…</string>
+    <string name="network_status_playback_interrupted">播放因网络错误中断</string>
+    <string name="network_status_retry">重试</string>
+    <string name="network_status_dismiss">忽略</string>
+
+    <!-- Crash prompt and problem report -->
+    <string name="crash_prompt_title">Spotube 上次崩溃了</string>
+    <string name="crash_prompt_not_responding_title">Spotube 上次停止响应</string>
+    <string name="crash_prompt_message">很抱歉。你可以发送报告来帮助修复。除非你选择发送，否则不会发送任何内容。</string>
+    <string name="crash_prompt_dismiss">忽略</string>
+    <string name="crash_prompt_view">查看日志</string>
+    <string name="crash_prompt_report">报告</string>
+    <string name="issue_report_title">报告问题</string>
+    <string name="issue_report_intro">用你自己的话描述问题，如能用英文更好。在内容离开你的设备之前，你会看到发送的全部内容。</string>
+    <string name="issue_report_intro_crash">崩溃详情已包含在内。只需告诉我们你当时在做什么，如能用英文更好。在内容离开你的设备之前，你会看到发送的全部内容。</string>
+    <string name="issue_report_what_label">发生了什么？</string>
+    <string name="issue_report_what_placeholder">我点了播放，应用就关闭了。</string>
+    <string name="issue_report_what_missing">请简单写一下发生了什么。</string>
+    <string name="issue_report_expected_label">你原本期望发生什么？</string>
+    <string name="issue_report_expected_placeholder">歌曲本应开始播放。</string>
+    <string name="issue_report_steps_label">我们如何能重现这个问题？</string>
+    <string name="issue_report_steps_placeholder">1. 打开歌单\n2. 点击第一首歌</string>
+    <string name="issue_report_title_label">标题</string>
+    <string name="issue_report_title_placeholder">留空则使用你的描述</string>
+    <string name="issue_report_review">继续</string>
+    <string name="issue_report_file_title">1. 保存报告文件</string>
+    <string name="issue_report_file_message">此 zip 包含日志、崩溃详情和你的描述。Spotube 会尝试从日志和崩溃详情中移除密码、登录令牌和你的用户名。</string>
+    <string name="issue_report_save_file">保存文件</string>
+    <string name="issue_report_share_file">分享</string>
+    <string name="issue_report_file_saved">报告文件已保存。现在打开 GitHub 并在那里添加该文件。</string>
+    <string name="issue_report_file_failed">无法创建报告文件。请重试或选择其他文件夹。</string>
+    <string name="issue_report_github_title">2. 在 GitHub 上完成</string>
+    <string name="issue_report_github_message">你的浏览器会打开一个已填好的表单。你需要一个免费的 GitHub 账号。文件不会自动附加：请自行将其添加到“Additional information”框中，勾选第一个复选框，然后按 Create。该 issue 将公开。</string>
+    <string name="issue_report_open_github">打开 GitHub</string>
+    <string name="issue_report_browser_opened">表单已在你的浏览器中打开。别忘了添加报告文件。</string>
+    <string name="issue_report_browser_failed">无法打开浏览器。请复制链接并自行打开。</string>
+    <string name="issue_report_copy_link">复制链接</string>
+    <string name="issue_report_existing_open">已报告：#%1$d</string>
+    <string name="issue_report_existing_closed">此前已报告并已关闭：#%1$d</string>
+    <string name="issue_report_existing_message">这看起来是同一次崩溃。在那里以评论形式添加你的报告文件，比新建 issue 更有帮助。</string>
+    <string name="issue_report_existing_open_action">打开此 issue</string>
+    <string name="issue_report_create_anyway">新建一个</string>
+    <string name="issue_report_preview_title">表单将包含的内容</string>
+    <string name="issue_report_preview_message">这是确切文本。返回可修改你的措辞。你也可以在提交前在 GitHub 上编辑全部内容。</string>
+    <string name="issue_report_preview_shortened">由于链接能容纳的内容有限，部分文本已被缩短。报告文件包含全部内容。</string>
+    <string name="issue_report_field_logs">日志</string>
+    <string name="issue_report_field_os">操作系统</string>
+    <string name="issue_report_field_version">Spotube 版本</string>
+    <string name="issue_report_field_install_source">安装来源</string>
+    <string name="issue_report_field_additional">附加信息</string>
 
     <!-- System tray (desktop) -->
     <string name="tray_hide_window">隐藏窗口</string>
@@ -901,6 +1503,59 @@
     <string name="tray_unlike_track">取消喜欢这首歌</string>
     <string name="tray_exit">退出</string>
 
+    <!-- Log viewer (Settings > Developers > Logs) -->
+    <string name="logs_title">日志</string>
+    <string name="logs_action_report">报告问题</string>
+    <string name="logs_action_report_short">报告</string>
+    <string name="logs_action_share">分享</string>
+    <string name="logs_action_save">保存为 zip</string>
+    <string name="logs_action_copy">复制日志</string>
+    <string name="logs_action_clear">删除日志</string>
+    <string name="logs_action_more">更多选项</string>
+    <string name="logs_choose_session">选择会话</string>
+    <string name="logs_session_current">本次会话</string>
+    <string name="logs_session_crashed">已崩溃</string>
+    <string name="logs_session_unexpected">意外关闭</string>
+    <string name="logs_search_placeholder">搜索日志</string>
+    <string name="logs_filter_level">按级别筛选</string>
+    <string name="logs_filter_tag">按来源筛选</string>
+    <string name="logs_filters">筛选条件</string>
+    <string name="logs_clear_filters">清除筛选</string>
+    <string name="logs_level_all">所有级别</string>
+    <string name="logs_level_info">信息及以上</string>
+    <string name="logs_level_warnings">警告和错误</string>
+    <string name="logs_level_errors">仅错误</string>
+    <string name="logs_tag_all">所有来源</string>
+    <string name="logs_tag_timeline">时间线</string>
+    <string name="logs_tag_timeline_description">仅页面、播放和其他事件</string>
+    <string name="logs_severity_debug">调试</string>
+    <string name="logs_severity_info">信息</string>
+    <string name="logs_severity_warning">警告</string>
+    <string name="logs_severity_error">错误</string>
+    <string name="logs_severity_crash">崩溃</string>
+    <string name="logs_show_more">显示更多</string>
+    <string name="logs_show_trace">显示堆栈跟踪</string>
+    <string name="logs_show_less">收起</string>
+    <string name="logs_copy_entry">复制条目</string>
+    <string name="logs_jump_to_latest">跳到最新</string>
+    <string name="logs_empty_title">暂无日志</string>
+    <string name="logs_empty_message">Spotube 会在此设备上保留最近几次会话的日志。只有你分享时，日志才会离开此设备。</string>
+    <string name="logs_no_match_title">没有匹配的条目</string>
+    <string name="logs_no_match_message">试试其他搜索，或清除筛选条件。</string>
+    <string name="logs_clear_title">删除所有日志？</string>
+    <string name="logs_clear_message">这会删除此设备上所有会话的日志和崩溃报告，且无法撤销。</string>
+    <string name="logs_clear_confirm">删除</string>
+    <string name="logs_cleared">日志已删除</string>
+    <plurals name="logs_copied">
+        <item quantity="one">已复制 %1$d 条</item>
+        <item quantity="other">已复制最新的 %1$d 条</item>
+    </plurals>
+    <string name="logs_saved">日志已保存</string>
+    <string name="logs_export_failed">无法创建 zip 文件</string>
+    <string name="logs_share_title">Spotube 日志</string>
+    <string name="logs_share_failed">无法分享日志。试试改为保存日志。</string>
+    <string name="logs_share_shown_in_folder">zip 文件已在文件管理器中显示，请从那里添加附件。</string>
+
     <!-- Desktop window controls -->
     <string name="app_window_minimize">最小化</string>
     <string name="app_window_maximize">最大化</string>
@@ -917,4 +1572,97 @@
     <string name="media_browser_featured">精选</string>
     <string name="media_browser_saved_tracks">收藏的歌曲</string>
     <string name="media_browser_top_tracks">热门歌曲</string>
+
+    <!-- Messages shared by every screen -->
+    <string name="common_undo">撤销</string>
+    <string name="queue_cleared">队列已清空</string>
+    <string name="radio_starting">正在查找与 %1$s 相似的歌曲…</string>
+    <string name="radio_started">正在播放 %1$s 的电台</string>
+    <string name="radio_queued_next">接下来播放相似歌曲</string>
+    <string name="radio_failed">找不到相似歌曲</string>
+    <string name="track_added_to_playlist">已添加到歌单</string>
+    <string name="track_add_to_playlist_failed">无法添加到歌单</string>
+
+    <!-- Now Playing views -->
+    <string name="now_playing_from">播放来源</string>
+    <string name="now_playing_from_album">正在播放专辑</string>
+    <string name="now_playing_from_playlist">正在播放歌单</string>
+    <string name="now_playing_artwork">%1$s 的封面</string>
+    <string name="now_playing_go_to_artist">前往艺人页</string>
+    <string name="now_playing_go_to_artist_named">前往 %1$s</string>
+    <string name="now_playing_download_retry">重试下载</string>
+    <string name="now_playing_sleep_timer_running">将在 %1$s 后暂停</string>
+
+    <!-- Desktop panel and mini window -->
+    <string name="panel_tab_queue">队列</string>
+    <string name="panel_tab_lyrics">歌词</string>
+    <string name="panel_tab_track">歌曲</string>
+    <string name="panel_tab_source">来源</string>
+    <string name="panel_close">关闭面板</string>
+    <string name="panel_resize">调整面板大小</string>
+    <string name="panel_lyrics_full_screen">打开全屏歌词</string>
+    <string name="panel_nothing_playing">播放点什么，这里就会显示</string>
+    <string name="panel_source_title">音频来源</string>
+    <string name="panel_source_local">在此设备上</string>
+    <string name="panel_source_local_message">这首歌曲从你的设备播放，因此没有其他来源可选</string>
+    <string name="panel_source_none">尚未匹配</string>
+    <string name="panel_details_title">详情</string>
+    <string name="panel_details_released">发行时间</string>
+    <string name="panel_details_length">时长</string>
+    <string name="panel_details_track_number">歌曲编号</string>
+    <string name="panel_details_genres">流派</string>
+    <string name="panel_details_quality_lossy">%1$s，%2$d kbps</string>
+    <string name="panel_details_quality_lossless">%1$s，%2$s kHz</string>
+    <string name="queue_section_played">已播放</string>
+    <string name="queue_section_now_playing">正在播放</string>
+    <string name="queue_section_next_up">接下来播放</string>
+    <string name="player_open_mini_window">迷你播放器</string>
+    <string name="player_close_mini_window">返回主窗口</string>
+    <string name="shortcut_hint">%1$s (%2$s)</string>
+    <string name="shortcut_key_ctrl">Ctrl</string>
+    <string name="shortcut_key_shift">Shift</string>
+    <string name="shortcut_key_space">空格</string>
+
+    <!-- Motion and canvas settings -->
+    <string name="settings_now_playing_canvas_title">“正在播放”中的 Canvas 视频</string>
+    <string name="settings_now_playing_canvas_subtitle">歌曲有 Canvas 时，用短循环视频代替封面。会消耗更多流量和电量；开启减弱动态效果时不播放</string>
+    <string name="settings_reduced_motion_title">减弱动态效果</string>
+    <string name="settings_reduced_motion_subtitle">用简单的淡入淡出代替动画和动态封面</string>
+
+    <!-- Listening history and Search -->
+    <string name="settings_listening_history_title">收听历史</string>
+    <string name="settings_listening_history_subtitle">记住你播放过的内容，以便在首页和搜索中显示。数据绝不离开此设备。</string>
+    <string name="settings_clear_history_title">清除收听历史</string>
+    <string name="settings_clear_history_subtitle">忘掉至今播放过的所有内容</string>
+    <string name="settings_clear_history_confirm_title">清除收听历史？</string>
+    <string name="settings_clear_history_confirm_message">最近播放将从首页和搜索中消失，且无法撤销。</string>
+    <string name="settings_clear_history_confirm">清除</string>
+    <string name="home_recent_title">最近播放</string>
+    <string name="home_section_see_all">查看 %1$s 的全部内容</string>
+    <string name="home_play_item">播放 %1$s</string>
+    <string name="home_pause_item">暂停 %1$s</string>
+    <string name="home_load_more_failed">无法加载更多。</string>
+    <string name="browse_section_empty">这里什么都没有</string>
+    <string name="search_recent_title">最近搜索</string>
+    <string name="search_recent_clear">全部清除</string>
+    <string name="search_recent_clear_description">清除所有最近搜索</string>
+    <string name="search_recent_remove">从最近搜索中移除 %1$s</string>
+    <string name="search_categories_title">浏览</string>
+    <string name="search_landing_title">找点什么来播放</string>
+    <string name="search_landing_message">搜索歌曲、艺人、专辑和歌单。</string>
+    <string name="search_unsupported_title">此插件不支持搜索</string>
+    <string name="search_unsupported_message">请选择其他元数据插件来搜索音乐。</string>
+    <string name="search_top_result">最佳结果</string>
+    <string name="search_nothing_for">未找到“%1$s”的相关结果</string>
+    <string name="search_no_tracks_for">未找到“%1$s”的相关歌曲</string>
+    <string name="search_no_artists_for">未找到“%1$s”的相关艺人</string>
+    <string name="search_no_albums_for">未找到“%1$s”的相关专辑</string>
+    <string name="search_no_playlists_for">未找到“%1$s”的相关歌单</string>
+    <string name="search_no_users_for">未找到“%1$s”的相关用户</string>
+    <string name="search_nothing_hint">请检查拼写，或减少搜索词。</string>
+    <string name="search_everything">搜索全部</string>
+    <string name="search_kind_track">歌曲</string>
+    <string name="search_kind_album">专辑</string>
+    <string name="search_kind_by">%1$s • %2$s</string>
+    <string name="search_artists_title">艺人</string>
 </resources>
