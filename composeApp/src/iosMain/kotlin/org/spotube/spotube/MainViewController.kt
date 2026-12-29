@@ -37,17 +37,18 @@ import org.koin.core.component.inject
 
 // Keep the Swift entry point in ContentView.swift.
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
-fun MainViewController() = ComposeUIViewController(configure = {
-    // Before anything else, so that startup crashes are recorded
-    IosDiagnostics.install()
-    // Skip Rust log collection on iOS until the double panic in wait_for_rust_logs is fixed (#3382).
-    initKoin()
-    SafariUserAgent.prime()
-}) { InitNewPipe { App() } }
+fun MainViewController() =
+    ComposeUIViewController(configure = {
+        // Before anything else, so that startup crashes are recorded
+        IosDiagnostics.install()
+        // Skip Rust log collection on iOS until the double panic in wait_for_rust_logs is fixed (#3382).
+        initKoin()
+        SafariUserAgent.prime()
+    }) { InitNewPipe { App() } }
 
 @Composable
 fun InitNewPipe(
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     var isInitialized by rememberSaveable { mutableStateOf(false) }
 
