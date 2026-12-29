@@ -35,7 +35,8 @@ import kotlinx.coroutines.SupervisorJob
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-@Suppress("ktlint:standard:function-naming") // Keep the Swift entry point in ContentView.swift.
+// Keep the Swift entry point in ContentView.swift.
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
 fun MainViewController() = ComposeUIViewController(configure = {
     // Before anything else, so that startup crashes are recorded
     IosDiagnostics.install()
