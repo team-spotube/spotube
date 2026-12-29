@@ -17,6 +17,9 @@
 
 package org.spotube.spotube.media
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.spotube.spotube.modules.settings.SettingsRepository
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.Notification
@@ -82,6 +85,9 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 
     private val audioPlayer = inject<AudioPlayerInterface>().value as AudioPlayer
     private val audioPlayerQueue: AudioPlayerQueue by inject()
+    private val settingsRepository: SettingsRepository by inject()
+    private var lockScreenLyricsWanted = false
+    private var carProjecting = false
     private val mediaBrowseHelper: MediaBrowseHelper by inject()
     private lateinit var librarySession: MediaLibrarySession
 
@@ -167,6 +173,17 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
 
         addSession(librarySession)
         carConnection.type.observeForever(carConnectionObserver)
+        serviceScope.launch {
+            settingsRepository.userSettings
+                .map { it.lyrics.lockScreenLyrics }
+                .distinctUntilChanged()
+                .collect { wanted ->
+                    withContext(Dispatchers.Main) {
+                        lockScreenLyricsWanted = wanted
+                        updateSessionLyrics()
+                    }
+                }
+        }
 
         Log.i(TAG, "Library session created")
     }
@@ -231,7 +248,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         WidgetTrace.log(this, "service destroyed")
         if (running === this) running = null
         carConnection.type.removeObserver(carConnectionObserver)
-        stopCarLyrics()
+        stopSessionLyrics()
         removeSession(librarySession)
         librarySession.release()
         super.onDestroy()
@@ -297,17 +314,23 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
     /** Whether this service is currently running in the foreground (own-process query only). */
     @Suppress("DEPRECATION")
     /**
-     * Android Auto's Now Playing shows only the title and artist the session publishes, so while it is
-     * projecting the line being sung takes the artist's place. Media3 builds that metadata from the
-     * current item (the player's playlist metadata is ignored), so the current item's metadata is
-     * replaced in place: ExoPlayer applies a metadata-only change without restarting playback. The
-     * phone's notification shows the line too while the car is connected.
+     * The lock screen, the notification and Android Auto's Now Playing show only the title and artist the session
+     * publishes, so while the user wants lyrics there (or a car is projecting) the line being sung takes the
+     * artist's place. Media3 builds that metadata from the current item (the player's playlist metadata is
+     * ignored), so the current item's metadata is replaced in place: ExoPlayer applies a metadata-only change
+     * without restarting playback. The app's own screens and widgets read their own copy of the queue.
      */
     private val carConnectionObserver = Observer<Int> { type ->
-        if (type == CarConnection.CONNECTION_TYPE_PROJECTION) startCarLyrics() else stopCarLyrics()
+        carProjecting = type == CarConnection.CONNECTION_TYPE_PROJECTION
+        updateSessionLyrics()
     }
 
-    private fun startCarLyrics() {
+    /** Main thread. */
+    private fun updateSessionLyrics() {
+        if (lockScreenLyricsWanted || carProjecting) startSessionLyrics() else stopSessionLyrics()
+    }
+
+    private fun startSessionLyrics() {
         if (lyricJob != null) return
         lyricFollower.start()
         lyricJob = serviceScope.launch {
@@ -323,7 +346,7 @@ class PlaybackService : MediaLibraryService(), KoinComponent {
         }
     }
 
-    private fun stopCarLyrics() {
+    private fun stopSessionLyrics() {
         lyricJob?.cancel()
         lyricJob = null
         lyricFollower.stop()

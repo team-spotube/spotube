@@ -168,6 +168,8 @@ data class LyricsSettings(
     val interludeDots: Boolean = true,
     val centerAligned: Boolean = false,
     val canvasMode: LyricsCanvasMode = LyricsCanvasMode.OFF,
+    /** Android: the line being sung takes the artist's place in the lock screen and notification player. */
+    val lockScreenLyrics: Boolean = true,
 )
 
 /** Where the lyrics view shows a track's canvas video. */

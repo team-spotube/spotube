@@ -3,6 +3,7 @@
  */
 package org.spotube.spotube.modules.library.local_tracks
 
+import org.spotube.spotube.core.ui.component.rememberLocalPlayback
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -29,7 +30,8 @@ fun LocalFolderScreen(viewModel: LocalFolderViewModel, onBack: () -> Unit) {
             onNavigateUp = onBack,
             onPlayFolder = viewModel::playFolder,
             onRequestPermission = {},
-            modifier = Modifier.padding(horizontal = 12.dp)
+            modifier = Modifier.padding(horizontal = 12.dp),
+            localPlayback = rememberLocalPlayback(),
         )
     }
 }

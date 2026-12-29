@@ -41,10 +41,6 @@ import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.DownloadStatus
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
 import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.downloads_status_failed_error
-import spotube.composeapp.generated.resources.player_download_completed
-import spotube.composeapp.generated.resources.player_download_retrying
-import spotube.composeapp.generated.resources.player_download_started
 
 /** Where the queue came from, as far as it is known without asking a plugin. */
 sealed interface PlayingFrom {
@@ -140,7 +136,7 @@ class NowPlayingViewModel(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowPlayingUiState(controls = controller.controls.value))
 
     init {
-        viewModelScope.launch { announceDownloads() }
+        viewModelScope.launch { forgetDeletedDownloads() }
     }
 
     fun onEvent(event: PlayerEvent) = controller.onEvent(event)
@@ -152,12 +148,10 @@ class NowPlayingViewModel(
         when (item?.status) {
             null -> {
                 downloads.enqueue(track)
-                viewModelScope.launch { messenger.show(getString(Res.string.player_download_started, track.title)) }
             }
 
             is DownloadStatus.Failed, DownloadStatus.Cancelled -> {
                 downloads.retry(item.id)
-                viewModelScope.launch { messenger.show(getString(Res.string.player_download_retrying)) }
             }
 
             DownloadStatus.Completed, DownloadStatus.Downloading, DownloadStatus.Queued -> {
@@ -166,29 +160,13 @@ class NowPlayingViewModel(
         }
     }
 
-    /** Says how the shown track's download ended, if it ended while shown. */
-    private suspend fun announceDownloads() {
-        var last: DownloadItem? = null
+    /** A finished download whose file was deleted since must not keep saying "Downloaded". */
+    private suspend fun forgetDeletedDownloads() {
         // Not from uiState: collecting that here would keep all of it running while nothing shows it.
-        combine(controller.controls, downloads.downloadsFlow, ::latestDownload).distinctUntilChanged { a, b -> a?.id == b?.id && a?.status == b?.status }.collect { item ->
-            val before = last
-            last = item
-            // A finished download whose file was deleted since must not keep saying "Downloaded".
-            if (item?.status == DownloadStatus.Completed) downloads.verifyCompleted(item.id)
-            if (item == null || before?.id != item.id) return@collect
-            when (val status = item.status) {
-                DownloadStatus.Completed -> {
-                    messenger.show(getString(Res.string.player_download_completed, item.title))
-                }
-
-                is DownloadStatus.Failed -> {
-                    messenger.show(AppMessage(getString(Res.string.downloads_status_failed_error, item.errorMessage ?: status.error), isError = true))
-                }
-
-                else -> {
-                    Unit
-                }
+        combine(controller.controls, downloads.downloadsFlow, ::latestDownload)
+            .distinctUntilChanged { a, b -> a?.id == b?.id && a?.status == b?.status }
+            .collect { item ->
+                if (item?.status == DownloadStatus.Completed) downloads.verifyCompleted(item.id)
             }
-        }
     }
 }

@@ -21,7 +21,7 @@ import io.github.vinceglb.filekit.PlatformFile
 import okio.Path
 
 /** Tells the OS media index about a finished download so other apps can see it right away. */
-internal expect fun addToMediaLibrary(path: String)
+internal expect fun addToMediaLibrary(path: String, onAdded: () -> Unit)
 
 /**
  * Persists read/write permission for a user-picked download directory when the platform uses

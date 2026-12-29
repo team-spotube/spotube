@@ -445,9 +445,9 @@ class DeviceAudioPlayerQueue(
                 // addition behind it so playback order stays intact and nothing downloads eagerly.
                 val chained = existingPager as? ChainedLazyQueuePager
                     ?: ChainedLazyQueuePager(listOf(existingPager)).also { activePager = it }
-                chained.enqueue(PreloadedLazyQueuePager(entries, pager))
                 // A batch being loaded goes on: cancelling it would lose the tracks it already took.
-                updateCollectionContext(collectionEntry)
+                noteAdded(entries, collectionEntry)
+                chained.enqueue(PreloadedLazyQueuePager(entries, pager))
                 true
             } else {
                 false
@@ -468,9 +468,9 @@ class DeviceAudioPlayerQueue(
                 return
             }
             val mediaItems = resolved.map { it.first }
+            // Before the entries are known as the queue's own: what is new among them matters.
+            noteAdded(resolved.map { it.second }, collectionEntry)
             entryByMediaUrl.update { it + entriesByUrl(resolved) }
-
-            updateCollectionContext(collectionEntry)
             audioPlayer.addMediaItems(mediaItems)
             persistQueueStateIfReady()
         }
@@ -623,6 +623,23 @@ class DeviceAudioPlayerQueue(
     private fun markStandalone(entries: List<QueueEntry>) {
         val ofCollection = entryByMediaUrl.value.values.mapTo(HashSet()) { it.queueKey } + removedCollectionKeys.value
         standaloneKeys.update { it + (entries.map { entry -> entry.queueKey } - ofCollection) }
+    }
+
+    /**
+     * What adding to the queue means for the collection being played: nothing. Only an empty queue, or a Jam
+     * room's list, takes the added collection over; anything else joins as entries of their own.
+     */
+    private fun noteAdded(entries: List<QueueEntry>, collectionEntry: QueueCollectionEntry?) {
+        val takesOver = collectionEntry != null &&
+            (collectionEntry == QueueCollectionEntry.Jam || audioPlayer.playlistFlow.value.isEmpty())
+        when {
+            takesOver -> updateCollectionContext(collectionEntry)
+            collectionEntry == null -> markStandalone(entries)
+            collectionEntry != currentCollectionEntryState.value -> {
+                markStandalone(entries)
+                recordInHistory(collectionEntry)
+            }
+        }
     }
 
     private fun resetStandalone() {
@@ -878,6 +895,10 @@ class DeviceAudioPlayerQueue(
 
         if (collectionEntry == null) return
 
+        recordInHistory(collectionEntry)
+    }
+
+    private fun recordInHistory(collectionEntry: QueueCollectionEntry) {
         collectionHistoryState.update { history ->
             val updated = listOf(collectionEntry) + history.filterNot { it == collectionEntry }
             logger.v { "Collection history updated, size now: ${updated.size}" }

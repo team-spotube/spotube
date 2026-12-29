@@ -1,3 +1,11 @@
+### 6.4.0 (build 89)
+- Downloaded songs keep their lyrics and cover, so they show offline: in the app and in the lyrics widget
+- Lyrics on the lock screen and notification (switch in the lyrics options)
+- A progress bar shows while songs download; a refused download is tried again another way
+- Downloaded songs appear in your local files without restarting, with the mini player in local folders
+- Play buttons change to Pause on local files, Home song cards and the Home banner
+- Adding to the queue no longer resets the Pause button, and says what it added
+
 ### 6.3.4 (build 81)
 - Updates are now downloaded from GitHub Releases
 

@@ -1732,4 +1732,12 @@
     <string name="plugin_discover_installed">Installed</string>
     <string name="settings_updates_changelog_title">Changelog</string>
     <string name="settings_updates_changelog_subtitle">What changed in each version</string>
+    <string name="downloads_banner_saved_lyrics">Downloaded with lyrics</string>
+    <string name="downloads_banner_saved_no_lyrics">Downloaded, no lyrics found</string>
+    <string name="downloads_banner_getting_lyrics">Downloaded, getting lyrics…</string>
+    <string name="downloads_banner_failed">Download failed</string>
+    <string name="downloads_banner_more">(+%1$d more)</string>
+    <string name="queue_added">Added to queue: %1$s</string>
+    <string name="lyrics_option_lock_screen">Lyrics on lock screen</string>
+    <string name="lyrics_option_lock_screen_desc">Shows the line being sung in place of the artist on the lock screen and notification</string>
 </resources>

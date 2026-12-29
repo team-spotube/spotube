@@ -39,10 +39,10 @@ import okio.source
 import org.koin.core.context.GlobalContext
 import java.io.File
 
-internal actual fun addToMediaLibrary(path: String) {
+internal actual fun addToMediaLibrary(path: String, onAdded: () -> Unit) {
     if (path.startsWith("content:")) return
     val context = GlobalContext.get().get<Context>()
-    MediaScannerConnection.scanFile(context, arrayOf(path), null, null)
+    MediaScannerConnection.scanFile(context, arrayOf(path), null) { _, _ -> onAdded() }
 }
 
 internal actual fun downloadedFileExists(location: String): Boolean {

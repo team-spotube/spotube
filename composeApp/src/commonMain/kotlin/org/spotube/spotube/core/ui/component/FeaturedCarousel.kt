@@ -18,6 +18,10 @@
 package org.spotube.spotube.core.ui.component
 
 
+import org.spotube.spotube.core.audioplayer.PlayerState
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.playback.CollectionPlaybackState
+import org.spotube.spotube.core.playback.CollectionPlayback
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.ContentSlots
@@ -298,6 +302,8 @@ private fun FeaturedPlayButton(
     item: MetadataBrowseItem,
     audioPlayerQueue: AudioPlayerQueue,
     navigationCommands: NavigationCommands,
+    collectionPlayback: CollectionPlayback = koinInject(),
+    audioPlayer: AudioPlayerInterface = koinInject(),
     remotePlaybackController: RemotePlaybackController = koinInject(),
     enabled: Boolean,
     modifier: Modifier = Modifier) {
@@ -308,8 +314,10 @@ private fun FeaturedPlayButton(
 
     when (item) {
         is MetadataBrowseItem.Album -> {
-            val isPlaying = currentCollectionEntry is QueueCollectionEntry.Album &&
-                    (currentCollectionEntry as QueueCollectionEntry.Album).id == item.data.id
+            val collection = QueueCollectionEntry.Album(item.data.id)
+            val playback by remember(item.data.id) { collectionPlayback.state(collection) }
+                .collectAsStateWithLifecycle(CollectionPlaybackState.Idle)
+            val isPlaying = playback == CollectionPlaybackState.Playing
 
             Box(
                 modifier = modifier.size(look.buttonSize),
@@ -317,17 +325,7 @@ private fun FeaturedPlayButton(
             ) {
                 MillenniumIconButton(
                     style = MillenniumIconButtonStyle.Quiet,
-                    onClick = {
-                        if (isPlaying) {
-                            navigationCommands.navigateTo(Routes.Album(item.data.id))
-                        } else {
-                            remotePlaybackController.requestCollectionPlay(
-                                RemoteCollectionType.Album,
-                                item.data.id,
-                                item.data.title
-                            )
-                        }
-                    },
+                    onClick = { collectionPlayback.toggle(collection, item.data.title) },
                     enabled = enabled,
                     loading = CollectionPlaybackKey(
                         RemoteCollectionType.Album, item.data.id, PlaybackDestinationAction.Play
@@ -344,8 +342,10 @@ private fun FeaturedPlayButton(
         }
 
         is MetadataBrowseItem.Playlist -> {
-            val isPlaying = currentCollectionEntry is QueueCollectionEntry.Playlist &&
-                    (currentCollectionEntry as QueueCollectionEntry.Playlist).id == item.data.id
+            val collection = QueueCollectionEntry.Playlist(item.data.id)
+            val playback by remember(item.data.id) { collectionPlayback.state(collection) }
+                .collectAsStateWithLifecycle(CollectionPlaybackState.Idle)
+            val isPlaying = playback == CollectionPlaybackState.Playing
 
             Box(
                 modifier = modifier.size(look.buttonSize),
@@ -353,17 +353,7 @@ private fun FeaturedPlayButton(
             ) {
                 MillenniumIconButton(
                     style = MillenniumIconButtonStyle.Quiet,
-                    onClick = {
-                        if (isPlaying) {
-                            navigationCommands.navigateTo(Routes.Playlist(item.data.id))
-                        } else {
-                            remotePlaybackController.requestCollectionPlay(
-                                RemoteCollectionType.Playlist,
-                                item.data.id,
-                                item.data.title
-                            )
-                        }
-                    },
+                    onClick = { collectionPlayback.toggle(collection, item.data.title) },
                     enabled = enabled,
                     loading = CollectionPlaybackKey(
                         RemoteCollectionType.Playlist, item.data.id, PlaybackDestinationAction.Play
@@ -382,9 +372,11 @@ private fun FeaturedPlayButton(
         is MetadataBrowseItem.Track -> {
             val queueEntry = QueueEntry.StreamingTrack(track = item.data, url = "")
             val currentTrack by audioPlayerQueue.currentQueueEntryFlow.collectAsStateWithLifecycle()
+            val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
+            val isCurrentTrack =
+                (currentTrack as? QueueEntry.StreamingTrack)?.track?.id == item.data.id
             val isPlaying =
-                currentTrack is QueueEntry.StreamingTrack && (currentTrack as QueueEntry.StreamingTrack).track.id ==
-                        item.data.id
+                isCurrentTrack && (playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING)
 
             Box(
                 modifier = modifier.size(look.buttonSize),
@@ -394,11 +386,15 @@ private fun FeaturedPlayButton(
                     style = MillenniumIconButtonStyle.Quiet,
                     onClick = {
                         scope.launch {
-                            audioPlayerQueue.load(
+                            when {
+                                isPlaying -> audioPlayer.pause()
+                                isCurrentTrack -> audioPlayer.play()
+                                else -> audioPlayerQueue.load(
                                 entries = listOf(queueEntry),
                                 autoPlay = true,
                                 startPosition = 0,
                                 collectionEntry = null)
+                            }
                         }
                     },
                     enabled = enabled

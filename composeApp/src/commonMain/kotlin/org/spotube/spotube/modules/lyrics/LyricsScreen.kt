@@ -133,7 +133,7 @@ fun LyricsScreen(
         if (uiState.settings.dynamicBackground || canvasBackground) {
             // The cover stays underneath a canvas: it shows while the video loads and if it fails.
             if (uiState.settings.dynamicBackground) {
-                CoverBackground(uiState.coverUrl, colors.background, Modifier.matchParentSize())
+                CoverBackground(uiState.cover, colors.background, Modifier.matchParentSize())
             }
             if (canvasBackground) {
                 CanvasBackground(canvasUrl, colors.background, Modifier.matchParentSize())
@@ -263,7 +263,7 @@ private fun ColumnScope.LyricsBody(
 
 @Composable
 private fun CoverArt(
-    url: String,
+    url: Any?,
     size: Dp,
     radius: Dp,
     elevation: Dp,
@@ -284,7 +284,7 @@ private fun CoverArt(
                 ),
     ) {
         AsyncImage(
-            model = url.takeIf { it.isNotBlank() },
+            model = url.takeIf { it != "" },
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
@@ -308,7 +308,7 @@ private fun TrackPane(
         verticalArrangement = Arrangement.Center,
     ) {
         CoverArt(
-            url = uiState.coverUrl,
+            url = uiState.cover,
             size = 280.dp,
             radius = 24.dp,
             elevation = 14.dp,
@@ -347,7 +347,7 @@ private fun CompactTrackHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CoverArt(
-            url = uiState.coverUrl,
+            url = uiState.cover,
             size = if (canvasUrl != null) 72.dp else 48.dp,
             radius = 12.dp,
             elevation = 4.dp,
@@ -407,11 +407,11 @@ private fun CanvasBackground(
  */
 @Composable
 private fun CoverBackground(
-    url: String,
+    url: Any?,
     base: Color,
     modifier: Modifier = Modifier,
 ) {
-    if (url.isBlank()) return
+    if (url == null || url == "") return
     val angle = if (LocalReducedMotion.current) 0f else turningAngle()
     Box(modifier.clipToBounds()) {
         AsyncImage(

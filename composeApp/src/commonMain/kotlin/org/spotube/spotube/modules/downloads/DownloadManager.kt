@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.modules.downloads
 
+import uniffi.compose_app.readAudioMetadata
 import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
@@ -89,6 +90,8 @@ data class DownloadItem(
     val errorMessage: String? = null,
     /** Where the finished file was saved (path or content URI), so it can be checked later. */
     val savedLocation: String? = null,
+    /** Whether lyrics were saved with the file; null while that is not known yet. */
+    val lyricsSaved: Boolean? = null,
     val track: MetadataTrack? = null)
 
 sealed interface DownloadStatus {
@@ -120,11 +123,14 @@ class DownloadManager(
     private val paths: Paths,
     private val streamingUrlRepository: StreamingUrlRepository,
     private val httpClientFactory: HttpClientFactory,
+    /** Returns whether lyrics were found and saved. */
+    private val saveLyrics: suspend (track: MetadataTrack, location: String, fileName: String, fileDurationMs: Long) -> Boolean,
     private val onDownloadSaved: () -> Unit
 ) {
     companion object {
         const val MAX_CONCURRENT_DOWNLOADS = 4
         private const val SEGMENT_COUNT = 4
+        private const val ATTEMPTS = 3
         private const val CHUNK_SIZE = 64 * 1024
     }
 
@@ -277,14 +283,46 @@ class DownloadManager(
             val settings = settingsRepository.userSettings.value
             // A saved MP3/FLAC choice (never producible) means the nearest real format.
             val downloadFormat = settings.downloadMusicFormat.normalizedForDownload()
-            val streamInfo = streamingUrlRepository.resolveStreamInfo(
-                track,
-                request = StreamRequest(
-                    format = downloadFormat,
-                    quality = downloadFormat.resolveQuality(settings.downloadMusicQuality),
-                    // A manifest URL would be saved as-is instead of the audio it points to.
-                    progressiveOnly = true))
-            if (streamInfo == null) {
+            val request = StreamRequest(
+                format = downloadFormat,
+                quality = downloadFormat.resolveQuality(settings.downloadMusicQuality),
+                // A manifest URL would be saved as-is instead of the audio it points to.
+                progressiveOnly = true)
+            val tempDir = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "spotube_downloads".toPath()
+            fileSystem.createDirectories(tempDir)
+            val targetFolder = settings.downloadFolderPath(paths)
+
+            // A refused address is asked for again: first a fresh one, then the one playback uses.
+            var attempt = 0
+            var fetched: Fetched? = null
+            var refusal: DownloadException? = null
+            while (fetched == null && attempt < ATTEMPTS) {
+                val streamInfo = when (attempt) {
+                    0 -> streamingUrlRepository.resolveStreamInfo(track, request = request)
+                    1 -> streamingUrlRepository.resolveStreamInfo(track, forceRefresh = true, request = request)
+                    else -> streamingUrlRepository.resolveStreamInfo(track)
+                        ?.takeIf { it.protocol == StreamProtocol.PROGRESSIVE }
+                }
+                if (streamInfo == null) {
+                    if (attempt == 0) break
+                    attempt++
+                    continue
+                }
+                try {
+                    fetched = fetch(item, streamInfo, tempDir, segmented = attempt == 0)
+                } catch (e: DownloadException) {
+                    if (!e.refused) throw e
+                    logger.w { "[Download ${item.id}] attempt ${attempt + 1} was refused: ${e.message}" }
+                    refusal = e
+                    cleanupTempFiles(item.id)
+                    downloadsMap.update { map ->
+                        map[item.id]?.let { map + (item.id to it.copy(progress = 0f, downloadedBytes = 0L)) } ?: map
+                    }
+                }
+                attempt++
+            }
+            if (fetched == null) {
+                refusal?.let { throw it }
                 logger.w { "Could not resolve stream URL for ${track.title}" }
                 val unresolvedStatus = getString(Res.string.downloads_error_stream_unresolved_short)
                 val unresolvedMessage = getString(Res.string.downloads_error_stream_unresolved)
@@ -298,26 +336,9 @@ class DownloadManager(
                 return
             }
 
-            val url = streamInfo.url
-            logResolvedStream(item, streamInfo)
-
+            val (streamInfo, stagedPath, totalSize) = fetched
             val filename = buildFilename(item, streamInfo)
-            val targetFolder = settings.downloadFolderPath(paths)
             val extension = fileExtension(streamInfo)
-
-            val tempDir = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "spotube_downloads".toPath()
-            fileSystem.createDirectories(tempDir)
-            val stagedPath = tempDir / "${item.id}_staged.$extension".toPath()
-
-            val (totalSize, supportsRanges) = probeUrl(item.id, url)
-
-            if (totalSize > 0 && supportsRanges) {
-                logger.i { "[Download ${item.id}] multi-segment download ($SEGMENT_COUNT segments, $totalSize bytes) -> $targetFolder/$filename" }
-                executeMultiSegmentDownload(url, stagedPath, item, tempDir, totalSize)
-            } else {
-                logger.i { "[Download ${item.id}] single-connection download (size=$totalSize ranges=$supportsRanges) -> $targetFolder/$filename" }
-                executeSingleConnectionDownload(url, stagedPath, item)
-            }
 
             val writtenBytes = fileSystem.metadataOrNull(stagedPath)?.size
             logger.i { "[Download ${item.id}] staged $stagedPath ($writtenBytes bytes, expected $totalSize)" }
@@ -328,6 +349,9 @@ class DownloadManager(
             // Write native metadata & cover art onto the local staged file BEFORE copying to the
             // destination so SAF content:// folders on Android also receive embedded tags (#3238, #3243).
             applyMetadata(item, stagedPath.name, tempDir)
+
+            // The audio that was fetched can be longer or shorter than the track's listed length.
+            val fileDurationMs = runCatching { readAudioMetadata(stagedPath.toString()).durationMs }.getOrDefault(0L)
 
             val savedLocation = saveDownloadFile(
                 sourceFile = stagedPath,
@@ -356,9 +380,27 @@ class DownloadManager(
             if (appPrivateDownload || savedLocation.startsWith("content:")) {
                 onDownloadSaved()
             } else {
-                addToMediaLibrary(savedLocation)
+                // Refresh now (the folder scan sees the file) and again once the media library has it.
+                onDownloadSaved()
+                addToMediaLibrary(savedLocation, onDownloadSaved)
             }
             logger.i { "[Download ${item.id}] completed '${item.title}' -> $savedLocation" }
+
+            // On its own job: a slow or missing lyrics source must not hold the download or its slot.
+            scope.launch {
+                val saved = try {
+                    saveLyrics(track, savedLocation, filename, fileDurationMs)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.w(e) { "[Download ${item.id}] lyrics were not saved for '${item.title}'" }
+                    false
+                }
+                logger.i { "[Download ${item.id}] offline lyrics saved=$saved" }
+                downloadsMap.update { map ->
+                    map[item.id]?.let { map + (item.id to it.copy(lyricsSaved = saved)) } ?: map
+                }
+            }
 
             downloadsMap.update { map ->
                 map[item.id]?.let {
@@ -448,8 +490,8 @@ class DownloadManager(
             // expectSuccess = false, so without these checks an error page, or the whole file once per
             // segment (a 200 to a range request), would be written into the "audio" file.
             if (!response.status.isSuccess()) {
-                logger.w { "[Download ${item.id}] segment ${segment.index} got HTTP ${response.status}; failing download" }
-                throw DownloadException(getString(Res.string.downloads_error_http, response.status.value))
+                logger.w { "[Download ${item.id}] segment ${segment.index} got HTTP ${response.status}" }
+                throw httpFailure(response.status)
             }
             if (response.status != HttpStatusCode.PartialContent) {
                 logger.w { "[Download ${item.id}] segment ${segment.index} got ${response.status} instead of 206; range ignored" }
@@ -459,24 +501,43 @@ class DownloadManager(
         }
     }
 
-    private suspend fun executeSingleConnectionDownload(
-        url: String,
-        outputPath: Path,
-        item: DownloadItem) {
-        httpClient.prepareGet(url).execute { response ->
-            val totalSize = response.contentLength() ?: 0L
-            logger.i {
-                "[Download ${item.id}] GET -> HTTP ${response.status.value} " +
-                    "type=${response.headers[HttpHeaders.ContentType]} length=$totalSize"
+    private data class Fetched(val info: StreamInfo, val path: Path, val totalSize: Long)
+
+    private suspend fun fetch(item: DownloadItem, info: StreamInfo, tempDir: Path, segmented: Boolean): Fetched {
+        logResolvedStream(item, info)
+        val stagedPath = tempDir / "${item.id}_staged.${fileExtension(info)}".toPath()
+        val (totalSize, supportsRanges) = probeUrl(item.id, info.url)
+        if (segmented && totalSize > 0 && supportsRanges) {
+            logger.i { "[Download ${item.id}] multi-segment download ($SEGMENT_COUNT segments, $totalSize bytes)" }
+            executeMultiSegmentDownload(info.url, stagedPath, item, tempDir, totalSize)
+        } else {
+            logger.i { "[Download ${item.id}] single-connection download (size=$totalSize ranges=$supportsRanges)" }
+            executeRangedDownload(info.url, stagedPath, item)
+        }
+        return Fetched(info, stagedPath, totalSize)
+    }
+
+    private suspend fun executeRangedDownload(url: String, outputPath: Path, item: DownloadItem) {
+        fileSystem.sink(outputPath).buffer().use { sink ->
+            httpClient.downloadInRanges(
+                url,
+                check = { response ->
+                    if (!response.status.isSuccess()) {
+                        logger.w { "[Download ${item.id}] GET got HTTP ${response.status}" }
+                        throw httpFailure(response.status)
+                    }
+                    rejectVideo(item.id, response.headers[HttpHeaders.ContentType])
+                },
+            ) { bytes, count, total ->
+                sink.write(bytes, 0, count)
+                updateProgress(item.id, count.toLong(), total)
             }
-            if (!response.status.isSuccess()) {
-                logger.w { "[Download ${item.id}] GET got HTTP ${response.status}; failing download" }
-                throw DownloadException(getString(Res.string.downloads_error_http, response.status.value))
-            }
-            rejectVideo(item.id, response.headers[HttpHeaders.ContentType])
-            streamChannelToFile(response.bodyAsChannel(), outputPath, item.id, totalSize)
         }
     }
+
+    private suspend fun httpFailure(status: HttpStatusCode) = DownloadException(
+        getString(Res.string.downloads_error_http, status.value),
+        refused = status == HttpStatusCode.Forbidden || status == HttpStatusCode.Gone)
 
     private suspend fun streamChannelToFile(
         channel: io.ktor.utils.io.ByteReadChannel,
@@ -522,6 +583,7 @@ class DownloadManager(
                 "[Download $id] HEAD -> HTTP ${response.status.value} type=$contentType " +
                     "length=$contentLength acceptRanges=$acceptRanges"
             }
+            if (!response.status.isSuccess()) return Pair(0L, false)
             rejectVideo(id, contentType)
             Pair(contentLength, supportsRanges)
         } catch (e: DownloadException) {
@@ -658,4 +720,4 @@ class DownloadManager(
 }
 
 /** A download failure whose [message] is already localized and safe to show the user. */
-private class DownloadException(message: String) : Exception(message)
+private class DownloadException(message: String, val refused: Boolean = false) : Exception(message)

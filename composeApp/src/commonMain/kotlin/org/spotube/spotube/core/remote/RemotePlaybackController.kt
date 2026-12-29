@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.core.remote
 
+import spotube.composeapp.generated.resources.queue_added
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -285,6 +286,9 @@ class RemotePlaybackController(
         scope.launch {
             try {
                 executeLocallyNow(request)
+                if (request.action == PlaybackDestinationAction.AddToQueue) {
+                    messenger.show(getString(Res.string.queue_added, request.title))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NoPlayableTracksException) {

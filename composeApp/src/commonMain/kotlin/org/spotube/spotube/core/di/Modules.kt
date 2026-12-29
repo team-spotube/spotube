@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.core.di
 
+import org.spotube.spotube.core.paths.Paths
+import okio.Path.Companion.toPath
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.flow.combine
 import org.koin.core.module.Module
@@ -118,6 +120,8 @@ import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaLibraryC
 import org.spotube.spotube.modules.library.playlist.LibraryPlaylistsViewModel
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
 import org.spotube.spotube.modules.lyrics.LyricsViewModel
+import org.spotube.spotube.modules.lyrics.OfflineLyrics
+import org.spotube.spotube.modules.lyrics.OfflineLyricsStore
 import org.spotube.spotube.modules.playlist.AddTracksToPlaylistViewModel
 import org.spotube.spotube.modules.playlist.PlaylistRepository
 import org.spotube.spotube.modules.playlist.PlaylistViewModel
@@ -332,10 +336,36 @@ val sharedModules =
 
         // Downloads
         single {
-            DownloadManager(get(), get(), get(), get()) {
+            val pluginManager = get<PluginManager>()
+            val offlineLyrics = get<OfflineLyricsStore>()
+            DownloadManager(
+                settingsRepository = get(),
+                paths = get(),
+                streamingUrlRepository = get(),
+                httpClientFactory = get(),
+                saveLyrics = { track, location, fileName, fileDurationMs ->
+                    val lyrics = pluginManager.selectedLyricsPlugin.value?.use { lyricsAPI.getLyrics(track) }
+                    if (lyrics != null) {
+                        offlineLyrics.save(
+                            OfflineLyrics(
+                                trackId = track.id,
+                                title = track.title,
+                                artists = track.artists.map { it.name },
+                                durationMs = track.durationMs,
+                                location = location,
+                                fileName = fileName,
+                                lyrics = lyrics,
+                                fileDurationMs = fileDurationMs,
+                            ),
+                        )
+                    }
+                    lyrics != null
+                },
+            ) {
                 get<LocalMediaLibraryCoordinator>().scheduleRefresh(reason = "download_completed")
             }
         }
+        single { OfflineLyricsStore(get<Paths>().getApplicationDataDirPath().toPath() / "offline_lyrics") }
         viewModelOf(::DownloadsViewModel)
 
         // Playlist

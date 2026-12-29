@@ -3,6 +3,7 @@
  */
 package org.spotube.spotube.modules.library.local_tracks
 
+import org.spotube.spotube.core.ui.component.LocalPlayback
 import org.spotube.spotube.core.ui.theming.appPanelBrush
 import org.spotube.millennium.composables.MillenniumCircularProgress
 import org.spotube.millennium.composables.MillenniumSpokeSpinner
@@ -99,7 +100,8 @@ internal fun LocalTracksContent(
     onPlayFolder: () -> Unit,
     onRequestPermission: () -> Unit,
     modifier: Modifier = Modifier,
-    onManageFolders: () -> Unit = {}
+    onManageFolders: () -> Unit = {},
+    localPlayback: LocalPlayback? = null,
 ) {
     val inset = LocalAppShellBottomInset.current
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -153,12 +155,14 @@ internal fun LocalTracksContent(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         items(state.visibleTracks, key = { it.path }) { track ->
+                            val isCurrentTrack = track.path == localPlayback?.currentUrl
                             PlayableListTile(
                                 track.title,
                                 track.subtitle ?: stringResource(Res.string.media_unknown_artist),
                                 imageModel = track.artwork,
                                 onClick = { onPlayTrack(track.path) },
-                                onPlay = { onPlayTrack(track.path) },
+                                onPlay = { if (isCurrentTrack) localPlayback?.toggle?.invoke() else onPlayTrack(track.path) },
+                                isPlaying = isCurrentTrack && localPlayback?.isPlaying == true,
                                 compact = true,
                                 trailingContent = {
                                     track.durationLabel?.let {

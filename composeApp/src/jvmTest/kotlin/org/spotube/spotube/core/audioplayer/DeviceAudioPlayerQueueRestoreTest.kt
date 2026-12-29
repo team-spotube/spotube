@@ -87,5 +87,20 @@ class DeviceAudioPlayerQueueRestoreTest {
         assertEquals(listOf("new"), player.playlistFlow.value.map { it.title })
     }
 
+    @Test
+    fun `adding to the queue leaves the collection being played as it was`() = runBlocking {
+        val playing = QueueCollectionEntry.Album("playing")
+        val queue = queue(FakeAudioPlayer(), saved())
+        queue.load(listOf(local("one")), autoPlay = true, startPosition = 0, collectionEntry = playing)
+
+        queue.addAllToQueue(listOf(local("two")))
+        assertEquals(playing, queue.getCurrentCollectionEntry())
+
+        queue.addAllToQueue(listOf(local("three")), QueueCollectionEntry.Album("added"))
+        assertEquals(playing, queue.getCurrentCollectionEntry())
+    }
+
+    private fun local(name: String) = QueueEntry.LocalTrack(name, emptyList(), 1_000, null, url = "file:///$name.mp3")
+
     private fun QueueEntry.title() = (this as QueueEntry.StreamingTrack).track.title
 }

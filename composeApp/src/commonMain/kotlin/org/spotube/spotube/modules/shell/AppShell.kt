@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.modules.shell
 
+import org.spotube.spotube.modules.downloads.DownloadProgressBanner
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -359,23 +360,24 @@ fun AppShell(
                 }
             }
 
-            // Slim connectivity/recovery strip, just above the bottom player (large or compact).
-            NetworkStatusBanner(
+            // Drawn last so they float above the players/sheets, just above the bottom overlay
+            // (large player or compact player + bottombar), stacked so none covers another.
+            Column(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = bottomOverlayInset),
-            )
-
-            // Drawn last so it floats above the players/sheets, just above the
-            // bottom overlay (large player or compact player + bottombar).
-            MillenniumSnackbarHost(
-                hostState = snackbarHostState,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = bottomOverlayInset + AppComponents.slot(ScreensSlots.AppShellRoot)[AppState.Default].snackbarOffset),
-            )
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                DownloadProgressBanner()
+                MillenniumSnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier =
+                        Modifier.padding(bottom = AppComponents.slot(ScreensSlots.AppShellRoot)[AppState.Default].snackbarOffset),
+                )
+                // Slim connectivity/recovery strip, flush with the bottom player.
+                NetworkStatusBanner()
+            }
         }
     }
 }

@@ -17,6 +17,9 @@
 
 package org.spotube.spotube.modules.lyrics
 
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsResponse
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +52,7 @@ class LyricLineFollower : KoinComponent {
     private val pluginManager: PluginManager by inject()
     private val player: AudioPlayerInterface by inject()
     private val queue: AudioPlayerQueue by inject()
+    private val offlineLyrics: OfflineLyricsStore by inject()
 
     private val _window = MutableStateFlow<List<LyricRow>>(emptyList())
 
@@ -82,22 +86,19 @@ class LyricLineFollower : KoinComponent {
         scope = newScope
         newScope.launch {
             queue.currentQueueEntryFlow
-                .map { (it as? QueueEntry.StreamingTrack)?.track }
-                // The entry can read as "not a streaming track" for a moment (pause, a stream URL refresh): clearing the
-                // lines then would refetch them and make the widget redraw its lyrics. A real change outlasts the wait.
-                .transformLatest { track ->
-                    if (track == null) delay(GAP_GRACE_MS)
-                    emit(track)
+                // The entry can read as missing for a moment (pause, a stream URL refresh): clearing the lines
+                // then would refetch them and make the widget redraw its lyrics. A real change outlasts the wait.
+                .transformLatest { entry ->
+                    if (entry == null) delay(GAP_GRACE_MS)
+                    emit(entry)
                 }
-                .distinctUntilChanged { old, new -> old?.id == new?.id }
-                .collectLatest { track ->
+                .distinctUntilChanged { old, new -> old?.lyricsKey == new?.lyricsKey }
+                .collectLatest { entry ->
                     publish(emptyList())
-                    if (track == null) return@collectLatest
-                    val lines = runCatching {
-                        pluginManager.selectedLyricsPlugin.value?.use {
-                            lyricsAPI.getLyrics(track)?.syncedLyrics
-                        }
-                    }.getOrNull().orEmpty()
+                    if (entry == null) return@collectLatest
+                    val lines = syncedLinesFor(entry, offlineLyrics) { track ->
+                        pluginManager.selectedLyricsPlugin.value?.use { lyricsAPI.getLyrics(track) }
+                    }
                     if (lines.isEmpty()) return@collectLatest
                     player.positionFlow
                         .map { position -> lines.indexOfLast { it.time <= position.inWholeMilliseconds } }
@@ -125,4 +126,39 @@ class LyricLineFollower : KoinComponent {
         }
         _line.value = rows.firstOrNull { it.current }?.text?.takeIf { it != LYRIC_GAP_TEXT }
     }
+}
+
+private val QueueEntry.lyricsKey: String
+    get() =
+        when (this) {
+            is QueueEntry.StreamingTrack -> track.id
+            is QueueEntry.LocalTrack -> "local:$url"
+        }
+
+/**
+ * The synced lines of [entry]: a file on the device has those saved when it was downloaded; a streamed track asks
+ * [fetch], and falls back to saved ones when that gives nothing (offline).
+ */
+internal suspend fun syncedLinesFor(
+    entry: QueueEntry,
+    saved: OfflineLyricsStore,
+    fetch: suspend (MetadataTrack) -> LyricsResponse?,
+): List<LyricsLine> {
+    val lyrics =
+        when (entry) {
+            is QueueEntry.LocalTrack -> {
+                saved.findForLocalFile(entry.url, entry.name, entry.artists, entry.duration)
+            }
+
+            is QueueEntry.StreamingTrack -> {
+                try {
+                    fetch(entry.track)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } ?: saved.findByTrackId(entry.track.id)
+            }
+        }
+    return lyrics?.syncedLyrics.orEmpty().sortedBy { it.time }
 }
