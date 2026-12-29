@@ -26,14 +26,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.ComposeUIViewController
 import com.yushosei.newpipe.extractor.NewPipe
 import com.yushosei.newpipe.util.DefaultDownloaderImpl
-import org.spotube.spotube.core.di.initKoin
-import org.spotube.spotube.core.diagnostics.IosDiagnostics
-import org.spotube.spotube.core.webview.SafariUserAgent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import org.spotube.spotube.core.di.initKoin
+import org.spotube.spotube.core.diagnostics.IosDiagnostics
+import org.spotube.spotube.core.webview.SafariUserAgent
 
 // Keep the Swift entry point in ContentView.swift.
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
