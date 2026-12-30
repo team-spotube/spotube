@@ -17,12 +17,21 @@
 
 package org.spotube.spotube.modules.shell
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,24 +42,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composeunstyled.LocalTextStyle
 import com.composeunstyled.Text
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import org.spotube.millennium.composables.LocalMillenniumSidebar
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.millennium.composables.MillenniumSidebar
 import org.spotube.millennium.composables.MillenniumSidebarContent
 import org.spotube.millennium.composables.MillenniumSidebarFooter
 import org.spotube.millennium.composables.MillenniumSidebarGroup
 import org.spotube.millennium.composables.MillenniumSidebarGroupContent
+import org.spotube.millennium.composables.MillenniumSidebarGroupLabel
 import org.spotube.millennium.composables.MillenniumSidebarHeader
+import org.spotube.millennium.composables.MillenniumSidebarItem
 import org.spotube.millennium.composables.MillenniumSidebarMenu
 import org.spotube.millennium.composables.MillenniumSidebarTrigger
 import org.spotube.millennium.theme.MillenniumControlState
@@ -59,6 +75,7 @@ import org.spotube.spotube.NavigationItem
 import org.spotube.spotube.core.navigation.NavigationState
 import org.spotube.spotube.core.navigation.Navigator
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.library.LibraryState
 import org.spotube.spotube.modules.library.LibraryTab
@@ -119,11 +136,19 @@ fun AppSidebar(
     val currentLibraryTab by libraryState.currentTab.collectAsState()
     val openSupport = LocalSupportPrompt.current
 
-    RailSidebar(isExpanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) { rail ->
+    MillenniumSidebar(
+        modifier = modifier,
+        collapsed = !expanded,
+        shape = RectangleShape,
+        onCollapsedChange = { expanded = !it },
+    ) {
         MillenniumSidebarHeader {
-            RailHeader(
-                rail = rail,
-                title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (expanded) Arrangement.SpaceBetween else Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
                     Text(
                         text = "Spotube",
                         style =
@@ -134,20 +159,17 @@ fun AppSidebar(
                                     ),
                             ),
                         color = AppTheme.colors.onSurface,
-                        maxLines = 1,
                     )
-                },
-                toggle = {
-                    MillenniumSidebarTrigger {
-                        MillenniumIconButton(
-                            if (expanded) Iconsax.IconsaxSidebarLeftBroken else Iconsax.IconsaxSidebarRightBroken,
-                            contentDescription = stringResource(Res.string.shell_sidebar_toggle_content_description),
-                            style = MillenniumIconButtonStyle.Quiet,
-                            onClick = { it.toggle() },
-                        )
-                    }
-                },
-            )
+                }
+                MillenniumSidebarTrigger {
+                    MillenniumIconButton(
+                        if (it.collapsed) Iconsax.IconsaxSidebarRightBroken else Iconsax.IconsaxSidebarLeftBroken,
+                        contentDescription = stringResource(Res.string.shell_sidebar_toggle_content_description),
+                        style = MillenniumIconButtonStyle.Quiet,
+                        onClick = { it.toggle() },
+                    )
+                }
+            }
         }
         SidebarMenuArea {
             sidebarTabs.forEach { entry ->
@@ -160,7 +182,7 @@ fun AppSidebar(
                             groupSpacing = 0.dp,
                             onExpandedChange = { groupExpansion[entry.title.key] = it },
                         ) {
-                            RailGroupLabel(rail, stringResource(entry.title))
+                            MillenniumSidebarGroupLabel(stringResource(entry.title))
                             MillenniumSidebarGroupContent(
                                 contentSpacing = 0.dp,
                             ) {
@@ -170,7 +192,6 @@ fun AppSidebar(
                                             navigationState.topLevelRoute == item.route &&
                                                 (item.route != Routes.Library || currentLibraryTab == item.data)
                                         SidebarNavItem(
-                                            rail = rail,
                                             item = item,
                                             selected = selected,
                                             status =
@@ -196,7 +217,6 @@ fun AppSidebar(
 
                     is NavigationItem.Tab<*> -> {
                         SidebarNavItem(
-                            rail = rail,
                             item = entry,
                             selected = navigationState.topLevelRoute == entry.route,
                             onClick = { navigator.navigate(entry.route) },
@@ -210,18 +230,19 @@ fun AppSidebar(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
             contentSpacing = 2.dp,
         ) {
-            RailItem(
-                rail = rail,
-                label = stringResource(Res.string.support_button_label),
+            val supportLabel = stringResource(Res.string.support_button_label)
+            MillenniumSidebarItem(
+                label = supportLabel,
                 onClick = { openSupport() },
-                icon = Iconsax.IconsaxHeart2,
+                contentDescription = supportLabel,
+                icon = Iconsax.IconsaxHeart2
             )
-            RailItem(
-                rail = rail,
+            MillenniumSidebarItem(
                 label = stringResource(Res.string.settings_screen_title),
                 onClick = { navigator.navigate(Routes.Settings) },
                 selected = navigationState.topLevelRoute == Routes.Settings,
-                icon = Iconsax.IconsaxSetting2,
+                contentDescription = stringResource(Res.string.settings_screen_title),
+                icon = Iconsax.IconsaxSetting2
             )
         }
     }
@@ -229,19 +250,61 @@ fun AppSidebar(
 
 @Composable
 private fun SidebarNavItem(
-    rail: SidebarRail,
     item: NavigationItem.Tab<*>,
     selected: Boolean,
     onClick: () -> Unit,
     /** Live status (e.g. "Playing on Krtx"); when set the row gets a dot and a second line. */
     status: String? = null,
 ) {
-    RailItem(
-        rail = rail,
-        label = stringResource(item.title),
+    val title = stringResource(item.title)
+    if (status != null) {
+        LiveSidebarNavItem(item, title, status, selected, onClick)
+        return
+    }
+    MillenniumSidebarItem(
+        label = title,
         icon = item.icon,
         onClick = onClick,
         selected = selected,
-        status = status,
+        contentDescription = title,
     )
+}
+
+@Composable
+private fun LiveSidebarNavItem(
+    item: NavigationItem.Tab<*>,
+    title: String,
+    status: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    MillenniumSidebarItem(
+        onClick = onClick,
+        selected = selected,
+        contentDescription = "$title, $status",
+    ) {
+        val metrics = MillenniumTheme.sidebarTheme.item.resolve(MillenniumControlState.Default)
+        val contentColor = LocalTextStyle.current.color
+        Box {
+            AppIcon(
+                imageVector = item.icon,
+                modifier = Modifier.size(metrics.iconSize),
+                tint = contentColor,
+            )
+            LiveDot(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
+        }
+        if (LocalMillenniumSidebar.current?.collapsed != true) {
+            Spacer(Modifier.width(metrics.iconLabelSpacing))
+            Column(Modifier.weight(1f)) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = status,
+                    style = AppTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
