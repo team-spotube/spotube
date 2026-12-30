@@ -43,6 +43,14 @@ libc = "0.2"
 crate-type = ["cdylib", "staticlib"]
 path = "src/commonMain/rust/lib.rs"
 
+[profile.dev]
+# Line tables keep full backtraces while avoiding huge PDB/DWARF generation during local builds.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+# Skip debug symbols for third-party crates in dev builds to speed up compilation and Windows linking.
+debug = false
+
 [profile.release]
 strip = true
 lto = true

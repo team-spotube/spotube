@@ -26,7 +26,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import org.spotube.millennium.composables.MillenniumSlider
+import org.spotube.spotube.core.ui.component.ModernCircleButtonStyle
+import org.spotube.spotube.core.ui.component.ModernCircleIconButton
+import org.spotube.spotube.core.ui.component.ModernSlider
 import org.spotube.millennium.composables.MillenniumSwitch
 import org.spotube.millennium.composables.MillenniumTextField
 import org.spotube.spotube.core.ui.theming.engine.ThemeVarType
@@ -135,12 +137,13 @@ internal fun ThemesPanel() {
                     enabled = !state.checkingUpdates,
                 )
                 // The main action of the page: a filled, larger button so it is easy to see and hit.
-                MillenniumIconButton(
+                ModernCircleIconButton(
                     icon = Iconsax.IconsaxAdd,
                     contentDescription = stringResource(Res.string.settings_themes_install),
                     onClick = { picker.launch() },
-                    style = MillenniumIconButtonStyle.Primary,
-                    iconSize = 24.dp,
+                    style = ModernCircleButtonStyle.Accent,
+                    size = 40.dp,
+                    iconSize = 22.dp,
                     modifier = Modifier.padding(start = 4.dp),
                 )
             },
@@ -530,12 +533,14 @@ private fun ThemeParameterControl(p: ThemeParamUi, onChange: (String) -> Unit) {
                     Text(p.value, style = AppTheme.typography.labelMedium, color = AppTheme.colors.onSurfaceVariant)
                 }
                 val steps = (((p.max - p.min) / p.step).toInt() - 1).coerceAtLeast(0)
-                MillenniumSlider(
+                ModernSlider(
                     value = (p.value.toFloatOrNull() ?: p.min).coerceIn(p.min, p.max),
                     onValueChange = { onChange(it.toString()) },
                     label = p.label,
                     valueRange = p.min..p.max,
                     steps = steps,
+                    alwaysShowThumb = true,
+                    accentRest = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

@@ -31,6 +31,7 @@
     <string name="queue_go_to_artist">Go to artist</string>
     <string name="queue_filter_queue">Filter queue...</string>
     <string name="queue_no_queue_entries">No queue entries</string>
+    <string name="queue_empty_description">Play a song, album, or playlist to build your queue.</string>
 
     <string name="search_placeholder">Search songs, artists, albums...</string>
     <string name="search_clear_history">Clear all history</string>
@@ -822,6 +823,9 @@
     <string name="player_play_content_description">Play</string>
     <string name="player_pause_content_description">Pause</string>
     <string name="player_nothing_playing">Nothing playing</string>
+    <string name="player_fullscreen">Fullscreen</string>
+    <string name="player_exit_fullscreen">Exit fullscreen</string>
+    <string name="player_up_next">Up next</string>
     <string name="player_add_to_queue_content_description">Add to queue</string>
 
     <string name="update_action_ignore">Ignore</string>
@@ -1037,8 +1041,10 @@
     <string name="search_section_users">Users</string>
     <string name="search_no_search_types">No search types available</string>
     <string name="search_start_typing">Start typing to search</string>
+    <string name="search_start_typing_description">Find songs, albums, artists, playlists, and listeners.</string>
     <string name="search_start_typing_tracks">Start typing to search tracks</string>
     <string name="search_no_results">No results found</string>
+    <string name="search_no_results_description">Try a different spelling or a broader search term.</string>
     <string name="common_no_results">No results</string>
     <string name="search_see_all">See all</string>
     <string name="search_searching">Searching</string>
@@ -1119,6 +1125,8 @@
     <!-- Media cards -->
     <string name="media_user">User</string>
     <string name="media_playlist">Playlist</string>
+    <string name="media_album">Album</string>
+    <string name="media_track">Track</string>
 
     <!-- Login required -->
     <string name="login_required_title">Sign in to continue</string>
@@ -1177,6 +1185,9 @@
     <string name="track_list_add_all_to_jam">Add All to Jam</string>
     <string name="track_list_add_count_to_jam">Add %1$d to Jam</string>
     <string name="track_list_more_artists">+%1$d more</string>
+    <string name="track_list_column_index">#</string>
+    <string name="track_list_selected_count">%1$d selected</string>
+    <string name="track_list_clear_filter">Clear filter</string>
 
     <!-- WebView -->
     <string name="webview_no_url">No URL to load</string>

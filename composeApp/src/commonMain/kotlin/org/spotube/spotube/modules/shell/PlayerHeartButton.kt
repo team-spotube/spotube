@@ -18,16 +18,26 @@
 package org.spotube.spotube.modules.shell
 
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import org.koin.compose.koinInject
 import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import androidx.compose.foundation.shape.CircleShape
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.modules.saved_tracks.SavedState
@@ -60,14 +70,43 @@ fun PlayerHeartButton(
         isInSavedIds
     }
 
+    val scale = remember { Animatable(1f) }
+    var initialized by remember(currentTrackId) { mutableStateOf(false) }
+    LaunchedEffect(isLiked, currentTrackId) {
+        if (!initialized) {
+            initialized = true
+            return@LaunchedEffect
+        }
+        if (isLiked) {
+            scale.snapTo(0.8f)
+            scale.animateTo(
+                targetValue = 1.2f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+            )
+            scale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
+    val heartTint by animateColorAsState(
+        targetValue = if (isLiked) AppTheme.colors.primary else AppTheme.colors.onSurfaceVariant,
+        animationSpec = tween(180),
+        label = "heart-tint"
+    )
+
     MillenniumIconButton(
         onClick = { currentTrackId?.let { repository.toggleSavedTrack(it, isLiked) } },
         enabled = currentTrackId != null,
         loading = currentTrackId != null && currentTrackId in pendingSavedTrackIds,
-        style = MillenniumIconButtonStyle.Secondary) {
+        style = MillenniumIconButtonStyle.Quiet) {
         AppIcon(
             imageVector = if (isLiked) Iconsax.IconsaxHeart2 else Iconsax.IconsaxHeart,
             contentDescription = stringResource(if (isLiked) Res.string.player_unlike_content_description else Res.string.player_like_content_description),
-            tint = if (isLiked) AppTheme.colors.primary else AppTheme.colors.onSurfaceVariant)
+            tint = heartTint,
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            })
     }
 }

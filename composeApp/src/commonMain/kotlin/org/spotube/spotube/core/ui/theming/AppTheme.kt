@@ -168,28 +168,30 @@ data class AppTypography(
 private fun style(
     size: Int,
     lineHeight: Int,
-    weight: FontWeight = FontWeight.Normal
+    weight: FontWeight = FontWeight.Normal,
+    letterSpacing: Float = 0f
 ): TextStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
-    fontWeight = weight
+    fontWeight = weight,
+    letterSpacing = letterSpacing.sp
 )
 
 val AppDefaultTypography = AppTypography(
-    displaySmall = style(36, 44),
-    headlineLarge = style(32, 40),
-    headlineMedium = style(28, 36),
-    headlineSmall = style(24, 32),
-    titleLarge = style(22, 28, FontWeight.Medium),
-    titleMedium = style(16, 24, FontWeight.Medium),
-    titleSmall = style(14, 20, FontWeight.Medium),
-    bodyLarge = style(16, 24),
-    bodyMedium = style(14, 20),
-    bodySmall = style(12, 16),
-    labelLarge = style(14, 20, FontWeight.Medium),
-    labelMedium = style(12, 16, FontWeight.Medium),
-    labelSmall = style(11, 16, FontWeight.Medium)
+    displaySmall = style(36, 44, FontWeight.SemiBold, letterSpacing = -0.5f),
+    headlineLarge = style(32, 40, FontWeight.SemiBold, letterSpacing = -0.4f),
+    headlineMedium = style(28, 36, FontWeight.SemiBold, letterSpacing = -0.3f),
+    headlineSmall = style(24, 32, FontWeight.SemiBold, letterSpacing = -0.25f),
+    titleLarge = style(22, 28, FontWeight.SemiBold, letterSpacing = -0.2f),
+    titleMedium = style(16, 24, FontWeight.SemiBold, letterSpacing = -0.1f),
+    titleSmall = style(14, 20, FontWeight.Medium, letterSpacing = 0f),
+    bodyLarge = style(16, 24, letterSpacing = 0f),
+    bodyMedium = style(14, 20, letterSpacing = 0.05f),
+    bodySmall = style(12, 16, letterSpacing = 0.1f),
+    labelLarge = style(14, 20, FontWeight.Medium, letterSpacing = 0.05f),
+    labelMedium = style(12, 16, FontWeight.Medium, letterSpacing = 0.2f),
+    labelSmall = style(11, 16, FontWeight.Medium, letterSpacing = 0.3f)
 )
 
 /** Corner shapes used by the app. */

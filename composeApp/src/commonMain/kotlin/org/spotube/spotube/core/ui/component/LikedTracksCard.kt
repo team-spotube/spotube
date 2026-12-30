@@ -24,7 +24,15 @@ import org.spotube.spotube.core.ui.theming.engine.AppSlots
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +42,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 import com.composeunstyled.Text
@@ -149,41 +160,78 @@ fun LikedTracksCard(
                     contentScale = ContentScale.Crop
                 )
 
+                if (isPlaying) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(artworkLook.actionPadding)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PlayingEqualizerBars(
+                            isPlaying = true,
+                            color = Color.White,
+                            size = 12.dp
+                        )
+                    }
+                }
+
                 Box(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(artworkLook.actionPadding),
-                    contentAlignment = Alignment.BottomEnd
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(artworkLook.shape)
                 ) {
-                    if (isHovered || touchInput || isPlaying || playLoading || addToQueueLoading) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(4.dp)
-                        ) {
-                            MillenniumIconButton(
-                                onClick = onAddToQueue,
-                                loading = addToQueueLoading,
-                                modifier = Modifier.size(30.dp),
-                                style = MillenniumIconButtonStyle.Secondary
-                            ) {
-                                AppIcon(
-                                    imageVector = Iconsax.IconsaxAddSquare,
-                                    contentDescription = stringResource(Res.string.player_add_to_queue_content_description),
-                                    modifier = Modifier.size(16.dp)
+                    this@Column.AnimatedVisibility(
+                        visible = isHovered || isPlaying,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(160)),
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(72.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.42f))
+                                    )
                                 )
-                            }
-                            Spacer(modifier = Modifier.height(artworkLook.actionSpacing))
-                            MillenniumIconButton(
-                                onClick = onPlay,
-                                loading = playLoading,
-                                modifier = Modifier.size(30.dp),
-                                style = MillenniumIconButtonStyle.Primary
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(artworkLook.actionPadding)
+                    ) {
+                        this@Column.AnimatedVisibility(
+                            visible = isHovered || touchInput || isPlaying || playLoading || addToQueueLoading,
+                            enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 3 },
+                            exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 3 }
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(4.dp)
                             ) {
-                                AppIcon(
-                                    imageVector = if (isPlaying) {
-                                        Iconsax.IconsaxPauseCircle
-                                    } else Iconsax.Play,
-                                    contentDescription = stringResource(Res.string.player_play_content_description),
-                                    modifier = Modifier.size(16.dp),
-                                    tint = LocalTextStyle.current.color
+                                if (!isPlaying) {
+                                    ModernCircleIconButton(
+                                        icon = Iconsax.IconsaxAddSquare,
+                                        contentDescription = stringResource(Res.string.player_add_to_queue_content_description),
+                                        onClick = onAddToQueue,
+                                        loading = addToQueueLoading,
+                                        size = artworkLook.actionSize,
+                                        style = ModernCircleButtonStyle.Tonal
+                                    )
+                                    Spacer(modifier = Modifier.height(artworkLook.actionSpacing))
+                                }
+                                ModernPlayButton(
+                                    isPlaying = isPlaying,
+                                    onClick = onPlay,
+                                    loading = playLoading,
+                                    size = artworkLook.actionSize
                                 )
                             }
                         }

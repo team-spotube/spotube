@@ -28,7 +28,9 @@ import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumListTile
-import org.spotube.millennium.composables.MillenniumSlider
+import org.spotube.spotube.core.ui.component.ModernPlayButton
+import org.spotube.spotube.modules.shell.PlayerSeekBar
+import org.spotube.spotube.modules.shell.PlayerVolumeSlider
 import org.spotube.millennium.composables.MillenniumSpokeSpinner
 import org.spotube.millennium.theme.MillenniumTheme
 import androidx.compose.foundation.background
@@ -480,8 +482,10 @@ private fun SeekBar(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
-        MillenniumSlider(
+        PlayerSeekBar(
             value = state.seekProgress,
+            bufferedProgress = 0f,
+            isBuffering = false,
             onValueChange = onSeekChange,
             onValueChangeFinished = onSeekFinished,
             enabled = state.canSeek,
@@ -548,23 +552,12 @@ private fun PlaybackControls(
                 contentDescription = stringResource(Res.string.player_previous_content_description)
             )
         }
-        MillenniumIconButton(
+        ModernPlayButton(
+            isPlaying = state.isPlaying,
             onClick = onTogglePlayPause,
-            style = MillenniumIconButtonStyle.Primary
-        ) {
-            AppIcon(
-                imageVector = if (state.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                contentDescription = stringResource(
-                    if (state.isPlaying) {
-                        Res.string.player_pause_content_description
-                    } else {
-                        Res.string.player_play_content_description
-                    }
-                ),
-                modifier = Modifier.size(30.dp),
-                tint = LocalTextStyle.current.color
-            )
-        }
+            size = 56.dp,
+            iconSize = 28.dp
+        )
         MillenniumIconButton(
             onClick = onSkipNext,
             style = MillenniumIconButtonStyle.Quiet
@@ -623,7 +616,7 @@ private fun VolumeControl(
             tint = AppTheme.colors.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
-        MillenniumSlider(
+        PlayerVolumeSlider(
             value = state.volume,
             onValueChange = onVolumeChange,
             onValueChangeFinished = onVolumeChangeFinished,

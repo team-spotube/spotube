@@ -17,12 +17,18 @@
 
 package org.spotube.spotube.modules.lyrics
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +49,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composeunstyled.LocalTextStyle
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.audioplayer.PlayerState
+import org.spotube.spotube.core.jam.JamRole
+import org.spotube.spotube.core.jam.JamRoomService
+import org.spotube.spotube.resources.iconsax.IconsaxNext
+import org.spotube.spotube.resources.iconsax.IconsaxPause
+import org.spotube.spotube.resources.iconsax.IconsaxPlay
+import org.spotube.spotube.resources.iconsax.IconsaxPrevious
+import spotube.composeapp.generated.resources.player_next_content_description
+import spotube.composeapp.generated.resources.player_pause_content_description
+import spotube.composeapp.generated.resources.player_play_content_description
+import spotube.composeapp.generated.resources.player_previous_content_description
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -70,6 +94,7 @@ import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.component.ModernPlayButton
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.appPanelBrush
@@ -243,17 +268,35 @@ private fun CoverArt(url: String, size: Dp, radius: Dp, elevation: Dp, modifier:
                 shadowElevation = elevation
             )
     ) {
-        AsyncImage(
-            model = url.takeIf { it.isNotBlank() },
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
+        AnimatedContent(
+            targetState = url.takeIf { it.isNotBlank() },
+            transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
+            label = "lyrics-cover-art"
+        ) { targetUrl ->
+            AsyncImage(
+                model = targetUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
     }
 }
 
 @Composable
-private fun TrackPane(uiState: LyricsUiState, modifier: Modifier = Modifier) {
+private fun TrackPane(
+    uiState: LyricsUiState,
+    modifier: Modifier = Modifier,
+    audioPlayer: AudioPlayerInterface = koinInject(),
+    jamRoomService: JamRoomService = koinInject()
+) {
+    val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
+    val isJamGuest by jamRoomService.role
+        .map { it == JamRole.Guest }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val scope = rememberCoroutineScope()
+    val isPlaying = playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING
+
     Column(
         modifier = modifier.fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -283,6 +326,42 @@ private fun TrackPane(uiState: LyricsUiState, modifier: Modifier = Modifier) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(Modifier.height(20.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MillenniumIconButton(
+                onClick = { scope.launch { audioPlayer.skipToPrevious() } },
+                enabled = !isJamGuest,
+                style = MillenniumIconButtonStyle.Quiet
+            ) {
+                AppIcon(
+                    imageVector = Iconsax.IconsaxPrevious,
+                    contentDescription = stringResource(Res.string.player_previous_content_description)
+                )
+            }
+            ModernPlayButton(
+                isPlaying = isPlaying,
+                onClick = {
+                    scope.launch {
+                        if (isPlaying) audioPlayer.pause() else audioPlayer.play()
+                    }
+                },
+                size = 48.dp,
+                iconSize = 22.dp
+            )
+            MillenniumIconButton(
+                onClick = { scope.launch { audioPlayer.skipToNext() } },
+                enabled = !isJamGuest,
+                style = MillenniumIconButtonStyle.Quiet
+            ) {
+                AppIcon(
+                    imageVector = Iconsax.IconsaxNext,
+                    contentDescription = stringResource(Res.string.player_next_content_description)
+                )
+            }
+        }
     }
 }
 

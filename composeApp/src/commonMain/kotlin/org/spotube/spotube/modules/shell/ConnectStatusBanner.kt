@@ -21,6 +21,12 @@ import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppSlots
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.ScreensSlots
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,6 +98,7 @@ private fun StatusRow(label: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(row.shape)
             .background(row.background)
+            .border(1.dp, MillenniumTheme.colors.accent.copy(alpha = 0.22f), row.shape)
             .clickable(onClick = onClick)
             .padding(row.padding),
         verticalAlignment = Alignment.CenterVertically,
@@ -124,14 +132,45 @@ internal fun jamStatusLabel(status: JamConnectStatus): String = pluralStringReso
     status.listenerCount,
     status.listenerCount)
 
-/** Small "something is live" marker, ringed so it reads on any background. */
+/** Small "something is live" marker with a calm pulsing halo, ringed so it reads on any background. */
 @Composable
 internal fun LiveDot(modifier: Modifier = Modifier) {
     val dot = AppComponents.slot(ScreensSlots.LiveDot)[AppState.Default]
-    Box(
-        modifier = modifier
-            .size(dot.size)
-            .background(dot.color, CircleShape)
-            .border(dot.ringWidth, dot.ringColor, CircleShape)
+    val pulse = rememberInfiniteTransition(label = "live-dot")
+    val haloScale by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.9f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "live-dot-scale"
     )
+    val haloAlpha by pulse.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "live-dot-alpha"
+    )
+    Box(modifier = modifier.size(dot.size), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .size(dot.size)
+                .graphicsLayer {
+                    scaleX = haloScale
+                    scaleY = haloScale
+                    alpha = haloAlpha
+                }
+                .background(dot.color, CircleShape)
+        )
+        Box(
+            modifier = Modifier
+                .size(dot.size)
+                .background(dot.color, CircleShape)
+                .border(dot.ringWidth, dot.ringColor, CircleShape)
+        )
+    }
 }

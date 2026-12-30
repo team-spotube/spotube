@@ -24,21 +24,14 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.unit.dp
-import org.spotube.millennium.composables.MillenniumSlider
-import org.spotube.millennium.theme.MillenniumTheme
+import org.spotube.spotube.core.ui.component.ModernSlider
 import org.spotube.spotube.core.ui.theming.AppTheme
 
 private const val SHIMMER_DURATION_MILLIS = 1200
@@ -58,11 +51,8 @@ private fun rememberBufferingShimmerState(label: String): State<Float> {
 }
 
 /**
- * A seek bar with a YouTube-style buffered track and indeterminate buffering shimmer.
- *
- * [MillenniumSlider] paints an opaque track, so the buffered segment and shimmer are drawn as a
- * non-pointer-consuming overlay on top of its unfilled portion. The geometry mirrors the default
- * Millennium slider (12dp thumb inset, 44dp touch target) so the overlay lines up with the track.
+ * Sleek modern media scrubber with a slim rounded track, buffered progress segment, indeterminate
+ * buffering shimmer, and a crisp circular thumb that reveals smoothly on hover or drag.
  */
 @Composable
 fun PlayerSeekBar(
@@ -75,78 +65,40 @@ fun PlayerSeekBar(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    val played = value.coerceIn(0f, 1f)
-    val buffered = bufferedProgress.coerceIn(0f, 1f)
-    val bufferedColor = AppTheme.colors.onSurfaceVariant
-    val highlightColor = AppTheme.colors.primary
-    val halfThumb = MillenniumTheme.sliderTheme.states.default.thumbSize / 2
-    val shimmerState = if (isBuffering) rememberBufferingShimmerState("playerSeekShimmer") else null
+    ModernSlider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        enabled = enabled,
+        label = label,
+        bufferedProgress = bufferedProgress,
+        isBuffering = isBuffering,
+        alwaysShowThumb = false,
+        modifier = modifier
+    )
+}
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        MillenniumSlider(
-            value = value,
-            onValueChange = onValueChange,
-            onValueChangeFinished = onValueChangeFinished,
-            enabled = enabled,
-            label = label,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val trackInset = halfThumb.toPx()
-            val barHeight = 4.dp.toPx()
-            val trackLeft = trackInset
-            val trackRight = size.width - trackInset
-            val trackWidth = trackRight - trackLeft
-            if (trackWidth <= 0f || size.height <= 0f) return@Canvas
-
-            val centerY = size.height / 2f
-            val barTop = centerY - barHeight / 2f
-            val cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
-            val playedX = trackLeft + trackWidth * played
-            val bufferedX = trackLeft + trackWidth * buffered
-            // Start past the thumb so the overlay never paints over it.
-            val overlayStartX = (playedX + trackInset).coerceAtMost(trackRight)
-
-            if (bufferedX > overlayStartX) {
-                drawRoundRect(
-                    color = bufferedColor.copy(alpha = 0.30f),
-                    topLeft = Offset(overlayStartX, barTop),
-                    size = Size(bufferedX - overlayStartX, barHeight),
-                    cornerRadius = cornerRadius
-                )
-            }
-
-            if (isBuffering && overlayStartX < trackRight) {
-                val shimmer = shimmerState?.value ?: 0f
-                val bandWidth = trackWidth * 0.35f
-                val travel = trackWidth + bandWidth
-                val bandStart = trackLeft - bandWidth + travel * shimmer
-                val bandEnd = bandStart + bandWidth
-                val sweep = Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        highlightColor.copy(alpha = 0.38f),
-                        Color.Transparent
-                    ),
-                    startX = bandStart,
-                    endX = bandEnd
-                )
-                clipRect(
-                    left = overlayStartX,
-                    top = barTop,
-                    right = trackRight,
-                    bottom = barTop + barHeight
-                ) {
-                    drawRoundRect(
-                        brush = sweep,
-                        topLeft = Offset(trackLeft, barTop),
-                        size = Size(trackWidth, barHeight),
-                        cornerRadius = cornerRadius
-                    )
-                }
-            }
-        }
-    }
+/**
+ * Slim modern volume slider matching [PlayerSeekBar] for the desktop player bar and remote control.
+ */
+@Composable
+fun PlayerVolumeSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: () -> Unit = {},
+    enabled: Boolean = true,
+) {
+    ModernSlider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        enabled = enabled,
+        label = label,
+        alwaysShowThumb = false,
+        modifier = modifier
+    )
 }
 
 /**

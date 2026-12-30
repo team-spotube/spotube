@@ -31,7 +31,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.dp
 import com.composeunstyled.Text
 import org.spotube.millennium.composables.MillenniumListTile
-import org.spotube.millennium.composables.MillenniumSlider
+import org.spotube.spotube.core.ui.component.ModernSlider
 import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
@@ -65,7 +65,7 @@ internal fun <T> StepSliderSettingCard(
         subtitle = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 subtitle?.let { Text(it, style = row.subtitleStyle) }
-                MillenniumSlider(
+                ModernSlider(
                     value = selectedIndex.toFloat(),
                     onValueChange = { value ->
                         // Stepped: only a new stop is a change, so a drag saves a handful of times at most.
@@ -78,6 +78,8 @@ internal fun <T> StepSliderSettingCard(
                     label = title,
                     valueRange = 0f..lastIndex.toFloat(),
                     steps = (lastIndex - 1).coerceAtLeast(0),
+                    alwaysShowThumb = true,
+                    accentRest = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                 StopLabels(
                     labels = options.map { optionLabel(it) },

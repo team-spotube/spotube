@@ -116,3 +116,12 @@ android/app/.cxx
 /bun.lock
 
 **/target/
+
+# Signing keystores & JVM heap dumps
+*.jks
+*.keystore
+*.hprof
+
+# Windows / OneDrive metadata
+Thumbs.db
+desktop.ini

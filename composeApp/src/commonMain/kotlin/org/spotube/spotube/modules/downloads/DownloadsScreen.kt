@@ -248,7 +248,7 @@ internal fun DownloadListRow(
             onClick = when (item.action) {
                 DownloadRowAction.Cancel -> onCancel; DownloadRowAction.Retry -> onRetry; DownloadRowAction.Remove -> onRemove
             },
-            modifier = Modifier.size(40.dp), style = MillenniumIconButtonStyle.Secondary
+            modifier = Modifier.size(40.dp), style = MillenniumIconButtonStyle.Quiet
         ) {
             AppIcon(
                 when (item.action) {

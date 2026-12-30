@@ -56,7 +56,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.state.ToggleableState
 import org.spotube.millennium.composables.MillenniumCard
 import org.spotube.millennium.composables.MillenniumCheckbox
@@ -116,6 +119,7 @@ import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
+import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.resources.iconsax.IconsaxFilterSearch
 import org.spotube.spotube.resources.iconsax.IconsaxMusicPlaylist
@@ -123,6 +127,7 @@ import org.spotube.spotube.resources.iconsax.IconsaxNext
 import org.spotube.spotube.resources.iconsax.IconsaxPause
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.spotube.spotube.resources.iconsax.IconsaxSort
+import org.spotube.spotube.resources.iconsax.InconsaxClock
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.*
@@ -132,6 +137,7 @@ private val LargeTrackListBreakpoint = 840.dp
 private const val ShimmerRowCount = 6
 
 private const val TrackCardTopKey = "track-card-top"
+private const val TrackCardHeaderKey = "track-card-header"
 private const val TrackCardRowKeyPrefix = "track-card-row:"
 private const val TrackCardFooterKey = "track-card-footer"
 private const val TrackCardBottomKey = "track-card-bottom"
@@ -377,6 +383,61 @@ fun TrackList(
         }
     }
 
+    val showColumnHeader = !simplified && showIndex && visibleTracks.isNotEmpty()
+    val rowLookDefault = AppComponents.slot(ContentSlots.TrackRow)[AppState.Default]
+
+    val trackColumnHeader: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(Res.string.track_list_column_index),
+                style = AppTheme.typography.labelSmall.copy(
+                    color = AppTheme.colors.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(rowLookDefault.indexWidth)
+            )
+            Spacer(Modifier.width(rowLookDefault.leadingSpacing + rowLookDefault.artworkSize + 12.dp))
+            Text(
+                text = stringResource(Res.string.track_list_sort_title),
+                style = AppTheme.typography.labelSmall.copy(
+                    color = AppTheme.colors.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            if (showAlbum) {
+                Text(
+                    text = stringResource(Res.string.track_list_sort_album),
+                    style = AppTheme.typography.labelSmall.copy(
+                        color = AppTheme.colors.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    maxLines = 1,
+                    modifier = Modifier.widthIn(max = rowLookDefault.albumMaxWidth)
+                )
+                Spacer(Modifier.width(rowLookDefault.trailingSpacing))
+            }
+            Box(
+                modifier = Modifier.width(rowLookDefault.durationWidth),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                AppIcon(
+                    imageVector = Iconsax.InconsaxClock,
+                    contentDescription = stringResource(Res.string.track_list_sort_duration),
+                    tint = AppTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Spacer(Modifier.width(rowLookDefault.trailingSpacing + 40.dp))
+        }
+    }
+
     val trackCardContent: @Composable () -> Unit = {
         MillenniumCard(
             modifier = Modifier
@@ -388,6 +449,10 @@ fun TrackList(
                     .fillMaxWidth()
                     .padding(top = cardLook.innerPadding, bottom = cardLook.innerPadding)
             ) {
+                if (showColumnHeader) {
+                    trackColumnHeader()
+                    MillenniumSeparator()
+                }
                 visibleTracks.forEachIndexed { displayedIndex, track ->
                     if (displayedIndex > 0) {
                         MillenniumSeparator()
@@ -426,6 +491,19 @@ fun TrackList(
                         }
                     },
                     label = "")
+                if (anySelected) {
+                    Text(
+                        text = stringResource(Res.string.track_list_selected_count, selectedTrackIds.size),
+                        style = AppTheme.typography.labelSmall.copy(
+                            color = AppTheme.colors.primary,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(AppTheme.colors.primary.copy(alpha = 0.14f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
 
             Box(
@@ -439,6 +517,18 @@ fun TrackList(
                     modifier = Modifier
                         .widthIn(max = 400.dp)
                         .align(Alignment.CenterEnd))
+            }
+
+            if (filterQuery.isNotEmpty()) {
+                MillenniumIconButton(
+                    onClick = { filterState.clearText() },
+                    style = MillenniumIconButtonStyle.Quiet
+                ) {
+                    AppIcon(
+                        imageVector = Iconsax.IconsaxCloseSquare,
+                        contentDescription = stringResource(Res.string.track_list_clear_filter)
+                    )
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -557,6 +647,14 @@ fun TrackList(
                 }
                 item(key = TrackCardTopKey) {
                     Spacer(Modifier.fillMaxWidth().height(cardLook.outerPadding + cardLook.innerPadding))
+                }
+                if (showColumnHeader) {
+                    item(key = TrackCardHeaderKey) {
+                        Column(Modifier.fillMaxWidth()) {
+                            trackColumnHeader()
+                            MillenniumSeparator()
+                        }
+                    }
                 }
                 // Plugin ids can repeat (the same track twice in a playlist).
                 val rowKeys = uniqueLazyKeys(visibleTracks) { it.id }
@@ -691,7 +789,14 @@ private fun TrackListRow(
         title = {
             TextWithShimmer(
                 text = track.title,
-                style = look.titleStyle,
+                style = if (isCurrentTrack) {
+                    look.titleStyle.copy(
+                        color = AppTheme.colors.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                } else {
+                    look.titleStyle
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         },
@@ -717,17 +822,20 @@ private fun TrackListRow(
                         modifier = Modifier.width(look.indexWidth),
                         contentAlignment = Alignment.Center) {
                         AnimatedContent(
-                            targetState = isRowHovered,
+                            targetState = Triple(isRowHovered, isCurrentTrack, isCurrentTrackPlaying),
                             transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            label = "index-checkbox") { hovered ->
-                            if (hovered) {
-                                MillenniumCheckbox(
+                            label = "index-checkbox") { (hovered, current, playing) ->
+                            when {
+                                hovered -> MillenniumCheckbox(
                                     checked = isSelected,
                                     onCheckedChange = { onSelectionToggle(it) },
                                     label = "",
                                     modifier = Modifier.shimmerApply())
-                            } else {
-                                TextWithShimmer(
+                                current -> PlayingEqualizerBars(
+                                    isPlaying = playing,
+                                    color = AppTheme.colors.primary,
+                                    size = 14.dp)
+                                else -> TextWithShimmer(
                                     text = index.toString(),
                                     style = look.indexStyle,
                                     textAlign = TextAlign.Center)
@@ -752,13 +860,24 @@ private fun TrackListRow(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(look.artworkOverlay),
+                                .background(
+                                    if (isArtworkHovered) Color.Black.copy(alpha = 0.44f)
+                                    else look.artworkOverlay.copy(alpha = look.artworkOverlay.alpha.coerceAtLeast(0.32f))
+                                ),
                             contentAlignment = Alignment.Center) {
-                            AppIcon(
-                                imageVector = if (isCurrentTrack && isCurrentTrackPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                                contentDescription = if (isCurrentTrack && isCurrentTrackPlaying) stringResource(Res.string.player_pause_content_description) else stringResource(Res.string.player_play_content_description),
-                                tint = look.overlayIconTint,
-                                modifier = Modifier.size(look.overlayIconSize).shimmerApply())
+                            if (isCurrentTrack && isCurrentTrackPlaying && !isArtworkHovered && !showIndex) {
+                                PlayingEqualizerBars(
+                                    isPlaying = true,
+                                    color = look.overlayIconTint,
+                                    size = 16.dp
+                                )
+                            } else {
+                                AppIcon(
+                                    imageVector = if (isCurrentTrack && isCurrentTrackPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                                    contentDescription = if (isCurrentTrack && isCurrentTrackPlaying) stringResource(Res.string.player_pause_content_description) else stringResource(Res.string.player_play_content_description),
+                                    tint = look.overlayIconTint,
+                                    modifier = Modifier.size(look.overlayIconSize).shimmerApply())
+                            }
                         }
                     }
                 }

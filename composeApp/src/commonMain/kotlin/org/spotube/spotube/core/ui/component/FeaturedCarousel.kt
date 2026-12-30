@@ -29,6 +29,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -186,6 +187,13 @@ private fun FeaturedCarouselCard(
         else -> ""
     }
 
+    val badgeLabel = when (item) {
+        is MetadataBrowseItem.Album -> stringResource(Res.string.media_album)
+        is MetadataBrowseItem.Playlist -> stringResource(Res.string.media_playlist)
+        is MetadataBrowseItem.Track -> stringResource(Res.string.media_track)
+        else -> null
+    }
+
     val dimAlpha by animateFloatAsState(
         targetValue = if (isCentered) 0f else look.dimAlpha,
         label = "dim_alpha"
@@ -233,9 +241,44 @@ private fun FeaturedCarouselCard(
                     .height(look.scrimHeight)
                     .background(
                         brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                look.scrimColor))))
+                            0f to Color.Transparent,
+                            0.45f to look.scrimColor.copy(alpha = look.scrimColor.alpha * 0.5f),
+                            1f to look.scrimColor
+                        )))
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(1.dp, Color.White.copy(alpha = if (isCentered) 0.18f else 0.08f), look.cardShape)
+        )
+    }
+
+    if (badgeLabel != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(look.contentPadding),
+            contentAlignment = Alignment.TopStart
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isCentered,
+                enter = fadeIn(tween(look.fadeMillis)),
+                exit = fadeOut(tween(look.fadeMillis))
+            ) {
+                Text(
+                    text = badgeLabel,
+                    style = AppTheme.typography.labelSmall.copy(
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
     }
 
@@ -249,7 +292,7 @@ private fun FeaturedCarouselCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(look.contentPadding)) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                 Text(
                     text = title,
                     style = look.titleStyle,
@@ -281,10 +324,13 @@ private fun FeaturedCarouselCard(
                         audioPlayerQueue = audioPlayerQueue,
                         navigationCommands = navigationCommands,
                         enabled = isCentered,
-                        modifier = Modifier.clip(CircleShape).hazeBlur(
-                            input = HazeInput.Sources(hazeState),
-                            style = buttonBlurStyle
-                        )
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
+                            .hazeBlur(
+                                input = HazeInput.Sources(hazeState),
+                                style = buttonBlurStyle
+                            )
                     )
                 }
             }

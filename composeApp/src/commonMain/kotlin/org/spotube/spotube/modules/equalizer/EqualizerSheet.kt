@@ -61,7 +61,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumSlider
+import org.spotube.spotube.core.ui.component.ModernSlider
 import org.spotube.millennium.composables.MillenniumSwitch
 import org.spotube.spotube.modules.shell.output.label
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerPreset
@@ -383,13 +383,15 @@ private fun VerticalSlider(
     steps: Int,
     modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        MillenniumSlider(
+        ModernSlider(
             value = value,
             onValueChange = onValueChange,
             label = label,
             enabled = enabled,
             valueRange = valueRange,
             steps = steps,
+            alwaysShowThumb = true,
+            accentRest = true,
             modifier = Modifier
                 .graphicsLayer {
                     rotationZ = 270f

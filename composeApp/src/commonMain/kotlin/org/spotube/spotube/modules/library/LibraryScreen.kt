@@ -57,6 +57,8 @@ import com.composeunstyled.currentWindowWidthBreakpoint
 import org.spotube.spotube.getPlatform
 import org.spotube.spotube.isDesktop
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.component.ModernCircleButtonStyle
+import org.spotube.spotube.core.ui.component.ModernCircleIconButton
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.modules.downloads.DownloadsScreen
 import org.spotube.spotube.modules.library.album.LibraryAlbumsScreen
@@ -352,12 +354,12 @@ private fun LibrarySourceFilterMenu(
                     Text(stringResource(state.sourceFilter.labelResource))
                 }
             } else {
-                MillenniumIconButton(
+                ModernCircleIconButton(
                     icon = Iconsax.IconsaxFilterSearch,
                     contentDescription = stringResource(Res.string.library_filter_source_content_description),
                     onClick = { expanded = true },
-                    modifier = actionModifier,
-                    style = if (active) MillenniumIconButtonStyle.Primary else MillenniumIconButtonStyle.Quiet
+                    size = 36.dp,
+                    style = if (active) ModernCircleButtonStyle.Accent else ModernCircleButtonStyle.Quiet
                 )
             }
         }
