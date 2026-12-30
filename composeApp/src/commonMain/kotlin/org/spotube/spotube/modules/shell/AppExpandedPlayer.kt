@@ -253,7 +253,6 @@ internal fun ExpandedPlayerContent(
         Column(Modifier.padding(transport.seekPadding)) { timeline() }
         NowPlayingTransport(player, uiState.controls, onEvent, Modifier.overhang(layout.iconOverhang).padding(transport.controlsPadding))
         ActionRow(
-            hasLyrics = lyrics.isLoading || lyrics.lines.isNotEmpty() || lyrics.error != null,
             onLyrics = onLyrics,
             onQueue = onQueue,
             audioOutput = audioOutput,
@@ -367,7 +366,6 @@ private fun PlayerHeader(
 
 @Composable
 private fun ActionRow(
-    hasLyrics: Boolean,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
     audioOutput: @Composable () -> Unit,
@@ -381,7 +379,7 @@ private fun ActionRow(
     ) {
         Box { audioOutput() }
         Row {
-            ActionButton(Iconsax.IconsaxMusic, stringResource(Res.string.player_lyrics), look.iconSize, look.tint, onLyrics, hasLyrics)
+            ActionButton(Iconsax.IconsaxMusic, stringResource(Res.string.player_lyrics), look.iconSize, look.tint, onLyrics)
             ActionButton(Iconsax.IconsaxMusicFilter, stringResource(Res.string.queue_title), look.iconSize, look.tint, onQueue)
         }
     }

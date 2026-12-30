@@ -31,12 +31,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -79,7 +82,6 @@ import org.spotube.spotube.core.ui.theming.appPanelBrush
 import org.spotube.spotube.modules.plugin.PluginManager
 import org.spotube.spotube.modules.plugin.components.PluginPermissionDialog
 import org.spotube.spotube.modules.settings.LyricsCanvasMode
-import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
 import org.spotube.spotube.resources.iconsax.IconsaxSetting2
@@ -97,7 +99,8 @@ fun LyricsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = MillenniumTheme.colors
-    val shellBottomInset = LocalAppShellBottomInset.current
+    val density = LocalDensity.current
+    val bottomInset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     var showOptions by remember { mutableStateOf(false) }
     val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
     NavigationBackHandler(
@@ -215,7 +218,7 @@ fun LyricsScreen(
                         Modifier.weight(0.38f),
                     )
                     Column(Modifier.weight(0.62f).fillMaxHeight()) {
-                        LyricsBody(uiState, viewModel, shellBottomInset)
+                        LyricsBody(uiState, viewModel, bottomInset)
                     }
                 }
             } else {
@@ -230,7 +233,7 @@ fun LyricsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp),
                 ) {
-                    LyricsBody(uiState, viewModel, shellBottomInset)
+                    LyricsBody(uiState, viewModel, bottomInset)
                 }
             }
         }
@@ -241,7 +244,7 @@ fun LyricsScreen(
 private fun ColumnScope.LyricsBody(
     uiState: LyricsUiState,
     viewModel: LyricsViewModel,
-    shellBottomInset: Dp,
+    bottomInset: Dp,
 ) {
     when {
         uiState.isLoading -> {
@@ -284,7 +287,7 @@ private fun ColumnScope.LyricsBody(
                 attribution = uiState.attribution,
                 onSeek = viewModel::seekToMs,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                bottomInset = shellBottomInset,
+                bottomInset = bottomInset,
             )
         }
     }
