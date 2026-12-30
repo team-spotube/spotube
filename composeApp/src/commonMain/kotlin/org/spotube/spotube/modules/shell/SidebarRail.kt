@@ -24,7 +24,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -360,7 +359,12 @@ private fun Modifier.watch(interaction: RailItemInteraction): Modifier =
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 interaction.isPressed = true
                 try {
-                    waitForUpOrCancellation(PointerEventPass.Initial)
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                        if (event.changes.none { it.pressed } || event.changes.any { it.isConsumed }) {
+                            break
+                        }
+                    }
                 } finally {
                     interaction.isPressed = false
                 }

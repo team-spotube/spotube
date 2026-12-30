@@ -27,6 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
@@ -117,5 +120,30 @@ class SidebarRailTest {
         val rail = collapsing.last()
         assertEquals(76f, rail.getValue("shell").width)
         assertEquals(38f, rail.getValue("toggle").center.x, 1f)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun `sidebar press tracking does not consume item clicks`() {
+        var clicks = 0
+        ImageComposeScene(600, 500) {
+            SpotubeTheme(UserSettings()) {
+                Box(Modifier.fillMaxSize()) {
+                    RailSidebar(true, {}) { rail ->
+                        Box(Modifier.track("settings")) {
+                            RailItem(rail, "Settings", Iconsax.IconsaxHome, { clicks++ })
+                        }
+                    }
+                }
+            }
+        }.use { scene ->
+            repeat(3) { scene.render(it * 16_000_000L).close() }
+            val at = bounds.getValue("settings").center
+            scene.sendPointerEvent(PointerEventType.Move, at)
+            scene.sendPointerEvent(PointerEventType.Press, at)
+            scene.sendPointerEvent(PointerEventType.Release, at)
+            repeat(3) { scene.render((it + 3) * 16_000_000L).close() }
+        }
+        assertEquals(1, clicks)
     }
 }
