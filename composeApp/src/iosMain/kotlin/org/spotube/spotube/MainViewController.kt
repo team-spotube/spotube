@@ -33,6 +33,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.spotube.spotube.core.di.initKoin
 import org.spotube.spotube.core.diagnostics.IosDiagnostics
+import org.spotube.spotube.core.diagnostics.RustLogBridge
 import org.spotube.spotube.core.webview.SafariUserAgent
 
 // Keep the Swift entry point in ContentView.swift.
@@ -41,7 +42,7 @@ fun MainViewController() =
     ComposeUIViewController(configure = {
         // Before anything else, so that startup crashes are recorded
         IosDiagnostics.install()
-        // Skip Rust log collection on iOS until the double panic in wait_for_rust_logs is fixed (#3382).
+        RustLogBridge.start(polling = true)
         initKoin()
         SafariUserAgent.prime()
     }) { InitNewPipe { App() } }

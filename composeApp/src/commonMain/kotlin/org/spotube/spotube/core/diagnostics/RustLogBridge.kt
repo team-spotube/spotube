@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import uniffi.compose_app.RustLogLevel
@@ -40,15 +41,22 @@ object RustLogBridge {
 
     /**
      * Call it once, right after [Diagnostics.install]. It returns at once: loading the library happens in the
-     * background, and one thread of [scope] then sleeps in Rust until there is something to log.
+     * background, then one thread sleeps in Rust until there is something to log. On iOS, [polling]
+     * uses cancellable coroutine delays to avoid a Rust clock panic in the native timed wait.
      */
-    fun start(scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
+    fun start(
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        polling: Boolean = false,
+    ) {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
             try {
                 startRustLogs()
-                while (isActive) waitForRustLogs(WAIT_MS).forEach { log ->
-                    Diagnostics.quietly { it.record(log.level.toSeverity(), "Rust/${log.target}", log.message) }
+                while (isActive) {
+                    waitForRustLogs(if (polling) 0u else WAIT_MS).forEach { log ->
+                        Diagnostics.quietly { it.record(log.level.toSeverity(), "Rust/${log.target}", log.message) }
+                    }
+                    if (polling) delay(POLL_MS)
                 }
             } catch (e: Throwable) {
                 // A library that can't be loaded is reported by whoever needs it to work
@@ -57,12 +65,14 @@ object RustLogBridge {
         }
     }
 
-    private fun RustLogLevel.toSeverity() = when (this) {
-        RustLogLevel.ERROR -> Severity.Error
-        RustLogLevel.WARN -> Severity.Warn
-        RustLogLevel.INFO -> Severity.Info
-        RustLogLevel.DEBUG -> Severity.Debug
-    }
+    private fun RustLogLevel.toSeverity() =
+        when (this) {
+            RustLogLevel.ERROR -> Severity.Error
+            RustLogLevel.WARN -> Severity.Warn
+            RustLogLevel.INFO -> Severity.Info
+            RustLogLevel.DEBUG -> Severity.Debug
+        }
 
     private const val WAIT_MS = 300_000u
+    private const val POLL_MS = 250L
 }
