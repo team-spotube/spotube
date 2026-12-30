@@ -1060,6 +1060,8 @@
     <string name="lyrics_option_canvas_off">Off</string>
     <string name="lyrics_option_canvas_background">Background</string>
     <string name="lyrics_option_canvas_cover">Cover</string>
+    <string name="lyrics_option_canvas_show_in_player">Also show as player cover</string>
+    <string name="lyrics_option_canvas_hide_from_player">Hide from player cover</string>
     <string name="lyrics_option_glow">Glow</string>
     <string name="lyrics_option_glow_desc">A soft halo around the word being sung</string>
     <string name="lyrics_option_letters">Letter emphasis</string>
@@ -1631,8 +1633,6 @@
     <string name="shortcut_key_space">Space</string>
 
     <!-- Motion and canvas settings -->
-    <string name="settings_now_playing_canvas_title">Canvas videos in Now Playing</string>
-    <string name="settings_now_playing_canvas_subtitle">Short looping videos instead of the cover, when a track has one. Uses more data and battery; off while motion is reduced</string>
     <string name="settings_reduced_motion_title">Reduce motion</string>
     <string name="settings_reduced_motion_subtitle">Plain fades instead of animations and moving artwork</string>
 

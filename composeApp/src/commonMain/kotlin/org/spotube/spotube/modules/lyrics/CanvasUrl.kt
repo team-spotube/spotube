@@ -17,6 +17,9 @@
 
 package org.spotube.spotube.modules.lyrics
 
+import org.spotube.spotube.modules.settings.LyricsCanvasMode
+import org.spotube.spotube.modules.settings.LyricsSettings
+
 private const val MAX_CANVAS_URL_LENGTH = 1024
 
 /**
@@ -37,3 +40,14 @@ fun safeCanvasUrl(url: String?): String? {
     if (host.isEmpty() || '@' in host) return null
     return value
 }
+
+/** Resolves whether a lyrics canvas should replace the artwork in Now Playing. */
+fun canvasUrlForNowPlaying(
+    canvasUrl: String?,
+    settings: LyricsSettings,
+): String? =
+    when (settings.canvasMode) {
+        LyricsCanvasMode.OFF -> null
+        LyricsCanvasMode.COVER -> canvasUrl
+        LyricsCanvasMode.BACKGROUND -> canvasUrl.takeIf { settings.showCanvasInNowPlaying }
+    }

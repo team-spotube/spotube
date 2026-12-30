@@ -60,8 +60,6 @@ data class UserSettings(
     val themeParameters: Map<String, String> = emptyMap(),
     /** Keeps decorative motion still (`LocalReducedMotion`). */
     val reducedMotion: Boolean = false,
-    /** Plays a track's canvas video in Now Playing, instead of its cover, when the lyrics source has one. */
-    val nowPlayingCanvas: Boolean = true,
     // Playback
     val streamingMusicFormat: AudioFormat = defaultStreamingMusicFormat(),
     val streamingMusicQuality: AudioQuality = AudioQuality.Lossy(bitrate = 256_000),
@@ -149,6 +147,7 @@ data class UserSettings(
  * @property interludeDots show the three dots during instrumental gaps.
  * @property centerAligned center the lines instead of starting them at the left (duets keep sides).
  * @property canvasMode where to show the track's canvas video when the lyrics source has one.
+ * @property showCanvasInNowPlaying when `canvasMode` is `BACKGROUND`, also show it instead of the player cover.
  */
 @Serializable
 data class LyricsSettings(
@@ -164,6 +163,7 @@ data class LyricsSettings(
     val interludeDots: Boolean = true,
     val centerAligned: Boolean = false,
     val canvasMode: LyricsCanvasMode = LyricsCanvasMode.OFF,
+    val showCanvasInNowPlaying: Boolean = false,
 )
 
 /** Where the lyrics view shows a track's canvas video. */

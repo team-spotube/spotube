@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.composeunstyled.Text
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronRight
-import compose.icons.feathericons.Film
 import compose.icons.feathericons.Wind
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumSegmentedButton
@@ -116,14 +115,6 @@ internal fun ThemeModeCard(
             icon = { SettingsItemIcon(FeatherIcons.Wind, title) },
             checked = settings.reducedMotion,
             onCheckedChange = { enabled -> settingsViewModel.updateSettings { copy(reducedMotion = enabled) } },
-        )
-        val canvasTitle = stringResource(Res.string.settings_now_playing_canvas_title)
-        SwitchSettingCard(
-            title = canvasTitle,
-            subtitle = stringResource(Res.string.settings_now_playing_canvas_subtitle),
-            icon = { SettingsItemIcon(FeatherIcons.Film, canvasTitle) },
-            checked = settings.nowPlayingCanvas,
-            onCheckedChange = { enabled -> settingsViewModel.updateSettings { copy(nowPlayingCanvas = enabled) } },
         )
     }
 }

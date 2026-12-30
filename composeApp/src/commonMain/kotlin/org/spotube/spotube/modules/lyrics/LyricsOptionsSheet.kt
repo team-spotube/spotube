@@ -56,7 +56,9 @@ import spotube.composeapp.generated.resources.lyrics_option_canvas
 import spotube.composeapp.generated.resources.lyrics_option_canvas_background
 import spotube.composeapp.generated.resources.lyrics_option_canvas_cover
 import spotube.composeapp.generated.resources.lyrics_option_canvas_desc
+import spotube.composeapp.generated.resources.lyrics_option_canvas_hide_from_player
 import spotube.composeapp.generated.resources.lyrics_option_canvas_off
+import spotube.composeapp.generated.resources.lyrics_option_canvas_show_in_player
 import spotube.composeapp.generated.resources.lyrics_option_center
 import spotube.composeapp.generated.resources.lyrics_option_center_desc
 import spotube.composeapp.generated.resources.lyrics_option_dots
@@ -138,6 +140,31 @@ fun LyricsOptionsSheet(
                 onOptionsChange { copy(dynamicBackground = it) }
             }
             CanvasModePicker(settings.canvasMode) { mode -> onOptionsChange { copy(canvasMode = mode) } }
+            if (settings.canvasMode == LyricsCanvasMode.BACKGROUND) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    MillenniumButton(
+                        onClick = {
+                            onOptionsChange { copy(showCanvasInNowPlaying = !showCanvasInNowPlaying) }
+                        },
+                        style =
+                            if (settings.showCanvasInNowPlaying) {
+                                MillenniumButtonStyle.Primary
+                            } else {
+                                MillenniumButtonStyle.Secondary
+                            },
+                    ) {
+                        Text(
+                            stringResource(
+                                if (settings.showCanvasInNowPlaying) {
+                                    Res.string.lyrics_option_canvas_hide_from_player
+                                } else {
+                                    Res.string.lyrics_option_canvas_show_in_player
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
             Toggle(Res.string.lyrics_option_glow, Res.string.lyrics_option_glow_desc, settings.glow) {
                 onOptionsChange { copy(glow = it) }
             }

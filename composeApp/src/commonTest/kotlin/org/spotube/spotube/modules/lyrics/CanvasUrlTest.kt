@@ -20,6 +20,8 @@ package org.spotube.spotube.modules.lyrics
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.spotube.spotube.modules.settings.LyricsCanvasMode
+import org.spotube.spotube.modules.settings.LyricsSettings
 
 class CanvasUrlTest {
     @Test
@@ -40,5 +42,22 @@ class CanvasUrlTest {
         assertNull(safeCanvasUrl("https://user:pw@host.example/a.mp4"))
         assertNull(safeCanvasUrl("https://host.example/a b.mp4"))
         assertNull(safeCanvasUrl("https://host.example/" + "a".repeat(2000)))
+    }
+
+    @Test
+    fun nowPlayingOnlyUsesCanvasForCoverOrExplicitBackgroundChoice() {
+        val url = "https://canvaz.scdn.co/video.mp4"
+
+        assertNull(canvasUrlForNowPlaying(url, LyricsSettings(canvasMode = LyricsCanvasMode.OFF)))
+        assertNull(canvasUrlForNowPlaying(url, LyricsSettings(canvasMode = LyricsCanvasMode.BACKGROUND)))
+        assertEquals(
+            url,
+            canvasUrlForNowPlaying(
+                url,
+                LyricsSettings(canvasMode = LyricsCanvasMode.BACKGROUND, showCanvasInNowPlaying = true),
+            ),
+        )
+        assertEquals(url, canvasUrlForNowPlaying(url, LyricsSettings(canvasMode = LyricsCanvasMode.COVER)))
+        assertNull(canvasUrlForNowPlaying(null, LyricsSettings(canvasMode = LyricsCanvasMode.COVER)))
     }
 }

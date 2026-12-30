@@ -601,6 +601,8 @@
     <string name="lyrics_option_canvas_off">Aus</string>
     <string name="lyrics_option_canvas_background">Dahinter</string>
     <string name="lyrics_option_canvas_cover">Cover</string>
+    <string name="lyrics_option_canvas_show_in_player">Auch als Player-Cover zeigen</string>
+    <string name="lyrics_option_canvas_hide_from_player">Nicht als Player-Cover zeigen</string>
     <string name="lyrics_option_glow">Leuchten</string>
     <string name="lyrics_option_glow_desc">Ein weicher Schein um das gerade gesungene Wort</string>
     <string name="lyrics_option_letters">Buchstaben-Betonung</string>
