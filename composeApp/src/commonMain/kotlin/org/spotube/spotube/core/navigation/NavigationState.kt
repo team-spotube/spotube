@@ -47,6 +47,7 @@ val TOP_LEVEL_ROUTES: Set<NavKey> =
         Routes.Home,
         Routes.Search,
         Routes.Library,
+        Routes.OfflineBackup,
         Routes.Settings,
         // Bootstrap destination: needs its own back stack when the app starts on it.
         Routes.Welcome,
@@ -61,6 +62,7 @@ val serializersConfig =
                     subclass(Routes.BrowseGenre::class, Routes.BrowseGenre.serializer())
                     subclass(Routes.Search::class, Routes.Search.serializer())
                     subclass(Routes.Library::class, Routes.Library.serializer())
+                    subclass(Routes.OfflineBackup::class, Routes.OfflineBackup.serializer())
                     subclass(Routes.Settings::class, Routes.Settings.serializer())
                     subclass(Routes.Plugins::class, Routes.Plugins.serializer())
                     subclass(Routes.WebView::class, Routes.WebView.serializer())

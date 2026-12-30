@@ -40,6 +40,7 @@ import org.spotube.spotube.modules.library.local.artist.LocalArtistScreen
 import org.spotube.spotube.modules.library.local.playlist.LocalPlaylistScreen
 import org.spotube.spotube.modules.library.local_tracks.LocalFolderScreen
 import org.spotube.spotube.modules.lyrics.LyricsScreen
+import org.spotube.spotube.modules.offlinebackup.OfflineBackupScreen
 import org.spotube.spotube.modules.playlist.PlaylistScreen
 import org.spotube.spotube.modules.plugin.PluginScreen
 import org.spotube.spotube.modules.plugin.guard.MetadataPluginGuard
@@ -65,6 +66,9 @@ sealed interface Routes : NavKey {
 
     @Serializable
     data object Library : Routes
+
+    @Serializable
+    data object OfflineBackup : Routes
 
     @Serializable
     data object Search : Routes
@@ -171,6 +175,10 @@ val navigationModule =
         navigation<Routes.Library> {
             // Not guarded as a whole: Local tracks and Downloads work without a plugin.
             LibraryScreen()
+        }
+        navigation<Routes.OfflineBackup> {
+            // Cached audio plays from disk, so no metadata plugin is required.
+            OfflineBackupScreen()
         }
         navigation<Routes.LocalFolder> {
             LocalFolderScreen(
