@@ -18,12 +18,25 @@
 package org.spotube.spotube.modules.shell
 
 
+import org.spotube.spotube.core.ui.component.AmbientArtworkBackdrop
 import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.spotube.core.ui.theming.AppIcon
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +54,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -48,6 +62,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
@@ -112,6 +129,7 @@ import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.resources.iconsax.IconsaxCheckCircle
 import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
+import org.spotube.spotube.resources.iconsax.IconsaxMusic
 import org.spotube.spotube.resources.iconsax.IconsaxMusicFilter
 import org.spotube.spotube.resources.iconsax.IconsaxNext
 import org.spotube.spotube.resources.iconsax.IconsaxPause
@@ -327,7 +345,15 @@ fun AppExpandedPlayer(
         }
     }
 
+    val colors = MillenniumTheme.colors
     Box(modifier = modifier.fillMaxSize().appBackground()) {
+        AmbientArtworkBackdrop(
+            model = coverModel,
+            baseColor = colors.background,
+            blurRadius = 64.dp,
+            intensity = 1.05f,
+            modifier = Modifier.matchParentSize()
+        )
         MillenniumModalBottomSheet(
             state = moreOptionsSheetState,
             modifier = Modifier.statusBarsPadding(),
@@ -453,6 +479,19 @@ fun AppExpandedPlayer(
         val art = AppComponents.slot(PlayersSlots.ExpandedPlayerArtwork)[AppState.Default]
         val info = AppComponents.slot(PlayersSlots.ExpandedPlayerInfo)[AppState.Default]
         val transport = AppComponents.slot(PlayersSlots.ExpandedPlayerTransport)[AppState.Default]
+        val artScale by animateFloatAsState(
+            targetValue = if (playerUiState.isPlaying || playerUiState.isBuffering) 1f else 0.94f,
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "expanded-art-scale"
+        )
+        val artElevation by animateDpAsState(
+            targetValue = if (playerUiState.isPlaying || playerUiState.isBuffering) 18.dp else 6.dp,
+            animationSpec = tween(260),
+            label = "expanded-art-elevation"
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -461,6 +500,14 @@ fun AppExpandedPlayer(
                 .padding(root.contentPadding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 6.dp, bottom = 2.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(colors.muted.copy(alpha = 0.32f))
+            )
             Spacer(modifier = Modifier.height(root.topSpacing))
             Row(
                 modifier = Modifier
@@ -478,7 +525,7 @@ fun AppExpandedPlayer(
                 }
                 Text(
                     text = stringResource(Res.string.player_now_playing),
-                    style = root.headerStyle,
+                    style = root.headerStyle.copy(color = colors.muted),
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                     maxLines = 1
@@ -502,16 +549,40 @@ fun AppExpandedPlayer(
                     modifier = Modifier
                         .fillMaxWidth(art.widthFraction)
                         .aspectRatio(1f)
+                        .graphicsLayer {
+                            scaleX = artScale
+                            scaleY = artScale
+                        }
+                        .shadow(elevation = artElevation, shape = art.shape, clip = false)
                         .then(albumArtModifier)
                         .clip(art.shape)
                         .background(art.background)
+                        .border(1.dp, colors.border.copy(alpha = 0.5f), art.shape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    AsyncImage(
-                        model = coverModel,
-                        contentDescription = playerUiState.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
+                    AnimatedContent(
+                        targetState = coverModel,
+                        transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
+                        label = "expanded-art-crossfade"
+                    ) { model ->
+                        if (model != null) {
+                            AsyncImage(
+                                model = model,
+                                contentDescription = playerUiState.title,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                AppIcon(
+                                    Iconsax.IconsaxMusic,
+                                    contentDescription = null,
+                                    tint = colors.muted.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(64.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -524,12 +595,13 @@ fun AppExpandedPlayer(
             ) {
                 PlayerHeartButton()
                 Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = playerUiState.title,
-                        style = info.titleStyle,
+                        style = info.titleStyle.copy(fontWeight = FontWeight.Bold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
@@ -548,7 +620,7 @@ fun AppExpandedPlayer(
                 }
                 MillenniumIconButton(
                     onClick = onQueue,
-                    style = MillenniumIconButtonStyle.Secondary
+                    style = MillenniumIconButtonStyle.Quiet
                 ) {
                     AppIcon(Iconsax.IconsaxMusicFilter, contentDescription = stringResource(Res.string.queue_title))
                 }
@@ -571,6 +643,11 @@ fun AppExpandedPlayer(
                     label = stringResource(Res.string.player_seek_label),
                     modifier = Modifier.fillMaxWidth()
                 )
+                val shownPosition = if (isSeeking && playerUiState.seekDuration.inWholeMilliseconds > 0L) {
+                    (playerUiState.seekDuration.inWholeMilliseconds * seekProgress.coerceIn(0f, 1f)).toLong().milliseconds
+                } else {
+                    playerUiState.position
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -579,7 +656,7 @@ fun AppExpandedPlayer(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = formatPlayerTime(playerUiState.position),
+                        text = formatPlayerTime(shownPosition),
                         style = transport.timeStyle
                     )
                     Text(
@@ -594,15 +671,24 @@ fun AppExpandedPlayer(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MillenniumIconButton(
-                        onClick = ::onShuffleToggle,
-                        enabled = !isJamGuest,
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            Iconsax.IconsaxShuffle,
-                            contentDescription = stringResource(if (playerUiState.isShuffling) Res.string.player_disable_shuffle_content_description else Res.string.player_enable_shuffle_content_description),
-                            tint = if (playerUiState.isShuffling) transport.activeTint else transport.inactiveTint
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        MillenniumIconButton(
+                            onClick = ::onShuffleToggle,
+                            enabled = !isJamGuest,
+                            style = MillenniumIconButtonStyle.Quiet
+                        ) {
+                            AppIcon(
+                                Iconsax.IconsaxShuffle,
+                                contentDescription = stringResource(if (playerUiState.isShuffling) Res.string.player_disable_shuffle_content_description else Res.string.player_enable_shuffle_content_description),
+                                tint = if (playerUiState.isShuffling) transport.activeTint else transport.inactiveTint
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(if (playerUiState.isShuffling) transport.activeTint else Color.Transparent)
                         )
                     }
                     MillenniumIconButton(
@@ -612,18 +698,12 @@ fun AppExpandedPlayer(
                     ) {
                         AppIcon(Iconsax.IconsaxPrevious, contentDescription = stringResource(Res.string.player_previous_content_description))
                     }
-                    MillenniumIconButton(
+                    ModernPlayPauseButton(
+                        showPause = playerUiState.isPlaying || playerUiState.isBuffering,
                         onClick = ::onPlayPause,
-                        style = MillenniumIconButtonStyle.Primary
-                    ) {
-                        val showPause = playerUiState.isPlaying || playerUiState.isBuffering
-                        AppIcon(
-                            if (showPause) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                            contentDescription = stringResource(if (showPause) Res.string.player_pause_content_description else Res.string.player_play_content_description),
-                            modifier = Modifier.size(transport.playIconSize),
-                            tint = LocalTextStyle.current.color
-                        )
-                    }
+                        size = 60.dp,
+                        iconSize = transport.playIconSize
+                    )
                     MillenniumIconButton(
                         onClick = ::onSkipNext,
                         enabled = !isJamGuest,
@@ -631,19 +711,28 @@ fun AppExpandedPlayer(
                     ) {
                         AppIcon(Iconsax.IconsaxNext, contentDescription = stringResource(Res.string.player_next_content_description))
                     }
-                    MillenniumIconButton(
-                        onClick = ::onLoopToggle,
-                        enabled = !isJamGuest,
-                        style = MillenniumIconButtonStyle.Quiet
-                    ) {
-                        AppIcon(
-                            imageVector = when (playerUiState.loopState) {
-                                LoopState.NONE -> Iconsax.IconsaxRepeateMusic
-                                LoopState.ONE -> Iconsax.IconsaxRepeateOne
-                                LoopState.ALL -> Iconsax.IconsaxRepeatMusic
-                            },
-                            contentDescription = stringResource(when (playerUiState.loopState) { LoopState.NONE -> Res.string.player_loop_mode_none; LoopState.ONE -> Res.string.player_loop_mode_one; LoopState.ALL -> Res.string.player_loop_mode_all }),
-                            tint = if (playerUiState.loopState == LoopState.NONE) transport.inactiveTint else transport.activeTint
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        MillenniumIconButton(
+                            onClick = ::onLoopToggle,
+                            enabled = !isJamGuest,
+                            style = MillenniumIconButtonStyle.Quiet
+                        ) {
+                            AppIcon(
+                                imageVector = when (playerUiState.loopState) {
+                                    LoopState.NONE -> Iconsax.IconsaxRepeateMusic
+                                    LoopState.ONE -> Iconsax.IconsaxRepeateOne
+                                    LoopState.ALL -> Iconsax.IconsaxRepeatMusic
+                                },
+                                contentDescription = stringResource(when (playerUiState.loopState) { LoopState.NONE -> Res.string.player_loop_mode_none; LoopState.ONE -> Res.string.player_loop_mode_one; LoopState.ALL -> Res.string.player_loop_mode_all }),
+                                tint = if (playerUiState.loopState == LoopState.NONE) transport.inactiveTint else transport.activeTint
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(if (playerUiState.loopState != LoopState.NONE) transport.activeTint else Color.Transparent)
                         )
                     }
                 }

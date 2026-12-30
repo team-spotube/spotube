@@ -97,7 +97,12 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.support_button_label
 import spotube.composeapp.generated.resources.devices_title
 import spotube.composeapp.generated.resources.home_title_browse
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import org.spotube.spotube.core.ui.theming.appBevelBrush
 import spotube.composeapp.generated.resources.jam_screen_title
+import spotube.composeapp.generated.resources.media_preview_subtitle
+import spotube.composeapp.generated.resources.media_preview_title
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.Font
@@ -261,38 +266,7 @@ private fun HomeContent(
         when (state) {
             is HomeScreenState.Loading -> {
                 item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        repeat(3) {
-                            SkeletonTree(true) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(180.dp)
-                                            .padding(horizontal = 16.dp)
-                                    )
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 16.dp)
-                                    ) {
-                                        items(4) {
-                                            PlayableCard(
-                                                title = "Item Title",
-                                                subtitle = "Subtitle",
-                                                imageURL = "https://placehold.co/600x400"
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    HomeSkeletonSection(count = 3)
                 }
             }
 
@@ -326,31 +300,7 @@ private fun HomeContent(
 
                 if (currentSections == null) {
                     item {
-                        SkeletonTree(true) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(180.dp)
-                                        .padding(horizontal = 16.dp)
-                                )
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp)
-                                ) {
-                                    items(4) {
-                                        PlayableCard(
-                                            title = "Item Title",
-                                            subtitle = "Subtitle",
-                                            imageURL = "https://placehold.co/600x400"
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        HomeSkeletonSection(count = 1)
                     }
                 } else {
                     items(currentSections) { section ->
@@ -364,36 +314,53 @@ private fun HomeContent(
 
                 if (state is HomeScreenState.Data.LoadingMore) {
                     item {
-                        SkeletonTree(true) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(180.dp)
-                                        .padding(horizontal = 16.dp)
-                                )
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 16.dp)
-                                ) {
-                                    items(4) {
-                                        PlayableCard(
-                                            title = "Item Title",
-                                            subtitle = "Subtitle",
-                                            imageURL = "https://placehold.co/600x400"
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        HomeSkeletonSection(count = 1)
                     }
                 }
             }
         }
 
+    }
+}
+
+@Composable
+private fun HomeSkeletonSection(count: Int) {
+    val previewTitle = stringResource(Res.string.media_preview_title)
+    val previewSubtitle = stringResource(Res.string.media_preview_subtitle)
+    val bevel = appBevelBrush()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        repeat(count) {
+            SkeletonTree(true) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(22.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(bevel)
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp)
+                    ) {
+                        items(5) {
+                            PlayableCard(
+                                title = previewTitle,
+                                subtitle = previewSubtitle,
+                                imageURL = null
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

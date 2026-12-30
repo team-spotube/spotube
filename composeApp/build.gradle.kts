@@ -80,6 +80,25 @@ val isProductionBuild = providers.gradleProperty("production").map { it.toBoolea
         }
     }
 )
+// Local Android debug ABI filter to avoid compiling all 4 Rust architectures on every dev build.
+// Override with -PandroidAbis=arm64-v8a (or x86_64, arm64-v8a,x86_64, or all), or put
+// androidAbis=... in composeApp/local.properties. CI and release builds always include all 4 ABIs.
+val isCiBuild = providers.environmentVariable("CI").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
+val hasReleaseTask = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+val requestedAndroidAbisRaw = providers.gradleProperty("androidAbis").orNull
+    ?: localProps.getProperty("androidAbis")?.trim()?.takeIf { it.isNotEmpty() }
+val allAndroidAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+val debugAndroidAbis: Set<String> = when {
+    isProductionBuild || isCiBuild || hasReleaseTask -> allAndroidAbis
+    requestedAndroidAbisRaw.equals("all", ignoreCase = true) -> allAndroidAbis
+    !requestedAndroidAbisRaw.isNullOrBlank() -> requestedAndroidAbisRaw.split(',')
+        .map { it.trim() }
+        .filter { it in allAndroidAbis }
+        .toSet()
+        .ifEmpty { allAndroidAbis }
+    // Modern physical phones (arm64-v8a) and desktop emulators (x86_64); skips legacy 32-bit targets.
+    else -> setOf("arm64-v8a", "x86_64")
+}
 val targetName = "Spotube"
 val homePageUrl = "https://spotube.org"
 val repositoryUrl = "https://github.com/team-spotube/spotube"
@@ -429,6 +448,11 @@ android {
             if (signingConfigs.getByName("release").storeFile != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            if (debugAndroidAbis != allAndroidAbis) {
+                ndk {
+                    abiFilters += debugAndroidAbis
+                }
+            }
         }
     }
     compileOptions {
@@ -684,18 +708,70 @@ RustAndroidTarget.entries.forEach { target ->
 
 // Google only ships x86_64 Linux NDK toolchains, so on a Linux arm64 host the Android Rust targets can never
 // link (clang: "Exec format error"). Desktop packaging doesn't need them; Android is built on x86_64 runners.
+// On every host, desktop/JVM-only invocations also generate UniFFI bindings from the host's own Rust build
+// instead of Gobley's default (AndroidArm64), avoiding a wasted Android cross-compile on desktop builds.
 run {
     val isLinuxArm64Host = System.getProperty("os.name").lowercase().contains("linux") &&
         System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")
-    if (isLinuxArm64Host) {
-        // Gobley generates the UniFFI bindings from the first Android build's library by default; use the host's.
-        uniffi {
-            generateFromLibrary {
-                build = GobleyHost.current.rustTarget
+    val requestedTasks = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+    val isAndroidOnlyBuild = requestedTasks.isNotEmpty() && requestedTasks.all { name ->
+        name.contains("Android", ignoreCase = true) ||
+            name.contains("Stable", ignoreCase = true) ||
+            name.contains("Nightly", ignoreCase = true) ||
+            name.contains("Apk", ignoreCase = true) ||
+            name.contains("Bundle", ignoreCase = true) ||
+            name.startsWith("lint", ignoreCase = true)
+    }
+
+    val abiToRustTarget = mapOf(
+        "arm64-v8a" to RustAndroidTarget.Arm64,
+        "armeabi-v7a" to RustAndroidTarget.ArmV7,
+        "x86_64" to RustAndroidTarget.X64,
+        "x86" to RustAndroidTarget.X86,
+    )
+    val abiToTaskSuffix = mapOf(
+        "arm64-v8a" to "AndroidArm64",
+        "armeabi-v7a" to "AndroidArmV7",
+        "x86_64" to "AndroidX64",
+        "x86" to "AndroidX86",
+    )
+
+    when {
+        isLinuxArm64Host || !isAndroidOnlyBuild -> {
+            // Gobley generates the UniFFI bindings from the first Android build's library by default; use the host's.
+            uniffi {
+                generateFromLibrary {
+                    build = GobleyHost.current.rustTarget
+                }
             }
         }
+        "arm64-v8a" !in debugAndroidAbis -> {
+            // When local Android debug excludes arm64-v8a (e.g. -PandroidAbis=x86_64), generate bindings
+            // from one of the enabled Android ABIs so arm64-v8a isn't compiled anyway.
+            val fallbackTarget = debugAndroidAbis.firstNotNullOfOrNull { abiToRustTarget[it] }
+            if (fallbackTarget != null) {
+                uniffi {
+                    generateFromLibrary {
+                        build = fallbackTarget
+                    }
+                }
+            }
+        }
+    }
+
+    if (isLinuxArm64Host) {
         tasks.matching { it.name.startsWith("cargoBuildAndroid") || it.name.startsWith("rustUpTargetAddAndroid") }
             .configureEach { enabled = false }
+    } else if (debugAndroidAbis != allAndroidAbis && !hasReleaseTask && !isProductionBuild && !isCiBuild) {
+        val disabledSuffixes = (allAndroidAbis - debugAndroidAbis).mapNotNull { abiToTaskSuffix[it] }
+        tasks.matching { task ->
+            disabledSuffixes.any { suffix ->
+                task.name == "cargoBuild${suffix}Debug" ||
+                    task.name == "rustUpTargetAdd$suffix" ||
+                    task.name == "findDynamicLibraries${suffix}Debug" ||
+                    task.name == "copyAndroid${suffix}Debug"
+            }
+        }.configureEach { enabled = false }
     }
 }
 

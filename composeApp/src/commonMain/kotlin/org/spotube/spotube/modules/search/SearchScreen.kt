@@ -63,7 +63,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.ChevronRight
+import org.spotube.spotube.core.ui.component.cards.MediaEmptyState
+import spotube.composeapp.generated.resources.media_preview_subtitle
+import spotube.composeapp.generated.resources.media_preview_title
+import spotube.composeapp.generated.resources.search_no_results_description
+import spotube.composeapp.generated.resources.search_start_typing_description
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -649,7 +658,11 @@ private fun SearchAllTab(
     modifier: Modifier = Modifier
 ) {
     if (query.isBlank()) {
-        SearchMessage(message = stringResource(Res.string.search_start_typing), modifier = modifier)
+        SearchMessage(
+            message = stringResource(Res.string.search_start_typing),
+            description = stringResource(Res.string.search_start_typing_description),
+            modifier = modifier
+        )
         return
     }
 
@@ -677,7 +690,11 @@ private fun SearchAllTab(
     }
 
     if (!hasAnyContent && !isLoadingAll) {
-        SearchMessage(message = stringResource(Res.string.search_no_results), modifier = modifier)
+        SearchMessage(
+            message = stringResource(Res.string.search_no_results),
+            description = stringResource(Res.string.search_no_results_description),
+            modifier = modifier
+        )
         return
     }
 
@@ -932,7 +949,11 @@ private fun <T> SearchGridTab(
     itemContent: @Composable (T) -> Unit
 ) {
     if (query.isBlank()) {
-        SearchMessage(message = stringResource(Res.string.search_start_typing), modifier = modifier)
+        SearchMessage(
+            message = stringResource(Res.string.search_start_typing),
+            description = stringResource(Res.string.search_start_typing_description),
+            modifier = modifier
+        )
         return
     }
 
@@ -990,9 +1011,9 @@ private fun <T> SearchGridTab(
                     items(4) {
                         SkeletonTree(true) {
                             PlayableCard(
-                                title = "Sample Title",
-                                subtitle = "Sample Subtitle",
-                                imageURL = "https://placehold.co/600x400"
+                                title = stringResource(Res.string.media_preview_title),
+                                subtitle = stringResource(Res.string.media_preview_subtitle),
+                                imageURL = null
                             )
                         }
                     }
@@ -1025,12 +1046,26 @@ private fun SearchHorizontalSection(
                 fontWeight = FontWeight.SemiBold
             )
 
-            Text(
-                text = stringResource(Res.string.search_see_all),
-                style = AppTheme.typography.labelLarge,
-                color = AppTheme.colors.primary,
-                modifier = Modifier.clickable(onClick = onSeeAll)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onSeeAll)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = stringResource(Res.string.search_see_all),
+                    style = AppTheme.typography.labelLarge,
+                    color = AppTheme.colors.primary
+                )
+                AppIcon(
+                    imageVector = FeatherIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = AppTheme.colors.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
 
         val rowState = rememberLazyListState()
@@ -1186,18 +1221,28 @@ private fun SearchLoadingIndicator(
 private fun SearchMessage(
     message: String,
     modifier: Modifier = Modifier,
+    description: String? = null,
     isError: Boolean = false
 ) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = message,
-            color = if (isError) AppTheme.colors.error else AppTheme.colors.onSurfaceVariant,
-            style = AppTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(16.dp)
+    if (isError) {
+        Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = message,
+                color = AppTheme.colors.error,
+                style = AppTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+    } else {
+        MediaEmptyState(
+            icon = Iconsax.IconsaxSearchBroken,
+            title = message,
+            description = description,
+            modifier = modifier
         )
     }
 }

@@ -49,6 +49,8 @@ import org.spotube.spotube.core.ui.component.AdaptiveDropdownBottomSheet
 import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
 import org.spotube.spotube.core.ui.component.cards.PlayableListTile
 import org.spotube.spotube.core.ui.component.cards.MediaArtwork
+import org.spotube.spotube.core.ui.component.ModernCircleButtonStyle
+import org.spotube.spotube.core.ui.component.ModernCircleIconButton
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
@@ -392,10 +394,14 @@ internal fun BrowserFileActionButtons(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (state.transfer != null) {
             BrowserFileActionIcon(FeatherIcons.X, stringResource(Res.string.common_cancel), enabled, buttonModifier, onCancelTransfer)
-            MillenniumIconButton(onClick = onPaste, enabled = enabled && state.canPaste, modifier = buttonModifier,
-                style = MillenniumIconButtonStyle.Primary) {
-                AppIcon(FeatherIcons.Clipboard, stringResource(Res.string.library_browser_paste))
-            }
+            ModernCircleIconButton(
+                icon = FeatherIcons.Clipboard,
+                contentDescription = stringResource(Res.string.library_browser_paste),
+                onClick = onPaste,
+                enabled = enabled && state.canPaste,
+                size = if (inAppBar) 36.dp else 40.dp,
+                style = ModernCircleButtonStyle.Accent
+            )
         } else {
             val hasSelection = enabled && state.selected.isNotEmpty()
             BrowserFileActionIcon(FeatherIcons.CheckSquare, stringResource(Res.string.library_browser_select_all), enabled, buttonModifier, onSelectAll)

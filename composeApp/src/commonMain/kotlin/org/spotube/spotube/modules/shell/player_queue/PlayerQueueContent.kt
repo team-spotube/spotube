@@ -56,16 +56,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import coil3.compose.AsyncImage
 import com.composeunstyled.Text
+import org.koin.compose.koinInject
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.jam.JamParticipant
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.component.AdaptiveDropdownBottomSheet
 import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
+import org.spotube.spotube.core.ui.component.PlayingEqualizerBars
+import org.spotube.spotube.core.ui.component.cards.MediaEmptyState
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppState
@@ -79,6 +86,7 @@ import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.resources.iconsax.IconsaxDragHandle
+import org.spotube.spotube.resources.iconsax.IconsaxMusicFilter
 import org.spotube.spotube.resources.iconsax.IconsaxMusicPlaylist
 import org.spotube.spotube.resources.iconsax.IconsaxMusicSquareRemove
 import org.spotube.spotube.resources.iconsax.IconsaxNext
@@ -104,9 +112,12 @@ import spotube.composeapp.generated.resources.*
 @Composable
 fun PlayerQueueContent(
     viewModel: PlayerQueueContentViewModel = koinViewModel<PlayerQueueContentViewModel>(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    audioPlayer: AudioPlayerInterface = koinInject()
 ) {
     val state by viewModel.queueContentUiState.collectAsState()
+    val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
+    val isPlaybackActive = playerState == PlayerState.PLAYING
     val saveQueueFormState by viewModel.saveQueueFormState.collectAsState()
     val displayItems = state.displayItems
     val filterQuery = state.filterQuery
@@ -173,8 +184,14 @@ fun PlayerQueueContent(
                     }
                     Text(
                         text = countLabel,
-                        style = AppTheme.typography.bodySmall,
-                        color = AppTheme.colors.onSurfaceVariant
+                        style = AppTheme.typography.labelSmall.copy(
+                            color = AppTheme.colors.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(AppTheme.colors.surfaceVariant)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -222,9 +239,11 @@ fun PlayerQueueContent(
             }
 
             if (displayItems.isEmpty()) {
-                Text(
-                    text = stringResource(Res.string.queue_no_queue_entries),
-                    style = queueTheme.emptyStyle
+                MediaEmptyState(
+                    icon = Iconsax.IconsaxMusicFilter,
+                    title = stringResource(Res.string.queue_no_queue_entries),
+                    description = stringResource(Res.string.queue_empty_description),
+                    modifier = Modifier.weight(1f).fillMaxWidth()
                 )
             } else {
 
@@ -239,6 +258,7 @@ fun PlayerQueueContent(
                         ReorderableItem(reorderableLazyListState, key = item.id) { isDragging ->
                             QueueItemRow(
                                 item = item,
+                                isPlaying = item.isCurrent && isPlaybackActive,
                                 reorderScope = if (isFiltered || isReadOnly) null else this,
                                 onPlayClick = { viewModel.playQueueItem(item.originalIndex) },
                                 onPlayNextClick = { viewModel.moveQueueItemNext(item.originalIndex) },
@@ -438,6 +458,7 @@ private fun ParticipantAvatar(participant: JamParticipant, size: Int) {
 @Composable
 private fun QueueItemRow(
     item: QueueItemUi,
+    isPlaying: Boolean = false,
     reorderScope: sh.calvin.reorderable.ReorderableCollectionItemScope?,
     onPlayClick: () -> Unit,
     onPlayNextClick: () -> Unit,
@@ -591,13 +612,34 @@ private fun QueueItemRow(
                             style = row.thumbIndexStyle
                         )
                     }
+                    if (item.isCurrent) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.48f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PlayingEqualizerBars(
+                                isPlaying = isPlaying,
+                                color = Color.White,
+                                size = 14.dp
+                            )
+                        }
+                    }
                 }
             }
         },
         title = {
             Text(
                 text = item.title,
-                style = row.titleStyle,
+                style = if (item.isCurrent) {
+                    row.titleStyle.copy(
+                        color = AppTheme.colors.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                } else {
+                    row.titleStyle
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

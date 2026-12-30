@@ -24,8 +24,13 @@ import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import com.composeunstyled.LocalTextStyle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +41,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppSlots
@@ -62,6 +70,10 @@ import org.spotube.spotube.core.ui.component.AdaptiveDropdownBottomSheet
 import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
 import org.spotube.spotube.core.ui.component.LocalAnimatedVisibilityScope
 import org.spotube.spotube.core.ui.component.LocalSharedTransitionScope
+import org.spotube.spotube.core.ui.component.ModernCircleButtonStyle
+import org.spotube.spotube.core.ui.component.ModernCircleIconButton
+import org.spotube.spotube.core.ui.component.ModernPlayButton
+import org.spotube.spotube.core.ui.component.PlayingEqualizerBars
 import org.spotube.spotube.core.ui.component.sharedElementOrNone
 import org.spotube.spotube.core.ui.misc.TextWithShimmer
 import org.spotube.spotube.core.ui.misc.shimmerApply
@@ -216,65 +228,93 @@ fun PlayableCard(
                     shape = artworkTheme.shape
                 )
 
-                if (onPlay != null || onAddToQueue != null)
+                if (isPlaying) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(artworkTheme.actionPadding),
-                        contentAlignment = Alignment.BottomEnd
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(artworkTheme.actionPadding)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PlayingEqualizerBars(
+                            isPlaying = true,
+                            color = Color.White,
+                            size = 12.dp
+                        )
+                    }
+                }
+
+                if (onPlay != null || onAddToQueue != null) {
+                    val showControls = highlighted || touchInput || (isPlaying && onPlay != null) ||
+                        playLoading || addToQueueLoading
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(artworkTheme.shape)
                     ) {
                         this@Column.AnimatedVisibility(
-                            visible = highlighted || touchInput || (isPlaying && onPlay != null) ||
-                                playLoading || addToQueueLoading,
-                            enter = fadeIn(),
-                            exit = fadeOut()
+                            visible = highlighted || isPlaying,
+                            enter = fadeIn(tween(180)),
+                            exit = fadeOut(tween(160)),
+                            modifier = Modifier.align(Alignment.BottomCenter)
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(4.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(72.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.42f))
+                                        )
+                                    )
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(artworkTheme.actionPadding)
+                        ) {
+                            this@Column.AnimatedVisibility(
+                                visible = showControls,
+                                enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 3 },
+                                exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 3 }
                             ) {
-                                // While this collection is playing the play/pause toggle stays
-                                // visible and the add-to-queue action is hidden entirely.
-                                onAddToQueue?.takeIf { !isPlaying }?.let {
-                                    MillenniumIconButton(
-                                        onClick = onAddToQueue,
-                                        loading = addToQueueLoading,
-                                        modifier = Modifier.size(artworkTheme.actionSize),
-                                        style = MillenniumIconButtonStyle.Secondary
-                                    ) {
-                                        AppIcon(
-                                            imageVector = Iconsax.IconsaxAddSquare,
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(4.dp)
+                                ) {
+                                    // While this collection is playing the play/pause toggle stays
+                                    // visible and the add-to-queue action is hidden entirely.
+                                    onAddToQueue?.takeIf { !isPlaying }?.let {
+                                        ModernCircleIconButton(
+                                            icon = Iconsax.IconsaxAddSquare,
                                             contentDescription = stringResource(
                                                 Res.string.player_add_to_queue_content_description
                                             ),
+                                            onClick = onAddToQueue,
+                                            loading = addToQueueLoading,
+                                            size = artworkTheme.actionSize,
+                                            style = ModernCircleButtonStyle.Tonal
                                         )
+                                        Spacer(modifier = Modifier.height(artworkTheme.actionSpacing))
                                     }
-                                    Spacer(modifier = Modifier.height(artworkTheme.actionSpacing))
-                                }
-                                onPlay?.let {
-                                    MillenniumIconButton(
-                                        onClick = onPlay,
-                                        loading = playLoading,
-                                        modifier = Modifier.size(artworkTheme.actionSize),
-                                        style = MillenniumIconButtonStyle.Primary
-
-                                    ) {
-                                        AppIcon(
-                                            imageVector = if (isPlaying) {
-                                                Iconsax.IconsaxPause
-                                            } else Iconsax.IconsaxPlay,
-                                            contentDescription = stringResource(
-                                                if (isPlaying) {
-                                                    Res.string.player_pause_content_description
-                                                } else {
-                                                    Res.string.player_play_content_description
-                                                }
-                                            ),
-                                            tint = LocalTextStyle.current.color
+                                    onPlay?.let {
+                                        ModernPlayButton(
+                                            isPlaying = isPlaying,
+                                            onClick = onPlay,
+                                            loading = playLoading,
+                                            size = artworkTheme.actionSize
                                         )
                                     }
                                 }
                             }
                         }
                     }
+                }
             }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(infoTheme.padding)

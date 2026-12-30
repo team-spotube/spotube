@@ -18,7 +18,10 @@ import com.composeunstyled.Text
 import org.spotube.spotube.core.ui.component.AlbumCard
 import org.spotube.spotube.core.ui.component.ErrorDisplay
 import org.spotube.spotube.core.ui.component.LocalAlbumCard
+import org.spotube.spotube.core.ui.component.cards.MediaEmptyState
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.modules.library.LibraryMediaCollection
 import org.spotube.spotube.modules.library.LibraryOnlineHint
 import org.spotube.spotube.modules.library.LibrarySourceFilter
@@ -52,19 +55,18 @@ fun LibraryAlbumsScreen(
                     )
                 }
                 if (data != null && data.items.isEmpty() && current !is LibraryAlbumsState.Data.LoadingMore) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(
-                            if (data.query.isNotBlank()) stringResource(
-                                Res.string.library_albums_no_results,
-                                data.query
-                            )
-                            else stringResource(
-                                if (data.sourceFilter == LibrarySourceFilter.Local)
-                                    Res.string.library_albums_empty_local
-                                else Res.string.library_albums_empty
-                            )
-                        )
-                    }
+                    MediaEmptyState(
+                        icon = Iconsax.IconsaxCd,
+                        title = if (data.query.isNotBlank()) stringResource(
+                            Res.string.library_albums_no_results,
+                            data.query
+                        ) else stringResource(
+                            if (data.sourceFilter == LibrarySourceFilter.Local)
+                                Res.string.library_albums_empty_local
+                            else Res.string.library_albums_empty
+                        ),
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
                 } else LibraryMediaCollection<LibraryAlbumEntry>(
                     items = data?.items.orEmpty(), itemKey = { it.id }, viewMode = viewMode,
                     loading = current is LibraryAlbumsState.Loading,

@@ -31,6 +31,7 @@ import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumSeparator
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
+import org.spotube.millennium.theme.MillenniumTheme
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 import com.composeunstyled.Text
@@ -243,10 +247,14 @@ fun CollectionDetails(
         }
 
         val artwork = @Composable {
+            val effectiveShape = artworkShape ?: look.artworkShape
             Box(
                 modifier = Modifier
                     .size(if (isCompact) look.compactArtworkSize else look.artworkSize)
-                    .clip(artworkShape ?: look.artworkShape)
+                    .shadow(elevation = if (isCompact) 6.dp else 12.dp, shape = effectiveShape, clip = false)
+                    .clip(effectiveShape)
+                    .background(MillenniumTheme.colors.raised)
+                    .border(1.dp, MillenniumTheme.colors.border.copy(alpha = 0.55f), effectiveShape)
                     .sharedElementOrNone(
                         key = sharedElementKey,
                         sharedTransitionScope = sharedTransitionScope,
@@ -280,65 +288,80 @@ fun CollectionDetails(
         }
 
         val metadata = @Composable {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextWithShimmer(
                     text = title,
-                    style = if (isCompact) look.compactTitleStyle else look.titleStyle,
-                    maxLines = 1,
+                    style = (if (isCompact) look.compactTitleStyle else look.titleStyle).copy(fontWeight = FontWeight.Bold),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
 
                 if (description.isNotBlank()) {
                     TextWithShimmer(
                         text = description,
                         style = if (isCompact) look.compactDescriptionStyle else look.descriptionStyle,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis)
                 }
             }
         }
 
+        val heroModel = imageModel ?: imageURL.takeIf { it.isNotBlank() }
         MillenniumCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = look.outerPadding),
             contentPadding = PaddingValues(0.dp)) {
-            if (isCompact) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(look.compactPadding),
-                    verticalArrangement = Arrangement.spacedBy(look.compactSpacing)) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (heroModel != null) {
+                    AmbientArtworkBackdrop(
+                        model = heroModel,
+                        baseColor = MillenniumTheme.colors.surface,
+                        blurRadius = 48.dp,
+                        intensity = 0.85f,
+                        topScrimAlpha = 0.58f,
+                        midScrimAlpha = 0.78f,
+                        bottomScrimAlpha = 0.94f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
+                if (isCompact) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(look.compactPadding),
+                        verticalArrangement = Arrangement.spacedBy(look.compactSpacing)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(look.compactSpacing),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            artwork()
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(look.compactInfoSpacing)) {
+                                metadata()
+                                if (showOwner) ownerInfo()
+                                actions()
+                            }
+                        }
+                        playPauseButton()
+                    }
+                } else {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(look.compactSpacing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(look.padding),
+                        horizontalArrangement = Arrangement.spacedBy(look.spacing),
                         verticalAlignment = Alignment.CenterVertically) {
                         artwork()
+
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(look.compactInfoSpacing)) {
+                            verticalArrangement = Arrangement.spacedBy(look.infoSpacing)) {
                             metadata()
                             if (showOwner) ownerInfo()
                             actions()
+                            playPauseButton()
                         }
-                    }
-                    playPauseButton()
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(look.padding),
-                    horizontalArrangement = Arrangement.spacedBy(look.spacing),
-                    verticalAlignment = Alignment.Top) {
-                    artwork()
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(look.infoSpacing)) {
-                        metadata()
-                        if (showOwner) ownerInfo()
-                        actions()
-                        playPauseButton()
                     }
                 }
             }

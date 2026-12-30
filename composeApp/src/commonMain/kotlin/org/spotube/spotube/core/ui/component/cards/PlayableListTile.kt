@@ -31,6 +31,9 @@ import com.composeunstyled.LocalTextStyle
 import coil3.compose.AsyncImage
 import org.spotube.spotube.core.ui.component.LocalAnimatedVisibilityScope
 import org.spotube.spotube.core.ui.component.LocalSharedTransitionScope
+import org.spotube.spotube.core.ui.component.ModernCircleButtonStyle
+import org.spotube.spotube.core.ui.component.ModernCircleIconButton
+import org.spotube.spotube.core.ui.component.ModernPlayButton
 import org.spotube.spotube.core.ui.component.sharedElementOrNone
 import org.spotube.spotube.core.ui.misc.TextWithShimmer
 import org.spotube.spotube.core.ui.misc.shimmerApply
@@ -128,31 +131,22 @@ fun PlayableListTile(
                 ) {
                     trailingContent?.invoke()
                     if (onAddToQueue != null && !isPlaying) {
-                        MillenniumIconButton(
+                        ModernCircleIconButton(
+                            icon = Iconsax.IconsaxAddSquare,
+                            contentDescription = stringResource(Res.string.player_add_to_queue_content_description),
                             onClick = onAddToQueue,
                             loading = addToQueueLoading,
-                            modifier = Modifier.size(if (compact) look.compactActionSize else look.actionSize),
-                            style = MillenniumIconButtonStyle.Secondary
-                        ) {
-                            AppIcon(
-                                Iconsax.IconsaxAddSquare,
-                                stringResource(Res.string.player_add_to_queue_content_description)
-                            )
-                        }
+                            size = if (compact) look.compactActionSize else look.actionSize,
+                            style = ModernCircleButtonStyle.Tonal
+                        )
                     }
                     if (onPlay != null) {
-                        MillenniumIconButton(
+                        ModernPlayButton(
+                            isPlaying = isPlaying,
                             onClick = onPlay,
                             loading = playLoading,
-                            modifier = Modifier.size(if (compact) look.compactActionSize else look.actionSize),
-                            style = MillenniumIconButtonStyle.Primary
-                        ) {
-                            AppIcon(
-                                if (isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                                stringResource(if (isPlaying) Res.string.player_pause_content_description else Res.string.player_play_content_description),
-                                tint = LocalTextStyle.current.color
-                            )
-                        }
+                            size = if (compact) look.compactActionSize else look.actionSize
+                        )
                     }
                 }
             }

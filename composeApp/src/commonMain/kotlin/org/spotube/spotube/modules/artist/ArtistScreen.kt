@@ -29,8 +29,11 @@ import org.spotube.millennium.composables.MillenniumCard
 import org.spotube.millennium.composables.MillenniumTooltip
 import org.spotube.millennium.theme.MillenniumTheme
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.composeunstyled.currentWindowWidthBreakpoint
 import org.spotube.millennium.adaptive.WindowBreakpoints
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
+import org.spotube.spotube.core.ui.component.AmbientArtworkBackdrop
+import org.spotube.spotube.core.ui.component.ModernCircleButtonStyle
+import org.spotube.spotube.core.ui.component.ModernCircleIconButton
+import org.spotube.spotube.core.ui.component.ModernPlayButton
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 import com.composeunstyled.Text
@@ -313,9 +321,9 @@ private fun ArtistLoadingContent() {
                     ) {
                         items(4) {
                             PlayableCard(
-                                title = "Item Title",
-                                subtitle = "Subtitle",
-                                imageURL = "https://placehold.co/600x400"
+                                title = stringResource(Res.string.media_preview_title),
+                                subtitle = stringResource(Res.string.media_preview_subtitle),
+                                imageURL = null
                             )
                         }
                     }
@@ -362,58 +370,43 @@ private fun ArtistHeaderCard(
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
         val isCompact = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Medium
+        val heroUrl = artist.thumbnails.firstOrNull()?.url?.takeIf { it.isNotBlank() }
 
         MillenniumCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(0.dp)
         ) {
-            if (isCompact) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    ArtistAvatar(
-                        artist = artist,
-                        size = 180.dp
-                    )
-
-                    ArtistMeta(
-                        artist = artist,
-                        isCompact = true
-                    )
-
-                    ArtistHeaderActions(
-                        isSaved = isSaved,
-                        isSaving = isSaving,
-                        onFollowClick = onFollowClick,
-                        isBlacklisted = isBlacklisted,
-                        onBlacklistClick = onBlacklistClick
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (heroUrl != null) {
+                    AmbientArtworkBackdrop(
+                        model = heroUrl,
+                        baseColor = MillenniumTheme.colors.surface,
+                        blurRadius = 52.dp,
+                        intensity = 0.85f,
+                        topScrimAlpha = 0.58f,
+                        midScrimAlpha = 0.78f,
+                        bottomScrimAlpha = 0.94f,
+                        modifier = Modifier.matchParentSize()
                     )
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    ArtistAvatar(
-                        artist = artist,
-                        size = 220.dp
-                    )
-
+                if (isCompact) {
                     Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        ArtistAvatar(
+                            artist = artist,
+                            size = 180.dp
+                        )
+
                         ArtistMeta(
                             artist = artist,
-                            isCompact = false
+                            isCompact = true
                         )
 
                         ArtistHeaderActions(
@@ -423,6 +416,37 @@ private fun ArtistHeaderCard(
                             isBlacklisted = isBlacklisted,
                             onBlacklistClick = onBlacklistClick
                         )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ArtistAvatar(
+                            artist = artist,
+                            size = 200.dp
+                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            ArtistMeta(
+                                artist = artist,
+                                isCompact = false
+                            )
+
+                            ArtistHeaderActions(
+                                isSaved = isSaved,
+                                isSaving = isSaving,
+                                onFollowClick = onFollowClick,
+                                isBlacklisted = isBlacklisted,
+                                onBlacklistClick = onBlacklistClick
+                            )
+                        }
                     }
                 }
             }
@@ -438,8 +462,10 @@ private fun ArtistAvatar(
     Box(
         modifier = Modifier
             .size(size)
+            .shadow(elevation = 12.dp, shape = CircleShape, clip = false)
             .clip(CircleShape)
-            .background(AppTheme.colors.surfaceContainerHighest),
+            .background(AppTheme.colors.surfaceContainerHighest)
+            .border(1.5.dp, MillenniumTheme.colors.border.copy(alpha = 0.6f), CircleShape),
         contentAlignment = Alignment.Center
     ) {
         val imageUrl = artist.thumbnails.firstOrNull()?.url.orEmpty()
@@ -461,6 +487,7 @@ private fun ArtistAvatar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ArtistMeta(
     artist: MetadataArtist.Detailed,
@@ -474,24 +501,45 @@ private fun ArtistMeta(
         Text(
             text = artist.name,
             style = if (isCompact) AppTheme.typography.headlineSmall else AppTheme.typography.headlineLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             textAlign = if (isCompact) TextAlign.Center else TextAlign.Start,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
 
         Text(
-            text = buildString {
-                append(formatFollowers(artist.followersCount))
-                if (artist.genres.isNotEmpty()) {
-                    append(" • ")
-                    append(artist.genres.joinToString(", "))
-                }
-            },
+            text = formatFollowers(artist.followersCount),
             style = AppTheme.typography.bodyMedium,
             color = AppTheme.colors.onSurfaceVariant,
             textAlign = if (isCompact) TextAlign.Center else TextAlign.Start
         )
+
+        if (artist.genres.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(
+                    6.dp,
+                    if (isCompact) Alignment.CenterHorizontally else Alignment.Start
+                ),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                artist.genres.take(6).forEach { genre ->
+                    Text(
+                        text = genre,
+                        style = AppTheme.typography.labelSmall.copy(
+                            color = AppTheme.colors.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MillenniumTheme.colors.inset.copy(alpha = 0.72f))
+                            .border(1.dp, MillenniumTheme.colors.border.copy(alpha = 0.5f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
 
         artist.biography?.takeIf { it.isNotBlank() }?.let {
             Text(
@@ -540,28 +588,14 @@ private fun ArtistHeaderActions(
         MillenniumTooltip(
             text = if (isBlacklisted) stringResource(Res.string.blacklist_remove) else stringResource(Res.string.blacklist_add)
         ) {
-            if (isBlacklisted) {
-                MillenniumIconButton(
-                    onClick = onBlacklistClick,
-                    style = MillenniumIconButtonStyle.Secondary
-                ) {
-                    AppIcon(
-                        imageVector = Iconsax.IconsaxUserRemove,
-                        contentDescription = stringResource(Res.string.blacklist_remove),
-                        tint = AppTheme.colors.error
-                    )
-                }
-            } else {
-                MillenniumIconButton(
-                    onClick = onBlacklistClick,
-                    style = MillenniumIconButtonStyle.Secondary
-                ) {
-                    AppIcon(
-                        imageVector = Iconsax.IconsaxUserRemove,
-                        contentDescription = stringResource(Res.string.blacklist_add)
-                    )
-                }
-            }
+            ModernCircleIconButton(
+                icon = Iconsax.IconsaxUserRemove,
+                contentDescription = if (isBlacklisted) stringResource(Res.string.blacklist_remove) else stringResource(Res.string.blacklist_add),
+                onClick = onBlacklistClick,
+                size = 38.dp,
+                tintOverride = if (isBlacklisted) AppTheme.colors.error else null,
+                style = ModernCircleButtonStyle.Tonal
+            )
         }
     }
 }
@@ -586,28 +620,21 @@ private fun TopTracksHeader(
             fontWeight = FontWeight.SemiBold
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MillenniumIconButton(
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            ModernPlayButton(
+                isPlaying = false,
                 onClick = onPlay,
                 loading = isPlayLoading,
-                style = MillenniumIconButtonStyle.Primary
-            ) {
-                AppIcon(
-                    imageVector = Iconsax.IconsaxPlay,
-                    contentDescription = stringResource(Res.string.artist_play_top_tracks),
-                    tint = LocalTextStyle.current.color
-                )
-            }
-            MillenniumIconButton(
+                size = 40.dp
+            )
+            ModernCircleIconButton(
+                icon = Iconsax.IconsaxAddSquare,
+                contentDescription = stringResource(Res.string.artist_add_top_tracks_to_queue),
                 onClick = onAddToQueue,
                 loading = isAddToQueueLoading,
-                style = MillenniumIconButtonStyle.Secondary
-            ) {
-                AppIcon(
-                    imageVector = Iconsax.IconsaxAddSquare,
-                    contentDescription = stringResource(Res.string.artist_add_top_tracks_to_queue)
-                )
-            }
+                size = 40.dp,
+                style = ModernCircleButtonStyle.Tonal
+            )
         }
     }
 }

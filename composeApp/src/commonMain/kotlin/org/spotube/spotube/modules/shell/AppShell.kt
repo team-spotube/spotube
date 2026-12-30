@@ -21,7 +21,13 @@ import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppSlots
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.ScreensSlots
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -132,6 +138,7 @@ fun AppShell(
     val isQueueVisible by queueViewModel.isQueueVisible.collectAsState()
     val isAlternativeVisible by alternativeViewModel.isAlternativeVisible.collectAsState()
     val isLyricsOverlayVisible by viewModel.isLyricsOverlayVisible.collectAsState()
+    val isFullscreenPlayerVisible by viewModel.isFullscreenPlayerVisible.collectAsState()
 
     LaunchedEffect(navigatorCommands, navigator) {
         launch {
@@ -191,6 +198,10 @@ fun AppShell(
             when {
                 isLyricsOverlayVisible && event.key == Key.Escape && event.type == KeyEventType.KeyDown -> {
                     viewModel.hideLyricsOverlay()
+                    true
+                }
+                isFullscreenPlayerVisible && event.key == Key.Escape && event.type == KeyEventType.KeyDown -> {
+                    viewModel.hideFullscreenPlayer()
                     true
                 }
                 textInputActive -> false
@@ -255,7 +266,22 @@ fun AppShell(
                             modifier = Modifier.fillMaxWidth(),
                             onQueue = queueViewModel::toggleQueueVisibility,
                             onAlternativeSource = alternativeViewModel::toggleAlternativeVisibility,
-                            onLyrics = { navigatorCommands.navigateTo(Routes.Lyrics) })
+                            onLyrics = { navigatorCommands.navigateTo(Routes.Lyrics) },
+                            onFullscreen = viewModel::showFullscreenPlayer)
+                    }
+
+                    AnimatedVisibility(
+                        visible = isFullscreenPlayerVisible,
+                        enter = fadeIn(tween(240)) + slideInVertically(tween(260)) { it / 18 },
+                        exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 18 },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        AppFullscreenPlayer(
+                            onClose = viewModel::hideFullscreenPlayer,
+                            onQueue = queueViewModel::toggleQueueVisibility,
+                            onAlternativeSource = alternativeViewModel::toggleAlternativeVisibility,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
 
                     if (isQueueVisible) {
