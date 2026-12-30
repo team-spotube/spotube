@@ -79,6 +79,7 @@ import org.spotube.spotube.core.ui.theming.appPanelBrush
 import org.spotube.spotube.modules.plugin.PluginManager
 import org.spotube.spotube.modules.plugin.components.PluginPermissionDialog
 import org.spotube.spotube.modules.settings.LyricsCanvasMode
+import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
 import org.spotube.spotube.resources.iconsax.IconsaxSetting2
@@ -96,6 +97,7 @@ fun LyricsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = MillenniumTheme.colors
+    val shellBottomInset = LocalAppShellBottomInset.current
     var showOptions by remember { mutableStateOf(false) }
     val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
     NavigationBackHandler(
@@ -213,7 +215,7 @@ fun LyricsScreen(
                         Modifier.weight(0.38f),
                     )
                     Column(Modifier.weight(0.62f).fillMaxHeight()) {
-                        LyricsBody(uiState, viewModel)
+                        LyricsBody(uiState, viewModel, shellBottomInset)
                     }
                 }
             } else {
@@ -228,7 +230,7 @@ fun LyricsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp),
                 ) {
-                    LyricsBody(uiState, viewModel)
+                    LyricsBody(uiState, viewModel, shellBottomInset)
                 }
             }
         }
@@ -239,6 +241,7 @@ fun LyricsScreen(
 private fun ColumnScope.LyricsBody(
     uiState: LyricsUiState,
     viewModel: LyricsViewModel,
+    shellBottomInset: Dp,
 ) {
     when {
         uiState.isLoading -> {
@@ -281,6 +284,7 @@ private fun ColumnScope.LyricsBody(
                 attribution = uiState.attribution,
                 onSeek = viewModel::seekToMs,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                bottomInset = shellBottomInset,
             )
         }
     }

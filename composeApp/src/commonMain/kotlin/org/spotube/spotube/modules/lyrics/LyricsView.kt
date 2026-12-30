@@ -190,6 +190,7 @@ fun LyricsView(
     attribution: LyricsAttribution?,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
     /** For the player's low preview card: lines start near the top and none are blurred. */
     compact: Boolean = false,
 ) {
@@ -339,7 +340,7 @@ fun LyricsView(
         if (hasSynced && !autoScroll && !focusVisible && focusIndex in lines.indices) {
             MillenniumButton(
                 onClick = { autoScroll = true },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 16.dp),
             ) {
                 Text(stringResource(Res.string.lyrics_jump_to_current))
             }

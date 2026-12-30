@@ -63,6 +63,9 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.composeunstyled.Sheet
 import com.composeunstyled.SheetDetent
 import com.composeunstyled.UnstyledBottomSheet
@@ -480,6 +483,12 @@ internal fun CompactPlayerOverlay(
     val expandedPlayerVisible by remember(sheetState) {
         derivedStateOf { viewModel.compactSheetUiState(progress).showExpandedPlayer }
     }
+    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = backState,
+        isBackEnabled = expandedPlayerVisible && !isObscured,
+        onBackCompleted = { scope.launch { sheetState.animateTo(partialDetent) } },
+    )
     val floatingPlayerVisible by remember(sheetState, chromeUiState.hideFloatingPlayer) {
         derivedStateOf {
             !chromeUiState.hideFloatingPlayer &&
