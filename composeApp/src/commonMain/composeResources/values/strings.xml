@@ -1418,6 +1418,13 @@
     <!-- App navigation -->
     <string name="nav_home">Home</string>
     <string name="nav_search">Search</string>
+    <string name="nav_offline_backup">Offline Backup</string>
+    <string name="offline_backup_title">Offline Backup</string>
+    <string name="offline_backup_summary">%1$d songs · %2$s MB</string>
+    <string name="offline_backup_empty">Songs you play will appear here automatically so you can play them offline.</string>
+    <string name="offline_backup_play_all">Play All</string>
+    <string name="offline_backup_shuffle">Shuffle</string>
+    <string name="offline_backup_clear">Clear</string>
     <string name="nav_group_on_device">On Device</string>
     <string name="nav_group_connect">Connect</string>
     <string name="nav_devices">Devices</string>

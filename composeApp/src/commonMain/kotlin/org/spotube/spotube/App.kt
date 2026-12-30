@@ -97,6 +97,7 @@ import spotube.composeapp.generated.resources.nav_devices
 import spotube.composeapp.generated.resources.nav_group_connect
 import spotube.composeapp.generated.resources.nav_group_on_device
 import spotube.composeapp.generated.resources.nav_home
+import spotube.composeapp.generated.resources.nav_offline_backup
 import spotube.composeapp.generated.resources.nav_search
 import spotube.composeapp.generated.resources.settings_screen_title
 import kotlin.time.Clock
@@ -157,6 +158,11 @@ val sidebarTabs =
                             Routes.Library,
                             LibraryTab.Downloads,
                         ),
+                        NavigationItem.Tab(
+                            Res.string.nav_offline_backup,
+                            Iconsax.IconsaxDirectboxReceive,
+                            Routes.OfflineBackup,
+                        ),
                     ),
             ),
             NavigationItem.Group(
@@ -172,6 +178,7 @@ val bottombarTabs =
     tabs +
         listOf(
             libraryTab,
+            NavigationItem.Tab<Any>(Res.string.nav_offline_backup, Iconsax.IconsaxDirectboxReceive, Routes.OfflineBackup),
             NavigationItem.Tab<Any>(Res.string.settings_screen_title, Iconsax.IconsaxSetting2, Routes.Settings),
         )
 

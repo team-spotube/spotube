@@ -119,6 +119,7 @@ import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaLibraryC
 import org.spotube.spotube.modules.library.playlist.LibraryPlaylistsViewModel
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
 import org.spotube.spotube.modules.lyrics.LyricsViewModel
+import org.spotube.spotube.modules.offlinebackup.OfflineBackupViewModel
 import org.spotube.spotube.modules.playlist.AddTracksToPlaylistViewModel
 import org.spotube.spotube.modules.playlist.PlaylistRepository
 import org.spotube.spotube.modules.playlist.PlaylistViewModel
@@ -335,6 +336,7 @@ val sharedModules =
             }
         }
         viewModelOf(::DownloadsViewModel)
+        viewModelOf(::OfflineBackupViewModel)
 
         // Playlist
         singleOf(::PlaylistRepository)

@@ -17,9 +17,6 @@
 
 package org.spotube.spotube.core.server
 
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
-import org.spotube.spotube.core.paths.Paths
-import org.spotube.spotube.modules.settings.UserSettingsSource
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HeadersBuilder
@@ -29,6 +26,8 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -39,10 +38,13 @@ import okio.Path.Companion.toPath
 import okio.SYSTEM
 import okio.buffer
 import okio.use
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.paths.Paths
+import org.spotube.spotube.modules.settings.UserSettingsSource
 
 @Serializable
 data class CacheIndex(
-    val entries: List<CacheEntry> = emptyList()
+    val entries: List<CacheEntry> = emptyList(),
 )
 
 @Serializable
@@ -51,17 +53,21 @@ data class CacheEntry(
     val filename: String,
     val sizeBytes: Long,
     val createdAtMs: Long,
-    val contentType: String = "application/octet-stream")
+    val contentType: String = "application/octet-stream",
+    val track: MetadataTrack? = null,
+)
 
 class CacheManager(
     private val paths: Paths,
-    private val settingsRepository: UserSettingsSource) {
+    private val settingsRepository: UserSettingsSource,
+) {
     private val fileSystem: FileSystem = FileSystem.SYSTEM
     private val cacheMutex: Mutex = Mutex()
     private val json: Json = Json { ignoreUnknownKeys = true }
 
     @kotlin.concurrent.Volatile
     private var cachedIndexDir: Path? = null
+
     @kotlin.concurrent.Volatile
     private var cachedIndexMap: Map<String, CacheEntry>? = null
 
@@ -69,6 +75,15 @@ class CacheManager(
 
     /** Ids of tracks whose audio was just stored completely (track analysis picks them up). */
     val committed: kotlinx.coroutines.flow.SharedFlow<String> = _committed
+
+    private val _entriesFlow = MutableStateFlow<List<CacheEntry>>(emptyList())
+
+    /** Current cache index, so the Offline Backup screen updates as tracks are cached or removed. */
+    val entriesFlow: StateFlow<List<CacheEntry>> = _entriesFlow
+
+    init {
+        _entriesFlow.value = readCacheIndex().entries
+    }
 
     companion object {
         private val cacheIndexFileName = "cache_index.json".toPath()
@@ -102,12 +117,15 @@ class CacheManager(
                 cachedIndexMap = emptyMap()
                 return CacheIndex()
             }
-            fileSystem.source(indexPath).buffer().use { source ->
-                json.decodeFromString<CacheIndex>(source.readUtf8())
-            }.also { idx ->
-                cachedIndexDir = dir
-                cachedIndexMap = idx.entries.associateBy { it.trackId }
-            }
+            fileSystem
+                .source(indexPath)
+                .buffer()
+                .use { source ->
+                    json.decodeFromString<CacheIndex>(source.readUtf8())
+                }.also { idx ->
+                    cachedIndexDir = dir
+                    cachedIndexMap = idx.entries.associateBy { it.trackId }
+                }
         }.getOrDefault(CacheIndex())
     }
 
@@ -120,16 +138,39 @@ class CacheManager(
         }
         cachedIndexDir = dir
         cachedIndexMap = index.entries.associateBy { it.trackId }
+        _entriesFlow.value = index.entries
+    }
+
+    fun resolveFilePath(entry: CacheEntry): Path = resolveCacheDir() / entry.filename.toPath()
+
+    fun fileExists(entry: CacheEntry): Boolean =
+        runCatching {
+            fileSystem.exists(resolveFilePath(entry))
+        }.getOrDefault(false)
+
+    suspend fun clearAllCache() {
+        cacheMutex.withLock {
+            val cacheDir = resolveCacheDir()
+            val index = readCacheIndex()
+            index.entries.forEach { entry ->
+                val filePath = cacheDir / entry.filename.toPath()
+                if (fileSystem.exists(filePath)) {
+                    runCatching { fileSystem.delete(filePath) }
+                }
+            }
+            writeCacheIndex(CacheIndex())
+        }
     }
 
     fun findCachedEntry(trackId: String): Pair<Path, CacheEntry>? {
         return runCatching {
             val dir = resolveCacheDir()
-            val map = if (cachedIndexDir == dir && cachedIndexMap != null) {
-                cachedIndexMap!!
-            } else {
-                readCacheIndex().entries.associateBy { it.trackId }
-            }
+            val map =
+                if (cachedIndexDir == dir && cachedIndexMap != null) {
+                    cachedIndexMap!!
+                } else {
+                    readCacheIndex().entries.associateBy { it.trackId }
+                }
             val entry = map[trackId] ?: return null
             val filePath = dir / entry.filename.toPath()
             if (!fileSystem.exists(filePath)) return null
@@ -155,7 +196,10 @@ class CacheManager(
         }
     }
 
-    fun resolveCacheFilename(track: MetadataTrack, contentType: String?): String {
+    fun resolveCacheFilename(
+        track: MetadataTrack,
+        contentType: String?,
+    ): String {
         val artists = track.artists.joinToString(", ") { it.name }.sanitizeFilenamePart()
         val title = track.title.sanitizeFilenamePart()
         val ext = contentTypeToExtension(contentType)
@@ -193,36 +237,57 @@ class CacheManager(
         trackId: String,
         filename: String,
         sizeBytes: Long,
-        contentType: String) {
-        val entry = CacheEntry(
-            trackId = trackId,
-            filename = filename,
-            sizeBytes = sizeBytes,
-            createdAtMs = kotlin.time.Clock.System.now().toEpochMilliseconds(),
-            contentType = contentType)
+        contentType: String,
+        track: MetadataTrack? = null,
+    ) {
+        val entry =
+            CacheEntry(
+                trackId = trackId,
+                filename = filename,
+                sizeBytes = sizeBytes,
+                createdAtMs =
+                    kotlin.time.Clock.System
+                        .now()
+                        .toEpochMilliseconds(),
+                contentType = contentType,
+                track = track,
+            )
         cacheMutex.withLock {
             val index = readCacheIndex()
-            writeCacheIndex(CacheIndex(
-                entries = index.entries.filter { it.trackId != trackId } + entry
-            ))
+            writeCacheIndex(
+                CacheIndex(
+                    entries = index.entries.filter { it.trackId != trackId } + entry,
+                ),
+            )
         }
         _committed.tryEmit(trackId)
     }
 
-    suspend fun serveCacheHead(call: ApplicationCall, entry: CacheEntry) {
-        call.respond(object : OutgoingContent.NoContent() {
-            override val status: HttpStatusCode = HttpStatusCode.OK
-            override val headers: Headers = HeadersBuilder().apply {
-                append(HttpHeaders.ContentType, entry.contentType)
-                append(HttpHeaders.ContentLength, entry.sizeBytes.toString())
-                append(HttpHeaders.AcceptRanges, "bytes")
-            }.build()
-            override val contentLength: Long = entry.sizeBytes
-            override val contentType: ContentType = entry.toContentType()
-        })
+    suspend fun serveCacheHead(
+        call: ApplicationCall,
+        entry: CacheEntry,
+    ) {
+        call.respond(
+            object : OutgoingContent.NoContent() {
+                override val status: HttpStatusCode = HttpStatusCode.OK
+                override val headers: Headers =
+                    HeadersBuilder()
+                        .apply {
+                            append(HttpHeaders.ContentType, entry.contentType)
+                            append(HttpHeaders.ContentLength, entry.sizeBytes.toString())
+                            append(HttpHeaders.AcceptRanges, "bytes")
+                        }.build()
+                override val contentLength: Long = entry.sizeBytes
+                override val contentType: ContentType = entry.toContentType()
+            },
+        )
     }
 
-    suspend fun serveCacheGet(call: ApplicationCall, filePath: Path, entry: CacheEntry) {
+    suspend fun serveCacheGet(
+        call: ApplicationCall,
+        filePath: Path,
+        entry: CacheEntry,
+    ) {
         val fileSize = entry.sizeBytes
         val rangeHeader = call.request.headers[HttpHeaders.Range]
 
@@ -232,42 +297,55 @@ class CacheManager(
                 val (start, end) = range
                 val length = end - start + 1
                 val contentRange = "bytes $start-$end/$fileSize"
-                call.respond(object : OutgoingContent.WriteChannelContent() {
-                    override val status: HttpStatusCode = HttpStatusCode.PartialContent
-                    override val contentLength: Long = length
-                    override val contentType: ContentType = entry.toContentType()
-                    override val headers: Headers = HeadersBuilder().apply {
-                        append(HttpHeaders.ContentRange, contentRange)
-                        append(HttpHeaders.AcceptRanges, "bytes")
-                    }.build()
-                    override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
-                        streamFileRange(fileSystem, filePath, start, length, channel)
-                    }
-                })
+                call.respond(
+                    object : OutgoingContent.WriteChannelContent() {
+                        override val status: HttpStatusCode = HttpStatusCode.PartialContent
+                        override val contentLength: Long = length
+                        override val contentType: ContentType = entry.toContentType()
+                        override val headers: Headers =
+                            HeadersBuilder()
+                                .apply {
+                                    append(HttpHeaders.ContentRange, contentRange)
+                                    append(HttpHeaders.AcceptRanges, "bytes")
+                                }.build()
+
+                        override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                            streamFileRange(fileSystem, filePath, start, length, channel)
+                        }
+                    },
+                )
                 return
             }
-            call.respond(object : OutgoingContent.NoContent() {
-                override val status: HttpStatusCode = HttpStatusCode.RequestedRangeNotSatisfiable
-                override val headers: Headers = HeadersBuilder().apply {
-                    append(HttpHeaders.ContentRange, "bytes */$fileSize")
-                }.build()
-            })
+            call.respond(
+                object : OutgoingContent.NoContent() {
+                    override val status: HttpStatusCode = HttpStatusCode.RequestedRangeNotSatisfiable
+                    override val headers: Headers =
+                        HeadersBuilder()
+                            .apply {
+                                append(HttpHeaders.ContentRange, "bytes */$fileSize")
+                            }.build()
+                },
+            )
             return
         }
 
-        call.respond(object : OutgoingContent.WriteChannelContent() {
-            override val status: HttpStatusCode = HttpStatusCode.OK
-            override val contentLength: Long = fileSize
-            override val contentType: ContentType = entry.toContentType()
-            override val headers: Headers = HeadersBuilder().apply {
-                append(HttpHeaders.AcceptRanges, "bytes")
-            }.build()
-            override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
-                streamFileRange(fileSystem, filePath, 0, fileSize, channel)
-            }
-        })
-    }
+        call.respond(
+            object : OutgoingContent.WriteChannelContent() {
+                override val status: HttpStatusCode = HttpStatusCode.OK
+                override val contentLength: Long = fileSize
+                override val contentType: ContentType = entry.toContentType()
+                override val headers: Headers =
+                    HeadersBuilder()
+                        .apply {
+                            append(HttpHeaders.AcceptRanges, "bytes")
+                        }.build()
 
+                override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                    streamFileRange(fileSystem, filePath, 0, fileSize, channel)
+                }
+            },
+        )
+    }
 }
 
 private const val STREAM_CHUNK_BYTES = 64 * 1024
@@ -281,7 +359,8 @@ internal suspend fun streamFileRange(
     filePath: Path,
     start: Long,
     length: Long,
-    channel: io.ktor.utils.io.ByteWriteChannel) {
+    channel: io.ktor.utils.io.ByteWriteChannel,
+) {
     fileSystem.source(filePath).buffer().use { source ->
         source.skip(start)
         val chunk = ByteArray(STREAM_CHUNK_BYTES)
@@ -295,7 +374,10 @@ internal suspend fun streamFileRange(
     }
 }
 
-internal fun parseRange(rangeHeader: String, fileSize: Long): Pair<Long, Long>? {
+internal fun parseRange(
+    rangeHeader: String,
+    fileSize: Long,
+): Pair<Long, Long>? {
     val match = Regex("""bytes=(\d*)-(\d*)""").find(rangeHeader) ?: return null
     val startStr = match.groupValues[1]
     val endStr = match.groupValues[2]
@@ -308,8 +390,7 @@ internal fun parseRange(rangeHeader: String, fileSize: Long): Pair<Long, Long>? 
     return start to end.coerceAtMost(fileSize - 1)
 }
 
-internal fun CacheEntry.toContentType(): ContentType =
-    runCatching { ContentType.parse(contentType) }.getOrDefault(ContentType.Application.OctetStream)
+internal fun CacheEntry.toContentType(): ContentType = runCatching { ContentType.parse(contentType) }.getOrDefault(ContentType.Application.OctetStream)
 
 internal fun contentTypeToExtension(contentType: String?): String {
     return when {
