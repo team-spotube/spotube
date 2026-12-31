@@ -18,23 +18,25 @@
 package org.spotube.spotube.core.server
 
 import io.ktor.http.HeadersBuilder
+import io.ktor.http.HttpHeaders
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class StreamProxyHeadersTest {
-
     // Lowercase names and values as googlevideo sends them
-    private val upstream = HeadersBuilder().apply {
-        append("accept-ranges", "bytes")
-        append("alt-svc", "h3=\":443\"")
-        append("cache-control", "private, max-age=21298")
-        append("connection", "keep-alive")
-        append("content-length", "3523553")
-        append("content-range", "bytes 0-3523552/3523553")
-        append("content-type", "audio/webm")
-        append("last-modified", "Tue, 18 Feb 2025 22:42:11 GMT")
-    }.build()
+    private val upstream =
+        HeadersBuilder()
+            .apply {
+                append("accept-ranges", "bytes")
+                append("alt-svc", "h3=\":443\"")
+                append("cache-control", "private, max-age=21298")
+                append("connection", "keep-alive")
+                append("content-length", "3523553")
+                append("content-range", "bytes 0-3523552/3523553")
+                append("content-type", "audio/webm")
+                append("last-modified", "Tue, 18 Feb 2025 22:42:11 GMT")
+            }.build()
 
     @Test
     fun `keeps the headers a player needs to seek`() {
@@ -53,5 +55,86 @@ class StreamProxyHeadersTest {
         assertNull(forwarded["Connection"])
         assertNull(forwarded["Alt-Svc"])
         assertNull(forwarded["Cache-Control"])
+    }
+
+    @Test
+    fun `plugin headers replace the player user agent and add allowed headers`() {
+        val request =
+            HeadersBuilder()
+                .apply {
+                    append(HttpHeaders.UserAgent, "Spotube/1.0")
+                    append(HttpHeaders.Range, "bytes=0-1023")
+                    applyPluginHeaders(
+                        mapOf(
+                            "referer" to " https://www.bilibili.com/ ",
+                            "User-Agent" to "Mozilla/5.0",
+                            "Origin" to "https://www.bilibili.com",
+                            "Accept" to "audio/webm",
+                            "Accept-Language" to "zh-CN",
+                        ),
+                    )
+                }.build()
+
+        assertEquals("Mozilla/5.0", request[HttpHeaders.UserAgent])
+        assertEquals("https://www.bilibili.com/", request["Referer"])
+        assertEquals("https://www.bilibili.com", request[HttpHeaders.Origin])
+        assertEquals("audio/webm", request[HttpHeaders.Accept])
+        assertEquals("zh-CN", request[HttpHeaders.AcceptLanguage])
+        assertEquals("bytes=0-1023", request[HttpHeaders.Range], "the player owns Range")
+    }
+
+    @Test
+    fun `plugin cannot override player headers or add credentials and transport headers`() {
+        val request =
+            HeadersBuilder()
+                .apply {
+                    append(HttpHeaders.Range, "bytes=0-1023")
+                    append(HttpHeaders.IfRange, "etag-value")
+                    applyPluginHeaders(
+                        mapOf(
+                            "Range" to "bytes=0-1",
+                            "If-Range" to "other",
+                            "Host" to "evil.example",
+                            "Authorization" to "Bearer secret",
+                            "Cookie" to "session=secret",
+                            "Connection" to "close",
+                            "Content-Length" to "0",
+                            "Transfer-Encoding" to "chunked",
+                            "X-Forwarded-For" to "203.0.113.1",
+                        ),
+                    )
+                }.build()
+
+        assertEquals("bytes=0-1023", request[HttpHeaders.Range])
+        assertEquals("etag-value", request[HttpHeaders.IfRange])
+        assertNull(request["Host"])
+        assertNull(request["Authorization"])
+        assertNull(request["Cookie"])
+        assertNull(request["Connection"])
+        assertNull(request["Content-Length"])
+        assertNull(request["Transfer-Encoding"])
+        assertNull(request["X-Forwarded-For"])
+    }
+
+    @Test
+    fun `plugin headers with line breaks or blank values are ignored`() {
+        val request =
+            HeadersBuilder()
+                .apply {
+                    applyPluginHeaders(
+                        mapOf(
+                            "Referer" to "https://www.bilibili.com/\r\nX-Injected: 1",
+                            "X-Evil\r\n" to "value",
+                            "User-Agent" to "Mozilla/5.0\nInjected",
+                            "Origin" to "   ",
+                        ),
+                    )
+                }.build()
+
+        assertNull(request["Referer"])
+        assertNull(request["X-Injected"])
+        assertNull(request["X-Evil"])
+        assertNull(request[HttpHeaders.UserAgent])
+        assertNull(request[HttpHeaders.Origin])
     }
 }

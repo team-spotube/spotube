@@ -17,36 +17,39 @@
 
 package org.spotube.plugin_interfaces.plugin_apis.audio
 
-import org.spotube.plugin_interfaces.plugin_apis.metadata.common.Thumbnail
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.Thumbnail
 
 @Serializable
 data class AudioFormat(
     val codec: String,
     val container: String,
-    val qualities: List<AudioQuality>
+    val qualities: List<AudioQuality>,
 )
 
 @Serializable
 sealed interface AudioQuality {
     @Serializable
     @SerialName("lossy")
-    data class Lossy(val bitrate: Int) : AudioQuality
+    data class Lossy(
+        val bitrate: Int,
+    ) : AudioQuality
 
     @Serializable
     @SerialName("lossless")
     data class Lossless(
         val sampleRate: Int,
-        val channels: Int
+        val channels: Int,
     ) : AudioQuality
 }
 
 @Serializable
 enum class StreamProtocol {
-    HLS, DASH, PROGRESSIVE
+    HLS,
+    DASH,
+    PROGRESSIVE,
 }
-
 
 @Serializable
 sealed interface AudioStream {
@@ -54,6 +57,10 @@ sealed interface AudioStream {
     val codec: String
     val container: String
     val protocol: StreamProtocol
+
+    /** Extra HTTP headers the host should send when fetching this stream. */
+    val headers: Map<String, String>
+        get() = emptyMap()
 
     @Serializable
     @SerialName("lossy")
@@ -63,6 +70,7 @@ sealed interface AudioStream {
         override val container: String,
         override val protocol: StreamProtocol = StreamProtocol.PROGRESSIVE,
         val bitrate: Int,
+        override val headers: Map<String, String> = emptyMap(),
     ) : AudioStream
 
     @Serializable
@@ -74,6 +82,7 @@ sealed interface AudioStream {
         override val protocol: StreamProtocol = StreamProtocol.PROGRESSIVE,
         val sampleRate: Int,
         val channels: Int,
+        override val headers: Map<String, String> = emptyMap(),
     ) : AudioStream
 }
 
@@ -109,7 +118,7 @@ sealed class AudioSource {
         override val thumbnails: List<Thumbnail>,
         override val externalUri: String?,
         override val confidence: Float,
-        val streams: List<AudioStream>
+        val streams: List<AudioStream>,
     ) : AudioSource() {
         fun toBasic(): Basic {
             return Basic(
@@ -119,7 +128,7 @@ sealed class AudioSource {
                 album = album,
                 thumbnails = thumbnails,
                 externalUri = externalUri,
-                confidence = confidence
+                confidence = confidence,
             )
         }
     }
