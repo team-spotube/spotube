@@ -82,7 +82,8 @@ class PlaylistRepository(
 
     suspend fun getPlaylistTracks(playlistId: String, paginationStrategy: PaginationStrategy? = null) =
         plugin?.let { plugin ->
-            playlistTracksCache.get(playlistId to (paginationStrategy ?: PaginationStrategy.Offset(0, 20))) {
+            val key = playlistId to (paginationStrategy ?: PaginationStrategy.Offset(0, 20))
+            playlistTracksCache.get(key) {
                 pluginManager.withScope {
                     plugin.use {
                         metadataPlaylistAPI.getPlaylistTracks(
@@ -91,7 +92,7 @@ class PlaylistRepository(
                         )
                     }
                 }
-            }
+            }.also { if (it.items.isEmpty()) playlistTracksCache.invalidate(key) }
         }
 
     suspend fun toggleSavedPlaylist(playlistId: String, currentIsSaved: Boolean) = plugin?.let { plugin ->

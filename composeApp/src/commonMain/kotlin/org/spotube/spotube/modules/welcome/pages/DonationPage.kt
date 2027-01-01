@@ -57,7 +57,7 @@ fun DonationPage(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppIcon(
                             option.icon, null, Modifier.size(24.dp),
-                            tint = if (option.id == "patreon") AppTheme.colors.onSurface else Color.Unspecified)
+                            tint = if (option.monochrome) AppTheme.colors.onSurface else Color.Unspecified)
                         Text(stringResource(option.title))
                     }
                 }

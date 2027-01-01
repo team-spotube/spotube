@@ -52,9 +52,14 @@ import org.spotube.spotube.core.audioplayer.crossfade.crossfadeInGain
 import org.spotube.spotube.core.audioplayer.crossfade.crossfadeOutGain
 import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.audioplayer.equalizer.EqualizerCurve
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import org.spotube.spotube.media.PlaybackService
+import org.spotube.spotube.widget.WidgetTrace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -248,8 +253,18 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             .build()
     }
 
+    // Streams come from the local proxy, which on a cold start (process killed, then Play from the
+    // widget) first has to load the audio plugin and look the track up. ExoPlayer's default 8 s
+    // timeout fires before that finishes and fails the item as a source error.
+    @OptIn(UnstableApi::class)
     private val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext, renderersFactory)
-        .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(appContext))
+        .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(
+            DefaultMediaSourceFactory(
+                DefaultDataSource.Factory(
+                    appContext,
+                    DefaultHttpDataSource.Factory()
+                        .setConnectTimeoutMs(PROXY_TIMEOUT_MS)
+                        .setReadTimeoutMs(PROXY_TIMEOUT_MS)))))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -328,15 +343,42 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override val errorFlow: Flow<Throwable> = _error.asSharedFlow()
 
     private var lastPlaybackState = Player.STATE_IDLE
+    private var sinkWatchdog: Job? = null
+    private var ticker = 0L
+
+    /**
+     * Where the song was when the app last stopped, so the next process can continue there.
+     *
+     * Swiping the app out of recents pauses and the ROM then kills the process; the restored queue
+     * used to always start the current song at 0. A pause that throws the position away is not a
+     * pause.
+     */
+    private val resumePrefs by lazy {
+        appContext.getSharedPreferences("playback_resume", Context.MODE_PRIVATE)
+    }
 
     init {
+        // A new player means a new process: the queue is restored but nothing is playing, which
+        // is exactly what a swipe-away looked like while the music was still audible.
+        WidgetTrace.log(appContext, "audio player created")
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 syncPlaybackState(playbackState)
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                prepareIfIdle(playWhenReady)
+                if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    claimFocusForPlay()
+                }
                 syncPlayWhenReady(playWhenReady)
+                // The reason separates a user (or widget) request from the player being silenced
+                // under us: an audio focus loss pauses without touching the queue, and without
+                // this line it looks exactly like playback that simply stopped.
+                WidgetTrace.log(
+                    appContext,
+                    "playWhenReady=$playWhenReady reason=${reasonName(reason)}",
+                )
             }
 
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
@@ -353,6 +395,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
             override fun onPlayerError(error: PlaybackException) {
                 _error.tryEmit(error)
+                val chain = generateSequence(error.cause) { it.cause }
+                    .take(4).joinToString(" <- ")
+                WidgetTrace.log(
+                    appContext,
+                    "player error ${error.errorCodeName}: ${error.message} [$chain] " +
+                        "url=${exoPlayer.currentMediaItem?.localConfiguration?.uri}"
+                )
             }
 
             override fun onRepeatModeChanged(repeatMode: Int) {
@@ -382,12 +431,55 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     if (exoPlayer.duration > 0) exoPlayer.duration.milliseconds else Duration.ZERO
                 )
                 _bufferingPosition.tryEmit(exoPlayer.bufferedPosition.milliseconds)
+                // Save the position while it plays, not only on pause: this ROM kills the process
+                // the moment the app is swiped away, so a pause-triggered save never runs and the
+                // next Play from the widget would restart the song from the beginning.
+                if (exoPlayer.isPlaying && (ticker % RESUME_SAVE_EVERY_TICKS) == 0L) {
+                    saveResumePosition()
+                }
+                ticker++
                 delay(250)
             }
         }
     }
 
+    /**
+     * Play from the widget, the notification or a headset arrives as a media button on the raw
+     * ExoPlayer (the media session is built on it), so it never passes through [play]. Media3's
+     * play() only sets playWhenReady: an idle player (a restored queue, or one an error left idle)
+     * would then stay silent until something else called prepare(). Prepare it here so every entry
+     * point behaves like the in-app Play button.
+     */
+    private fun prepareIfIdle(playWhenReady: Boolean) {
+        if (!playWhenReady || disposed) return
+        if (exoPlayer.playbackState != Player.STATE_IDLE) return
+        if (exoPlayer.mediaItemCount == 0) return // restore has not loaded anything yet
+        exoPlayer.prepare()
+    }
+
+    /**
+     * A car, a Bluetooth player or a headset starts playback on the raw ExoPlayer, so it never
+     * passes through [play] and would play without audio focus. Without focus nothing tells us
+     * when a navigation app takes the audio: the song runs on unheard and never comes back.
+     */
+    private fun claimFocusForPlay() {
+        if (disposed) return
+        // Android 15+ only grants focus to a foreground app or service.
+        PlaybackService.promoteIfRunning("external play")
+        if (requestAudioFocus()) {
+            isDucked = false
+            pausedByTransientFocusLoss = false
+            applyVolume()
+        } else {
+            WidgetTrace.log(appContext, "audio focus refused; pausing")
+            exoPlayer.pause()
+        }
+    }
+
     private fun syncPlaybackState(playbackState: Int) {
+        if (playbackState == Player.STATE_READY) {
+            WidgetTrace.log(appContext, "player READY at item ${exoPlayer.currentMediaItemIndex}")
+        }
         if (playbackState == Player.STATE_ENDED && lastPlaybackState != Player.STATE_ENDED) {
             _completion.tryEmit(Unit)
             _playerState.tryEmit(PlayerState.COMPLETED)
@@ -444,6 +536,40 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     actual override suspend fun play() {
         withContext(Dispatchers.Main) {
             ensureServiceStarted()
+            // Play can arrive before the persisted queue has finished restoring: a widget press
+            // right after the process was killed. Starting a player that holds no items is what
+            // made Play look dead, so wait for the queue instead.
+            if (exoPlayer.mediaItemCount == 0 && !disposed) {
+                Log.i("AudioPlayer", "Play requested with an empty player; waiting for the queue")
+                withTimeoutOrNull(QUEUE_RESTORE_WAIT_MS) {
+                    while (!disposed && exoPlayer.mediaItemCount == 0) delay(50)
+                }
+                Log.i("AudioPlayer", "Queue ready with ${exoPlayer.mediaItemCount} item(s)")
+                WidgetTrace.log(appContext, "play(): queue ready with ${exoPlayer.mediaItemCount} item(s)")
+            }
+            // Ask for the audio focus we are about to need from inside a foreground service.
+            // Android 15+ refuses focus to a background app, and Media3 drops the foreground state
+            // on every pause, so a Play from the widget used to request it as an ordinary cached
+            // process: the request failed, the player still said isPlaying=true, and nothing was
+            // audible. Promoting first, on this thread, is the only ordering that holds.
+            var foreground = PlaybackService.promoteIfRunning("pre-play")
+            if (!foreground && !disposed) {
+                // The service may still be starting (a widget press starts it) and its onCreate
+                // promotes it; give it a turn before the player asks for focus.
+                withTimeoutOrNull(1_500) {
+                    while (!disposed && !PlaybackService.promoteIfRunning("pre-play")) delay(100)
+                }
+                foreground = PlaybackService.promoteIfRunning("pre-play")
+            }
+            WidgetTrace.log(
+                appContext,
+                "play(): items=${exoPlayer.mediaItemCount} state=${exoPlayer.playbackState} " +
+                    "disposed=$disposed foreground=$foreground")
+            // A queue restored after the app was closed, or one whose load failed, sits idle;
+            // play() alone would do nothing for it.
+            if (exoPlayer.playbackState == Player.STATE_IDLE && exoPlayer.mediaItemCount > 0) {
+                exoPlayer.prepare()
+            }
             if (requestAudioFocus()) {
                 isDucked = false
                 pausedByTransientFocusLoss = false
@@ -453,13 +579,103 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 }
                 exoPlayer.play()
             }
+            WidgetTrace.log(
+                appContext,
+                "play(): requested, playWhenReady=${exoPlayer.playWhenReady}")
+            watchFirstSeconds()
         }
     }
+
+    /**
+     * Follow a play request for a few seconds and say what the audio output is doing.
+     *
+     * `isPlaying` only means the player intends to play; it says nothing about the AudioTrack
+     * behind it. Sound that never arrives looks identical to a working player in every log we have,
+     * and the position is the tell: it advances on the clock the audio sink drives, so a song that
+     * "plays" in silence either has a stalled sink or is producing audio nobody can hear (volume,
+     * routing, another app holding focus).
+     *
+     * A stalled sink is re-prepared once: that throws away the AudioTrack and builds a new one,
+     * which is what fixes a sink that came up broken after a cold start.
+     */
+    private fun watchFirstSeconds() {
+        sinkWatchdog?.cancel()
+        sinkWatchdog = scope.launch {
+            var lastPosition = -1L
+            var stalls = 0
+            var rebuilt = false
+            for (sample in 0 until DIAG_SAMPLES) {
+                delay(DIAG_INTERVAL_MS)
+                if (disposed) return@launch
+                val state = exoPlayer.playbackState
+                val playing = exoPlayer.isPlaying
+                val position = exoPlayer.currentPosition
+                WidgetTrace.log(
+                    appContext,
+                    "diag[$sample] pos=$position state=${playbackStateName(state)} isPlaying=$playing " +
+                        "playWhenReady=${exoPlayer.playWhenReady} " +
+                        "suppress=${exoPlayer.playbackSuppressionReason} " +
+                        "vol=${exoPlayer.volume} ${audioRoute()}",
+                )
+                if (!playing || state != Player.STATE_READY) {
+                    stalls = 0
+                    continue
+                }
+                if (position == lastPosition) stalls++ else stalls = 0
+                lastPosition = position
+                if (stalls >= 2 && !rebuilt) {
+                    rebuilt = true
+                    WidgetTrace.log(appContext, "AUDIO STALLED at ${position}ms; rebuilding the audio sink")
+                    // stop() would drop the audiotrack *and* the position: hold on to it.
+                    exoPlayer.stop()
+                    exoPlayer.prepare()
+                    exoPlayer.seekTo(position)
+                    exoPlayer.play()
+                }
+            }
+            WidgetTrace.log(appContext, "diag: done")
+        }
+    }
+
+    /** Media volume state, which separates "no sound" from "no audio at all". */
+    private fun audioRoute(): String = runCatching {
+        val audioManager = appContext.getSystemService(AudioManager::class.java)
+        "musicActive=${audioManager?.isMusicActive} " +
+            "streamVol=${audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC)}/" +
+            "${audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)} " +
+            "muted=${audioManager?.isStreamMute(AudioManager.STREAM_MUSIC)}"
+    }.getOrDefault("musicActive=?")
+
+    private fun playbackStateName(state: Int): String = when (state) {
+        Player.STATE_IDLE -> "IDLE"
+        Player.STATE_BUFFERING -> "BUFFERING"
+        Player.STATE_READY -> "READY"
+        Player.STATE_ENDED -> "ENDED"
+        else -> state.toString()
+    }
+
+    private fun saveResumePosition() {
+        runCatching {
+            val url = exoPlayer.currentMediaItem?.mediaId ?: return
+            resumePrefs.edit()
+                .putString(RESUME_URL_KEY, url)
+                .putLong(RESUME_POSITION_KEY, exoPlayer.currentPosition)
+                .apply()
+        }
+    }
+
+    /** The saved position, but only for the very song that was left paused. */
+    private fun savedResumePosition(url: String): Long = runCatching {
+        if (resumePrefs.getString(RESUME_URL_KEY, null) != url) return 0L
+        resumePrefs.getLong(RESUME_POSITION_KEY, 0L).coerceAtLeast(0L)
+    }.getOrDefault(0L)
 
     actual override suspend fun pause() {
         withContext(Dispatchers.Main) {
             pausedByTransientFocusLoss = false
             exoPlayer.pause()
+            saveResumePosition()
+            WidgetTrace.log(appContext, "pause() at ${exoPlayer.currentPosition}ms")
         }
     }
 
@@ -564,9 +780,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
             val exoItems = playlist.map { it.toExoMediaItem() }
             val safeIndex = startPosition.coerceIn(0, exoItems.lastIndex)
+            // A restored, paused queue continues where it stopped; anything else starts at 0.
+            val startAt = if (autoPlay) 0L else savedResumePosition(playlist[safeIndex].url)
 
-            exoPlayer.setMediaItems(exoItems, safeIndex, 0L)
+            exoPlayer.setMediaItems(exoItems, safeIndex, startAt)
             exoPlayer.prepare()
+            if (startAt > 0) {
+                WidgetTrace.log(appContext, "load(): resuming at ${startAt}ms of item $safeIndex")
+            }
 
             if (autoPlay) {
                 ensureServiceStarted()
@@ -918,7 +1139,13 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     .setAudioProcessors(arrayOf(equalizer))
                     .build()
             })
-            .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(appContext))
+            .setMediaSourceFactory(ProtocolAwareMediaSourceFactory(
+            DefaultMediaSourceFactory(
+                DefaultDataSource.Factory(
+                    appContext,
+                    DefaultHttpDataSource.Factory()
+                        .setConnectTimeoutMs(PROXY_TIMEOUT_MS)
+                        .setReadTimeoutMs(PROXY_TIMEOUT_MS)))))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -1006,6 +1233,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     actual override fun dispose() {
         disposed = true
+        WidgetTrace.log(appContext, "audio player disposed")
         abandonAudioFocus()
         androidOutputs.close()
         exoPlayer.release()
@@ -1052,3 +1280,34 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         const val SEEK_BACK_TOLERANCE_MS = 500L
     }
 }
+
+/**
+ * `Player.PLAY_WHEN_READY_CHANGE_REASON_*`: the constants for the transient-loss and playlist
+ * cases are not exposed by this Media3 version, so the numbers stay here (they are stable API
+ * values). The focus-loss ones are the interesting bit: they pause the song without touching it.
+ */
+private fun reasonName(reason: Int): String = when (reason) {
+    Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> "USER_REQUEST"
+    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "AUDIO_FOCUS_LOSS"
+    3 -> "FOCUS_LOSS_TRANSIENT"
+    4 -> "FOCUS_LOSS_TRANSIENT_CAN_DUCK"
+    Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "END_OF_MEDIA_ITEM"
+    Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "REMOTE"
+    7 -> "PLAYLIST_CHANGED"
+    else -> reason.toString()
+}
+
+private const val PROXY_TIMEOUT_MS = 45_000
+
+// Time to wait for the persisted queue to restore before play() gives up and plays anyway.
+private const val QUEUE_RESTORE_WAIT_MS = 15_000L
+
+// Play-request diagnostics: how often to sample the audio output, and for how long.
+private const val DIAG_INTERVAL_MS = 900L
+private const val DIAG_SAMPLES = 6
+
+private const val RESUME_URL_KEY = "url"
+private const val RESUME_POSITION_KEY = "position"
+
+// Save the play position every ~4 s of the 250 ms ticker.
+private const val RESUME_SAVE_EVERY_TICKS = 16L

@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAttribution
+import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsResponse
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.hasWordTiming
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
@@ -76,7 +77,8 @@ data class LyricsUiState(
     val hasLyrics: Boolean = false,
     val trackTitle: String = "",
     val trackArtists: String = "",
-    val coverUrl: String = "",
+    /** A web address for streamed tracks, the embedded picture's bytes for files on the device. */
+    val cover: Any? = null,
     /** Line of [lines] the lyrics view follows (-1 for plain lyrics). */
     val focusIndex: Int = -1,
     /** Lines of [lines] being sung right now (overlapping lines are all live). */
@@ -107,7 +109,7 @@ private data class LoadedLyrics(
 private data class TrackHeader(
     val title: String = "",
     val artists: String = "",
-    val coverUrl: String = "",
+    val cover: Any? = null,
 )
 
 class LyricsViewModel(
@@ -115,6 +117,7 @@ class LyricsViewModel(
     private val audioPlayer: AudioPlayerInterface,
     private val audioPlayerQueue: AudioPlayerQueue,
     private val settingsStore: UserSettingsStore,
+    private val offlineLyrics: OfflineLyricsStore,
 ) : ViewModel() {
     private val loaded = MutableStateFlow(LoadedLyrics())
     private val header = MutableStateFlow(TrackHeader())
@@ -180,7 +183,7 @@ class LyricsViewModel(
                 error = lyrics.error,
                 trackTitle = head.title,
                 trackArtists = head.artists,
-                coverUrl = head.coverUrl,
+                cover = head.cover,
                 focusIndex = cursor.focus,
                 activeIndices = cursor.active,
                 hasWordTiming = lyrics.hasWordTiming,
@@ -229,7 +232,7 @@ class LyricsViewModel(
                     }
 
                     is QueueEntry.LocalTrack -> {
-                        showNoLyricsForLocalTrack(entry)
+                        showLocalTrack(entry)
                         return@launch
                     }
                 }
@@ -245,49 +248,67 @@ class LyricsViewModel(
             try {
                 val plugin = pluginManager.selectedLyricsPlugin.value
                 if (plugin == null) {
-                    loaded.value = LoadedLyrics()
+                    val saved = offlineLyrics.findByTrackId(track.id)
+                    if (currentTrackId == track.id) {
+                        loaded.value = saved?.toLoaded(track.id, track.durationMs) ?: LoadedLyrics()
+                    }
                     return@launch
                 }
                 val lyrics = plugin.use { lyricsAPI.getLyrics(track) }
                 // A newer track started while this one loaded: drop the stale answer.
                 if (currentTrackId != track.id) return@launch
-                val synced = lyrics?.syncedLyrics?.sortedBy { it.time }
-                val lines =
-                    buildLyricsLines(
-                        synced = synced,
-                        plain = lyrics?.plainLyrics,
-                        trackDurationMs = track.durationMs,
-                    )
-                loaded.value =
-                    LoadedLyrics(
-                        trackId = track.id,
-                        hasLyrics = lines.isNotEmpty(),
-                        lines = lines,
-                        isSynced = lines.any { it is LyricsViewLine.Timed },
-                        hasWordTiming = lyrics?.hasWordTiming == true,
-                        songwriters = lyrics?.songwriters.orEmpty(),
-                        attribution = lyrics?.attribution,
-                        canvasUrl = safeCanvasUrl(lyrics?.canvasUrl),
-                    )
+                loaded.value = lyrics.toLoaded(track.id, track.durationMs)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 co.touchlab.kermit.Logger
                     .withTag("Lyrics")
                     .e(e) { "Lyrics lookup failed for ${track.id} (durationMs=${track.durationMs})" }
-                if (currentTrackId == track.id) loaded.value = LoadedLyrics(trackId = track.id, error = e.message)
+                // Offline: a track that was downloaded before still has its lyrics.
+                val saved = offlineLyrics.findByTrackId(track.id)
+                if (currentTrackId == track.id) {
+                    loaded.value =
+                        saved?.toLoaded(track.id, track.durationMs)
+                            ?: LoadedLyrics(trackId = track.id, error = e.message)
+                }
             }
         }
     }
 
-    private fun showNoLyricsForLocalTrack(entry: QueueEntry.LocalTrack) {
-        currentTrackId = "local:${entry.url}"
+    private fun LyricsResponse?.toLoaded(trackId: String, durationMs: Long): LoadedLyrics {
+        val lines =
+            buildLyricsLines(
+                synced = this?.syncedLyrics?.sortedBy { it.time },
+                plain = this?.plainLyrics,
+                trackDurationMs = durationMs,
+            )
+        return LoadedLyrics(
+            trackId = trackId,
+            hasLyrics = lines.isNotEmpty(),
+            lines = lines,
+            isSynced = lines.any { it is LyricsViewLine.Timed },
+            hasWordTiming = this?.hasWordTiming == true,
+            songwriters = this?.songwriters.orEmpty(),
+            attribution = this?.attribution,
+            canvasUrl = safeCanvasUrl(this?.canvasUrl),
+        )
+    }
+
+    /** A file on the device has the lyrics saved when it was downloaded, or none. */
+    private suspend fun showLocalTrack(entry: QueueEntry.LocalTrack) {
+        val id = "local:${entry.url}"
+        currentTrackId = id
         header.value =
             TrackHeader(
                 title = entry.name,
                 artists = entry.artists.joinToString(", "),
+                cover = entry.artworkModel,
             )
         loaded.value = LoadedLyrics()
+        val saved =
+            offlineLyrics.findForLocalFile(entry.url, entry.name, entry.artists, entry.duration) ?: return
+        // The canvas is a streamed video, so it is left out of offline lyrics.
+        if (currentTrackId == id) loaded.value = saved.copy(canvasUrl = null).toLoaded(id, entry.duration)
     }
 
     init {
@@ -301,7 +322,7 @@ class LyricsViewModel(
                     }
 
                     is QueueEntry.LocalTrack -> {
-                        showNoLyricsForLocalTrack(entry)
+                        showLocalTrack(entry)
                     }
 
                     is QueueEntry.StreamingTrack -> {
@@ -310,11 +331,10 @@ class LyricsViewModel(
                             TrackHeader(
                                 title = track.title,
                                 artists = track.artists.joinToString(", ") { artist -> artist.name },
-                                coverUrl =
+                                cover =
                                     (track.album?.thumbnails ?: track.thumbnails)
                                         ?.firstOrNull()
-                                        ?.url
-                                        .orEmpty(),
+                                        ?.url,
                             )
                         if (track.id != currentTrackId) {
                             loadLyrics()

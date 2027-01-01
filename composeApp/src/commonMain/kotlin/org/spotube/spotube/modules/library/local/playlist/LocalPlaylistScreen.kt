@@ -3,6 +3,7 @@
  */
 package org.spotube.spotube.modules.library.local.playlist
 
+import org.spotube.spotube.core.ui.component.UnfoldAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,6 @@ import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import org.spotube.millennium.composables.MillenniumAlertDialog
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.composables.MillenniumCircularProgress
@@ -164,7 +164,7 @@ fun LocalPlaylistScreen(
                 onSubmit = viewModel::addSelectedTracks,
                 onDismiss = viewModel::dismissAddTracks
             )
-            if (current.showDeleteConfirm) MillenniumAlertDialog(
+            if (current.showDeleteConfirm) UnfoldAlertDialog(
                 visible = true,
                 onDismissRequest = viewModel::cancelDelete,
                 title = { Text(stringResource(Res.string.local_playlist_delete_title)) },

@@ -17,12 +17,11 @@
 
 package org.spotube.spotube.modules.jam
 
-import org.spotube.millennium.composables.MillenniumAlertDialog
+import org.spotube.spotube.core.ui.component.UnfoldAlertDialog
 import org.spotube.spotube.core.ui.theming.AppTheme
 import com.composeunstyled.Text
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 
@@ -48,7 +47,7 @@ fun PlayDestinationPicker(
     onSuggestToJam: () -> Unit) {
     if (!visible) return
 
-    MillenniumAlertDialog(
+    UnfoldAlertDialog(
         visible = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.jam_destination_title)) },

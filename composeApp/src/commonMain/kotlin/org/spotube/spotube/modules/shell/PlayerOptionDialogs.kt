@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.shell
 
+import org.spotube.spotube.core.ui.component.UnfoldDialog
+import org.spotube.spotube.core.ui.component.UnfoldDialogBody
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,8 +49,6 @@ import compose.icons.feathericons.Copy
 import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogClose
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import org.spotube.millennium.composables.MillenniumDialogHeader
@@ -150,7 +150,7 @@ private fun SleepTimerDialog(
 ) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    MillenniumDialog(
+    UnfoldDialog(
         visible = shown,
         onDismissRequest = onDismiss,
         modifier = Modifier.safeDrawingPadding(),
@@ -159,7 +159,7 @@ private fun SleepTimerDialog(
             MillenniumDialogTitle(stringResource(Res.string.player_sleep_timer))
             MillenniumDialogClose()
         }
-        MillenniumDialogBody {
+        UnfoldDialogBody {
             if (remainingMs != null) {
                 Text(
                     text = stringResource(Res.string.player_sleep_timer_remaining, formatRemainingTime(remainingMs)),
@@ -211,7 +211,7 @@ private fun TrackDetailsDialog(
 ) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    MillenniumDialog(
+    UnfoldDialog(
         visible = shown,
         onDismissRequest = onDismiss,
         modifier = Modifier.safeDrawingPadding(),
@@ -220,7 +220,7 @@ private fun TrackDetailsDialog(
             MillenniumDialogTitle(stringResource(Res.string.player_track_details))
             MillenniumDialogClose()
         }
-        MillenniumDialogBody(contentSpacing = 14.dp) {
+        UnfoldDialogBody(contentSpacing = 14.dp) {
             Text(
                 details.track.title,
                 style = AppTheme.typography.bodyMedium,

@@ -21,7 +21,7 @@ internal data class BrowserListing(
     val trackRows: List<BrowserTrack> = tracks.map { file ->
         BrowserTrack(file.path, file.tags.title,
             listOf(file.tags.artists.replace(';', ','), file.tags.album).filter(String::isNotBlank)
-                .joinToString(" • ").ifBlank { null }, file.tags.cover)
+                .joinToString(" • ").ifBlank { null }, file.tags.cover, file.playbackPath)
     }
 )
 

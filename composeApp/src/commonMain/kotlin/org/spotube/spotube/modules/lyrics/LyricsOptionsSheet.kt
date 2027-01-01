@@ -38,6 +38,8 @@ import org.jetbrains.compose.resources.stringResource
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.theme.MillenniumTheme
+import org.spotube.spotube.PlatformType
+import org.spotube.spotube.getPlatform
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.settings.LYRICS_OFFSET_RANGE
@@ -64,6 +66,8 @@ import spotube.composeapp.generated.resources.lyrics_option_dots_desc
 import spotube.composeapp.generated.resources.lyrics_option_glow
 import spotube.composeapp.generated.resources.lyrics_option_glow_desc
 import spotube.composeapp.generated.resources.lyrics_option_letters
+import spotube.composeapp.generated.resources.lyrics_option_lock_screen
+import spotube.composeapp.generated.resources.lyrics_option_lock_screen_desc
 import spotube.composeapp.generated.resources.lyrics_option_letters_desc
 import spotube.composeapp.generated.resources.lyrics_option_offset
 import spotube.composeapp.generated.resources.lyrics_option_offset_value
@@ -121,6 +125,13 @@ fun LyricsOptionsSheet(
             )
             Toggle(Res.string.lyrics_option_background, Res.string.lyrics_option_background_desc, settings.dynamicBackground) {
                 onOptionsChange { copy(dynamicBackground = it) }
+            }
+            if (getPlatform().type == PlatformType.Android) {
+                Toggle(
+                    Res.string.lyrics_option_lock_screen,
+                    Res.string.lyrics_option_lock_screen_desc,
+                    settings.lockScreenLyrics,
+                ) { onOptionsChange { copy(lockScreenLyrics = it) } }
             }
             CanvasModePicker(settings.canvasMode) { mode -> onOptionsChange { copy(canvasMode = mode) } }
             Toggle(Res.string.lyrics_option_glow, Res.string.lyrics_option_glow_desc, settings.glow) {

@@ -47,7 +47,11 @@ data class UserSettings(
     // it had no effect, so reading it would force English on existing users.
     @SerialName("appLanguage")
     val language: SupportedLanguages = SupportedLanguages.SYSTEM,
-    val country: CountryCode = CountryCode.BD,
+    // Null until the user picks one: the device's region then applies (see [effectiveCountry]). Stored
+    // under a new name because the old "country" field was persisted as BD for everyone, chosen or not.
+    @SerialName("countryChoice")
+    val country: CountryCode? = null,
+
     // Appearance
     val theme: Theme = Theme.SYSTEM,
     val palette: MillenniumPalette = MillenniumPalette.Blue,
@@ -164,6 +168,8 @@ data class LyricsSettings(
     val interludeDots: Boolean = true,
     val centerAligned: Boolean = false,
     val canvasMode: LyricsCanvasMode = LyricsCanvasMode.OFF,
+    /** Android: the line being sung takes the artist's place in the lock screen and notification player. */
+    val lockScreenLyrics: Boolean = true,
 )
 
 /** Where the lyrics view shows a track's canvas video. */
@@ -209,3 +215,7 @@ internal fun defaultStreamingMusicFormat(): AudioFormat =
                 AudioQuality.Lossy(bitrate = 256_000),
             ),
     )
+
+/** The region in use: the user's choice, else the device's region. */
+val UserSettings.effectiveCountry: CountryCode
+    get() = country ?: CountryCode.device

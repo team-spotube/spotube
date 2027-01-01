@@ -198,12 +198,26 @@ fun LyricsView(
         derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.index == currentFocus } }
     }
 
-    // Resume following once the user stopped scrolling and the current line is in view.
+    // Once the user stops scrolling, playback follows: it jumps to the line resting where the sung line
+    // sits (the top of the content area, below the list's top padding), and the list follows it again.
+    val currentLines by rememberUpdatedState(lines)
+    val currentOnSeek by rememberUpdatedState(onSeek)
     LaunchedEffect(lastUserScroll) {
         if (lastUserScroll == 0L) return@LaunchedEffect
         delay(RESUME_AUTO_SCROLL_MS)
         userScrolling = false
-        if (focusVisible) autoScroll = true
+        val settledAt = if (hasSynced) {
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset + it.size / 2 >= 0 }?.index
+        } else {
+            null
+        }
+        val start = (currentLines.getOrNull(settledAt ?: -1) as? LyricsViewLine.Timed)?.start
+        if (start != null && settledAt != currentFocus) {
+            autoScroll = true
+            currentOnSeek(start)
+        } else if (focusVisible) {
+            autoScroll = true
+        }
     }
 
     BoxWithConstraints(modifier) {

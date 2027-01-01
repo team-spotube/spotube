@@ -58,6 +58,10 @@ class LibraryCollectionDescriber(
                 PlayedCollection(collection, title = "")
             }
 
+            QueueCollectionEntry.Jam -> {
+                null
+            }
+
             is QueueCollectionEntry.Playlist -> {
                 describePlaylist(collection)
             }

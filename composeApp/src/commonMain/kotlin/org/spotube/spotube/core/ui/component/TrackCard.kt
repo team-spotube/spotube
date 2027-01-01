@@ -17,6 +17,14 @@
 
 package org.spotube.spotube.core.ui.component
 
+import spotube.composeapp.generated.resources.queue_added
+import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.spotube.spotube.modules.home.trackPlaybackState
+import org.spotube.spotube.core.playback.CollectionPlaybackState
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -65,11 +73,15 @@ fun TrackCard(
     track: MetadataTrack,
     modifier: Modifier = Modifier,
     audioPlayerQueue: AudioPlayerQueue = koinInject(),
+    audioPlayer: AudioPlayerInterface = koinInject(),
     downloadManager: DownloadManager = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
     shareService: ShareService = koinInject()) {
     val scope = rememberCoroutineScope()
     val queueEntry = QueueEntry.StreamingTrack(track = track, url = "")
+    val current by audioPlayerQueue.currentQueueEntryFlow.collectAsStateWithLifecycle()
+    val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
+    val playback = trackPlaybackState(track, current, playerState)
     val extraMenuItems = buildList {
         add(
             AdaptiveMenuItem(
@@ -114,22 +126,30 @@ fun TrackCard(
         }
     }
 
+    val snackbar = LocalAppSnackbarHostState.current
+
     PlayableCard(
         title = track.title,
         subtitle = track.artists.joinToString { it.name },
         imageModel = track.artworkModel(),
+        isPlaying = playback == CollectionPlaybackState.Playing,
         onPlay = {
             scope.launch {
-                audioPlayerQueue.load(
-                    entries = listOf(queueEntry),
-                    autoPlay = true,
-                    startPosition = 0,
-                    collectionEntry = null)
+                when (playback) {
+                    CollectionPlaybackState.Playing -> audioPlayer.pause()
+                    CollectionPlaybackState.Paused -> audioPlayer.play()
+                    else -> audioPlayerQueue.load(
+                        entries = listOf(queueEntry),
+                        autoPlay = true,
+                        startPosition = 0,
+                        collectionEntry = null)
+                }
             }
         },
         onAddToQueue = {
             scope.launch {
                 audioPlayerQueue.addToQueue(queueEntry)
+                snackbar?.showSnackbar(getString(Res.string.queue_added, track.title))
             }
         },
         modifier = modifier,

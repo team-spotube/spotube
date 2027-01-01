@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.modules.update
 
+import org.spotube.spotube.core.ui.component.UnfoldAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.composeunstyled.Text
 import org.jetbrains.compose.resources.stringResource
-import org.spotube.millennium.composables.MillenniumAlertDialog
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.spotube.core.ui.component.AppMarkdown
@@ -54,7 +54,7 @@ fun PluginUpdateDialog(
     onIgnore: () -> Unit,
     onUpdate: () -> Unit,
 ) {
-    MillenniumAlertDialog(
+    UnfoldAlertDialog(
         visible = true,
         onDismissRequest = onDismiss,
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),

@@ -3,6 +3,9 @@
  */
 package org.spotube.spotube.modules.library.local_tracks
 
+import spotube.composeapp.generated.resources.player_pause_content_description
+import org.spotube.spotube.resources.iconsax.IconsaxPause
+import org.spotube.spotube.core.ui.component.rememberLocalPlayback
 import org.spotube.spotube.core.ui.theming.appPanelBrush
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -73,6 +76,7 @@ internal fun MusicBrowserContent(
     fileActionsInAppBar: Boolean = false,
     topBarHidden: Boolean = false
 ) {
+    val localPlayback = rememberLocalPlayback()
     val picker = rememberDirectoryPickerLauncher { folder -> folder?.let(viewModel::addFolder) }
     val coverPicker = rememberFilePickerLauncher(type = FileKitType.Image) { file -> file?.let(viewModel::pickCover) }
     val inset = LocalAppShellBottomInset.current
@@ -98,7 +102,15 @@ internal fun MusicBrowserContent(
                 )
                 if (state.loading || state.busy) MillenniumSpokeSpinner(size = 16.dp)
                 if (state.canPlay && !state.isSelecting && state.transfer == null) {
-                    BrowserIconButton(Iconsax.IconsaxPlay, stringResource(Res.string.library_local_play_folder), !state.busy) { viewModel.play() }
+                    val listed = state.tracks.any { it.playbackPath == localPlayback.currentUrl }
+                    BrowserIconButton(
+                        if (listed && localPlayback.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                        stringResource(
+                            if (listed && localPlayback.isPlaying) Res.string.player_pause_content_description
+                            else Res.string.library_local_play_folder
+                        ),
+                        !state.busy
+                    ) { if (listed) localPlayback.toggle() else viewModel.play() }
                     BrowserIconButton(FeatherIcons.CheckSquare, stringResource(Res.string.library_browser_select_tracks), !state.busy, viewModel::startSelection)
                 }
                 if (state.breadcrumb.isEmpty()) {
@@ -163,10 +175,13 @@ internal fun MusicBrowserContent(
                         )
                     }
                     items(tracks, key = { it.id }) { track ->
+                        val isCurrentTrack = track.playbackPath == localPlayback.currentUrl
                         BrowserTrackRow(track, selected = track.id in state.selected, selecting = state.isSelecting,
                             actionsEnabled = state.transfer == null && !state.busy,
-                            onClick = { viewModel.clickTrack(track.id) }, onPlay = { viewModel.play(track.id) },
-                            onToggleSelection = { viewModel.toggleSelection(track.id) }, onAction = { viewModel.action(track.id, it) })
+                            onClick = { viewModel.clickTrack(track.id) },
+                            onPlay = { if (isCurrentTrack) localPlayback.toggle() else viewModel.play(track.id) },
+                            onToggleSelection = { viewModel.toggleSelection(track.id) }, onAction = { viewModel.action(track.id, it) },
+                            isPlaying = isCurrentTrack && localPlayback.isPlaying)
                     }
                     if (!loading && folders.isEmpty() && tracks.isEmpty()) item {
                         Text(stringResource(Res.string.library_browser_empty), Modifier.padding(12.dp), style = AppTheme.typography.bodyMedium)
@@ -296,7 +311,8 @@ internal fun BrowserTrackRow(
     onClick: () -> Unit,
     onPlay: () -> Unit,
     onToggleSelection: () -> Unit,
-    onAction: (TrackAction) -> Unit
+    onAction: (TrackAction) -> Unit,
+    isPlaying: Boolean = false,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var cursor by remember { mutableStateOf<Offset?>(null) }
@@ -314,7 +330,7 @@ internal fun BrowserTrackRow(
     Box(Modifier.fillMaxWidth()) {
         PlayableListTile(
             track.name, track.subtitle ?: stringResource(Res.string.media_unknown_artist),
-            imageModel = track.cover, compact = true, isSelected = selected,
+            imageModel = track.cover, compact = true, isSelected = selected, isPlaying = isPlaying,
             onClick = onClick.takeIf { actionsEnabled },
             onPlay = onPlay.takeIf { !selecting && actionsEnabled },
             onLongClick = if (actionsEnabled) ({ cursor = null; menuOpen = true }) else null,

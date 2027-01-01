@@ -24,12 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.ComposeUIViewController
-import com.yushosei.newpipe.extractor.NewPipe
-import com.yushosei.newpipe.util.DefaultDownloaderImpl
-import org.spotube.spotube.core.di.initKoin
-import org.spotube.spotube.core.diagnostics.IosDiagnostics
-import org.spotube.spotube.core.diagnostics.RustLogBridge
-import org.spotube.spotube.core.webview.SafariUserAgent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,11 +31,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 fun MainViewController() = ComposeUIViewController(configure = {
-    // Before anything else, so that startup crashes are recorded
-    IosDiagnostics.install()
-    RustLogBridge.start()
-    initKoin()
-    SafariUserAgent.prime()
+    AppBootstrap.start()
 }) { InitNewPipe { App() } }
 
 @Composable
@@ -51,7 +41,7 @@ fun InitNewPipe(
     var isInitialized by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        NewPipe.init(DefaultDownloaderImpl.initDefault())
+        AppBootstrap.ensureNewPipe()
         isInitialized = true
     }
 

@@ -50,8 +50,6 @@ fun SavedTracksScreen(
     val jamRoomService: JamRoomService = koinInject()
     val jamActive by jamRoomService.role.map { it != null }
         .collectAsStateWithLifecycle(initialValue = false)
-    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }
-        .collectAsStateWithLifecycle(initialValue = false)
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     val currentUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
@@ -60,7 +58,7 @@ fun SavedTracksScreen(
 
     val dataState = state as? SavedTracksScreenState.Data
     val isPlaying = currentCollectionEntry is QueueCollectionEntry.SavedTracks &&
-        playerState == PlayerState.PLAYING
+        (playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING)
 
     val errorMessage = (state as? SavedTracksScreenState.Error)?.message
     val isLoading = state is SavedTracksScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())
@@ -103,7 +101,6 @@ fun SavedTracksScreen(
         onBulkAddToPlaylist = viewModel::showAddToPlaylistPicker,
         onBulkAddToJam = viewModel::addTracksToJam,
         isInJam = jamActive,
-        isJamGuest = isJamGuest,
         onAddToJam = viewModel::addTracksToJam,
         trailingContent = {
             AddToPlaylistPicker(

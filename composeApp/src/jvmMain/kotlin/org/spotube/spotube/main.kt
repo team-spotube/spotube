@@ -19,6 +19,8 @@
 
 package org.spotube.spotube
 
+import java.awt.Desktop
+import org.spotube.spotube.core.deeplink.ExternalUriHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -226,6 +228,17 @@ fun main(args: Array<String>) {
     }
     runOffWindowsMainThread("spotube-init", initApp)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // Music files handed over by the OS (`spotube song.mp3`, Finder's "Open With"); the app plays them once it
+    // is up. Anything that isn't an audio file path is ignored by the listener.
+    args.forEach(ExternalUriHandler::onNewUri)
+    runCatching {
+        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_OPEN_FILE)) {
+            Desktop.getDesktop().setOpenFileHandler { event ->
+                event.files.forEach { ExternalUriHandler.onNewUri(it.absolutePath) }
+            }
+        }
+    }
 
     nucleusApplication(args) {
         DesktopDiagnostics.onUiStarted()

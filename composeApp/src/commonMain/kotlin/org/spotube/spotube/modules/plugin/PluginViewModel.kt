@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.modules.plugin
 
+import org.jetbrains.compose.resources.ExperimentalResourceApi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.spotube.spotube.core.di.injectLogger
@@ -80,6 +81,7 @@ data class AbilitySelection(
     val isConfiguring: Boolean = false)
 
 data class PluginDiscoverState(
+    val isBundledInstalled: Boolean = false,
     val repos: List<GitHubRepo> = emptyList(),
     val currentPage: Int = 1,
     val hasMore: Boolean = true,
@@ -182,7 +184,8 @@ class PluginViewModel(
                     _screenState.update {
                         it.copy(
                             discover = it.discover.copy(
-                                repos = _allRepos.filter { repo -> repo.htmlUrl !in installedUrls }
+                                repos = withBundled(_allRepos.filter { repo -> repo.htmlUrl !in installedUrls }),
+                                isBundledInstalled = pluginState.bundledPlugin != null,
                             )
                         )
                     }
@@ -628,7 +631,23 @@ class PluginViewModel(
         val installedUrls = pluginState.plugins
             .mapNotNull { it.repository.takeIf { r -> r.isNotBlank() } }
             .toSet()
-        return repos.filter { it.htmlUrl !in installedUrls }
+        return withBundled(repos.filter { it.htmlUrl !in installedUrls })
+    }
+
+    private fun withBundled(repos: List<GitHubRepo>): List<GitHubRepo> =
+        listOf(BUNDLED_PLUGIN_REPO) + repos.filter { it.htmlUrl != BUNDLED_PLUGIN_REPO.htmlUrl }
+
+    /** Its file ships with the app, but installing it from here asks for permission like any other. */
+    @OptIn(ExperimentalResourceApi::class)
+    fun installBundledPlugin() {
+        viewModelScope.launch {
+            runCatching {
+                pluginManager.preparePlugin(Res.readBytes(BUNDLED_PLUGIN_FILE))
+            }.onFailure { e ->
+                logger.e(e) { "Failed to install the bundled plugin" }
+                _screenState.update { it.copy(discover = it.discover.copy(error = e.message)) }
+            }
+        }
     }
 
     fun retryDiscovery() {

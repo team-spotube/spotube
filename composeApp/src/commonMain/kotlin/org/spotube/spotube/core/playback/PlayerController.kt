@@ -30,7 +30,6 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
-import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
@@ -77,7 +76,6 @@ data class PlayerControls(
     val hasTrack: Boolean = false,
     /** The shown track, when it is an online one: on-device files can't be liked, downloaded or shared. */
     val track: MetadataTrack? = null,
-    /** False for a jam guest: skipping, seeking, shuffle and repeat are the host's. */
     val canControlQueue: Boolean = true,
     val canOpenAlbum: Boolean = false,
 )
@@ -98,7 +96,6 @@ class PlayerController(
             PlayerControls(
                 hasTrack = entry != null,
                 track = (entry as? QueueEntry.StreamingTrack)?.track,
-                canControlQueue = role != JamRole.Guest,
                 canOpenAlbum = entry?.albumRoute() != null,
             )
         }.stateIn(scope, SharingStarted.Eagerly, PlayerControls())
@@ -172,7 +169,7 @@ class PlayerController(
     }
 
     private fun queueControl(block: suspend () -> Unit) {
-        if (jam.role.value != JamRole.Guest) scope.launch { block() }
+        scope.launch { block() }
     }
 
     private companion object {

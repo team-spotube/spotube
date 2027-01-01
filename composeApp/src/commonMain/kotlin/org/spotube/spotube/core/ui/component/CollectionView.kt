@@ -101,7 +101,6 @@ fun CollectionView(
     onBulkAddToPlaylist: (List<MetadataTrack>) -> Unit = {},
     onBulkAddToJam: (List<MetadataTrack>) -> Unit = {},
     isInJam: Boolean = false,
-    isJamGuest: Boolean = false,
     onAddToJam: (List<MetadataTrack>) -> Unit = {},
     trackOptionsState: (MetadataTrack) -> TrackOptionsState = { TrackOptionsState() },
     footerContent: (@Composable () -> Unit)? = null,
@@ -127,7 +126,7 @@ fun CollectionView(
             } else {
                 {}
             },
-            actions = if (isCollapsed && !isJamGuest) {
+            actions = if (isCollapsed) {
                 {
                     MillenniumIconButton(
                         onClick = onPlay,
@@ -176,7 +175,7 @@ fun CollectionView(
                                 showFollowButton = showFollowButton,
                                 onEdit = onEdit,
                                 sharedElementKey = sharedElementKey,
-                                isJamGuest = isJamGuest,
+                                isInJam = isInJam,
                                 onAddToJam = { onAddToJam(tracks) })
                         }
                     } else {
@@ -202,7 +201,7 @@ fun CollectionView(
                             onEdit = onEdit,
                             extraActions = extraActions,
                             sharedElementKey = sharedElementKey,
-                            isJamGuest = isJamGuest,
+                            isInJam = isInJam,
                             onAddToJam = { onAddToJam(tracks) })
                     }
                 },
@@ -226,7 +225,6 @@ fun CollectionView(
                 onBulkAddToPlaylist = onBulkAddToPlaylist,
                 onBulkAddToJam = onBulkAddToJam,
                 isInJam = isInJam,
-                isJamGuest = isJamGuest,
                 trackOptionsState = trackOptionsState)
         }
 

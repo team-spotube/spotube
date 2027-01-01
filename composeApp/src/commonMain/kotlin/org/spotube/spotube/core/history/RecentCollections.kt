@@ -135,6 +135,10 @@ class RecentCollections(
             QueueCollectionEntry.SavedTracks -> {
                 emptyList()
             }
+
+            QueueCollectionEntry.Jam -> {
+                emptyList()
+            }
         }
 
     private fun PlayedCollection.route(): Routes =
@@ -149,6 +153,10 @@ class RecentCollections(
 
             QueueCollectionEntry.SavedTracks -> {
                 Routes.SavedTracks
+            }
+
+            QueueCollectionEntry.Jam -> {
+                Routes.Jam
             }
         }
 }

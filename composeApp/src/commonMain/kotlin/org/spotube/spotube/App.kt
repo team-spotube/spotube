@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.NavDisplay
 import org.jetbrains.compose.resources.StringResource
@@ -85,6 +88,16 @@ import org.spotube.spotube.resources.iconsax.IconsaxSearch
 import org.spotube.spotube.resources.iconsax.IconsaxSetting2
 import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
 import org.spotube.spotube.resources.iconsax.User
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.deeplink.ExternalUriHandler
+import org.spotube.spotube.core.deeplink.openedAudioEntry
+import kotlin.time.Clock
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.jam_screen_title
 import spotube.composeapp.generated.resources.library_tab_albums
@@ -99,7 +112,6 @@ import spotube.composeapp.generated.resources.nav_group_on_device
 import spotube.composeapp.generated.resources.nav_home
 import spotube.composeapp.generated.resources.nav_search
 import spotube.composeapp.generated.resources.settings_screen_title
-import kotlin.time.Clock
 
 interface NavigationItem {
     data class Tab<T : Any>(
@@ -200,16 +212,34 @@ fun App(
 ) {
     val settingsRepository: SettingsRepository = koinInject<SettingsRepository>()
     val appUpdateService: AppUpdateService = koinInject()
+    // Back from the background: offer a newer version again (see AppUpdateService.onAppResumed).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { appUpdateService.onAppResumed() }
     val pluginUpdateService: PluginUpdateService = koinInject()
     val themeUpdateService: ThemeUpdateService = koinInject()
     val availableThemeUpdate by themeUpdateService.prompt.collectAsStateWithLifecycle()
     val availableAppUpdate by appUpdateService.availableUpdate.collectAsStateWithLifecycle()
+    val appUpdateInstallState by appUpdateService.installState.collectAsStateWithLifecycle()
     val availablePluginUpdate by pluginUpdateService.availableUpdate.collectAsStateWithLifecycle()
     val pluginPermissionReview by pluginUpdateService.permissionReview.collectAsStateWithLifecycle()
 
     val welcomeRepository: WelcomeRepository = koinInject()
     val showOnboarding by welcomeRepository.shouldShowOnboarding.collectAsStateWithLifecycle()
     val pluginTutorialController: PluginTutorialController = koinInject()
+
+    // "Open with Spotube" on a music file: play it right away. Works without a metadata plugin.
+    val openedFileQueue: AudioPlayerQueue = koinInject()
+    DisposableEffect(openedFileQueue) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        ExternalUriHandler.listener = { uri ->
+            scope.launch {
+                openedAudioEntry(uri)?.let { openedFileQueue.load(listOf(it), autoPlay = true, startPosition = 0) }
+            }
+        }
+        onDispose {
+            ExternalUriHandler.listener = null
+            scope.cancel()
+        }
+    }
 
     // Only one launch dialog at a time: the crash prompt goes first, the others wait for it
     val crashPromptViewModel: CrashPromptViewModel = koinViewModel()
@@ -317,12 +347,9 @@ fun App(
             availableAppUpdate?.takeIf { showLaunchDialogs }?.let { update ->
                 AppUpdateDialog(
                     update = update,
+                    installState = appUpdateInstallState,
                     onDismiss = appUpdateService::dismissUpdate,
-                    onIgnore = appUpdateService::ignoreUpdate,
-                    onUpdate = {
-                        runCatching { openUrlInBrowser("https://spotube.org/downloads/") }
-                        appUpdateService.dismissUpdate()
-                    },
+                    onUpdate = appUpdateService::installUpdate,
                 )
             }
             availablePluginUpdate?.takeIf { showLaunchDialogs }?.let { update ->

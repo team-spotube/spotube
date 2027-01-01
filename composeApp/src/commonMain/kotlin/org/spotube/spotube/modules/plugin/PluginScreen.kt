@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.modules.plugin
 
+import org.spotube.spotube.modules.plugin.BUNDLED_PLUGIN_REPO
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -512,7 +513,14 @@ internal fun PluginScreenContent(
                                         DiscoverPluginCard(
                                             repo = repo,
                                             isInstalling = data.discover.installingRepoId == repo.id,
-                                            onInstall = { viewModel.showInstallDialog(repo) },
+                                            isInstalled = repo.id == BUNDLED_PLUGIN_REPO.id && data.discover.isBundledInstalled,
+                                            onInstall = {
+                                                if (repo.id == BUNDLED_PLUGIN_REPO.id) {
+                                                    viewModel.installBundledPlugin()
+                                                } else {
+                                                    viewModel.showInstallDialog(repo)
+                                                }
+                                            },
                                             modifier =
                                                 Modifier
                                                     .weight(1f)

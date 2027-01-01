@@ -140,5 +140,6 @@ class CollectionPlayback(
             is QueueCollectionEntry.Playlist -> RemoteCollectionType.Playlist
             is QueueCollectionEntry.Album -> RemoteCollectionType.Album
             QueueCollectionEntry.SavedTracks -> RemoteCollectionType.SavedTracks
+            QueueCollectionEntry.Jam -> error("A Jam room is never a recent collection")
         }
 }

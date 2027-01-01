@@ -18,10 +18,11 @@
 package org.spotube.spotube.modules.settings.components
 
 
+import org.spotube.spotube.core.ui.component.UnfoldDialog
+import org.spotube.spotube.core.ui.component.UnfoldDialogBody
 import org.spotube.millennium.composables.MillenniumDialogHeader
 import org.spotube.millennium.composables.MillenniumDialogTitle
 import org.spotube.millennium.composables.MillenniumDialogClose
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import org.spotube.millennium.composables.MillenniumDialogDescription
 import androidx.compose.foundation.layout.Box
@@ -31,7 +32,6 @@ import androidx.compose.ui.Alignment
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
 import org.spotube.millennium.composables.MillenniumRadioGroup
 import org.spotube.millennium.composables.MillenniumSwitch
 import org.spotube.millennium.composables.MillenniumTextField
@@ -96,6 +96,8 @@ internal fun <T> SelectionSettingCard(
     options: List<T>,
     optionLabel: @Composable (T) -> String,
     onOptionSelected: (T) -> Unit,
+    // Shown under each option's label in the chooser, to explain how the options differ.
+    optionDescription: (@Composable (T) -> String?)? = null,
     dialogTitle: String = title,
     icon: (@Composable () -> Unit)? = null,
     inlineSelectorMinWidth: Dp = 700.dp,
@@ -116,7 +118,8 @@ internal fun <T> SelectionSettingCard(
                         AdaptiveMenuItem(
                             label = optionLabel(option),
                             onClick = { onOptionSelected(option) },
-                            selected = option == selectedOption
+                            selected = option == selectedOption,
+                            subtitle = optionDescription?.invoke(option)
                         )
                     },
                     trigger = { onClick ->
@@ -149,7 +152,7 @@ internal fun <T> SelectionSettingCard(
 
         if (!isWideLayout && isDialogOpen) {
             val labels = options.map { optionLabel(it) }
-            MillenniumDialog(
+            UnfoldDialog(
                 visible = true,
                 onDismissRequest = { isDialogOpen = false },
                 title = dialogTitle
@@ -244,12 +247,12 @@ internal fun TextInputSettingCard(
             val normalizedValue = normalize(draft)
             val errorMessage = validate(normalizedValue)
 
-            MillenniumDialog(visible = true, onDismissRequest = { isDialogOpen = false }) {
+            UnfoldDialog(visible = true, onDismissRequest = { isDialogOpen = false }) {
                 MillenniumDialogHeader {
                     MillenniumDialogTitle(dialogTitle)
                     MillenniumDialogClose()
                 }
-                MillenniumDialogBody {
+                UnfoldDialogBody {
                     if (dialogDescription != null) {
                         MillenniumDialogDescription(dialogDescription)
                     }

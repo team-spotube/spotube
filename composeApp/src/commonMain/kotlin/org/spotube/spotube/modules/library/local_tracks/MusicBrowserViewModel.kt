@@ -41,7 +41,9 @@ import uniffi.compose_app.AudioTagException
 import kotlin.io.encoding.Base64
 
 internal data class BrowserFolder(val id: String, val name: String, val label: StringResource? = null)
-internal data class BrowserTrack(val id: String, val name: String, val subtitle: String?, val cover: ByteArray?)
+internal data class BrowserTrack(val id: String, val name: String, val subtitle: String?, val cover: ByteArray?,
+    /** What the player is given for this file, which may differ from [id]. */
+    val playbackPath: String = id)
 internal enum class TrackAction { AddToPlaylist, Copy, Move, Delete, Edit, Details }
 internal data class TrackTransfer(val count: Int, val move: Boolean)
 internal data class DeleteTracks(val count: Int, val title: String?)

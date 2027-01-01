@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.settings
 
+import spotube.composeapp.generated.resources.Res
+import org.jetbrains.compose.resources.ExperimentalResourceApi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +27,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.spotube.spotube.AppBuildInfo
 import org.spotube.spotube.core.history.ListeningHistoryRepository
 import org.spotube.spotube.core.paths.Paths
+import org.spotube.spotube.modules.update.AppUpdateCheckState
+import org.spotube.spotube.modules.update.AppUpdateService
 
 interface SettingsProvider {
     val settingsState: StateFlow<UserSettings?>
@@ -36,9 +41,32 @@ class SettingsViewModel(
     private val repository: SettingsRepository,
     private val paths: Paths,
     private val listeningHistory: ListeningHistoryRepository,
+    private val appUpdateService: AppUpdateService,
 ) : ViewModel(),
     SettingsProvider {
     override val settingsState = repository.userSettings
+
+    /** The version this build reports, as `6.2.1` and its build number. */
+    val appVersion: String = AppBuildInfo.VERSION
+    val appBuildNumber: Int = AppBuildInfo.BUILD_NUMBER
+
+    val updateCheckState: StateFlow<AppUpdateCheckState> = appUpdateService.checkState
+
+    fun checkForUpdates() = appUpdateService.checkNow()
+
+    private val _changelog = MutableStateFlow<String?>(null)
+
+    /** The bundled changelog while its dialog is open. */
+    val changelog: StateFlow<String?> = _changelog.asStateFlow()
+
+    @OptIn(ExperimentalResourceApi::class)
+    fun showChangelog() {
+        viewModelScope.launch { _changelog.value = Res.readBytes("files/changelog.md").decodeToString() }
+    }
+
+    fun dismissChangelog() {
+        _changelog.value = null
+    }
 
     private val _isEqualizerOpen = MutableStateFlow(false)
     val isEqualizerOpen: StateFlow<Boolean> = _isEqualizerOpen.asStateFlow()

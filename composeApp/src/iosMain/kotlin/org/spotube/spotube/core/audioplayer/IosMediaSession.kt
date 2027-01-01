@@ -20,6 +20,7 @@
 package org.spotube.spotube.core.audioplayer
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import org.spotube.spotube.carplay.CarPlayLyricLine
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.AVAudioSessionModeDefault
@@ -102,7 +103,8 @@ internal class IosMediaSession {
         val info = buildMap<Any?, Any?> {
             put(MPMediaItemPropertyTitle, item.title)
             put(MPMediaItemPropertyArtist, item.artist)
-            item.album.takeIf { it.isNotBlank() }?.let {
+            // While CarPlay is connected the current lyric line takes the album's place (CarPlayLyrics).
+            (CarPlayLyricLine.current ?: item.album).takeIf { it.isNotBlank() }?.let {
                 put(MPMediaItemPropertyAlbumTitle, it)
             }
             if (durationSeconds.isFinite() && durationSeconds > 0) {

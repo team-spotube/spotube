@@ -17,9 +17,10 @@
 
 package org.spotube.spotube.core.di
 
+import org.spotube.spotube.core.paths.Paths
+import okio.Path.Companion.toPath
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.createdAtStart
@@ -119,12 +120,15 @@ import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaLibraryC
 import org.spotube.spotube.modules.library.playlist.LibraryPlaylistsViewModel
 import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
 import org.spotube.spotube.modules.lyrics.LyricsViewModel
+import org.spotube.spotube.modules.lyrics.OfflineLyrics
+import org.spotube.spotube.modules.lyrics.OfflineLyricsStore
 import org.spotube.spotube.modules.playlist.AddTracksToPlaylistViewModel
 import org.spotube.spotube.modules.playlist.PlaylistRepository
 import org.spotube.spotube.modules.playlist.PlaylistViewModel
 import org.spotube.spotube.modules.plugin.AudioPluginSource
 import org.spotube.spotube.modules.plugin.MetadataAuthViewModel
 import org.spotube.spotube.modules.plugin.PluginAbility
+import org.spotube.spotube.modules.plugin.BundledPluginInstaller
 import org.spotube.spotube.modules.plugin.PluginManager
 import org.spotube.spotube.modules.plugin.PluginManagerStates
 import org.spotube.spotube.modules.plugin.PluginProvider
@@ -159,6 +163,7 @@ import org.spotube.spotube.modules.shell.player_queue.PlayerQueueContentViewMode
 import org.spotube.spotube.modules.tutorial.PluginTutorialController
 import org.spotube.spotube.modules.tutorial.PluginTutorialRepository
 import org.spotube.spotube.modules.tutorial.PluginTutorialStore
+import org.spotube.spotube.modules.update.AppUpdateInstaller
 import org.spotube.spotube.modules.update.AppUpdateService
 import org.spotube.spotube.modules.update.PluginUpdateService
 import org.spotube.spotube.modules.welcome.WelcomeRepository
@@ -235,6 +240,7 @@ val sharedModules =
             bind<AudioPluginSource>()
             bind<ScrobblePluginSource>()
         }
+        single { BundledPluginInstaller(get(), get()) } withOptions { createdAtStart() }
         viewModelOf(::PluginViewModel)
         viewModelOf(::MetadataPluginGuardViewModel)
 
@@ -303,7 +309,7 @@ val sharedModules =
         }
 
         // Updates
-        single { AppUpdateService(get(), get()) } withOptions { createdAtStart() }
+        single { AppUpdateService(get(), get(), getOrNull<AppUpdateInstaller>()) } withOptions { createdAtStart() }
         single { PluginUpdateService(get(), get()) } withOptions { createdAtStart() }
         // The one GitHub API client (persistent cache + rate-limit tracking) and the repositories built on it.
         single {
@@ -330,16 +336,43 @@ val sharedModules =
 
         // Downloads
         single {
-            DownloadManager(get(), get(), get(), get()) {
+            val pluginManager = get<PluginManager>()
+            val offlineLyrics = get<OfflineLyricsStore>()
+            DownloadManager(
+                settingsRepository = get(),
+                paths = get(),
+                streamingUrlRepository = get(),
+                httpClientFactory = get(),
+                saveLyrics = { track, location, fileName, fileDurationMs ->
+                    val lyrics = pluginManager.selectedLyricsPlugin.value?.use { lyricsAPI.getLyrics(track) }
+                    if (lyrics != null) {
+                        offlineLyrics.save(
+                            OfflineLyrics(
+                                trackId = track.id,
+                                title = track.title,
+                                artists = track.artists.map { it.name },
+                                durationMs = track.durationMs,
+                                location = location,
+                                fileName = fileName,
+                                lyrics = lyrics,
+                                fileDurationMs = fileDurationMs,
+                            ),
+                        )
+                    }
+                    lyrics != null
+                },
+            ) {
                 get<LocalMediaLibraryCoordinator>().scheduleRefresh(reason = "download_completed")
             }
         }
+        single { OfflineLyricsStore(get<Paths>().getApplicationDataDirPath().toPath() / "offline_lyrics") }
         viewModelOf(::DownloadsViewModel)
 
         // Playlist
         singleOf(::PlaylistRepository)
         viewModel { (playlistId: String) ->
             PlaylistViewModel(
+                collectionPlayback = get(),
                 repository = get(),
                 savedTracksRepository = get(),
                 libraryRepository = get(),
@@ -359,6 +392,7 @@ val sharedModules =
         singleOf(::SavedTracksRepository)
         viewModel {
             SavedTracksViewModel(
+                collectionPlayback = get(),
                 repository = get(),
                 playbackHelper = get(),
                 audioPlayerQueue = get(),
@@ -396,6 +430,8 @@ val sharedModules =
         viewModel {
             JamViewModel(
                 jamRoomService = get(),
+                audioPlayer = get(),
+                audioPlayerQueue = get(),
                 shareService = get(),
                 settingsProvider = get(),
             )
@@ -405,6 +441,7 @@ val sharedModules =
         singleOf(::AlbumRepository)
         viewModel { (albumId: String) ->
             AlbumViewModel(
+                collectionPlayback = get(),
                 repository = get(),
                 savedTracksRepository = get(),
                 playbackHelper = get(),
@@ -453,7 +490,7 @@ val sharedModules =
         single { RemoteControlService(get(), get(), get()) } withOptions {
             createdAtStart()
         }
-        single { RemotePlaybackController(get(), get(), get(), get(), get()) }
+        single { RemotePlaybackController(get(), get(), get(), get(), get(), get()) }
         single { AppMessenger() }
         single { QueueUndo(get(), get()) }
         single { CollectionPlayback(get(), get(), get()) }
@@ -462,16 +499,7 @@ val sharedModules =
         single { AppShortcuts(get(), get(), get(), get(), get()) }
         singleOf(::JamRoomClient)
         single {
-            JamRoomService(
-                get(),
-                get(),
-                get(),
-                get(),
-                get(),
-                get(),
-                get(),
-                evictCachedAudio = get<CacheManager>()::invalidateCacheEntry,
-            )
+            JamRoomService(get(), get(), get(), get())
         }
         singleOf(::AudioPlayerQueueRepository) { bind<QueueStateRepository>() }
         single<AudioPlayerQueue> {
@@ -502,7 +530,7 @@ val sharedModules =
         single { TrackAnalysisService(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
         single { NormalizationService(get(), get(), get(), get()) } withOptions { createdAtStart() }
         single {
-            CrossfadeService(get(), get(), jamActive = get<JamRoomService>().role.map { it != null }, hints = get<TrackAnalysisService>())
+            CrossfadeService(get(), get(), hints = get<TrackAnalysisService>())
         } withOptions { createdAtStart() }
         single {
             PlaybackRecoveryService(

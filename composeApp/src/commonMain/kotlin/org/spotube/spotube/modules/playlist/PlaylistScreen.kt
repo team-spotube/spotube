@@ -79,8 +79,6 @@ fun PlaylistScreen(
     val jamRoomService: JamRoomService = koinInject()
     val jamActive by jamRoomService.role.map { it != null }
         .collectAsStateWithLifecycle(initialValue = false)
-    val isJamGuest by jamRoomService.role.map { it == JamRole.Guest }
-        .collectAsStateWithLifecycle(initialValue = false)
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
     val savedPlaylistIds by viewModel.savedPlaylistIds.collectAsStateWithLifecycle()
@@ -119,7 +117,7 @@ fun PlaylistScreen(
     val isOwner = currentUserId != null && playlist?.owner?.id == currentUserId
     val artworkUrl = playlist?.thumbnails?.firstOrNull()?.url.orEmpty()
     val isPlaying = currentCollectionEntry?.id == playlistId &&
-        playerState == PlayerState.PLAYING
+        (playerState == PlayerState.PLAYING || playerState == PlayerState.BUFFERING)
 
     val errorMessage = (state as? PlaylistScreenState.Error)?.message
     val isLoading = state is PlaylistScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())
@@ -201,7 +199,6 @@ fun PlaylistScreen(
         onBulkAddToPlaylist = viewModel::showAddToPlaylistPicker,
         onBulkAddToJam = viewModel::addTracksToJam,
         isInJam = jamActive,
-        isJamGuest = isJamGuest,
         onAddToJam = viewModel::addTracksToJam,
         footerContent = footerContent,
         trailingContent = {

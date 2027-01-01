@@ -18,6 +18,7 @@
 package org.spotube.spotube.modules.settings
 
 import androidx.compose.ui.graphics.Color
+import org.spotube.spotube.core.i18n.deviceRegionCode
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -275,6 +276,11 @@ enum class CountryCode(val code: String, val displayName: String) {
     companion object {
         fun fromCode(code: String): CountryCode? {
             return entries.find { it.code == code.uppercase() }
+        }
+
+        /** The device's region, or [US] when the device has none or it isn't in the list. */
+        val device: CountryCode by lazy {
+            deviceRegionCode()?.let(::fromCode) ?: US
         }
     }
 }

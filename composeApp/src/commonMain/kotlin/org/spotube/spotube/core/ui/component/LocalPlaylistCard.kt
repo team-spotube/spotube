@@ -17,6 +17,9 @@
 
 package org.spotube.spotube.core.ui.component
 
+import spotube.composeapp.generated.resources.queue_added
+import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -79,6 +82,8 @@ fun LocalPlaylistCard(
         }
     }
 
+    val snackbar = LocalAppSnackbarHostState.current
+
     PlayableCard(
         title = playlist.name,
         subtitle =
@@ -109,7 +114,10 @@ fun LocalPlaylistCard(
         onAddToQueue = {
             val entries = resolveEntries()
             if (entries.isEmpty()) return@PlayableCard
-            scope.launch { audioPlayerQueue.addAllToQueue(entries) }
+            scope.launch {
+                audioPlayerQueue.addAllToQueue(entries)
+                snackbar?.showSnackbar(getString(Res.string.queue_added, playlist.name))
+            }
         },
         modifier = modifier,
         sharedElementKey = "local_playlist_art_${playlist.id}",

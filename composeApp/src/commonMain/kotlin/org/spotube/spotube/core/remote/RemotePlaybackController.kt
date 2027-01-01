@@ -17,7 +17,9 @@
 
 package org.spotube.spotube.core.remote
 
+import spotube.composeapp.generated.resources.queue_added
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,11 +44,16 @@ import org.spotube.spotube.core.i18n.getPluralString
 import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
+import org.spotube.spotube.core.messages.AppMessage
+import org.spotube.spotube.core.messages.AppMessenger
 import org.spotube.spotube.core.playback.CollectionPlaybackHelper
+import org.spotube.spotube.core.playback.NoPlayableTracksException
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.jam_queue_added_track
 import spotube.composeapp.generated.resources.jam_queue_added_tracks
+import spotube.composeapp.generated.resources.playback_load_failed
+import spotube.composeapp.generated.resources.playback_no_tracks
 import kotlin.time.Duration.Companion.seconds
 
 enum class PlaybackDestinationAction {
@@ -121,6 +128,7 @@ class RemotePlaybackController(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val blacklistRepository: BlacklistRepository,
     private val jamRoomService: JamRoomService,
+    private val messenger: AppMessenger,
 ) : KoinComponent {
     private val logger = Logger.withTag("RemotePlaybackController")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -243,70 +251,18 @@ class RemotePlaybackController(
 
     // ---------- Jam actions ----------
 
-    /**
-     * Adds a single track to the active jam queue. The host applies it to the
-     * local (shared) queue directly; a guest suggests it to the host through the room server.
-     */
+    /** Adds a track to the room's list: the host applies it, a guest asks the host. */
     fun addTrackToJam(track: MetadataTrack) {
         if (jamRoomService.role.value == null) return
-        scope.launch {
-            try {
-                when (jamRoomService.role.value) {
-                    JamRole.Host -> {
-                        audioPlayerQueue.addToQueue(
-                            QueueEntry.StreamingTrack(track = track, url = "", addedBy = jamRoomService.participantClientId),
-                        )
-                    }
-
-                    JamRole.Guest -> {
-                        jamRoomService.suggestTrack(track)
-                    }
-
-                    null -> {
-                        return@launch
-                    }
-                }
-                _events.emit(getString(Res.string.jam_queue_added_track))
-            } catch (e: Exception) {
-                logger.e(e) { "Failed to add track to jam session" }
-            }
-        }
+        jamRoomService.addTracks(listOf(track))
+        scope.launch { _events.emit(getString(Res.string.jam_queue_added_track)) }
     }
 
-    /**
-     * Adds multiple tracks to the active jam queue (host applies locally,
-     * guest suggests to the host).
-     */
+    /** Adds several tracks to the room's list. */
     fun addTracksToJam(tracks: List<MetadataTrack>) {
         if (tracks.isEmpty() || jamRoomService.role.value == null) return
-        scope.launch {
-            try {
-                when (jamRoomService.role.value) {
-                    JamRole.Host -> {
-                        audioPlayerQueue.addAllToQueue(
-                            tracks.map { track ->
-                                QueueEntry.StreamingTrack(
-                                    track = track,
-                                    url = "",
-                                    addedBy = jamRoomService.participantClientId,
-                                )
-                            },
-                        )
-                    }
-
-                    JamRole.Guest -> {
-                        jamRoomService.suggestPlaylist(tracks)
-                    }
-
-                    null -> {
-                        return@launch
-                    }
-                }
-                _events.emit(getPluralString(Res.plurals.jam_queue_added_tracks, tracks.size, tracks.size))
-            } catch (e: Exception) {
-                logger.e(e) { "Failed to add tracks to jam session" }
-            }
-        }
+        jamRoomService.addTracks(tracks)
+        scope.launch { _events.emit(getPluralString(Res.plurals.jam_queue_added_tracks, tracks.size, tracks.size)) }
     }
 
     // ---------- Internals ----------
@@ -330,8 +286,16 @@ class RemotePlaybackController(
         scope.launch {
             try {
                 executeLocallyNow(request)
+                if (request.action == PlaybackDestinationAction.AddToQueue) {
+                    messenger.show(getString(Res.string.queue_added, request.title))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NoPlayableTracksException) {
+                messenger.show(getString(Res.string.playback_no_tracks, request.title))
             } catch (e: Exception) {
                 logger.e(e) { "Failed to play ${request.title} locally" }
+                messenger.show(AppMessage(getString(Res.string.playback_load_failed, request.title), isError = true))
             } finally {
                 busyKey?.let { key -> _busyCollections.update { it - key } }
             }

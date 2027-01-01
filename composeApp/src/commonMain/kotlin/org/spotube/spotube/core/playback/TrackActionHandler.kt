@@ -33,7 +33,6 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.i18n.getString
-import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
 import org.spotube.spotube.core.messages.AppMessage
 import org.spotube.spotube.core.messages.AppMessenger
@@ -162,15 +161,14 @@ class TrackActionHandler(
 
     /**
      * Plays one track without throwing the queue away: it goes right after the current one and playback
-     * moves to it. A jam guest suggests it instead, since the queue is the host's.
+     * moves to it.
      */
     fun play(track: MetadataTrack) {
-        if (jam.role.value == JamRole.Guest) remote.addTrackToJam(track) else remote.requestTrackPlay(track)
+        remote.requestTrackPlay(track)
     }
 
     /** Plays [track] followed by similar ones. Undoable, because it replaces the queue. */
     fun startRadio(track: MetadataTrack) {
-        if (jam.role.value == JamRole.Guest) return
         scope.launch {
             messenger.show(getString(Res.string.radio_starting, track.title))
             val similar =
@@ -206,7 +204,6 @@ class TrackActionHandler(
 
     /** Clears the queue and offers to put it back. */
     fun clearQueue() {
-        if (jam.role.value == JamRole.Guest) return
         launch("clear queue") {
             val before = undo.snapshot() ?: return@launch
             queue.clear()

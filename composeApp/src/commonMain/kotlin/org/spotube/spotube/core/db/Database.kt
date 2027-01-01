@@ -172,6 +172,7 @@ class Database(
 
 object DatabaseKeys {
     val PLUGINS_STATE_KEY = stringPreferencesKey("plugins_state")
+    val BUNDLED_PLUGIN_VERSION_KEY = stringPreferencesKey("bundled_plugin_version")
     val AUDIO_PLAYER_QUEUE_STATE_KEY = stringPreferencesKey("audio_player_queue_state")
     val LOCAL_MEDIA_CACHE_STATE_KEY = stringPreferencesKey("local_media_cache_state")
     val LOCAL_MEDIA_LAST_SCAN_AT_KEY = longPreferencesKey("local_media_last_scan_at")

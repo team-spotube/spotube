@@ -145,6 +145,13 @@ sealed interface QueueCollectionEntry {
     data object SavedTracks : QueueCollectionEntry {
         override val id: String = "saved_tracks"
     }
+
+    /** The song list of the Jam room this device is in, played on this device only. */
+    @Serializable
+    @SerialName("jam")
+    data object Jam : QueueCollectionEntry {
+        override val id: String = "jam"
+    }
 }
 
 @Serializable
@@ -152,7 +159,16 @@ data class PersistedQueueState(
     val entries: List<QueueEntry>,
     val currentIndex: Int,
     val currentCollectionEntry: QueueCollectionEntry? = null,
-    val collectionHistory: List<QueueCollectionEntry> = emptyList())
+    val collectionHistory: List<QueueCollectionEntry> = emptyList(),
+    /** [queueKey]s of the entries added on their own. Null in a queue saved before this was tracked. */
+    val standaloneKeys: Set<String>? = null)
+
+/** Identifies an entry across restarts; a streaming entry's proxy url changes with the port. */
+internal val QueueEntry.queueKey: String
+    get() = when (this) {
+        is QueueEntry.StreamingTrack -> track.id.ifBlank { url }
+        is QueueEntry.LocalTrack -> url
+    }
 
 /**
  * A track's loudness gain (linear; 1 plays it unchanged, above 1 raises it) by its [MediaItem.url].

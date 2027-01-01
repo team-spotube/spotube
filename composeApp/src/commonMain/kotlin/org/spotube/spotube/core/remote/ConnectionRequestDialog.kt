@@ -17,7 +17,7 @@
 
 package org.spotube.spotube.core.remote
 
-import org.spotube.millennium.composables.MillenniumAlertDialog
+import org.spotube.spotube.core.ui.component.UnfoldAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,7 +56,7 @@ fun ConnectionRequestDialogHost() {
     }
 
     pendingRequest?.let { request ->
-        MillenniumAlertDialog(
+        UnfoldAlertDialog(
             visible = true,
             onDismissRequest = {
                 handler.resolveConnectionRequest(request.sessionId, ConnectionRequestResponse.Deny)

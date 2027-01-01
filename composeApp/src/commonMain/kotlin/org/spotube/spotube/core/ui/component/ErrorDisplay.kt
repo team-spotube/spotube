@@ -25,7 +25,6 @@ import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.millennium.composables.MillenniumDialogHeader
 import org.spotube.millennium.composables.MillenniumDialogTitle
 import org.spotube.millennium.composables.MillenniumDialogClose
-import org.spotube.millennium.composables.MillenniumDialogBody
 import org.spotube.millennium.composables.MillenniumDialogFooter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +39,6 @@ import androidx.compose.foundation.layout.padding
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import org.spotube.millennium.composables.MillenniumCard
-import org.spotube.millennium.composables.MillenniumDialog
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
@@ -210,7 +208,7 @@ private fun ErrorLogDialog(
 
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    MillenniumDialog(
+    UnfoldDialog(
         visible = shown,
         onDismissRequest = onDismiss,
         modifier = Modifier.safeDrawingPadding()
@@ -230,7 +228,7 @@ private fun ErrorLogDialog(
             }
             MillenniumDialogClose()
         }
-        MillenniumDialogBody(scrollable = false) {
+        UnfoldDialogBody(scrollable = false) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

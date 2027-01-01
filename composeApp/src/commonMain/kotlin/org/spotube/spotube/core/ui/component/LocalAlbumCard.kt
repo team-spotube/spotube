@@ -17,6 +17,9 @@
 
 package org.spotube.spotube.core.ui.component
 
+import spotube.composeapp.generated.resources.queue_added
+import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -58,6 +61,8 @@ fun LocalAlbumCard(
         .collectAsStateWithLifecycle(CollectionPlaybackState.Idle)
     val scope = rememberCoroutineScope()
 
+    val snackbar = LocalAppSnackbarHostState.current
+
     PlayableCard(
         title = album.name,
         subtitle =
@@ -84,6 +89,7 @@ fun LocalAlbumCard(
         onAddToQueue = {
             scope.launch {
                 audioPlayerQueue.addAllToQueue(album.tracks.map { it.toQueueEntry() })
+                snackbar?.showSnackbar(getString(Res.string.queue_added, album.name))
             }
         },
         modifier = modifier,

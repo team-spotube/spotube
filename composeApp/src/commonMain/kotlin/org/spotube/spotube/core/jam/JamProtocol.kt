@@ -20,81 +20,43 @@ package org.spotube.spotube.core.jam
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.MediaItem
 import org.spotube.spotube.core.audioplayer.QueueEntry
-import org.spotube.spotube.core.server.PluginTaggedAudioSource
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
  * Room payloads. The server only routes and retains them; their shape is owned here.
  *
- * - [JamQueue] (retained, host -> everyone): the shared queue.
- * - [JamAnchor] (retained, host -> everyone): where playback is, in server time.
- * - [JamCommand] (guest -> host): playback control and suggestions.
+ * - [JamQueue] (retained, host -> everyone): the room's shared song list.
+ * - [JamCommand] (guest -> host): add songs to the list, remove songs from it.
+ *
+ * Playback is personal: nothing about what anyone is playing crosses the wire.
  */
 @Serializable
 data class JamQueue(
     val items: List<JamMediaItem>,
-    val shuffleEnabled: Boolean = false)
+    /** Participant ids the host promoted: they can do what the host can. Retained with the list, so a new host inherits them. */
+    val coHosts: List<String> = emptyList())
 
-/**
- * A playback anchor: track [trackKey] (at queue [index]) was at [positionMs] at server
- * time [serverTimeMs]. While [advancing], everyone extrapolates the position from it at
- * [rate]; a buffering host sends a non-advancing anchor so guests don't run ahead.
- */
-/** The audio source the host plays [trackKey] from. */
-@Serializable
-data class JamTrackSource(val trackKey: String, val source: PluginTaggedAudioSource)
-
-@Serializable
-data class JamAnchor(
-    val trackKey: String,
-    val index: Int,
-    val positionMs: Long,
-    val serverTimeMs: Long,
-    /** Room-wide play/pause intent; guests follow every change of it. */
-    val playing: Boolean,
-    val advancing: Boolean = playing,
-    val rate: Float = 1f,
-    /** The audio source the host plays [trackKey] from, so guests stream the same file. */
-    val source: PluginTaggedAudioSource? = null,
-    /**
-     * The host's sources for the next songs. A player loads the next song long before it
-     * plays, so guests need the host's recording of it well before then.
-     */
-    val upcoming: List<JamTrackSource> = emptyList()) {
-    /** The room's position at server time [serverNowMs]. */
-    fun positionAt(serverNowMs: Long): Long =
-        if (advancing) positionMs + ((serverNowMs - serverTimeMs) * rate).toLong() else positionMs
-}
-
-/** Playback control and suggestions. Volume, loop and the local queue view stay local. */
+/** A request to the host, which owns the list and decides whether to apply it. */
 @Serializable
 sealed class JamCommand {
+    /** Remove someone from the room (a host or co-host only; the host's app performs it). */
     @Serializable
-    @SerialName("setPlaying")
-    data class SetPlaying(val playing: Boolean) : JamCommand()
+    @SerialName("kick")
+    data class Kick(val target: String, val ban: Boolean = false) : JamCommand()
+
+    /** Make [target] a co-host, or take it back (a host or co-host only). */
+    @Serializable
+    @SerialName("cohost")
+    data class SetCoHost(val target: String, val on: Boolean) : JamCommand()
 
     @Serializable
-    @SerialName("skipNext")
-    data object SkipNext : JamCommand()
+    @SerialName("add")
+    data class Add(val items: List<JamMediaItem>) : JamCommand()
 
     @Serializable
-    @SerialName("skipPrevious")
-    data object SkipPrevious : JamCommand()
-
-    @Serializable
-    @SerialName("jumpTo")
-    data class JumpTo(val index: Int) : JamCommand()
-
-    @Serializable
-    @SerialName("seekTo")
-    data class SeekTo(val positionMs: Long) : JamCommand()
-
-    @Serializable
-    @SerialName("suggest")
-    data class Suggest(
-        val items: List<JamMediaItem>,
-        val addedBy: String = "") : JamCommand()
+    @SerialName("remove")
+    data class Remove(val entryIds: List<String>) : JamCommand()
 }
 
 @Serializable
@@ -107,7 +69,10 @@ data class JamMediaItem(
     val durationMs: Long,
     val coverUrl: String,
     val protocol: String,
-    val addedBy: String = "") {
+    /** The participant who added it: the only one (besides the host) who can remove it. */
+    val addedBy: String = "",
+    /** Identifies this place in the room's list; assigned by the host. */
+    val entryId: String = "") {
     /** Identifies the track across devices: the metadata id, or an opaque id for local files. */
     val key: String get() = trackId.ifBlank { url }
 
@@ -126,8 +91,14 @@ data class JamMediaItem(
             durationMs = durationMs.coerceAtLeast(0),
             coverUrl = coverUrl.takeIf { it.startsWith("https://") && it.length <= MAX_URL_LENGTH }.orEmpty(),
             protocol = protocol.take(MAX_ID_LENGTH),
-            addedBy = addedBy.take(MAX_ID_LENGTH))
+            addedBy = addedBy.take(MAX_ID_LENGTH),
+            entryId = entryId.take(MAX_ID_LENGTH))
     }
+
+    /** Rough size on the wire, to keep the room's list under the server's frame limit. */
+    val approxBytes: Int
+        get() = 160 + trackId.length + title.length + artist.length + album.length +
+            coverUrl.length + protocol.length + addedBy.length + entryId.length
 
     companion object {
         private const val MAX_ID_LENGTH = 200

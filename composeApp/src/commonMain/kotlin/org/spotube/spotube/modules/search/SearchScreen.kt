@@ -74,7 +74,6 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseI
 import org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSupportedSearchType
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.history.RecentCollection
-import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.ErrorDisplay
@@ -469,7 +468,6 @@ private fun SearchTrackList(
         onBulkAddToPlaylist = { events.onBulkAction(it, BulkTrackAction.AddToPlaylist) },
         onBulkAddToJam = { events.onBulkAction(it, BulkTrackAction.AddToJam) },
         isInJam = context.jamRole != null,
-        isJamGuest = context.jamRole == JamRole.Guest,
         currentTrackId = context.options.currentTrackId,
         isCurrentTrackPlaying = context.isPlaying,
         trackOptionsState = context.options::stateFor,

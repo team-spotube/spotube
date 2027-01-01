@@ -24,7 +24,13 @@ import kotlinx.coroutines.flow.update
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.core.messages.AppMessage
+import org.spotube.spotube.core.messages.AppMessenger
 import org.spotube.spotube.modules.plugin.PluginManager
+import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.saved_tracks_login_required
+import spotube.composeapp.generated.resources.saved_tracks_update_failed
 import io.github.reactivecircus.cache4k.Cache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +46,8 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SavedTracksRepository(
-    val pluginManager: PluginManager
+    val pluginManager: PluginManager,
+    private val messenger: AppMessenger,
 ) {
     val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -60,11 +67,14 @@ class SavedTracksRepository(
         if (id in _pendingSavedTrackIds.getAndUpdate { it + id }) return
         scope.launch {
             try {
-                if (isSaved) removeSavedTracks(listOf(id)) else saveTracks(listOf(id))
+                if (authPlugin == null) {
+                    messenger.show(getString(Res.string.saved_tracks_login_required))
+                } else if (isSaved) removeSavedTracks(listOf(id)) else saveTracks(listOf(id))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Logger.withTag("SavedTracksRepository").e(e) { "Failed to toggle saved track" }
+                messenger.show(AppMessage(getString(Res.string.saved_tracks_update_failed), isError = true))
             } finally {
                 _pendingSavedTrackIds.update { it - id }
             }
@@ -79,6 +89,10 @@ class SavedTracksRepository(
     private val _libraryChanges = MutableStateFlow(0)
     val libraryChanges: StateFlow<Int> = _libraryChanges.asStateFlow()
 
+    /** Bumped when the plugin starts, changes or logs in or out: saved states must be asked again. */
+    private val _sessionChanges = MutableStateFlow(0)
+    val sessionChanges: StateFlow<Int> = _sessionChanges.asStateFlow()
+
     init {
         scope.launch {
             pluginManager.selectedMetadataPlugin
@@ -88,6 +102,7 @@ class SavedTracksRepository(
                 .collect { loggedIn ->
                     isLoggedIn = loggedIn
                     invalidateCaches()
+                    _sessionChanges.value++
                 }
         }
     }

@@ -53,6 +53,10 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.settings_audio_format_label
 import spotube.composeapp.generated.resources.settings_audio_quality_lossless
 import spotube.composeapp.generated.resources.settings_audio_quality_lossy
+import spotube.composeapp.generated.resources.settings_download_format_m4a
+import spotube.composeapp.generated.resources.settings_download_format_m4a_info
+import spotube.composeapp.generated.resources.settings_download_format_webm_info
+import spotube.composeapp.generated.resources.settings_download_format_webm
 
 private val standardLossyQualities = listOf(
     AudioQuality.Lossy(bitrate = 44_000),
@@ -75,25 +79,23 @@ internal val streamingFormatPresets = listOf(
         qualities = standardLossyQualities)
 )
 
+// Downloads are the stream as the source serves it, never converted: YouTube only has AAC in MP4 (.m4a) and
+// Opus in WebM (.webm). MP3 and FLAC used to be offered here but could never be produced, so they're gone.
 internal val downloadFormatPresets = listOf(
     AudioFormat(
         codec = "aac",
         container = "mp4",
         qualities = standardLossyQualities),
     AudioFormat(
-        codec = "mp3",
-        container = "mp3",
-        qualities = standardLossyQualities),
-    AudioFormat(
         codec = "opus",
         container = "webm",
-        qualities = standardLossyQualities),
-    AudioFormat(
-        codec = "flac",
-        container = "flac",
-        qualities = listOf(
-            AudioQuality.Lossless(sampleRate = 44_100, channels = 2),
-            AudioQuality.Lossless(sampleRate = 48_000, channels = 2))))
+        qualities = standardLossyQualities))
+
+/** The download preset this format stands for; a saved MP3/FLAC (no longer offered) becomes AAC (.m4a). */
+internal fun AudioFormat.normalizedForDownload(): AudioFormat =
+    downloadFormatPresets.firstOrNull {
+        it.codec.equals(codec, ignoreCase = true) && it.container.equals(container, ignoreCase = true)
+    } ?: downloadFormatPresets.first()
 
 internal fun LazyListScope.settingsSectionHeader(title: StringResource) {
     item {
@@ -184,6 +186,18 @@ internal fun availableAudioQualities(format: AudioFormat, current: AudioQuality)
     }
     return options
 }
+
+/** Plain-words label of a download format: the file type the user ends up with, then the codec. */
+@Composable
+internal fun AudioFormat.downloadDisplayLabel(): String = stringResource(
+    if (container.equals("webm", ignoreCase = true)) Res.string.settings_download_format_webm
+    else Res.string.settings_download_format_m4a)
+
+/** One or two sentences on what picking this download format means, shown in the chooser. */
+@Composable
+internal fun AudioFormat.downloadDescription(): String = stringResource(
+    if (container.equals("webm", ignoreCase = true)) Res.string.settings_download_format_webm_info
+    else Res.string.settings_download_format_m4a_info)
 
 @Composable
 internal fun AudioFormat.displayLabel(): String {

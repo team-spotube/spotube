@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.modules.playlist
 
+import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
+import org.spotube.spotube.core.playback.CollectionPlayback
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
@@ -118,6 +120,7 @@ class PlaylistViewModel(
     private val shareService: ShareService,
     private val downloadManager: DownloadManager,
     private val remotePlaybackController: RemotePlaybackController,
+    private val collectionPlayback: CollectionPlayback,
     private val playlistTransferService: PlaylistTransferService) : ViewModel(), KoinComponent {
     private val logger by injectLogger<PlaylistViewModel>()
 
@@ -272,7 +275,7 @@ class PlaylistViewModel(
 
     fun playPlaylist() {
         val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
-        remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Playlist, playlistId, title)
+        collectionPlayback.toggle(QueueCollectionEntry.Playlist(playlistId), title)
     }
 
     fun shufflePlayPlaylist() {

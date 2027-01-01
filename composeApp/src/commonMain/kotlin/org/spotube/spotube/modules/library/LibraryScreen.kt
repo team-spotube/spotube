@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,8 +65,6 @@ import org.spotube.spotube.modules.library.local_tracks.LibraryLocalTracksViewMo
 import org.spotube.spotube.modules.library.local_tracks.BrowserFileActionButtons
 import org.spotube.spotube.modules.library.local_tracks.BrowserFileActionLabel
 import org.spotube.spotube.modules.library.playlist.LibraryPlaylistsScreen
-import org.spotube.spotube.modules.shell.AppShellViewModel
-import org.spotube.spotube.modules.shell.LocalAppShellViewModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
 import org.spotube.spotube.resources.iconsax.IconsaxCloseSquare
@@ -124,12 +121,6 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
     val inCompactLocalFolder = isCompact &&
         state.currentTab == LibraryTab.LocalTracks &&
         localTracksState?.breadcrumb?.isNotEmpty() == true
-    val appShellViewModel = LocalAppShellViewModel.current ?: koinViewModel<AppShellViewModel>()
-    DisposableEffect(inCompactLocalFolder) {
-        appShellViewModel.setCompactPlayerHidden(inCompactLocalFolder)
-        onDispose { appShellViewModel.setCompactPlayerHidden(false) }
-    }
-
     Column(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = !inCompactLocalFolder,

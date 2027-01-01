@@ -17,11 +17,15 @@
 
 package org.spotube.spotube.modules.jam
 
+import org.spotube.spotube.resources.iconsax.IconsaxMinusSquare
+import org.spotube.spotube.resources.iconsax.IconsaxAdd
+import org.spotube.spotube.core.ui.component.AdaptiveDialogBottomSheet
 import org.spotube.spotube.core.ui.theming.appBevelBrush
 import org.spotube.spotube.core.ui.theming.appPanelBrush
 import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.millennium.composables.MillenniumDropdownMenuItem
 import org.spotube.spotube.resources.iconsax.IconsaxUserRemove
+import org.spotube.spotube.resources.iconsax.IconsaxMusicSquareRemove
 import org.spotube.spotube.resources.iconsax.IconsaxForbidden
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,6 +35,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -135,7 +140,14 @@ fun JamScreen(navigationCommands: NavigationCommands) {
                         onLeave = viewModel::leave,
                         onKick = viewModel::kickParticipant,
                         onBan = viewModel::banParticipant,
-                        onMenuChange = viewModel::showParticipantMenu
+                        onCoHost = viewModel::setCoHost,
+                        onLeaveTo = viewModel::leaveNow,
+                        onLeaveDismiss = viewModel::dismissLeaveChoice,
+                        onMenuChange = viewModel::showParticipantMenu,
+                        onPlay = viewModel::play,
+                        onRemove = viewModel::removeSong,
+                        onPlayMode = viewModel::setPlayMode,
+                        onAddSongs = { navigationCommands.navigateTo(Routes.Search) }
                     )
                 } else {
                     SetupPanel(
@@ -330,7 +342,14 @@ internal fun SessionPanel(
     onLeave: () -> Unit,
     onKick: (String) -> Unit,
     onBan: (String) -> Unit,
-    onMenuChange: (String?) -> Unit
+    onMenuChange: (String?) -> Unit,
+    onCoHost: (String, Boolean) -> Unit = { _, _ -> },
+    onLeaveTo: (String?) -> Unit = {},
+    onLeaveDismiss: () -> Unit = {},
+    onPlay: (Int) -> Unit = {},
+    onRemove: (String) -> Unit = {},
+    onPlayMode: (JamPlayMode) -> Unit = {},
+    onAddSongs: () -> Unit = {}
 ) {
     JamPanel {
         Row(
@@ -437,7 +456,10 @@ internal fun SessionPanel(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            stringResource(if (participant.isHost) Res.string.jam_participants_host else Res.string.jam_participants_guest),
+                            stringResource(
+                                if (participant.isHost) Res.string.jam_participants_host
+                                else if (participant.isCoHost) Res.string.jam_participants_cohost
+                                else Res.string.jam_participants_guest),
                             style = AppTheme.typography.labelSmall,
                             color = AppTheme.colors.onSurfaceVariant
                         )
@@ -455,6 +477,12 @@ internal fun SessionPanel(
                             }
                         ) {
                             MillenniumDropdownMenuItem(
+                                label = stringResource(
+                                    if (participant.isCoHost) Res.string.jam_participants_remove_cohost
+                                    else Res.string.jam_participants_make_cohost),
+                                icon = if (participant.isCoHost) Iconsax.IconsaxMinusSquare else Iconsax.IconsaxAdd,
+                                onClick = { onCoHost(participant.id, !participant.isCoHost) })
+                            MillenniumDropdownMenuItem(
                                 label = stringResource(Res.string.jam_participants_remove),
                                 icon = Iconsax.IconsaxUserRemove,
                                 onClick = { onKick(participant.id) })
@@ -468,6 +496,9 @@ internal fun SessionPanel(
                 }
             }
         }
+        MillenniumSeparator()
+        JamQueueSection(state, onPlay, onRemove, onPlayMode, onAddSongs)
+        if (state.showLeaveChoice) NextHostDialog(state, onLeaveTo, onLeaveDismiss)
         MillenniumButton(
             onClick = onLeave,
             loading = state.isLeaving,
@@ -475,6 +506,41 @@ internal fun SessionPanel(
             modifier = Modifier.align(Alignment.End)
         ) {
             Text(stringResource(Res.string.jam_session_leave))
+        }
+    }
+}
+
+/** A host who is leaving picks who runs the room next (co-hosts first), or lets the server pick. */
+@Composable
+private fun NextHostDialog(state: JamUiState, onLeaveTo: (String?) -> Unit, onDismiss: () -> Unit) {
+    val title = stringResource(Res.string.jam_leave_title)
+    AdaptiveDialogBottomSheet(
+        onDismiss = onDismiss,
+        title = { Text(title, style = AppTheme.typography.titleMedium) },
+        dialogTitle = title,
+        actions = {
+            MillenniumButton(onClick = { onLeaveTo(null) }, style = MillenniumButtonStyle.Secondary) {
+                Text(stringResource(Res.string.jam_leave_anyone))
+            }
+        }
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                stringResource(Res.string.jam_leave_message),
+                style = AppTheme.typography.bodySmall,
+                color = AppTheme.colors.onSurfaceVariant)
+            state.participants.filter { !it.isYou }.sortedByDescending { it.isCoHost }.forEach { participant ->
+                MillenniumButton(
+                    onClick = { onLeaveTo(participant.id) },
+                    style = MillenniumButtonStyle.Secondary,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        if (participant.isCoHost) stringResource(Res.string.jam_leave_pick_cohost, participant.displayName)
+                        else participant.displayName,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
@@ -505,5 +571,115 @@ internal fun ServerStatus(state: JamUiState, onConfigure: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** The room's shared song list: who added what, tap to play it here, remove your own, and how you play it. */
+@Composable
+private fun JamQueueSection(
+    state: JamUiState,
+    onPlay: (Int) -> Unit,
+    onRemove: (String) -> Unit,
+    onPlayMode: (JamPlayMode) -> Unit,
+    onAddSongs: () -> Unit
+) {
+    Text(
+        stringResource(Res.string.jam_queue_heading, state.queue.size),
+        style = AppTheme.typography.titleSmall
+    )
+    Column(
+        Modifier.fillMaxWidth().millenniumSurface(
+            background = SolidColor(MillenniumTheme.colors.background),
+            shape = RoundedCornerShape(5.dp),
+            borderColor = MillenniumTheme.colors.border,
+            borderWidth = 1.dp
+        ).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (state.queue.isEmpty()) Text(
+            stringResource(Res.string.jam_queue_empty),
+            style = AppTheme.typography.bodySmall,
+            color = AppTheme.colors.onSurfaceVariant
+        )
+        state.queue.forEach { item ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).clickable { onPlay(item.index) }) {
+                    if (item.isCurrent) Text(
+                        stringResource(Res.string.jam_queue_now_playing),
+                        style = AppTheme.typography.labelSmall,
+                        color = AppTheme.colors.primary
+                    )
+                    Text(
+                        item.title,
+                        style = AppTheme.typography.bodyMedium,
+                        fontWeight = if (item.isCurrent) FontWeight.Bold else FontWeight.Normal,
+                        color = if (item.isCurrent) AppTheme.colors.primary else AppTheme.colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val subtitle = listOf(
+                        item.artist,
+                        if (item.addedBy.isNotBlank()) stringResource(Res.string.jam_queue_added_by, item.addedBy) else ""
+                    ).filter(String::isNotBlank).joinToString(" · ")
+                    if (subtitle.isNotBlank()) Text(
+                        subtitle,
+                        style = AppTheme.typography.labelSmall,
+                        color = AppTheme.colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (item.canRemove) MillenniumTooltip(stringResource(Res.string.jam_queue_remove)) {
+                    MillenniumIconButton(
+                        onClick = { onRemove(item.entryId) },
+                        style = MillenniumIconButtonStyle.Quiet
+                    ) {
+                        AppIcon(
+                            Iconsax.IconsaxMusicSquareRemove,
+                            contentDescription = stringResource(Res.string.jam_queue_remove)
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (state.queue.isNotEmpty()) {
+        Text(
+            stringResource(Res.string.jam_mode_title),
+            style = AppTheme.typography.labelSmall,
+            color = AppTheme.colors.onSurfaceVariant
+        )
+        MillenniumSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            JamPlayMode.entries.forEachIndexed { index, mode ->
+                MillenniumSegmentedButton(
+                    selected = state.playMode == mode,
+                    onClick = { onPlayMode(mode) },
+                    shape = MillenniumSegmentedButtonDefaults.itemShape(index, JamPlayMode.entries.size)
+                ) {
+                    Text(
+                        stringResource(
+                            when (mode) {
+                                JamPlayMode.LoopOne -> Res.string.jam_mode_loop_one
+                                JamPlayMode.PlayAll -> Res.string.jam_mode_play_all
+                                JamPlayMode.Shuffle -> Res.string.jam_mode_shuffle
+                            }
+                        )
+                    )
+                }
+            }
+        }
+        MillenniumButton(
+            onClick = { onPlay(0) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(Res.string.jam_queue_play_all))
+        }
+    }
+    MillenniumButton(
+        onClick = onAddSongs,
+        style = MillenniumButtonStyle.Secondary,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(stringResource(Res.string.jam_queue_add_songs))
     }
 }
