@@ -1,3 +1,6 @@
+### 6.4.1 (build 90)
+- Music started by a car or Bluetooth player now stops for navigation and comes back, instead of playing with no sound
+
 ### 6.4.0 (build 89)
 - Downloaded songs keep their lyrics and cover, so they show offline: in the app and in the lyrics widget
 - Lyrics on the lock screen and notification (switch in the lyrics options)

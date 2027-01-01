@@ -368,6 +368,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 prepareIfIdle(playWhenReady)
+                if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    claimFocusForPlay()
+                }
                 syncPlayWhenReady(playWhenReady)
                 // The reason separates a user (or widget) request from the player being silenced
                 // under us: an audio focus loss pauses without touching the queue, and without
@@ -452,6 +455,25 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         if (exoPlayer.playbackState != Player.STATE_IDLE) return
         if (exoPlayer.mediaItemCount == 0) return // restore has not loaded anything yet
         exoPlayer.prepare()
+    }
+
+    /**
+     * A car, a Bluetooth player or a headset starts playback on the raw ExoPlayer, so it never
+     * passes through [play] and would play without audio focus. Without focus nothing tells us
+     * when a navigation app takes the audio: the song runs on unheard and never comes back.
+     */
+    private fun claimFocusForPlay() {
+        if (disposed) return
+        // Android 15+ only grants focus to a foreground app or service.
+        PlaybackService.promoteIfRunning("external play")
+        if (requestAudioFocus()) {
+            isDucked = false
+            pausedByTransientFocusLoss = false
+            applyVolume()
+        } else {
+            WidgetTrace.log(appContext, "audio focus refused; pausing")
+            exoPlayer.pause()
+        }
     }
 
     private fun syncPlaybackState(playbackState: Int) {
