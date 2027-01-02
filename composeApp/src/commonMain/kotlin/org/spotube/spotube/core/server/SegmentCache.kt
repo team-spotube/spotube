@@ -36,19 +36,28 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** [length] bytes at [offset] of [url]; the whole resource without a length. */
-internal data class MediaPart(val url: String, val offset: Long = 0, val length: Long? = null, val durationMs: Long = 0)
+internal data class MediaPart(
+    val url: String,
+    val offset: Long = 0,
+    val length: Long? = null,
+    val durationMs: Long = 0,
+)
 
 /** Every byte of one rendition of a track, in playback order. */
 internal data class SegmentPlan(
     val init: MediaPart?,
     val segments: List<MediaPart>,
     /** The only segment is a complete file: it is stored as it is. */
-    val wholeFile: Boolean = false) {
+    val wholeFile: Boolean = false,
+) {
     val parts: List<MediaPart> = listOfNotNull(init) + segments
 }
 
 /** Bytes `[start, end)`; [end] is null while the size of the resource is unknown. */
-internal data class ByteSpan(val start: Long, val end: Long?)
+internal data class ByteSpan(
+    val start: Long,
+    val end: Long?,
+)
 
 /**
  * Collects segmented (DASH, HLS) tracks for the music cache while they play.
@@ -70,7 +79,8 @@ internal class SegmentCache(
     /** Adds a track to the music cache; `write` fills the file and returns its content type. */
     private val store: suspend (track: MetadataTrack, write: (FileHandle) -> String) -> Unit,
     /** Seeking around and players probing a file settle within this time. */
-    private val fillDelay: Duration = 2.seconds) {
+    private val fillDelay: Duration = 2.seconds,
+) {
     private val logger = Logger.withTag("SegmentCache")
     private val lock = Mutex()
 
@@ -79,25 +89,38 @@ internal class SegmentCache(
     private var latest: Session? = null
     private var nextId = 0
 
-    private class Resource(val file: FileHandle) {
+    private class Resource(
+        val file: FileHandle,
+    ) {
         /** Sorted, disjoint, non-adjacent. */
         var received = listOf<ByteSpan>()
         val inFlight = mutableSetOf<Capture>()
         var total: Long? = null
         var contentType: String? = null
 
-        fun add(start: Long, end: Long) {
+        fun add(
+            start: Long,
+            end: Long,
+        ) {
             if (end <= start) return
             val (touching, apart) = received.partition { it.start <= end && it.end!! >= start }
-            received = (apart + ByteSpan(
-                minOf(start, touching.minOfOrNull { it.start } ?: start),
-                maxOf(end, touching.maxOfOrNull { it.end!! } ?: end))).sortedBy { it.start }
+            received =
+                (
+                    apart +
+                        ByteSpan(
+                            minOf(start, touching.minOfOrNull { it.start } ?: start),
+                            maxOf(end, touching.maxOfOrNull { it.end!! } ?: end),
+                        )
+                ).sortedBy { it.start }
         }
 
         fun endOf(part: MediaPart): Long? = part.length?.let { part.offset + it } ?: total
 
         /** What isn't here of [part], nor on its way if [orComing]. */
-        fun missing(part: MediaPart, orComing: Boolean): List<ByteSpan> {
+        fun missing(
+            part: MediaPart,
+            orComing: Boolean,
+        ): List<ByteSpan> {
             val end = endOf(part)
             val have = received + if (orComing) inFlight.map { ByteSpan(it.position, it.end) } else emptyList()
             val gaps = mutableListOf<ByteSpan>()
@@ -112,10 +135,14 @@ internal class SegmentCache(
         }
     }
 
-    private inner class Session(val track: MetadataTrack, val dir: Path) {
+    private inner class Session(
+        val track: MetadataTrack,
+        val dir: Path,
+    ) {
         val plans = mutableListOf<SegmentPlan>()
         val stored = mutableSetOf<SegmentPlan>()
         val resources = mutableMapOf<String, Resource>()
+
         /** HLS: the only playlists that carry the track's audio, when a master playlist said so. */
         var playlists: Set<String>? = null
 
@@ -127,32 +154,35 @@ internal class SegmentCache(
         var failures = 0
         var closed = false
             private set
+
         /** Readers of the files outside of the lock: responses to the player and the joining. */
         private var readers = 0
 
-        fun resource(url: String) = resources.getOrPut(url) {
-            fileSystem.createDirectories(dir)
-            Resource(fileSystem.openReadWrite(dir / resources.size.toString()))
-        }
+        fun resource(url: String) =
+            resources.getOrPut(url) {
+                fileSystem.createDirectories(dir)
+                Resource(fileSystem.openReadWrite(dir / resources.size.toString()))
+            }
 
-        fun isComplete(plan: SegmentPlan) =
-            plan.parts.all { part -> resources[part.url]?.missing(part, orComing = false)?.isEmpty() == true }
+        fun isComplete(plan: SegmentPlan) = plan.parts.all { part -> resources[part.url]?.missing(part, orComing = false)?.isEmpty() == true }
 
         /** The next bytes worth downloading in the background, if any. */
         fun nextGap(): Pair<String, ByteSpan>? {
             val plan = plan?.takeIf { it !in stored && !closed && failures < MAX_FAILURES } ?: return null
             val last = plan.parts.last()
-            val end = resources[last.url]?.let { resource ->
-                val until = resource.endOf(last)
-                resource.received.lastOrNull { it.start < (until ?: Long.MAX_VALUE) && it.end!! > last.offset }
-                    ?.takeIf { until != null && until - it.end!! <= MAX_UNREQUESTED_TAIL }
-                    // Players look for an index at the end of a file before they play it: that is
-                    // told from playing the end by where they went on, or by how much they read.
-                    ?.takeIf {
-                        !plan.wholeFile || playingOffset in it.start..<it.end!! ||
-                            it.end!! - it.start >= until!! / MIN_PLAYED_END
-                    }
-            }
+            val end =
+                resources[last.url]?.let { resource ->
+                    val until = resource.endOf(last)
+                    resource.received
+                        .lastOrNull { it.start < (until ?: Long.MAX_VALUE) && it.end!! > last.offset }
+                        ?.takeIf { until != null && until - it.end!! <= MAX_UNREQUESTED_TAIL }
+                        // Players look for an index at the end of a file before they play it: that is
+                        // told from playing the end by where they went on, or by how much they read.
+                        ?.takeIf {
+                            !plan.wholeFile || playingOffset in it.start..<it.end!! ||
+                                it.end!! - it.start >= until!! / MIN_PLAYED_END
+                        }
+                }
             val left = latest !== this
             if (left && end == null) return null
             plan.parts.forEachIndexed { index, part ->
@@ -182,9 +212,10 @@ internal class SegmentCache(
             readers++
         }
 
-        suspend fun release() = withContext(NonCancellable) {
-            lock.withLock { if (--readers == 0 && closed) delete() }
-        }
+        suspend fun release() =
+            withContext(NonCancellable) {
+                lock.withLock { if (--readers == 0 && closed) delete() }
+            }
 
         private fun delete() {
             resources.values.forEach { runCatching { it.file.close() } }
@@ -198,7 +229,9 @@ internal class SegmentCache(
         private val resource: Any,
         start: Long,
         end: Long?,
-        private val background: Boolean) {
+        private val background: Boolean,
+    ) {
+        val trackId: String get() = (session as Session).track.id
         internal var position = start
             private set
         internal var end = end
@@ -207,14 +240,20 @@ internal class SegmentCache(
         private var received = 0L
 
         /** Must be called with the response's headers before its bytes. */
-        suspend fun begin(status: Int, contentRange: String?, contentLength: Long?, contentType: String?) = guarded {
+        suspend fun begin(
+            status: Int,
+            contentRange: String?,
+            contentLength: Long?,
+            contentType: String?,
+        ) = guarded {
             val resource = resource as Resource
             val range = contentRange?.let(CONTENT_RANGE::find)?.groupValues
-            val total = when (status) {
-                200 -> contentLength
-                206 -> range?.get(3)?.toLongOrNull()
-                else -> null
-            }
+            val total =
+                when (status) {
+                    200 -> contentLength
+                    206 -> range?.get(3)?.toLongOrNull()
+                    else -> null
+                }
             if (status != 200 && (status != 206 || range == null)) return@guarded
             if (total != null && resource.total != null && resource.total != total) {
                 resource.received = emptyList() // it was replaced upstream
@@ -226,79 +265,114 @@ internal class SegmentCache(
             active = true
         }
 
-        suspend fun write(bytes: ByteArray, count: Int) {
-            if (active) guarded {
-                val resource = resource as Resource
-                resource.file.write(position, bytes, 0, count)
-                resource.add(position, position + count)
-                position += count
-                received += count
+        suspend fun write(
+            bytes: ByteArray,
+            count: Int,
+        ) {
+            if (active) {
+                guarded {
+                    val resource = resource as Resource
+                    resource.file.write(position, bytes, 0, count)
+                    resource.add(position, position + count)
+                    position += count
+                    received += count
+                }
             }
         }
 
         /** [complete]: the response ended by itself, rather than being cut off. */
-        suspend fun finish(complete: Boolean) = withContext(NonCancellable) {
-            guarded {
-                val resource = resource as Resource
-                resource.inFlight -= this@Capture
-                if (active && complete && resource.total == null && end == null) resource.total = position
-                active = false
-                session as Session
-                // One that brings nothing would be asked for forever.
-                if (background && (!complete || received == 0L)) session.failures++
-                advance(session)
+        suspend fun finish(complete: Boolean) =
+            withContext(NonCancellable) {
+                guarded {
+                    val resource = resource as Resource
+                    resource.inFlight -= this@Capture
+                    if (active && complete && resource.total == null && end == null) resource.total = position
+                    active = false
+                    session as Session
+                    // One that brings nothing would be asked for forever.
+                    if (background && (!complete || received == 0L)) session.failures++
+                    advance(session)
+                }
             }
-        }
 
         /** Storing is optional: a full disk or a closed session must never disturb playback. */
-        private suspend fun guarded(block: () -> Unit) = lock.withLock {
-            if ((session as Session).closed) active = false else try {
-                block()
-            } catch (e: Exception) {
-                active = false
-                logger.w(e) { "Could not keep a segment of ${session.track.id}" }
+        private suspend fun guarded(block: () -> Unit) =
+            lock.withLock {
+                if ((session as Session).closed) {
+                    active = false
+                } else {
+                    try {
+                        block()
+                    } catch (e: Exception) {
+                        active = false
+                        logger.w(e) { "Could not keep a segment of ${session.track.id}" }
+                    }
+                }
             }
-        }
     }
 
     /** Bytes of a request that are all here already. Must be [release]d. */
     class Stored internal constructor(
-        private val file: FileHandle, val start: Long, val end: Long, val total: Long, val contentType: String?,
-        val release: suspend () -> Unit) {
+        private val file: FileHandle,
+        val start: Long,
+        val end: Long,
+        val total: Long,
+        val contentType: String?,
+        val release: suspend () -> Unit,
+    ) {
         /** Reads at [position] into [buffer]; -1 at the end. */
-        fun read(position: Long, buffer: ByteArray): Int =
-            if (position >= end) -1 else file.read(position, buffer, 0, minOf(buffer.size.toLong(), end - position).toInt())
+        fun read(
+            position: Long,
+            buffer: ByteArray,
+        ): Int = if (position >= end) -1 else file.read(position, buffer, 0, minOf(buffer.size.toLong(), end - position).toInt())
     }
 
     sealed interface Request {
-        class Hit(val stored: Stored) : Request
-        class Miss(val capture: SegmentCache.Capture) : Request
+        class Hit(
+            val stored: Stored,
+        ) : Request
+
+        class Miss(
+            val capture: SegmentCache.Capture,
+        ) : Request
     }
 
     /** Announces the renditions of a [track] the player is about to choose from. */
-    suspend fun register(track: MetadataTrack, plans: List<SegmentPlan>) = lock.withLock {
+    suspend fun register(
+        track: MetadataTrack,
+        plans: List<SegmentPlan>,
+    ) = lock.withLock {
         val session = session(track)
         session.plans += plans.filter { it.segments.isNotEmpty() && it !in session.plans }
     }
 
     /** Handles an HLS playlist of [track] that was fetched from [url]. */
-    suspend fun registerPlaylist(track: MetadataTrack, url: String, playlist: HlsPlaylist) {
+    suspend fun registerPlaylist(
+        track: MetadataTrack,
+        url: String,
+        playlist: HlsPlaylist,
+    ) {
         when (playlist) {
-            is HlsPlaylist.Master -> lock.withLock { session(track).playlists = playlist.audio.takeIf { it.isNotEmpty() } }
+            is HlsPlaylist.Master -> {
+                lock.withLock { session(track).playlists = playlist.audio.takeIf { it.isNotEmpty() } }
+            }
+
             is HlsPlaylist.Media -> {
                 val carriesAudio = lock.withLock { session(track).playlists?.contains(url) ?: true }
                 if (carriesAudio) register(track, listOf(playlist.plan))
             }
+
             HlsPlaylist.Unsupported -> {}
         }
     }
 
     private fun session(track: MetadataTrack): Session {
-        val session = sessions.remove(track.id) ?: run {
-            val root = directory()
-            if (nextId == 0) runCatching { fileSystem.deleteRecursively(root) } // left by an earlier run
-            Session(track, root / (nextId++).toString())
-        }
+        val session =
+            sessions.remove(track.id) ?: run {
+                val root = directory()
+                if (nextId == 0) runCatching { fileSystem.deleteRecursively(root) } // left by an earlier run
+                Session(track, root / (nextId++).toString())
+            }
         sessions[track.id] = session
         while (sessions.size > MAX_SESSIONS) {
             val oldest = sessions.entries.first { it.value !== latest }
@@ -309,38 +383,48 @@ internal class SegmentCache(
     }
 
     /** The player asks for [url]. Null when it isn't part of a track that can be cached. */
-    suspend fun request(trackId: String, url: String, rangeHeader: String?): Request? = lock.withLock {
-        val session = sessions[trackId] ?: return null
-        val range = rangeHeader?.let { RANGE.matchEntire(it.trim())?.groupValues ?: return null }
-        val start = range?.get(1)?.toLong() ?: 0
-        val end = range?.get(2)?.toLongOrNull()?.plus(1)
-        fun find(plan: SegmentPlan) = plan.parts.indexOfFirst {
-            it.url == url && start >= it.offset && (it.length == null || start < it.offset + it.length)
-        }
-        val plan = session.plan?.takeIf { find(it) >= 0 } ?: session.plans.firstOrNull { find(it) >= 0 } ?: return null
-        try {
-            session.plan = plan
-            session.playingPart = find(plan)
-            session.playingOffset = start
-            val previous = latest
-            latest = session
-            val resource = session.resource(url)
-            val total = resource.total
-            val until = if (total == null) null else minOf(end ?: total, total)
-            val result = if (until != null && start < until && resource.received.any { it.start <= start && it.end!! >= until }) {
-                Request.Hit(Stored(resource.file, start, until, total!!, resource.contentType, session::release)
-                    .also { session.retain() })
-            } else {
-                Request.Miss(Capture(session, resource, start, end, background = false).also { resource.inFlight += it })
+    suspend fun request(
+        trackId: String,
+        url: String,
+        rangeHeader: String?,
+    ): Request? =
+        lock.withLock {
+            val session = sessions[trackId] ?: return null
+            val range = rangeHeader?.let { RANGE.matchEntire(it.trim())?.groupValues ?: return null }
+            val start = range?.get(1)?.toLong() ?: 0
+            val end = range?.get(2)?.toLongOrNull()?.plus(1)
+
+            fun find(plan: SegmentPlan) =
+                plan.parts.indexOfFirst {
+                    it.url == url && start >= it.offset && (it.length == null || start < it.offset + it.length)
+                }
+            val plan = session.plan?.takeIf { find(it) >= 0 } ?: session.plans.firstOrNull { find(it) >= 0 } ?: return null
+            try {
+                session.plan = plan
+                session.playingPart = find(plan)
+                session.playingOffset = start
+                val previous = latest
+                latest = session
+                val resource = session.resource(url)
+                val total = resource.total
+                val until = if (total == null) null else minOf(end ?: total, total)
+                val result =
+                    if (until != null && start < until && resource.received.any { it.start <= start && it.end!! >= until }) {
+                        Request.Hit(
+                            Stored(resource.file, start, until, total!!, resource.contentType, session::release)
+                                .also { session.retain() },
+                        )
+                    } else {
+                        Request.Miss(Capture(session, resource, start, end, background = false).also { resource.inFlight += it })
+                    }
+                if (previous != null && previous !== session) advance(previous)
+                advance(session)
+                result
+            } catch (e: IOException) {
+                logger.w(e) { "Segment cache is unavailable" }
+                null
             }
-            if (previous != null && previous !== session) advance(previous)
-            advance(session)
-            result
-        } catch (e: IOException) {
-            logger.w(e) { "Segment cache is unavailable" }
-            null
         }
-    }
 
     /** Stores the track if it is complete, or else sees to its gaps. Call with [lock] held. */
     private fun advance(session: Session) {
@@ -348,6 +432,7 @@ internal class SegmentCache(
         if (session.closed || plan in session.stored) return
         if (session.isComplete(plan)) {
             session.stored += plan
+
             fun stored(part: MediaPart): StoredPart {
                 val resource = session.resources.getValue(part.url)
                 return StoredPart(resource.file, part.offset, resource.endOf(part)!! - part.offset, part.durationMs)
@@ -359,8 +444,11 @@ internal class SegmentCache(
             scope.launch {
                 try {
                     save(session.track) { output ->
-                        if (plan.wholeFile) copyWhole(segments.single(), output) ?: type ?: "application/octet-stream"
-                        else joinSegments(init, segments, output)
+                        if (plan.wholeFile) {
+                            copyWhole(segments.single(), output) ?: type ?: "application/octet-stream"
+                        } else {
+                            joinSegments(init, segments, output)
+                        }
                     }
                 } finally {
                     session.release()
@@ -375,21 +463,30 @@ internal class SegmentCache(
      * Downloads all of [trackId] that isn't here yet, ahead of playing it. The parts are kept for
      * the player like any other. [onProgress] is called often; what it throws ends the download.
      */
-    suspend fun prefetch(trackId: String, onProgress: suspend () -> Unit) {
+    suspend fun prefetch(
+        trackId: String,
+        onProgress: suspend () -> Unit,
+    ) {
         while (true) {
-            val (url, span, capture) = lock.withLock {
-                val session = sessions[trackId] ?: return
-                val plan = session.plan ?: session.plans.firstOrNull() ?: return
-                session.plan = plan
-                if (session.closed || session.failures >= MAX_FAILURES || plan in session.stored) return
-                val (part, gap) = plan.parts.firstNotNullOfOrNull { part ->
-                    session.resource(part.url).missing(part, orComing = true).firstOrNull()?.let { part to it }
-                } ?: return
-                val resource = session.resource(part.url)
-                val capture = Capture(session, resource, gap.start, gap.end, background = true)
-                resource.inFlight += capture
-                Triple(part.url, gap, capture)
-            }
+            val (url, span, capture) =
+                lock.withLock {
+                    val session = sessions[trackId] ?: return
+                    val plan = session.plan ?: session.plans.firstOrNull() ?: return
+                    session.plan = plan
+                    if (session.closed || session.failures >= MAX_FAILURES || plan in session.stored) return
+                    val (part, gap) =
+                        plan.parts.firstNotNullOfOrNull { part ->
+                            session
+                                .resource(part.url)
+                                .missing(part, orComing = true)
+                                .firstOrNull()
+                                ?.let { part to it }
+                        } ?: return
+                    val resource = session.resource(part.url)
+                    val capture = Capture(session, resource, gap.start, gap.end, background = true)
+                    resource.inFlight += capture
+                    Triple(part.url, gap, capture)
+                }
             var complete = false
             try {
                 download(url, span, capture, onProgress)
@@ -403,14 +500,15 @@ internal class SegmentCache(
     private suspend fun fill(session: Session) {
         delay(fillDelay)
         while (true) {
-            val (url, span, capture) = lock.withLock {
-                // Ends the job inside the lock, so a gap that opens now starts a new one.
-                val gap = session.nextGap() ?: return session.run { filler = null }
-                val resource = session.resource(gap.first)
-                val capture = Capture(session, resource, gap.second.start, gap.second.end, background = true)
-                resource.inFlight += capture
-                Triple(gap.first, gap.second, capture)
-            }
+            val (url, span, capture) =
+                lock.withLock {
+                    // Ends the job inside the lock, so a gap that opens now starts a new one.
+                    val gap = session.nextGap() ?: return session.run { filler = null }
+                    val resource = session.resource(gap.first)
+                    val capture = Capture(session, resource, gap.second.start, gap.second.end, background = true)
+                    resource.inFlight += capture
+                    Triple(gap.first, gap.second, capture)
+                }
             var complete = false
             try {
                 logger.d { "Fetching a skipped part of ${session.track.id}: $span" }
@@ -426,7 +524,10 @@ internal class SegmentCache(
         }
     }
 
-    private suspend fun save(track: MetadataTrack, write: (FileHandle) -> String) {
+    private suspend fun save(
+        track: MetadataTrack,
+        write: (FileHandle) -> String,
+    ) {
         try {
             store(track, write)
         } catch (e: CancellationException) {
@@ -436,7 +537,10 @@ internal class SegmentCache(
         }
     }
 
-    private fun copyWhole(part: StoredPart, output: FileHandle): String? {
+    private fun copyWhole(
+        part: StoredPart,
+        output: FileHandle,
+    ): String? {
         val buffer = ByteArray(256 * 1024)
         var type: String? = null
         var at = 0L
@@ -455,6 +559,7 @@ internal class SegmentCache(
         const val MAX_SESSIONS = 3
         const val MAX_FAILURES = 3
         const val MAX_UNREQUESTED_TAIL = 64L * 1024
+
         /** The end of a single file has been played, not just looked at, from this fraction (1/n) of it. */
         const val MIN_PLAYED_END = 10
         val RANGE = Regex("""bytes=(\d+)-(\d*)""")
@@ -468,8 +573,15 @@ internal sealed interface HlsPlaylist {
      * [audio]: the playlists of separate audio renditions; empty if the variants carry the audio.
      * [best]: the playlist with the best audio.
      */
-    class Master(val audio: Set<String>, val best: String?) : HlsPlaylist
-    class Media(val plan: SegmentPlan) : HlsPlaylist
+    class Master(
+        val audio: Set<String>,
+        val best: String?,
+    ) : HlsPlaylist
+
+    class Media(
+        val plan: SegmentPlan,
+    ) : HlsPlaylist
+
     /** Live, encrypted, or pieced together from different streams. */
     data object Unsupported : HlsPlaylist
 }
@@ -480,28 +592,38 @@ private fun isVideoOnly(codecs: String): Boolean {
         !has("mp4a", "ac-3", "ec-3", "opus", "vorbis", "flac", "mp3", "aac")
 }
 
-internal fun parseHlsPlaylist(text: String, resolve: (String) -> String): HlsPlaylist {
+internal fun parseHlsPlaylist(
+    text: String,
+    resolve: (String) -> String,
+): HlsPlaylist {
     val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-    fun attribute(line: String, name: String) =
-        Regex("""[:,]\s*$name=(?:"([^"]*)"|([^,]*))""").find(line)?.let { it.groupValues[1] + it.groupValues[2] }
+
+    fun attribute(
+        line: String,
+        name: String,
+    ) = Regex("""[:,]\s*$name=(?:"([^"]*)"|([^,]*))""").find(line)?.let { it.groupValues[1] + it.groupValues[2] }
     if (lines.any { it.startsWith("#EXT-X-STREAM-INF") }) {
-        val audio = lines
-            .filter { it.startsWith("#EXT-X-MEDIA:") && attribute(it, "TYPE") == "AUDIO" }
-            .mapNotNull { line ->
-                attribute(line, "URI")?.takeIf { it.isNotBlank() }?.let { attribute(line, "GROUP-ID") to resolve(it) }
-            }
+        val audio =
+            lines
+                .filter { it.startsWith("#EXT-X-MEDIA:") && attribute(it, "TYPE") == "AUDIO" }
+                .mapNotNull { line ->
+                    attribute(line, "URI")?.takeIf { it.isNotBlank() }?.let { attribute(line, "GROUP-ID") to resolve(it) }
+                }
         // Same choice as the desktop engine's.
-        val best = lines.withIndex()
-            .filter { (_, line) ->
-                line.startsWith("#EXT-X-STREAM-INF:") &&
-                    (!isVideoOnly(attribute(line, "CODECS").orEmpty()) || audio.any { it.first == attribute(line, "AUDIO") })
-            }
-            .maxByOrNull { attribute(it.value, "BANDWIDTH")?.toLongOrNull() ?: 0 }
+        val best =
+            lines
+                .withIndex()
+                .filter { (_, line) ->
+                    line.startsWith("#EXT-X-STREAM-INF:") &&
+                        (!isVideoOnly(attribute(line, "CODECS").orEmpty()) || audio.any { it.first == attribute(line, "AUDIO") })
+                }.maxByOrNull { attribute(it.value, "BANDWIDTH")?.toLongOrNull() ?: 0 }
         val group = best?.let { attribute(it.value, "AUDIO") }
         return HlsPlaylist.Master(
             audio = audio.mapTo(mutableSetOf()) { it.second },
-            best = audio.firstOrNull { group != null && it.first == group }?.second
-                ?: best?.let { lines.getOrNull(it.index + 1) }?.takeIf { !it.startsWith("#") }?.let(resolve))
+            best =
+                audio.firstOrNull { group != null && it.first == group }?.second
+                    ?: best?.let { lines.getOrNull(it.index + 1) }?.takeIf { !it.startsWith("#") }?.let(resolve),
+        )
     }
     if ("#EXT-X-ENDLIST" !in lines) return HlsPlaylist.Unsupported
 
@@ -510,32 +632,59 @@ internal fun parseHlsPlaylist(text: String, resolve: (String) -> String): HlsPla
     var elapsed = 0.0
     var duration = 0.0
     var range: String? = null
+
     /** `length[@offset]`; without an offset it follows the previous part of the same file. */
-    fun part(url: String, range: String?, durationMs: Long): MediaPart? {
+    fun part(
+        url: String,
+        range: String?,
+        durationMs: Long,
+    ): MediaPart? {
         if (range == null) return MediaPart(url, durationMs = durationMs)
         val length = range.substringBefore('@').toLongOrNull() ?: return null
-        val offset = if ('@' in range) range.substringAfter('@').toLongOrNull() else {
-            segments.lastOrNull()?.takeIf { it.url == url }?.let { last -> last.length?.let { last.offset + it } }
-        }
+        val offset =
+            if ('@' in range) {
+                range.substringAfter('@').toLongOrNull()
+            } else {
+                segments.lastOrNull()?.takeIf { it.url == url }?.let { last -> last.length?.let { last.offset + it } }
+            }
         return offset?.let { MediaPart(url, it, length, durationMs) }
     }
-    for (line in lines) when {
-        line.startsWith("#EXT-X-KEY:") && attribute(line, "METHOD") != "NONE" -> return HlsPlaylist.Unsupported
-        line == "#EXT-X-DISCONTINUITY" || line == "#EXT-X-GAP" -> return HlsPlaylist.Unsupported
-        line.startsWith("#EXT-X-MAP:") -> {
-            val url = attribute(line, "URI") ?: return HlsPlaylist.Unsupported
-            val map = part(resolve(url), attribute(line, "BYTERANGE"), 0) ?: return HlsPlaylist.Unsupported
-            if (init != null && init != map || segments.isNotEmpty()) return HlsPlaylist.Unsupported
-            init = map
-        }
-        line.startsWith("#EXTINF:") -> duration = line.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0
-        line.startsWith("#EXT-X-BYTERANGE:") -> range = line.substringAfter(':').trim()
-        !line.startsWith("#") -> {
-            // From the running total: rounding each one would drift.
-            val start = (elapsed * 1000).toLong()
-            elapsed += duration
-            segments += part(resolve(line), range, (elapsed * 1000).toLong() - start) ?: return HlsPlaylist.Unsupported
-            range = null
+    for (line in lines) {
+        when {
+            line.startsWith("#EXT-X-KEY:") && attribute(line, "METHOD") != "NONE" -> {
+                return HlsPlaylist.Unsupported
+            }
+
+            line == "#EXT-X-DISCONTINUITY" || line == "#EXT-X-GAP" -> {
+                return HlsPlaylist.Unsupported
+            }
+
+            line.startsWith("#EXT-X-MAP:") -> {
+                val url = attribute(line, "URI") ?: return HlsPlaylist.Unsupported
+                val map = part(resolve(url), attribute(line, "BYTERANGE"), 0) ?: return HlsPlaylist.Unsupported
+                if ((init != null && init != map) || segments.isNotEmpty()) return HlsPlaylist.Unsupported
+                init = map
+            }
+
+            line.startsWith("#EXTINF:") -> {
+                duration = line
+                    .substringAfter(':')
+                    .substringBefore(',')
+                    .trim()
+                    .toDoubleOrNull() ?: 0.0
+            }
+
+            line.startsWith("#EXT-X-BYTERANGE:") -> {
+                range = line.substringAfter(':').trim()
+            }
+
+            !line.startsWith("#") -> {
+                // From the running total: rounding each one would drift.
+                val start = (elapsed * 1000).toLong()
+                elapsed += duration
+                segments += part(resolve(line), range, (elapsed * 1000).toLong() - start) ?: return HlsPlaylist.Unsupported
+                range = null
+            }
         }
     }
     return if (segments.isEmpty()) HlsPlaylist.Unsupported else HlsPlaylist.Media(SegmentPlan(init, segments))
