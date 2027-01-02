@@ -133,7 +133,9 @@ jobs:
     needs: validate-inputs
     if: ${{ inputs.platform == 'all' || inputs.platform == 'linux-x86_64' }}
     timeout-minutes: 120
-    runs-on: ubuntu-latest
+    # Oldest Ubuntu image on purpose, never ubuntu-latest: the Rust library links against the runner's glibc and
+    # won't load on distros with an older one (6.3.0 was built on 26.04 and only started on glibc 2.43+)
+    runs-on: ubuntu-22.04
     steps:
       # Full history: the metainfo's release notes come from git-cliff
       - uses: actions/checkout@v7
@@ -172,6 +174,9 @@ jobs:
           # Nucleus lists GraalVM CE releases via the GitHub API; unauthenticated calls hit the 60/hour limit
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew :composeApp:packageGraalvmDeb :composeApp:packageGraalvmRpm -Pnightly=${{ inputs.release_type == 'nightly' }} -PbuildNumber=${{ github.run_number }}
+
+      - name: Check required glibc version
+        run: python3 packaging/check-glibc.py composeApp/build/compose/binaries/main/graalvm-app/org.spotube.spotube 2.35
 
       # Portable tarball the AUR and Flathub packages install from. Like deb/rpm it uses the system's VLC,
       # GTK and WebKitGTK, so it is packed from the distributable before the AppImage build replaces it
@@ -241,7 +246,8 @@ jobs:
     needs: validate-inputs
     if: ${{ inputs.platform == 'all' || inputs.platform == 'linux-aarch64' }}
     timeout-minutes: 120
-    runs-on: ubuntu-24.04-arm
+    # Oldest Ubuntu image on purpose, see build-linux
+    runs-on: ubuntu-22.04-arm
     steps:
       # Full history: the metainfo's release notes come from git-cliff
       - uses: actions/checkout@v7
@@ -287,6 +293,9 @@ jobs:
           # Nucleus lists GraalVM CE releases via the GitHub API; unauthenticated calls hit the 60/hour limit
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew :composeApp:packageGraalvmDeb :composeApp:packageGraalvmRpm -Pnightly=${{ inputs.release_type == 'nightly' }} -PbuildNumber=${{ github.run_number }}
+
+      - name: Check required glibc version
+        run: python3 packaging/check-glibc.py composeApp/build/compose/binaries/main/graalvm-app/org.spotube.spotube 2.35
 
       # Portable tarball the AUR and Flathub packages install from. Like deb/rpm it uses the system's VLC,
       # GTK and WebKitGTK, so it is packed from the distributable before the AppImage build replaces it
