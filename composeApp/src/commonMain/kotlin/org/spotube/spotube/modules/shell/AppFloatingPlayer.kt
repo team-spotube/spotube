@@ -58,9 +58,10 @@ import org.spotube.spotube.core.ui.theming.engine.AppSlots
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.NowPlayingSlots
 import org.spotube.spotube.modules.shell.nowplaying.PlayPauseButton
-import org.spotube.spotube.modules.shell.nowplaying.SwipeToSkip
+import org.spotube.spotube.modules.shell.nowplaying.SwipePager
 import org.spotube.spotube.modules.shell.nowplaying.animatedArtworkTint
 import org.spotube.spotube.modules.shell.nowplaying.rememberHapticPlayerEvents
+import org.spotube.spotube.modules.shell.nowplaying.rememberSwipeToSkip
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxMusic
 import spotube.composeapp.generated.resources.Res
@@ -141,12 +142,13 @@ internal fun FloatingPlayerContent(
                 modifier = Modifier.fillMaxWidth().padding(root.contentPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SwipeToSkip(
-                    trackKey = playerUiState.currentQueueEntry?.swipeKey,
-                    enabled = canSkip && hasTrack,
-                    onEvent = onEvent,
+                SwipePager(
+                    swipe = rememberPlayerSwipe(playerUiState, canSkip && hasTrack, onEvent),
                     modifier = Modifier.weight(1f).clipToBounds(),
-                ) { FloatingPlayerTrack(playerUiState, hasTrack) }
+                ) { entry ->
+                    val shown = if (entry == playerUiState.currentQueueEntry) playerUiState else playerUiState.showing(entry)
+                    FloatingPlayerTrack(shown, hasTrack)
+                }
                 heartButton()
                 Spacer(modifier = Modifier.width(root.controlsSpacing))
                 PlayPauseButton(playerUiState, hasTrack, onEvent, DpSize(look.playSize, look.playSize), look.playShape, look.playIconSize)

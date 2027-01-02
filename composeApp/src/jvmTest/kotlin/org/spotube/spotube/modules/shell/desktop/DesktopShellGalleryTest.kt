@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -60,6 +63,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.audioplayer.crossfade.QueueNeighbours
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.playback.PlayerControls
 import org.spotube.spotube.core.ui.theming.AppIcon
@@ -85,6 +89,7 @@ import org.spotube.spotube.modules.shell.player_queue.QueueContentUiState
 import org.spotube.spotube.modules.shell.player_queue.QueueItemUi
 import org.spotube.spotube.modules.shell.player_queue.QueueList
 import org.spotube.spotube.modules.shell.player_queue.queueRows
+import org.spotube.spotube.modules.shell.showing
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
 import org.spotube.spotube.resources.iconsax.IconsaxHeart
@@ -426,6 +431,31 @@ class DesktopShellGalleryTest {
         render("bar-840", 840, 120) { Bar(closed) }
         render("bar-empty", 1100, 120) {
             Bar(closed, PlayerUiState(title = "", artists = "", volume = 0f), PlayerControls())
+        }
+    }
+
+    /** The bar on its way to the next track, as after pressing Next: only the track's details move. */
+    @Test
+    fun playerBarSkipping() {
+        val next =
+            QueueEntry.LocalTrack(url = "/y.mp3", name = titles[4], artists = listOf("Kite Season"), album = "", duration = 200_000, coverBytes = covers[4])
+        val current = playerState.currentQueueEntry
+        var skipped by mutableStateOf(false)
+        ImageComposeScene(1100, 120) {
+            SpotubeTheme(UserSettings()) {
+                val before = playerState.copy(neighbours = QueueNeighbours(next = next))
+                Bar(DesktopShellUiState(), if (skipped) before.copy(neighbours = QueueNeighbours(previous = current)).showing(next) else before)
+            }
+        }.use { scene ->
+            repeat(60) {
+                scene.render(it * 16_000_000L).close()
+                Thread.sleep(4)
+            }
+            skipped = true
+            Snapshot.sendApplyNotifications()
+            repeat(6) { scene.render((60 + it) * 16_000_000L).close() }
+            val image = scene.render(66 * 16_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            File("build/redesign/desktop").apply { mkdirs() }.resolve("bar-skipping.png").writeBytes(image)
         }
     }
 

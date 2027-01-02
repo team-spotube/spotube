@@ -25,7 +25,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -41,6 +44,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.audioplayer.crossfade.QueueNeighbours
 import org.spotube.spotube.core.playback.PlayerControls
 import org.spotube.spotube.core.ui.image.dominantColor
 import org.spotube.spotube.core.ui.theming.AppIcon
@@ -206,6 +210,47 @@ class NowPlayingGalleryTest {
             file.writeBytes(scene.render(2_500_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
         assertTrue(file.length() > 0)
+    }
+
+    private fun between(
+        previous: PlayerUiState,
+        current: PlayerUiState,
+        next: PlayerUiState,
+    ) = current.copy(neighbours = QueueNeighbours(previous.currentQueueEntry, next.currentQueueEntry))
+
+    /** Both players halfway through a swipe, each way. */
+    @Test
+    fun midSwipe() {
+        val player = between(player(ocean, "Harbour Lights"), player(sunset), player(lemon, "A much longer title that certainly does not fit here"))
+        for ((name, dx) in listOf("next" to -170f, "previous" to 170f)) {
+            for ((screen, at) in listOf("mini" to Offset(160f, 40f), "phone" to Offset(195f, 320f))) {
+                ImageComposeScene(390, if (screen == "mini") 120 else 844, Density(1f)) {
+                    SpotubeTheme(UserSettings(theme = Theme.LIGHT)) {
+                        if (screen == "mini") {
+                            FloatingPlayerContent(player, {}, { PlayerHeartButtonContent(true, false) {} }, artworkColor = sunset.second.color())
+                        } else {
+                            Phone(player, sunset.second.color())
+                        }
+                    }
+                }.use { scene ->
+                    var time = 0L
+
+                    fun frame() {
+                        scene.render(time * 1_000_000L).close()
+                        time += 16
+                        Thread.sleep(4)
+                    }
+                    repeat(60) { frame() }
+                    scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch, timeMillis = time)
+                    for (i in 1..20) {
+                        scene.sendPointerEvent(PointerEventType.Move, at + Offset(dx * i / 20, 0f), type = PointerType.Touch, timeMillis = time)
+                        frame()
+                    }
+                    File(out, "swipe-$screen-$name.png")
+                        .writeBytes(scene.render(time * 1_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                }
+            }
+        }
     }
 
     @Composable
