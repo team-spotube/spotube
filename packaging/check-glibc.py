@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Fails when a Linux distributable needs a newer glibc than we promise to support.
+"""Fails when a Linux distributable needs a newer glibc than we promise to support, or has a broken library.
 
 Checks every ELF file in the given directory, and the libraries native-image embeds in the `spotube`
-binary as resources (the Rust library, JNA, ...), which ldd and objdump don't see.
+binary as resources (the Rust library, JNA, ...), which ldd and objdump don't see. Broken means segments the
+loader refuses as "not page-aligned", which old binutils' strip can produce.
 
 Usage: packaging/check-glibc.py <app-dir> <max-version, e.g. 2.35>
 """
@@ -13,6 +14,18 @@ from pathlib import Path
 
 MAGIC = b"\x7fELF\x02\x01"  # 64-bit little-endian: x86_64 and aarch64
 SHT_GNU_VERNEED = 0x6FFFFFFE
+PT_LOAD = 1
+
+
+def misaligned(data, base):
+    """True if the loader would refuse the ELF at `base` because a segment isn't page-aligned."""
+    phoff = struct.unpack_from("<Q", data, base + 32)[0]
+    entry_size, count = struct.unpack_from("<HH", data, base + 54)
+    for i in range(count):
+        kind, _, offset, address, _, _, _, align = struct.unpack_from("<IIQQQQQQ", data, base + phoff + i * entry_size)
+        if kind == PT_LOAD and align > 1 and (offset - address) % align:
+            return True
+    return False
 
 
 def needed_glibc(data, base):
@@ -69,7 +82,10 @@ def main():
                 checked += 1
                 embedded += offset > 0
                 where = str(path.relative_to(root)) + (f" (embedded at {offset:#x}, {size} bytes)" if offset else "")
-                if version > limit:
+                if misaligned(data, offset):
+                    failed = True
+                    print(f"::error::{where} has misaligned segments and won't load")
+                elif version > limit:
                     failed = True
                     print(f"::error::{where} needs glibc {version[0]}.{version[1]}, the limit is {sys.argv[2]}")
                 else:

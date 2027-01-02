@@ -516,7 +516,9 @@ nucleus.application {
                 "libgtk-3-0 | libgtk-3-0t64",
                 "libglib2.0-0 | libglib2.0-0t64",
                 "libdbus-1-3",
-                "libasound2 | libasound2t64",
+                // t64 first: on Ubuntu 24.04+ libasound2 is virtual and apt may pick the OSS4 stand-in
+                // (liboss4-salsa-asound2), which the Rust library can't load with
+                "libasound2t64 | libasound2",
                 "libgl1",
                 "libfontconfig1",
                 "libfreetype6",
@@ -641,6 +643,21 @@ tasks.withType<Copy>().matching { it.name == "copyGraalvmAwtSoLibs" }.configureE
     from(nativeCompileDir) { include("*.so") }
     eachFile {
         if (file.parentFile != nativeCompileDir && nativeCompileDir.resolve(name).exists()) exclude()
+    }
+}
+
+// Linux: binutils 2.38 (Ubuntu 22.04, which releases are built on) writes misaligned segments when it strips
+// a tiny library patchelf has edited, so libawt.so can't load the libjvm/libjava shims. They have no
+// dependencies (no rpath needed) and are 9 KB, so ship them exactly as native-image wrote them.
+if (isLinuxHost) {
+    tasks.matching { it.name == "stripGraalvmSoLibs" }.configureEach {
+        val nativeCompileDir = layout.buildDirectory.dir("compose/tmp/main/graalvm/nativeCompile").get().asFile
+        val appDir = layout.buildDirectory.dir("compose/binaries/main/graalvm-app/$bundleId").get().asFile
+        doLast {
+            listOf("libjvm.so", "libjava.so").forEach { shim ->
+                nativeCompileDir.resolve(shim).copyTo(appDir.resolve(shim), overwrite = true)
+            }
+        }
     }
 }
 
