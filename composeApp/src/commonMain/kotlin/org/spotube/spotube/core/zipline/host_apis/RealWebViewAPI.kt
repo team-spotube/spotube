@@ -17,11 +17,7 @@
 
 package org.spotube.spotube.core.zipline.host_apis
 
-import org.spotube.plugin_interfaces.host_apis.Cookie
-import org.spotube.plugin_interfaces.host_apis.WebViewAPI
-import org.spotube.spotube.core.webview.WebViewController
-import org.spotube.spotube.core.webview.webViewCookiesWithoutDomainAreUrlScoped
-import org.spotube.spotube.core.zipline.permissions.CookieDomainPolicy
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +26,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.spotube.plugin_interfaces.host_apis.Cookie
+import org.spotube.plugin_interfaces.host_apis.WebViewAPI
+import org.spotube.spotube.core.webview.WebViewController
+import org.spotube.spotube.core.webview.webViewCookiesWithoutDomainAreUrlScoped
+import org.spotube.spotube.core.zipline.permissions.CookieDomainPolicy
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -41,7 +42,9 @@ class RealWebViewAPI(
     private val scope: CoroutineScope,
     private val webViewController: WebViewController,
     private val pluginId: String,
-    private val cookiePolicy: suspend () -> CookieDomainPolicy) : WebViewAPI {
+    private val cookiePolicy: suspend () -> CookieDomainPolicy,
+) : WebViewAPI {
+    private val logger = Logger.withTag("RealWebViewAPI")
     private val ownsWebView: Boolean get() = webViewController.currentPluginId == pluginId
 
     private fun requireOwner() {
@@ -50,23 +53,31 @@ class RealWebViewAPI(
 
     override fun navigateTo(url: String) {
         CookieDomainPolicy.requireNavigable(url)
-        scope.launch(Dispatchers.Main) {
-            webViewController.navigateTo(url, pluginId)
-        }
+        open { webViewController.navigateTo(url, pluginId) }
     }
 
     override fun navigateToHTML(html: String) {
+        open { webViewController.navigateToHTML(html, pluginId) }
+    }
+
+    /** The plugin's call has returned by then, so an error thrown here would crash the app instead. */
+    private fun open(block: () -> Unit) {
         scope.launch(Dispatchers.Main) {
-            webViewController.navigateToHTML(html, pluginId)
+            try {
+                block()
+            } catch (e: IllegalStateException) {
+                logger.w(e) { "Plugin $pluginId couldn't open the WebView" }
+            }
         }
     }
 
     override suspend fun getCookies(url: String): List<Cookie> {
         val host = cookiePolicy().requireAllowed(url)
-        val cookies = withContext(Dispatchers.Main) {
-            requireOwner()
-            webViewController.getCookies(url)
-        }
+        val cookies =
+            withContext(Dispatchers.Main) {
+                requireOwner()
+                webViewController.getCookies(url)
+            }
         // Don't trust every platform's cookie store to scope results to the URL.
         return cookies.filter {
             CookieDomainPolicy.cookieAppliesTo(it.domain, host, webViewCookiesWithoutDomainAreUrlScoped)
@@ -78,9 +89,10 @@ class RealWebViewAPI(
         return withContext(Dispatchers.Main) {
             requireOwner()
             requirePageScriptable(policy)
-            val result = withTimeoutOrNull(SCRIPT_TIMEOUT) {
-                webViewController.evaluateJavascript(policy.guardScript(script))
-            }
+            val result =
+                withTimeoutOrNull(SCRIPT_TIMEOUT) {
+                    webViewController.evaluateJavascript(policy.guardScript(script))
+                }
             // The in-page guard throws when the page moved to a site the plugin may not script
             // after the check above. Platforms report that as an empty result, or never call back
             // (hence the timeout). Ask the page again so the plugin gets the typed error.
@@ -91,21 +103,25 @@ class RealWebViewAPI(
 
     /** Asks the page itself (not the last reported URL, which can lag) whether it may be scripted. */
     private suspend fun requirePageScriptable(policy: CookieDomainPolicy) {
-        val check = withTimeoutOrNull(SCRIPT_TIMEOUT) {
-            webViewController.evaluateJavascript(policy.pageCheckScript())
-        }
+        val check =
+            withTimeoutOrNull(SCRIPT_TIMEOUT) {
+                webViewController.evaluateJavascript(policy.pageCheckScript())
+            }
         policy.deniedResourceFrom(check)?.let { throw policy.scriptDenied(it) }
     }
 
     override fun urlChangeFlow(): Flow<String> {
         return webViewController.urlChangedFlow.filter { ownsWebView }
     }
+
     override fun webviewCreatedFlow(): Flow<Unit> {
         return webViewController.webviewCreatedFlow.filter { ownsWebView }
     }
+
     override fun postMessagesFlow(): Flow<String> {
         return webViewController.postMessagesFlow.filter { ownsWebView }
     }
+
     override fun webviewClosedFlow(): Flow<Unit> {
         return webViewController.webviewClosedFlow.filter { it == pluginId }.map { }
     }

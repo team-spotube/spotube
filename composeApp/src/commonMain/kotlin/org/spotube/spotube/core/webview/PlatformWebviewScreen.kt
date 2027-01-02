@@ -17,10 +17,6 @@
 
 package org.spotube.spotube.core.webview
 
-
-import org.spotube.spotube.core.ui.theming.AppIcon
-import org.spotube.millennium.composables.MillenniumIconButton
-import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,12 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-
-import org.spotube.spotube.core.ui.theming.AppTheme
-
-import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,15 +38,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.composeunstyled.Text
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronLeft
 import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.X
-import org.spotube.spotube.core.tools.user_agents.UserAgents
-import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import dev.nucleusframework.webview.jsbridge.IJsMessageHandler
 import dev.nucleusframework.webview.jsbridge.JsMessage
 import dev.nucleusframework.webview.jsbridge.rememberWebViewJsBridge
@@ -66,17 +57,24 @@ import dev.nucleusframework.webview.web.WebViewNavigator
 import dev.nucleusframework.webview.web.WebViewState
 import dev.nucleusframework.webview.web.rememberWebViewNavigator
 import org.jetbrains.compose.resources.stringResource
+import org.spotube.millennium.composables.MillenniumIconButton
+import org.spotube.millennium.composables.MillenniumIconButtonStyle
+import org.spotube.spotube.core.ui.component.ApplicationMainBar
+import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.core.ui.theming.AppTheme
 import spotube.composeapp.generated.resources.*
 
 class PostMessageHandler(
-    private val onMessageReceived: (String) -> Unit = {}
+    private val onMessageReceived: (String) -> Unit = {},
 ) : IJsMessageHandler {
     override fun methodName(): String {
         return "sendMessage"
     }
 
     override fun handle(
-        message: JsMessage, navigator: WebViewNavigator?, callback: (String) -> Unit
+        message: JsMessage,
+        navigator: WebViewNavigator?,
+        callback: (String) -> Unit,
     ) {
         onMessageReceived(message.params)
         callback(message.params)
@@ -91,80 +89,77 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
         return
     }
 
-    val state = remember {
-        WebViewState(
-            webViewController.getWebContent(
-                additionalHttpHeaders = mapOf(
-                    "User-Agent" to UserAgents.random()
-                )
-            )
-        )
-    }.apply {
-        this.content = webViewController.getWebContent()
-        platformWebviewConfig(this, webViewController.currentPluginId)
-    }
+    // All fixed when the screen opens. Reading them from the controller again would load the page of
+    // the next plugin to open the WebView in this one's, with its data directory.
+    val session = remember { webViewController.currentSession }
+    val pluginId = remember { webViewController.currentPluginId }
+    val state =
+        remember { WebViewState(webViewController.getWebContent()) }.apply {
+            platformWebviewConfig(this, pluginId)
+        }
 
     val navigator = rememberWebViewNavigator()
     val webViewBridge = rememberWebViewJsBridge(navigator)
 
-    val bridgeBootstrapScript = remember {
-        """
-        (function() {
-            function initBridge(attemptsLeft) {
-                if (typeof window.kmpJsBridge === "undefined") {
-                    if (attemptsLeft > 0) {
-                        setTimeout(function() { initBridge(attemptsLeft - 1); }, 100);
-                    }
-                    return;
-                }
-                if (typeof window.sendMessage !== "function") {
-                    window.sendMessage = function(message) {
-                        if (typeof message !== "string") {
-                            throw new TypeError("[window.sendMessage] Message must be a string");
+    val bridgeBootstrapScript =
+        remember {
+            """
+            (function() {
+                function initBridge(attemptsLeft) {
+                    if (typeof window.kmpJsBridge === "undefined") {
+                        if (attemptsLeft > 0) {
+                            setTimeout(function() { initBridge(attemptsLeft - 1); }, 100);
                         }
-                        window.kmpJsBridge.callNative("sendMessage", message);
-                    };
+                        return;
+                    }
+                    if (typeof window.sendMessage !== "function") {
+                        window.sendMessage = function(message) {
+                            if (typeof message !== "string") {
+                                throw new TypeError("[window.sendMessage] Message must be a string");
+                            }
+                            window.kmpJsBridge.callNative("sendMessage", message);
+                        };
+                    }
+                    if (!window.bridgeReady) {
+                        const event = new CustomEvent("onBridgeReady");
+                        window.dispatchEvent(event);
+                        window.bridgeReady = true;
+                    }
                 }
-                if (!window.bridgeReady) {
-                    const event = new CustomEvent("onBridgeReady");
-                    window.dispatchEvent(event);
-                    window.bridgeReady = true;
-                }
-            }
-            initBridge(30);
-        })();
-        """.trimIndent()
-    }
+                initBridge(30);
+            })();
+            """.trimIndent()
+        }
 
     LaunchedEffect(state) {
         var lastEmittedUrl: String? = null
         snapshotFlow { state.loadingState to state.lastLoadedUrl }.collect { (loadingState, url) ->
             if (url != null && url != lastEmittedUrl) {
                 lastEmittedUrl = url
-                webViewController.emitUrlChange(url)
+                webViewController.emitUrlChange(session, url)
                 navigator.evaluateJavaScript(bridgeBootstrapScript)
-                webViewController.emitWebViewCreated()
+                webViewController.emitWebViewCreated(session)
             } else if (loadingState is LoadingState.Finished) {
                 // HTML data pages (e.g. Last.fm login form on Linux WebKitGTK) may leave
                 // lastLoadedUrl null/unchanged; still bootstrap the JS bridge on finish (#3236).
                 navigator.evaluateJavaScript(bridgeBootstrapScript)
-                webViewController.emitWebViewCreated()
+                webViewController.emitWebViewCreated(session)
             }
         }
     }
 
     LaunchedEffect(state.cookieManager, navigator) {
-        webViewController.setCookieManager(cookieManager = state.cookieManager)
-        webViewController.webViewNavigator = navigator
+        webViewController.attach(session, state.cookieManager, navigator)
     }
 
     LaunchedEffect(webViewBridge) {
-        webViewBridge.register(PostMessageHandler { message ->
-            webViewController.emitPostMessage(message)
-        })
+        webViewBridge.register(
+            PostMessageHandler { message ->
+                webViewController.emitPostMessage(session, message)
+            },
+        )
     }
 
-    val session = remember { webViewController.currentSession }
     DisposableEffect(Unit) {
         onDispose {
             webViewController.dispose(session)
@@ -173,44 +168,45 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         ApplicationMainBar(
-                title = {
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Start,
+                        modifier = Modifier.height(56.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Start,
-                            modifier = Modifier.height(56.dp)
+                        MillenniumIconButton(
+                            onClick = {
+                                navigator.navigateBack()
+                            },
+                            enabled = navigator.canGoBack,
+                            style = MillenniumIconButtonStyle.Quiet,
                         ) {
-                            MillenniumIconButton(
-                                onClick = {
-                                    navigator.navigateBack()
-                                },
-                                enabled = navigator.canGoBack,
-                                style = MillenniumIconButtonStyle.Quiet
-                            ) {
-                                AppIcon(
-                                    FeatherIcons.ChevronLeft,
-                                    contentDescription = stringResource(Res.string.webview_go_back)
-                                )
-                            }
-                            MillenniumIconButton(
-                                onClick = {
-                                    navigator.navigateForward()
-                                },
-                                enabled = navigator.canGoForward,
-                                style = MillenniumIconButtonStyle.Quiet
-                            ) {
-                                AppIcon(
-                                    FeatherIcons.ChevronRight,
-                                    contentDescription = stringResource(Res.string.webview_go_forward)
-                                )
-                            }
+                            AppIcon(
+                                FeatherIcons.ChevronLeft,
+                                contentDescription = stringResource(Res.string.webview_go_back),
+                            )
                         }
-                        Box(
-                            modifier = Modifier
+                        MillenniumIconButton(
+                            onClick = {
+                                navigator.navigateForward()
+                            },
+                            enabled = navigator.canGoForward,
+                            style = MillenniumIconButtonStyle.Quiet,
+                        ) {
+                            AppIcon(
+                                FeatherIcons.ChevronRight,
+                                contentDescription = stringResource(Res.string.webview_go_forward),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier =
+                            Modifier
                                 .weight(1f)
                                 .height(36.dp)
                                 .padding(horizontal = 4.dp)
@@ -218,24 +214,29 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
                                 .background(AppTheme.colors.surfaceVariant.copy(alpha = 0.5f))
                                 .border(
                                     BorderStroke(1.dp, Color.Gray.copy(alpha = 0.5f)),
-                                    RoundedCornerShape(18.dp)),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            BasicTextField(
-                                value = state.lastLoadedUrl ?: "",
-                                onValueChange = {}, // Read-only
-                                readOnly = true,
-                                singleLine = true,
-                                textStyle = AppTheme.typography.bodyMedium.copy(
-                                    color = AppTheme.colors.onSurface,
-                                    textAlign = TextAlign.Start
+                                    RoundedCornerShape(18.dp),
                                 ),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                                    .wrapContentHeight(Alignment.CenterVertically)
-                            )
-                        }
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        BasicTextField(
+                            value = state.lastLoadedUrl ?: "",
+                            onValueChange = {}, // Read-only
+                            readOnly = true,
+                            singleLine = true,
+                            textStyle =
+                                AppTheme.typography.bodyMedium.copy(
+                                    color = AppTheme.colors.onSurface,
+                                    textAlign = TextAlign.Start,
+                                ),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .wrapContentHeight(Alignment.CenterVertically),
+                        )
                     }
                 }
+            },
         )
         Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             WebView(
@@ -245,7 +246,8 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
                 webViewJsBridge = webViewBridge,
                 onCreated = { webView ->
                     navigator.evaluateJavaScript(bridgeBootstrapScript)
-                })
+                },
+            )
         }
     }
 }

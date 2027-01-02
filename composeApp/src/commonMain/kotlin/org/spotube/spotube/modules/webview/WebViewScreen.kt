@@ -18,14 +18,20 @@
 package org.spotube.spotube.modules.webview
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import org.spotube.spotube.core.di.rememberLogger
 import org.spotube.spotube.core.webview.PlatformWebViewScreen
 import org.spotube.spotube.core.webview.WebViewController
 
 internal object WebViewScreen
+
 @Composable
 fun WebViewScreen(controller: WebViewController) {
     val logger = rememberLogger<WebViewScreen>()
     logger.d("WebViewScreen Opened")
-    return PlatformWebViewScreen(webViewController = controller)
+    // The route stays the same when a plugin opens the WebView right after another closed it. Without the
+    // key, the first plugin's page would stay and count as the second's.
+    key(controller.currentSession) {
+        PlatformWebViewScreen(webViewController = controller)
+    }
 }

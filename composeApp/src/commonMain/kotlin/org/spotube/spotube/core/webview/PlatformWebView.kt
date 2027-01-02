@@ -15,15 +15,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+@file:Suppress("ktlint:standard:filename")
+
 package org.spotube.spotube.core.webview
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import dev.nucleusframework.webview.cookie.CookieManager
 import dev.nucleusframework.webview.web.WebContent
 import dev.nucleusframework.webview.web.WebViewNavigator
-import dev.nucleusframework.webview.cookie.CookieManager
-import org.spotube.plugin_interfaces.host_apis.Cookie
-import org.spotube.spotube.core.di.injectLogger
-import org.spotube.spotube.core.navigation.NavigationCommands
-import org.spotube.spotube.core.navigation.Routes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,9 +32,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.koin.core.component.KoinComponent
+import org.spotube.plugin_interfaces.host_apis.Cookie
+import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.navigation.NavigationCommands
+import org.spotube.spotube.core.navigation.Routes
 
 @Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
-class WebViewController(val navigationCommands: NavigationCommands): KoinComponent {
+class WebViewController(
+    val navigationCommands: NavigationCommands,
+) : KoinComponent {
     private val logger by injectLogger<WebViewController>()
     private var cookieManager: CookieManager? = null
     private val urlFlow = MutableStateFlow("")
@@ -43,9 +50,10 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
 
     /**
      * Bumped every time a plugin opens the WebView. The screen hands it back to [dispose], so a
-     * screen leaving late can't tear down the session of the plugin that opened it next.
+     * screen leaving late can't tear down the session of the plugin that opened it next. Compose state,
+     * because every session needs a fresh screen.
      */
-    var currentSession: Int = 0
+    var currentSession: Int by mutableIntStateOf(0)
         private set
 
     suspend fun getCookies(url: String): List<Cookie> {
@@ -64,8 +72,8 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
                     path = it.path,
                     expiresAt = it.expiresDate,
                     secure = it.isSecure ?: false,
-                    httpOnly = it.isHttpOnly ?: false
-                )
+                    httpOnly = it.isHttpOnly ?: false,
+                ),
             )
         }
         return cookieList
@@ -73,25 +81,45 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
 
     private var content: String? = null
     private var isHtmlContent: Boolean = false
+
     fun getContent(): String? = content
-    fun getWebContent(additionalHttpHeaders: Map<String, String> = emptyMap()): WebContent {
+
+    fun getWebContent(): WebContent {
         if (content == null) throw IllegalStateException("Content is null. This should not happen as WebView should only be opened when content is set.")
         if (isHtmlContent) return WebContent.Data(data = content!!, mimeType = "text/html")
-        return WebContent.Url(url = content!!, additionalHttpHeaders = additionalHttpHeaders)
+        return WebContent.Url(url = content!!)
     }
 
-    var webViewNavigator: WebViewNavigator? = null
+    private var webViewNavigator: WebViewNavigator? = null
 
-    fun emitUrlChange(url: String) {
-        urlFlow.value = url
+    /**
+     * Whether the WebView opened as [session] is still the current one. A closed WebView stays on
+     * screen, and its page keeps running, until the navigation away from it is done. By then another
+     * plugin may own the WebView, so everything a screen reports carries its session and is dropped
+     * when that's over. Otherwise one plugin's pages and messages would reach the next plugin.
+     */
+    fun isOpen(session: Int): Boolean = session == currentSession && content != null
+
+    fun emitUrlChange(
+        session: Int,
+        url: String,
+    ) {
+        if (isOpen(session)) urlFlow.value = url
     }
 
-    fun emitWebViewCreated() {
-        webViewCreated.tryEmit(Unit)
+    fun emitWebViewCreated(session: Int) {
+        if (isOpen(session)) webViewCreated.tryEmit(Unit)
     }
 
-    fun setCookieManager(cookieManager: CookieManager) {
+    /** Connects the page shown for [session], which cookie reads and scripts then use. */
+    fun attach(
+        session: Int,
+        cookieManager: CookieManager,
+        navigator: WebViewNavigator,
+    ) {
+        if (!isOpen(session)) return
         this.cookieManager = cookieManager
+        webViewNavigator = navigator
     }
 
     fun closeWebview() {
@@ -127,7 +155,10 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
         }
     }
 
-    fun navigateTo(url: String, pluginId: String) {
+    fun navigateTo(
+        url: String,
+        pluginId: String,
+    ) {
         if (this.content != null) {
             throw IllegalStateException("WebView is already open. Please close the current WebView before navigating to a new URL.")
         }
@@ -138,7 +169,10 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
         navigationCommands.navigateTo(Routes.WebView)
     }
 
-    fun navigateToHTML(html: String, pluginId: String) {
+    fun navigateToHTML(
+        html: String,
+        pluginId: String,
+    ) {
         if (this.content != null) {
             throw IllegalStateException("WebView is already open. Please close the current WebView before navigating to a new URL.")
         }
@@ -169,11 +203,7 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
         cookieManager?.removeAllCookies()
         val targetPluginId = pluginId ?: currentPluginId
         platformClearWebviewData(targetPluginId)
-        cookieManager = null
-        content = null
-        isHtmlContent = false
-        webViewNavigator = null
-        currentPluginId = null
+        endSession()
     }
 
     val urlChangedFlow = urlFlow.asStateFlow()
@@ -181,8 +211,12 @@ class WebViewController(val navigationCommands: NavigationCommands): KoinCompone
     private val _webviewClosedFlow = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val webviewClosedFlow = _webviewClosedFlow.asSharedFlow()
     private val _postMessagesFlow = MutableSharedFlow<String>(replay = 1)
-    fun emitPostMessage(message: String) {
-        _postMessagesFlow.tryEmit(message)
+
+    fun emitPostMessage(
+        session: Int,
+        message: String,
+    ) {
+        if (isOpen(session)) _postMessagesFlow.tryEmit(message)
     }
 
     val postMessagesFlow = _postMessagesFlow.asSharedFlow()
