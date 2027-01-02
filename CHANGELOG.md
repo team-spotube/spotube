@@ -1,5 +1,27 @@
 # Changelog
 
+## [6.3.1](https://github.com/team-spotube/spotube/compare/v6.3.0...v6.3.1) (2027-01-02)
+
+### Features
+
+- **lyrics**: Add cross-platform canvas video support with pure-Rust desktop engine
+- **ui**: Better players, search and desktop side panel, listening history, smooth sidebar ([#3380](https://github.com/team-spotube/spotube/issues/3380))
+- **player**: Slide the previous and next track in when skipping
+- Forward plugin-supplied HTTP headers for audio streams ([#3403](https://github.com/team-spotube/spotube/issues/3403))
+- **player**: Add System default audio output on desktop and follow OS default changes
+
+### Bug Fixes
+
+- **ui**: Theme markdown views with AppTheme for dark mode support
+- **lyrics**: Keep full-screen lyrics usable by touch ([#3389](https://github.com/team-spotube/spotube/issues/3389))
+- **lyrics**: Keep the lyrics clock steady on slow frames ([#3390](https://github.com/team-spotube/spotube/issues/3390))
+- **android**: Keep the welcome screen clear of the navigation bar
+- **player**: Don't use remember for a side effect in the swipe state
+- **linux**: Build on Ubuntu 22.04 so releases start on older glibc
+- **linux**: Keep AWT loadable on 22.04 builds and depend on real ALSA
+- **ios**: Stop the app crashing at launch
+- **downloads**: Use consistent file names and extensions
+
 ## [6.3.0](https://github.com/team-spotube/spotube/compare/v6.2.0...v6.3.0) (2026-12-25)
 
 ### Features
