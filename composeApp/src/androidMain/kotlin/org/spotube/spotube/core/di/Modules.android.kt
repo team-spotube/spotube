@@ -21,6 +21,7 @@ import android.content.Context
 import org.koin.core.module.dsl.createdAtStart
 import org.koin.core.module.dsl.onClose
 import org.koin.core.module.dsl.withOptions
+import org.koin.dsl.module
 import org.spotube.spotube.core.audioplayer.AudioPlayer
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.network.connectivity.AndroidNetworkMonitor
@@ -31,29 +32,30 @@ import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.media.MediaBrowseHelper
 import org.spotube.spotube.modules.library.local_tracks.media.AndroidLocalMediaDiscoveryService
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaDiscoveryService
-import org.koin.dsl.module
 
-actual val platformModules = module {
-    single { Paths() }
-    single<NetworkMonitor> { AndroidNetworkMonitor(get()) } withOptions {
-        createdAtStart()
-        onClose { it?.dispose() }
+actual val platformModules =
+    module {
+        single { Paths() }
+        single<NetworkMonitor> { AndroidNetworkMonitor(get()) } withOptions {
+            createdAtStart()
+            onClose { it?.dispose() }
+        }
+        single<AudioPlayerInterface> { AudioPlayer(get<Context>()) }
+        single<LocalMediaDiscoveryService> { AndroidLocalMediaDiscoveryService(get()) }
+        single<ShareService> { AndroidShareService(get()) }
+        single {
+            MediaBrowseHelper(
+                pluginManager = get(),
+                homeScreenRepository = get(),
+                libraryRepository = get(),
+                playlistRepository = get(),
+                albumRepository = get(),
+                savedTracksRepository = get(),
+                searchRepository = get(),
+                collectionPlaybackHelper = get(),
+                audioPlayerQueue = get(),
+                proxyPort = get(),
+                blacklistRepository = get(),
+            )
+        }
     }
-    single<AudioPlayerInterface> { AudioPlayer(get<Context>()) }
-    single<LocalMediaDiscoveryService> { AndroidLocalMediaDiscoveryService(get()) }
-    single<ShareService> { AndroidShareService(get()) }
-    single {
-        MediaBrowseHelper(
-            pluginManager = get(),
-            homeScreenRepository = get(),
-            libraryRepository = get(),
-            playlistRepository = get(),
-            albumRepository = get(),
-            savedTracksRepository = get(),
-            searchRepository = get(),
-            collectionPlaybackHelper = get(),
-            audioPlayerQueue = get(),
-            settingsRepository = get(),
-            blacklistRepository = get())
-    }
-}

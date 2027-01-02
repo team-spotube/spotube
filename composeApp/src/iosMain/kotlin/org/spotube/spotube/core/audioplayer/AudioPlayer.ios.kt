@@ -372,6 +372,13 @@ actual class AudioPlayer actual constructor(
         playlist: List<MediaItem>,
         autoPlay: Boolean,
         startPosition: Int,
+    ) = load(playlist, autoPlay, startPosition, Duration.ZERO)
+
+    override suspend fun load(
+        playlist: List<MediaItem>,
+        autoPlay: Boolean,
+        startPosition: Int,
+        startAt: Duration,
     ) {
         lock.withLock {
             if (disposed) return
@@ -401,9 +408,11 @@ actual class AudioPlayer actual constructor(
             currentIndex = startPosition.coerceIn(0, currentPlaylist.lastIndex)
             _currentMediaItem.tryEmit(currentPlaylist[currentIndex])
             _duration.tryEmit(currentPlaylist[currentIndex].duration)
+            pendingStartMs = startAt.inWholeMilliseconds
+            _position.tryEmit(startAt)
             mediaSession.update(
                 _currentMediaItem.value,
-                0.0,
+                startAt.inWholeMilliseconds / 1000.0,
                 _duration.value.inWholeMilliseconds / 1000.0,
                 false,
             )
@@ -470,6 +479,11 @@ actual class AudioPlayer actual constructor(
             // Items before the playing one shift it down, so keep the index on the same item.
             val removedBefore = removalIndices.count { it < currentIndex }
             removalIndices.asReversed().forEach { currentPlaylist.removeAt(it) }
+            if (removedCurrent) {
+                // It was where the removed track would have started.
+                pendingStartMs = 0L
+                _position.tryEmit(Duration.ZERO)
+            }
 
             if (currentPlaylist.isEmpty()) {
                 currentIndex = -1

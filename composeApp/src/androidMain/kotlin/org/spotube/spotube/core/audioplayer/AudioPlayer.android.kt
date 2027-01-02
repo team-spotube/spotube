@@ -584,6 +584,13 @@ actual class AudioPlayer actual constructor(
         playlist: List<MediaItem>,
         autoPlay: Boolean,
         startPosition: Int,
+    ) = load(playlist, autoPlay, startPosition, Duration.ZERO)
+
+    override suspend fun load(
+        playlist: List<MediaItem>,
+        autoPlay: Boolean,
+        startPosition: Int,
+        startAt: Duration,
     ) {
         withContext(Dispatchers.Main) {
             currentPlaylist.clear()
@@ -613,7 +620,7 @@ actual class AudioPlayer actual constructor(
             val exoItems = playlist.map { it.toExoMediaItem() }
             val safeIndex = startPosition.coerceIn(0, exoItems.lastIndex)
 
-            exoPlayer.setMediaItems(exoItems, safeIndex, 0L)
+            exoPlayer.setMediaItems(exoItems, safeIndex, startAt.inWholeMilliseconds)
             exoPlayer.prepare()
 
             if (autoPlay) {

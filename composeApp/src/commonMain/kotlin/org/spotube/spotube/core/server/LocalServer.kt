@@ -17,17 +17,10 @@
 
 package org.spotube.spotube.core.server
 
-import org.spotube.spotube.core.network.HttpClientFactory
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
-import org.spotube.spotube.core.di.injectLogger
-import org.spotube.spotube.core.remote.RemoteControlHandler
-import org.spotube.spotube.modules.settings.SettingsViewModel
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpMethod
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
-import io.ktor.server.engine.EmbeddedServer
-import io.ktor.server.engine.embeddedServer
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -42,18 +35,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.network.HttpClientFactory
+import org.spotube.spotube.core.remote.RemoteControlHandler
+import org.spotube.spotube.modules.settings.SettingsViewModel
 
 class LocalServer(
     settingsViewModel: SettingsViewModel,
@@ -61,33 +53,25 @@ class LocalServer(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val cacheManager: CacheManager,
     private val remoteControlHandler: RemoteControlHandler,
-    httpClientFactory: HttpClientFactory) : KoinComponent {
-
+    httpClientFactory: HttpClientFactory,
+    proxyPort: ProxyPort,
+) : KoinComponent {
     val logger by injectLogger<LocalServer>()
-    private val httpClient = httpClientFactory.create {
-        // A stalled upstream connection must not wedge an engine thread
-        // forever. Only the connect phase is bounded — the proxy streams long
-        // audio bodies, so request/socket timeouts would cut playback short.
-        install(HttpTimeout) {
-            connectTimeoutMillis = 10_000
+    private val httpClient =
+        httpClientFactory.create {
+            // A stalled upstream connection must not wedge an engine thread
+            // forever. Only the connect phase is bounded — the proxy streams long
+            // audio bodies, so request/socket timeouts would cut playback short.
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+            }
         }
-    }
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val serverMutex = Mutex()
     private var portWatcher: Job? = null
-    private val serverState = MutableStateFlow<EmbeddedServer<*, *>?>(null)
+    private val server = ProxyServer(proxyPort, logger) { configureRoutes() }
 
-    val server: StateFlow<EmbeddedServer<*, *>?> = serverState.asStateFlow()
-
-    private val activePort = MutableStateFlow<Int?>(null)
-    val port = activePort.asStateFlow()
-
-    private val activeHost = MutableStateFlow<String?>(null)
-
-    val baseUrl = activePort.map { port ->
-        port?.let { "http://$HOST_LOCAL:$it" }
-    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+    val port: StateFlow<Int?> = server.port
 
     private val cachedCacheEnabled = MutableStateFlow(false)
 
@@ -98,8 +82,9 @@ class LocalServer(
             cacheManager = cacheManager,
             audioPlayerQueue = audioPlayerQueue,
             isCachingEnabled = { cachedCacheEnabled.value },
-            activePort = { activePort.value },
-            scope = scope)
+            activePort = { port.value },
+            scope = scope,
+        )
     }
 
     companion object {
@@ -109,15 +94,16 @@ class LocalServer(
 
     init {
         logger.d { "Starting playback proxy port watcher" }
-        portWatcher = scope.launch {
-            settingsViewModel.settingsState
-                .mapNotNull { it?.let { s -> s.playbackProxyServerPort to s.allowRemoteControl } }
-                .distinctUntilChanged()
-                .collectLatest { (port, allowRemoteControl) ->
-                    logger.d { "Observed server config change: port=$port, allowRemoteControl=$allowRemoteControl" }
-                    restartServer(port, allowRemoteControl)
-                }
-        }
+        portWatcher =
+            scope.launch {
+                settingsViewModel.settingsState
+                    .mapNotNull { it?.let { s -> s.playbackProxyServerPort to s.allowRemoteControl } }
+                    .distinctUntilChanged()
+                    .collectLatest { (port, allowRemoteControl) ->
+                        logger.d { "Observed server config change: port=$port, allowRemoteControl=$allowRemoteControl" }
+                        server.restart(host = if (allowRemoteControl) HOST_LAN else HOST_LOCAL, requestedPort = port)
+                    }
+            }
         scope.launch {
             settingsViewModel.settingsState
                 .collect { settings ->
@@ -131,67 +117,15 @@ class LocalServer(
     @Suppress("unused")
     suspend fun stop() {
         logger.i { "Stopping playback proxy server and watcher" }
-        serverMutex.withLock {
-            stopServerLocked()
-        }
         portWatcher?.cancel()
         portWatcher = null
+        server.stop()
         runCatching { httpClient.close() }
             .onFailure { throwable ->
                 logger.w(throwable) { "Failed to close proxy HTTP client cleanly" }
             }
         scope.cancel()
         logger.d { "Playback proxy server stopped" }
-    }
-
-    private suspend fun restartServer(port: Int, allowRemoteControl: Boolean) {
-        val host = if (allowRemoteControl) HOST_LAN else HOST_LOCAL
-        serverMutex.withLock {
-            if (serverState.value != null && activePort.value == port && activeHost.value == host) {
-                logger.v { "Playback proxy server already running on $host:$port; skipping restart" }
-                return
-            }
-
-            logger.d { "Restarting playback proxy server on $host:$port (remoteControl=$allowRemoteControl)" }
-            stopServerLocked()
-
-            val bound = runCatching {
-                startServerWithPortFallback(
-                    host = host,
-                    preferredPort = port,
-                    onBindFailure = { failedPort, cause ->
-                        logger.w(cause) { "Playback proxy could not bind to $host:$failedPort" }
-                    }
-                ) { configureRoutes() }
-            }.getOrElse { throwable ->
-                logger.e(throwable) { "Playback proxy failed to start on $host (requested port $port)" }
-                return
-            }
-
-            if (bound.usedFallback) {
-                logger.w { "Port $port is unavailable; playback proxy is using $host:${bound.port} instead" }
-            }
-            serverState.value = bound.engine
-            activePort.value = bound.port
-            activeHost.value = host
-            logger.i { "Playback proxy server started at ${baseUrl.value ?: "http://$host:${bound.port}"}" }
-        }
-    }
-
-    private fun stopServerLocked() {
-        serverState.value?.let { engine ->
-            logger.d { "Stopping playback proxy server on port ${activePort.value}" }
-            runCatching { engine.stop(gracePeriodMillis = 1_000, timeoutMillis = 3_000) }
-                .onSuccess {
-                    logger.d { "Playback proxy server stopped cleanly" }
-                }
-                .onFailure { throwable ->
-                    logger.w(throwable) { "Failed to stop playback proxy server cleanly" }
-                }
-        }
-        serverState.value = null
-        activePort.value = null
-        activeHost.value = null
     }
 
     private fun Application.configureRoutes() {
