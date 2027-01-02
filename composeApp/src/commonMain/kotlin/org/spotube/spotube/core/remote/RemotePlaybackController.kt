@@ -521,8 +521,12 @@ class RemotePlaybackController(
                         }
 
                         is PlaybackDestinationRequest.Tracks -> {
+                            // No command plays a list: play its first track, then queue the others after it.
+                            if (request.action == PlaybackDestinationAction.Play) {
+                                remoteControlClient.sendCommand(RemoteControlCommand.PlayTrack(request.tracks.first()))
+                            }
                             when (request.action) {
-                                PlaybackDestinationAction.Play -> RemoteControlCommand.PlayTracksNext(request.tracks)
+                                PlaybackDestinationAction.Play -> RemoteControlCommand.AddTracksToQueue(request.tracks.drop(1))
                                 PlaybackDestinationAction.AddToQueue -> RemoteControlCommand.AddTracksToQueue(request.tracks)
                                 PlaybackDestinationAction.PlayNext -> RemoteControlCommand.PlayTracksNext(request.tracks)
                             }
