@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 
 class FakeAudioPlayer : AudioPlayerInterface {
@@ -65,6 +66,10 @@ class FakeAudioPlayer : AudioPlayerInterface {
     var lastLoadAutoPlay: Boolean = true
     var lastLoadStartPosition: Int = 0
 
+    /** Set when a load with a start position is done, so tests can wait for it from another thread. */
+    @Volatile
+    var lastLoadStartAt: Duration? = null
+
     var playCallCount = 0
 
     var addMediaItemCallCount = 0
@@ -96,6 +101,17 @@ class FakeAudioPlayer : AudioPlayerInterface {
         _playlistFlow.value = playlist.toList()
         _currentMediaItemFlow.value = playlist.getOrNull(startPosition)
         _positionFlow.value = Duration.ZERO
+    }
+
+    override suspend fun load(
+        playlist: List<MediaItem>,
+        autoPlay: Boolean,
+        startPosition: Int,
+        startAt: Duration,
+    ) {
+        load(playlist, autoPlay, startPosition)
+        seekTo(startAt)
+        lastLoadStartAt = startAt
     }
 
     override suspend fun play() {

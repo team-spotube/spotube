@@ -238,7 +238,7 @@ class ProxyPortFallbackTest {
             val newPort = freePort()
 
             server.restart(LOCAL, newPort)
-            eventually { urls() == urlsOn(newPort, "a", "b", "c") && player.positionFlow.value == 42.seconds }
+            eventually { urls() == urlsOn(newPort, "a", "b", "c") && player.lastLoadStartAt == 42.seconds }
 
             assertEquals(1, player.lastLoadStartPosition)
             assertTrue(player.lastLoadAutoPlay)
@@ -254,7 +254,7 @@ class ProxyPortFallbackTest {
             val newPort = freePort()
 
             server.restart(LOCAL, newPort)
-            eventually { urls() == urlsOn(newPort, "a", "b") && player.positionFlow.value == 42.seconds }
+            eventually { urls() == urlsOn(newPort, "a", "b") && player.lastLoadStartAt == 42.seconds }
 
             assertFalse(player.lastLoadAutoPlay)
         }
@@ -270,7 +270,7 @@ class ProxyPortFallbackTest {
             player.resetCallCounts()
 
             proxyPort.update(ProxyPort.State.Bound(1))
-            eventually { urls() == urlsOn(1, "a") && player.positionFlow.value == 42.seconds }
+            eventually { urls() == urlsOn(1, "a") && player.lastLoadStartAt == 42.seconds }
 
             assertTrue(player.lastLoadAutoPlay)
         }
