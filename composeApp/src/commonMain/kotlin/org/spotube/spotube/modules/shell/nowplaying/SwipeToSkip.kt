@@ -279,16 +279,18 @@ internal fun <T : Any> rememberSwipeToSkip(
     state.flickVelocity = with(LocalDensity.current) { FLICK_VELOCITY.toPx() }
     state.look = AppComponents.slot(NowPlayingSlots.Swipe)[AppState.Default]
     state.onEvent = onEvent
-    remember(current, previous, next, nextSlot, skippedBack) {
-        val used = mutableSetOf(trackKey)
-        val pages = mutableListOf(SwipePage(current, trackKey, 0, trackKey))
-        for ((item, slot) in listOf(next to nextSlot, previous to -nextSlot)) {
-            if (item == null) continue
-            val itemKey = key(item)
-            pages += SwipePage(item, itemKey, slot, if (used.add(itemKey)) itemKey else itemKey to slot)
+    val pages =
+        remember(current, previous, next, nextSlot) {
+            val used = mutableSetOf(trackKey)
+            val pages = mutableListOf(SwipePage(current, trackKey, 0, trackKey))
+            for ((item, slot) in listOf(next to nextSlot, previous to -nextSlot)) {
+                if (item == null) continue
+                val itemKey = key(item)
+                pages += SwipePage(item, itemKey, slot, if (used.add(itemKey)) itemKey else itemKey to slot)
+            }
+            pages.toList()
         }
-        state.show(pages, trackKey, skippedBack)
-    }
+    state.show(pages, trackKey, skippedBack)
     LaunchedEffect(state.position) {
         val position = state.position
         if (position.value != 0f) position.animateTo(0f, tween(state.look?.enterMillis ?: 0))
