@@ -5,6 +5,8 @@
 ### Added
 
 - Add `WebViewOptions` (`userAgent`, `headers`, `supportZoom`) and the overloads `WebViewAPI.navigateTo(url, options)` and `WebViewAPI.navigateToHTML(html, options)`, for example for sites that offer no login to the platform's own User-Agent (#3347). `headers` takes only `Accept`, `Accept-Language` and `Content-Language`. Plugins using them must declare `"apiVersion": "0.4.0"`.
+- Add optional `canvasUrl` to `LyricsResponse` for short, looping, silent canvas videos shown behind lyrics or in place of cover art.
+- Add optional `headers` map to `AudioStream` (`Lossy` and `Lossless`) so audio plugins can supply custom HTTP headers forwarded by the host when fetching streams (#3403).
 
 ### Changed
 

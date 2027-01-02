@@ -9,6 +9,7 @@
 - **player**: Slide the previous and next track in when skipping
 - Forward plugin-supplied HTTP headers for audio streams ([#3403](https://github.com/team-spotube/spotube/issues/3403))
 - **player**: Add System default audio output on desktop and follow OS default changes
+- **plugin**: Let plugins pass options when opening the WebView and bump `plugin_interfaces` to `0.4.0` ([#3347](https://github.com/team-spotube/spotube/issues/3347))
 
 ### Bug Fixes
 
@@ -21,6 +22,7 @@
 - **linux**: Keep AWT loadable on 22.04 builds and depend on real ALSA
 - **ios**: Stop the app crashing at launch
 - **downloads**: Use consistent file names and extensions
+- **webview**: Keep plugin sessions apart and don't crash when opened twice
 
 ## [6.3.0](https://github.com/team-spotube/spotube/compare/v6.2.0...v6.3.0) (2026-12-25)
 
