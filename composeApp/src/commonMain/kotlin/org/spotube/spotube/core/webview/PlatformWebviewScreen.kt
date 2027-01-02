@@ -90,12 +90,13 @@ fun PlatformWebViewScreen(webViewController: WebViewController) {
     }
 
     // All fixed when the screen opens. Reading them from the controller again would load the page of
-    // the next plugin to open the WebView in this one's, with its data directory.
+    // the next plugin to open the WebView in this one's, with its data directory and User-Agent.
     val session = remember { webViewController.currentSession }
     val pluginId = remember { webViewController.currentPluginId }
+    val options = remember { webViewController.options }
     val state =
         remember { WebViewState(webViewController.getWebContent()) }.apply {
-            platformWebviewConfig(this, pluginId)
+            platformWebviewConfig(this, pluginId, options)
         }
 
     val navigator = rememberWebViewNavigator()

@@ -524,7 +524,6 @@
     <ID>TopLevelPropertyNaming:TrackList.kt:private const val TrackCardRowKeyPrefix = "track-card-row:"</ID>
     <ID>TopLevelPropertyNaming:TrackList.kt:private const val TrackCardTopKey = "track-card-top"</ID>
     <ID>TopLevelPropertyNaming:WebSocketAPI.kt:const val WebSocketAPI_SERVICE_NAME = "WebSocketAPI"</ID>
-    <ID>TopLevelPropertyNaming:WebViewAPI.kt:const val WebViewAPI_SERVICE_NAME = "WebViewAPI"</ID>
     <ID>VariableNaming:CacheSection.kt:val error_cache_range = stringResource(Res.string.settings_error_cache_size_range)</ID>
     <ID>VariableNaming:CacheSection.kt:val error_whole_number = stringResource(Res.string.settings_error_whole_number)</ID>
   </CurrentIssues>

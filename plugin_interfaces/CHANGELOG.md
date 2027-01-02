@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0 - 2027-01-02
+
+### Added
+
+- Add `WebViewOptions` (`userAgent`, `headers`, `supportZoom`) and the overloads `WebViewAPI.navigateTo(url, options)` and `WebViewAPI.navigateToHTML(html, options)`, for example for sites that offer no login to the platform's own User-Agent (#3347). `headers` takes only `Accept`, `Accept-Language` and `Content-Language`. Plugins using them must declare `"apiVersion": "0.4.0"`.
+
+### Changed
+
+- Bump the plugin interfaces artifact and Spotube plugin API to `0.4.0`. Plugins built for earlier versions keep working.
+
+### Fixed
+
+- Opening the WebView while it is already open no longer crashes the app; the call is ignored and logged.
+- Messages and page URLs from a WebView that was just closed no longer reach the plugin that opens it next.
+
 ## 0.3.0 - 2026-12-11
 
 ### Added

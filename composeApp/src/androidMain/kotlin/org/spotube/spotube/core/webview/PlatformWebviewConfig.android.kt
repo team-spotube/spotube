@@ -21,17 +21,30 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
 import dev.nucleusframework.webview.web.WebViewState
+import org.spotube.plugin_interfaces.host_apis.WebViewOptions
 
-actual fun platformWebviewConfig(webView: WebViewState, pluginId: String?) {
+actual fun platformWebviewConfig(
+    webView: WebViewState,
+    pluginId: String?,
+    options: WebViewOptions,
+) {
+    webView.webSettings.customUserAgentString = options.userAgent
+    options.supportZoom?.let { webView.webSettings.supportZoom = it }
     val nativeWebView = webView.webView?.nativeWebView as? WebView ?: return
     nativeWebView.settings.domStorageEnabled = true
+    options.supportZoom?.let {
+        // Android only zooms by pinching with the built-in controls on; their buttons stay hidden.
+        nativeWebView.settings.builtInZoomControls = it
+        nativeWebView.settings.displayZoomControls = false
+    }
 }
 
 actual suspend fun platformClearWebviewData(pluginId: String?) {
     if (pluginId == null) return
-    
+
     CookieManager.getInstance().removeAllCookies(null)
     CookieManager.getInstance().flush()
     WebStorage.getInstance().deleteAllData()
 }
+
 actual val webViewCookiesWithoutDomainAreUrlScoped: Boolean = true

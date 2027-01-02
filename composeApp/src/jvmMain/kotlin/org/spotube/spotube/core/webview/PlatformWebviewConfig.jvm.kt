@@ -17,18 +17,24 @@
 
 package org.spotube.spotube.core.webview
 
-import org.spotube.spotube.core.paths.Paths
 import dev.nucleusframework.webview.web.WebViewState
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import org.koin.core.context.GlobalContext
+import org.spotube.plugin_interfaces.host_apis.WebViewOptions
+import org.spotube.spotube.core.paths.Paths
 
-actual fun platformWebviewConfig(webView: WebViewState, pluginId: String?) {
+actual fun platformWebviewConfig(
+    webView: WebViewState,
+    pluginId: String?,
+    options: WebViewOptions,
+) {
     val paths = GlobalContext.get().get<Paths>()
 
     val baseDir = "${paths.getApplicationCacheDirPath()}/webview_data".toPath()
     val dataDir = if (pluginId != null) baseDir / pluginId else baseDir
     webView.webSettings.desktopWebSettings.dataDirectory = dataDir.toString()
+    webView.webSettings.customUserAgentString = options.userAgent
 }
 
 actual suspend fun platformClearWebviewData(pluginId: String?) {
@@ -40,4 +46,5 @@ actual suspend fun platformClearWebviewData(pluginId: String?) {
         FileSystem.SYSTEM.deleteRecursively(dataDir)
     }
 }
+
 actual val webViewCookiesWithoutDomainAreUrlScoped: Boolean = false

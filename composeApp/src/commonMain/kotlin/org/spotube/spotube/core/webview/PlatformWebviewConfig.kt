@@ -18,8 +18,18 @@
 package org.spotube.spotube.core.webview
 
 import dev.nucleusframework.webview.web.WebViewState
+import org.spotube.plugin_interfaces.host_apis.WebViewOptions
 
-expect fun platformWebviewConfig(webView: WebViewState, pluginId: String?)
+/**
+ * Applies the platform's settings and the plugin's [options] to [webView], except for
+ * [WebViewOptions.headers], which belong to the request. The User-Agent is set on the WebView itself,
+ * so it covers redirects and XHR too, not just the first request.
+ */
+expect fun platformWebviewConfig(
+    webView: WebViewState,
+    pluginId: String?,
+    options: WebViewOptions,
+)
 
 expect suspend fun platformClearWebviewData(pluginId: String?)
 

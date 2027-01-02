@@ -2,7 +2,7 @@
   "name": "js_plugin_example",
   "version": "1.0.0",
   "description": "A simple JavaScript plugin example.",
-  "apiVersion": "0.3.0",
+  "apiVersion": "0.4.0",
   "configurable": true,
   "author": "Kingkor Roy Tirtho",
   "capabilities": [

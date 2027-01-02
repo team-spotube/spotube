@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.koin.core.component.KoinComponent
 import org.spotube.plugin_interfaces.host_apis.Cookie
+import org.spotube.plugin_interfaces.host_apis.WebViewOptions
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
@@ -46,6 +47,10 @@ class WebViewController(
     private val urlFlow = MutableStateFlow("")
     private val webViewCreated = MutableSharedFlow<Unit>(replay = 1)
     var currentPluginId: String? = null
+        private set
+
+    /** What the plugin that opened the WebView asked for; the defaults when nothing is open. */
+    var options: WebViewOptions = WebViewOptions()
         private set
 
     /**
@@ -87,7 +92,7 @@ class WebViewController(
     fun getWebContent(): WebContent {
         if (content == null) throw IllegalStateException("Content is null. This should not happen as WebView should only be opened when content is set.")
         if (isHtmlContent) return WebContent.Data(data = content!!, mimeType = "text/html")
-        return WebContent.Url(url = content!!)
+        return WebContent.Url(url = content!!, additionalHttpHeaders = options.headers)
     }
 
     private var webViewNavigator: WebViewNavigator? = null
@@ -147,6 +152,7 @@ class WebViewController(
         isHtmlContent = false
         webViewNavigator = null
         currentPluginId = null
+        options = WebViewOptions()
         urlFlow.value = ""
         webViewCreated.resetReplayCache()
         _postMessagesFlow.resetReplayCache()
@@ -158,12 +164,14 @@ class WebViewController(
     fun navigateTo(
         url: String,
         pluginId: String,
+        options: WebViewOptions = WebViewOptions(),
     ) {
         if (this.content != null) {
             throw IllegalStateException("WebView is already open. Please close the current WebView before navigating to a new URL.")
         }
         this.currentSession++
         this.currentPluginId = pluginId
+        this.options = options
         this.content = url
         this.isHtmlContent = false
         navigationCommands.navigateTo(Routes.WebView)
@@ -172,12 +180,14 @@ class WebViewController(
     fun navigateToHTML(
         html: String,
         pluginId: String,
+        options: WebViewOptions = WebViewOptions(),
     ) {
         if (this.content != null) {
             throw IllegalStateException("WebView is already open. Please close the current WebView before navigating to a new URL.")
         }
         this.currentSession++
         this.currentPluginId = pluginId
+        this.options = options
         this.content = html
         this.isHtmlContent = true
         navigationCommands.navigateTo(Routes.WebView)

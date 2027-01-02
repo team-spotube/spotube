@@ -28,7 +28,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.spotube.plugin_interfaces.host_apis.Cookie
 import org.spotube.plugin_interfaces.host_apis.WebViewAPI
+import org.spotube.plugin_interfaces.host_apis.WebViewOptions
 import org.spotube.spotube.core.webview.WebViewController
+import org.spotube.spotube.core.webview.requireValid
 import org.spotube.spotube.core.webview.webViewCookiesWithoutDomainAreUrlScoped
 import org.spotube.spotube.core.zipline.permissions.CookieDomainPolicy
 import kotlin.time.Duration.Companion.seconds
@@ -51,13 +53,25 @@ class RealWebViewAPI(
         check(ownsWebView) { "The WebView is not open for this plugin" }
     }
 
-    override fun navigateTo(url: String) {
+    override fun navigateTo(url: String) = navigateTo(url, WebViewOptions())
+
+    override fun navigateTo(
+        url: String,
+        options: WebViewOptions,
+    ) {
         CookieDomainPolicy.requireNavigable(url)
-        open { webViewController.navigateTo(url, pluginId) }
+        options.requireValid()
+        open { webViewController.navigateTo(url, pluginId, options) }
     }
 
-    override fun navigateToHTML(html: String) {
-        open { webViewController.navigateToHTML(html, pluginId) }
+    override fun navigateToHTML(html: String) = navigateToHTML(html, WebViewOptions())
+
+    override fun navigateToHTML(
+        html: String,
+        options: WebViewOptions,
+    ) {
+        options.requireValid()
+        open { webViewController.navigateToHTML(html, pluginId, options) }
     }
 
     /** The plugin's call has returned by then, so an error thrown here would crash the app instead. */

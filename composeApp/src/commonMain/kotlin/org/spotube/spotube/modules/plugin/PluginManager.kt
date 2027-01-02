@@ -17,19 +17,6 @@
 
 package org.spotube.spotube.modules.plugin
 
-import org.spotube.spotube.core.network.HttpClientFactory
-import org.spotube.spotube.core.db.Database
-import org.spotube.spotube.core.db.DatabaseKeys
-import org.spotube.spotube.core.diagnostics.Breadcrumbs
-import org.spotube.spotube.core.di.injectLogger
-import org.spotube.spotube.core.paths.Paths
-import org.spotube.spotube.core.zipline.BuiltInPluginService
-import org.spotube.spotube.core.zipline.PluginService
-import org.spotube.spotube.core.zipline.PluginServiceScope
-import org.spotube.spotube.core.zipline.ZiplinePluginService
-import org.spotube.spotube.core.zipline.permissions.PluginPermissionValidator
-import org.spotube.spotube.core.zipline.permissions.PublicSuffixList
-import org.spotube.spotube.core.zipline.permissions.PublicSuffixListRepository
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.readRemaining
@@ -59,10 +46,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.Json
 import net.swiftzer.semver.SemVer
-import org.spotube.spotube.core.zip.UnsafeZipException
-import org.spotube.spotube.core.zip.extractZipSafely
-import org.spotube.spotube.core.zip.readZipEntryCapped
-import spotube.composeapp.generated.resources.plugin_error_unsafe_archive
 import okio.ByteString.Companion.toByteString
 import okio.FileSystem
 import okio.Path
@@ -70,30 +53,48 @@ import okio.Path.Companion.toPath
 import okio.SYSTEM
 import okio.buffer
 import okio.use
-import org.spotube.spotube.core.i18n.getString
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import org.spotube.spotube.core.db.Database
+import org.spotube.spotube.core.db.DatabaseKeys
+import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
+import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.core.network.HttpClientFactory
+import org.spotube.spotube.core.paths.Paths
+import org.spotube.spotube.core.zip.UnsafeZipException
+import org.spotube.spotube.core.zip.extractZipSafely
+import org.spotube.spotube.core.zip.readZipEntryCapped
+import org.spotube.spotube.core.zipline.BuiltInPluginService
+import org.spotube.spotube.core.zipline.PluginService
+import org.spotube.spotube.core.zipline.PluginServiceScope
+import org.spotube.spotube.core.zipline.ZiplinePluginService
+import org.spotube.spotube.core.zipline.permissions.PluginPermissionValidator
+import org.spotube.spotube.core.zipline.permissions.PublicSuffixList
+import org.spotube.spotube.core.zipline.permissions.PublicSuffixListRepository
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.plugin_action_install
 import spotube.composeapp.generated.resources.plugin_action_replace
 import spotube.composeapp.generated.resources.plugin_error_api_incompatible
 import spotube.composeapp.generated.resources.plugin_error_api_too_new
-import spotube.composeapp.generated.resources.plugin_error_api_webview_outdated
 import spotube.composeapp.generated.resources.plugin_error_api_version_invalid
+import spotube.composeapp.generated.resources.plugin_error_api_webview_outdated
 import spotube.composeapp.generated.resources.plugin_error_app_api_version_invalid
 import spotube.composeapp.generated.resources.plugin_error_builtin_add
 import spotube.composeapp.generated.resources.plugin_error_builtin_remove
 import spotube.composeapp.generated.resources.plugin_error_install_failed
 import spotube.composeapp.generated.resources.plugin_error_invalid_cookie_domains
-import spotube.composeapp.generated.resources.plugin_error_suffix_list_unavailable
 import spotube.composeapp.generated.resources.plugin_error_invalid_plugin_json
 import spotube.composeapp.generated.resources.plugin_error_plugin_json_missing
 import spotube.composeapp.generated.resources.plugin_error_read_failed
 import spotube.composeapp.generated.resources.plugin_error_replace_needs_confirmation
+import spotube.composeapp.generated.resources.plugin_error_suffix_list_unavailable
+import spotube.composeapp.generated.resources.plugin_error_unsafe_archive
 import spotube.composeapp.generated.resources.plugin_error_update_identity_mismatch
 import spotube.composeapp.generated.resources.plugin_error_update_needs_confirmation
 import spotube.composeapp.generated.resources.plugin_error_update_not_installed
 import spotube.composeapp.generated.resources.plugin_error_zipline_manifest_missing
+import spotube.composeapp.generated.resources.plugin_permissions_update_adds
 import spotube.composeapp.generated.resources.plugin_prompt_incompatible_title
 import spotube.composeapp.generated.resources.plugin_prompt_install_message
 import spotube.composeapp.generated.resources.plugin_prompt_install_title
@@ -104,7 +105,6 @@ import spotube.composeapp.generated.resources.plugin_prompt_replace_invalid_inco
 import spotube.composeapp.generated.resources.plugin_prompt_replace_invalid_installed
 import spotube.composeapp.generated.resources.plugin_prompt_replace_same_version
 import spotube.composeapp.generated.resources.plugin_prompt_replace_title
-import spotube.composeapp.generated.resources.plugin_permissions_update_adds
 import spotube.composeapp.generated.resources.plugin_prompt_update_message
 import spotube.composeapp.generated.resources.plugin_prompt_update_title
 import spotube.composeapp.generated.resources.update_action_update
@@ -117,8 +117,9 @@ import spotube.composeapp.generated.resources.update_action_update
  * and observe `WebViewAPI.webviewClosedFlow()`. Lyrics plugins may return word/syllable
  * timing, background vocals, duet sides, romanizations, songwriters and a source attribution
  * (all optional).
+ * 0.4.0: Plugins may pass `WebViewOptions` (User-Agent, headers, zoom) when opening the WebView.
  */
-const val PLUGIN_API_VERSION = "0.3.0"
+const val PLUGIN_API_VERSION = "0.4.0"
 
 interface PluginProvider {
     val selectedMetadataPlugin: StateFlow<PluginService?>
@@ -148,7 +149,10 @@ private val PLUGIN_ID_REGEX = Regex("^[0-9a-f]{1,8}$")
  * Resolves a plugin's directory strictly as a direct child of [baseDir], rejecting any id that
  * isn't a valid host-derived hex hash or that escapes [baseDir].
  */
-internal fun resolvePluginDir(baseDir: Path, pluginId: String): Path {
+internal fun resolvePluginDir(
+    baseDir: Path,
+    pluginId: String,
+): Path {
     require(PLUGIN_ID_REGEX.matches(pluginId)) {
         "Invalid plugin id: $pluginId"
     }
@@ -163,15 +167,20 @@ internal fun resolvePluginDir(baseDir: Path, pluginId: String): Path {
 class PluginManager(
     val database: Database,
     val paths: Paths,
-    private val httpClientFactory: HttpClientFactory) : KoinComponent, PluginProvider, AudioPluginSource, ScrobblePluginSource {
+    private val httpClientFactory: HttpClientFactory,
+) : KoinComponent,
+    PluginProvider,
+    AudioPluginSource,
+    ScrobblePluginSource {
     private val logger by injectLogger<PluginManager>()
     private val publicSuffixes: PublicSuffixListRepository by inject()
 
     // plugin.json may carry fields newer than this app knows about (e.g. `entryPoint`).
     private val pluginJsonParser = Json { ignoreUnknownKeys = true }
-    private val pluginExceptionHandler = CoroutineExceptionHandler { _, exception ->
-        logger.e(exception) { "Plugin runtime threw an unhandled exception. Intercepted safely." }
-    }
+    private val pluginExceptionHandler =
+        CoroutineExceptionHandler { _, exception ->
+            logger.e(exception) { "Plugin runtime threw an unhandled exception. Intercepted safely." }
+        }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + pluginExceptionHandler)
     private val pluginsDir = "${paths.getApplicationDataDirPath()}/plugins".toPath()
     private val pendingLogoDir = "${paths.getApplicationCacheDirPath()}/pending-plugin-logos".toPath()
@@ -205,9 +214,9 @@ class PluginManager(
         /** [entry]'s permissions, ready to render. */
         val permissions: PluginPermissionsSummary = entry.permissionsSummary(permissionChanges),
         /** Staged preview logo in the app cache (never written into [pluginsDir] before confirmation). */
-        val previewLogoPath: Path? = null) {
-        fun withMessage(message: String) = PendingPlugin(
-            entry, kind, title, message, bytes, existingEntry, confirmLabel, permissionChanges, permissions, previewLogoPath)
+        val previewLogoPath: Path? = null,
+    ) {
+        fun withMessage(message: String) = PendingPlugin(entry, kind, title, message, bytes, existingEntry, confirmLabel, permissionChanges, permissions, previewLogoPath)
     }
 
     /** Outcome of [updatePluginFromURL]. */
@@ -215,128 +224,134 @@ class PluginManager(
         data object Installed : UpdateResult
 
         /** The update asks for more permissions, so it wasn't installed; show [pending] to the user. */
-        data class NeedsPermissionReview(val pending: PendingPlugin) : UpdateResult
+        data class NeedsPermissionReview(
+            val pending: PendingPlugin,
+        ) : UpdateResult
     }
 
     val pendingPlugin = MutableStateFlow<PendingPlugin?>(null)
 
-    val state: StateFlow<PluginManagerStates> = database.settingsDataStore.data
-        .map { p ->
-            val json = p[DatabaseKeys.PLUGINS_STATE_KEY]
-            // Each category starts out with the built-in plugin that provides it.
-            val defaultSelectedPlugins = BUILT_IN_PLUGINS
-                .flatMap { plugin -> plugin.abilities.map { it to plugin } }
-                .distinctBy { it.first }
-                .toMap()
-            if (json == null) {
-                PluginManagerStates.Data(
-                    plugins = BUILT_IN_PLUGINS,
-                    selectedPlugins = defaultSelectedPlugins
-                )
-            } else {
-                try {
-                    val res = pluginJsonParser.decodeFromString<PluginManagerStates.Data>(json)
-                    // Built-in plugins always come from the current app build, never from the
-                    // saved state: a saved copy can be from an older version and differ from
-                    // today's definition, so match by id and drop it, then add the current
-                    // built-ins. Saved user plugins are deduplicated by id too.
-                    val resolvedPlugins = BUILT_IN_PLUGINS +
-                        res.plugins.filterNot { it.isBuiltIn }.distinctBy { it.id }
-                    val resolvedPluginsById = resolvedPlugins.associateBy { it.id }
-                    // Drop selections for plugins that don't actually declare the ability
-                    // (e.g. a scrobble selection left over from a removed built-in plugin)
-                    // and always point selections at the resolved plugin entry.
-                    val selectedPlugins = res.selectedPlugins.ifEmpty { defaultSelectedPlugins }
-                        .mapNotNull { (ability, selected) ->
-                            val plugin = resolvedPluginsById[selected.id] ?: return@mapNotNull null
-                            if (ability in plugin.abilities) ability to plugin else null
-                        }
+    val state: StateFlow<PluginManagerStates> =
+        database.settingsDataStore.data
+            .map { p ->
+                val json = p[DatabaseKeys.PLUGINS_STATE_KEY]
+                // Each category starts out with the built-in plugin that provides it.
+                val defaultSelectedPlugins =
+                    BUILT_IN_PLUGINS
+                        .flatMap { plugin -> plugin.abilities.map { it to plugin } }
+                        .distinctBy { it.first }
                         .toMap()
-
-                    res.copy(
-                        plugins = resolvedPlugins,
-                        selectedPlugins = selectedPlugins)
-                } catch (_: Exception) {
+                if (json == null) {
                     PluginManagerStates.Data(
-                        BUILT_IN_PLUGINS,
-                        selectedPlugins = defaultSelectedPlugins
-                    ) // Fallback on error
+                        plugins = BUILT_IN_PLUGINS,
+                        selectedPlugins = defaultSelectedPlugins,
+                    )
+                } else {
+                    try {
+                        val res = pluginJsonParser.decodeFromString<PluginManagerStates.Data>(json)
+                        // Built-in plugins always come from the current app build, never from the
+                        // saved state: a saved copy can be from an older version and differ from
+                        // today's definition, so match by id and drop it, then add the current
+                        // built-ins. Saved user plugins are deduplicated by id too.
+                        val resolvedPlugins =
+                            BUILT_IN_PLUGINS +
+                                res.plugins.filterNot { it.isBuiltIn }.distinctBy { it.id }
+                        val resolvedPluginsById = resolvedPlugins.associateBy { it.id }
+                        // Drop selections for plugins that don't actually declare the ability
+                        // (e.g. a scrobble selection left over from a removed built-in plugin)
+                        // and always point selections at the resolved plugin entry.
+                        val selectedPlugins =
+                            res.selectedPlugins
+                                .ifEmpty { defaultSelectedPlugins }
+                                .mapNotNull { (ability, selected) ->
+                                    val plugin = resolvedPluginsById[selected.id] ?: return@mapNotNull null
+                                    if (ability in plugin.abilities) ability to plugin else null
+                                }.toMap()
+
+                        res.copy(
+                            plugins = resolvedPlugins,
+                            selectedPlugins = selectedPlugins,
+                        )
+                    } catch (_: Exception) {
+                        PluginManagerStates.Data(
+                            BUILT_IN_PLUGINS,
+                            selectedPlugins = defaultSelectedPlugins,
+                        ) // Fallback on error
+                    }
                 }
-            }
-        }
-        .stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = PluginManagerStates.Loading
-        )
+            }.stateIn(
+                scope = scope,
+                started = SharingStarted.Eagerly,
+                initialValue = PluginManagerStates.Loading,
+            )
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val ziplineServices = state
-        .filterIsInstance<PluginManagerStates.Data>()
-        .map { it.selectedPlugins to it.generation }
-        // Paired with generation so same-version replaces (structurally equal
-        // PluginEntry) still trigger a restart. Without it the DataStore skips
-        // the emission (identical JSON) and the flow stays alive with stale code.
-        .distinctUntilChanged()
-        .flatMapLatest { (plugins, gen) ->
-            logger.d { "ziplineServices: flow restarting with generation=$gen, selectedPlugins=${plugins.keys}" }
-            flow {
-                val ziplineServices: MutableMap<PluginAbility, PluginService?> =
-                    mutableMapOf()
-                val ziplineServicesByPluginID = mutableMapOf<String, PluginService>()
-                val failedPluginIds = mutableSetOf<String>()
-                try {
-                    for (ability in PluginAbility.entries) {
-                        val plugin = plugins[ability] ?: continue
+    val ziplineServices =
+        state
+            .filterIsInstance<PluginManagerStates.Data>()
+            .map { it.selectedPlugins to it.generation }
+            // Paired with generation so same-version replaces (structurally equal
+            // PluginEntry) still trigger a restart. Without it the DataStore skips
+            // the emission (identical JSON) and the flow stays alive with stale code.
+            .distinctUntilChanged()
+            .flatMapLatest { (plugins, gen) ->
+                logger.d { "ziplineServices: flow restarting with generation=$gen, selectedPlugins=${plugins.keys}" }
+                flow {
+                    val ziplineServices: MutableMap<PluginAbility, PluginService?> =
+                        mutableMapOf()
+                    val ziplineServicesByPluginID = mutableMapOf<String, PluginService>()
+                    val failedPluginIds = mutableSetOf<String>()
+                    try {
+                        for (ability in PluginAbility.entries) {
+                            val plugin = plugins[ability] ?: continue
 
-                        if (plugin.id in failedPluginIds) continue
+                            if (plugin.id in failedPluginIds) continue
 
-                        val existing = ziplineServicesByPluginID[plugin.id]
-                        if (existing != null) {
-                            ziplineServices[ability] = existing
-                        } else {
-                            logger.d { "ziplineServices: creating service for ${plugin.name} (${plugin.id})" }
-                            val service = createService(plugin)
-                            try {
-                                service.start()
-                                Breadcrumbs.plugin("Loaded", "name" to plugin.name, "version" to plugin.version, "id" to plugin.id)
-                                ziplineServices[ability] = service
-                                ziplineServicesByPluginID[plugin.id] = service
-                            } catch (e: CancellationException) {
-                                withContext(NonCancellable) { runCatching { service.stop() } }
-                                throw e
-                            } catch (e: Exception) {
-                                failedPluginIds += plugin.id
-                                Breadcrumbs.plugin("Failed to load", "name" to plugin.name, "version" to plugin.version, "id" to plugin.id)
-                                logger.e(e) { "ziplineServices: failed to start ${plugin.name} (${plugin.id})" }
-                                withContext(NonCancellable) { runCatching { service.stop() } }
+                            val existing = ziplineServicesByPluginID[plugin.id]
+                            if (existing != null) {
+                                ziplineServices[ability] = existing
+                            } else {
+                                logger.d { "ziplineServices: creating service for ${plugin.name} (${plugin.id})" }
+                                val service = createService(plugin)
+                                try {
+                                    service.start()
+                                    Breadcrumbs.plugin("Loaded", "name" to plugin.name, "version" to plugin.version, "id" to plugin.id)
+                                    ziplineServices[ability] = service
+                                    ziplineServicesByPluginID[plugin.id] = service
+                                } catch (e: CancellationException) {
+                                    withContext(NonCancellable) { runCatching { service.stop() } }
+                                    throw e
+                                } catch (e: Exception) {
+                                    failedPluginIds += plugin.id
+                                    Breadcrumbs.plugin("Failed to load", "name" to plugin.name, "version" to plugin.version, "id" to plugin.id)
+                                    logger.e(e) { "ziplineServices: failed to start ${plugin.name} (${plugin.id})" }
+                                    withContext(NonCancellable) { runCatching { service.stop() } }
+                                }
                             }
                         }
-                    }
-                    emit(ziplineServices)
-                    // Keep the flow alive until the next plugin is selected.
-                    awaitCancellation()
-                } finally {
-                    withContext(NonCancellable) {
-                        logger.d { "ziplineServices: finally block stopping ${ziplineServicesByPluginID.size} services" }
-                        ziplineServicesByPluginID.forEach { (_, service) ->
-                            try {
-                                service.stop()
-                            } catch (_: Exception) {
-                                logger.e { "ziplineServices: error stopping service" }
+                        emit(ziplineServices)
+                        // Keep the flow alive until the next plugin is selected.
+                        awaitCancellation()
+                    } finally {
+                        withContext(NonCancellable) {
+                            logger.d { "ziplineServices: finally block stopping ${ziplineServicesByPluginID.size} services" }
+                            ziplineServicesByPluginID.forEach { (_, service) ->
+                                try {
+                                    service.stop()
+                                } catch (_: Exception) {
+                                    logger.e { "ziplineServices: error stopping service" }
+                                }
                             }
+                            logger.d { "ziplineServices: all services stopped" }
                         }
-                        logger.d { "ziplineServices: all services stopped" }
                     }
                 }
-            }
-        }
-        .stateIn(
-            scope = scope,
-            // Keep plugin runtime alive across screen/navigation transitions.
-            started = SharingStarted.Eagerly,
-            initialValue = null
-        )
+            }.stateIn(
+                scope = scope,
+                // Keep plugin runtime alive across screen/navigation transitions.
+                started = SharingStarted.Eagerly,
+                initialValue = null,
+            )
 
     private fun createService(plugin: PluginEntry): PluginService =
         if (plugin.isBuiltIn) {
@@ -345,7 +360,8 @@ class PluginManager(
             ZiplinePluginService(
                 applicationName = plugin.name,
                 manifestUrl = "http://localhost?path=${(resolvePluginDir(pluginsDir, plugin.id) / "manifest.zipline.json")}",
-                pluginInfo = plugin)
+                pluginInfo = plugin,
+            )
         }
 
     /**
@@ -353,7 +369,10 @@ class PluginManager(
      * otherwise on a short-lived one that is stopped again afterwards. Lets the plugin screen
      * ask any installed plugin (e.g. for its support text) without making it a default.
      */
-    suspend fun <T> withPluginService(plugin: PluginEntry, block: suspend PluginServiceScope.() -> T): T {
+    suspend fun <T> withPluginService(
+        plugin: PluginEntry,
+        block: suspend PluginServiceScope.() -> T,
+    ): T {
         ziplineServices.value?.values?.firstOrNull { it?.pluginId == plugin.id }?.let { running ->
             return running.use(block)
         }
@@ -375,11 +394,10 @@ class PluginManager(
                 state.plugins.filter {
                     it.abilities.contains(ability)
                 }
-            }
-            .stateIn(
+            }.stateIn(
                 scope = scope,
                 started = SharingStarted.Eagerly,
-                initialValue = emptyList()
+                initialValue = emptyList(),
             )
     }
 
@@ -387,11 +405,10 @@ class PluginManager(
         return ziplineServices
             .mapNotNull { state ->
                 state?.get(ability)
-            }
-            .stateIn(
+            }.stateIn(
                 scope = scope,
                 started = SharingStarted.Eagerly,
-                initialValue = null
+                initialValue = null,
             )
     }
 
@@ -413,13 +430,14 @@ class PluginManager(
         return scope.launch(block = block)
     }
 
-    fun <T> asyncTask(block: suspend CoroutineScope.() -> T) =
-        scope.async(context = Dispatchers.IO, block = block)
-    suspend fun <T> withScope(block: suspend CoroutineScope.() -> T) = withContext(
-        scope.coroutineContext.minusKey(Job) + Dispatchers.IO
-    ) {
-        block()
-    }
+    fun <T> asyncTask(block: suspend CoroutineScope.() -> T) = scope.async(context = Dispatchers.IO, block = block)
+
+    suspend fun <T> withScope(block: suspend CoroutineScope.() -> T) =
+        withContext(
+            scope.coroutineContext.minusKey(Job) + Dispatchers.IO,
+        ) {
+            block()
+        }
 
     private suspend fun updatePluginsState(newState: PluginManagerStates.Data) {
         database.settingsDataStore.updateData { preferences ->
@@ -447,60 +465,65 @@ class PluginManager(
     suspend fun updatePluginFromURL(
         expectedPluginId: String,
         url: String,
-    ): UpdateResult = withContext(Dispatchers.IO) {
-        val response = httpClient.get(url)
-        val bytes = response.bodyAsChannel().readRemaining().readByteArray()
-        updatePluginFromByteArray(expectedPluginId = expectedPluginId, bytes = bytes)
-    }
+    ): UpdateResult =
+        withContext(Dispatchers.IO) {
+            val response = httpClient.get(url)
+            val bytes = response.bodyAsChannel().readRemaining().readByteArray()
+            updatePluginFromByteArray(expectedPluginId = expectedPluginId, bytes = bytes)
+        }
 
     internal suspend fun updatePluginFromByteArray(
         expectedPluginId: String,
         bytes: ByteArray,
-    ): UpdateResult = withContext(Dispatchers.IO) {
-        val installed = findInstalledPlugin(expectedPluginId)
-            ?: throw IllegalArgumentException(getString(Res.string.plugin_error_update_not_installed))
-        val incoming = readPluginEntry(bytes)
-        if (incoming.id != expectedPluginId) {
-            throw IllegalArgumentException(
-                getString(Res.string.plugin_error_update_identity_mismatch, installed.name, incoming.name)
+    ): UpdateResult =
+        withContext(Dispatchers.IO) {
+            val installed =
+                findInstalledPlugin(expectedPluginId)
+                    ?: throw IllegalArgumentException(getString(Res.string.plugin_error_update_not_installed))
+            val incoming = readPluginEntry(bytes)
+            if (incoming.id != expectedPluginId) {
+                throw IllegalArgumentException(
+                    getString(Res.string.plugin_error_update_identity_mismatch, installed.name, incoming.name),
+                )
+            }
+            if (!incoming.permissionChangesSince(installed).isEmpty) {
+                val pending = buildPendingPlugin(incoming, bytes)
+                // An INFO prompt (incompatible or invalid build) already says why it can't be installed.
+                return@withContext UpdateResult.NeedsPermissionReview(
+                    if (pending.kind == InstallPromptKind.INFO) {
+                        pending
+                    } else {
+                        pending.withMessage(getString(Res.string.plugin_permissions_update_adds))
+                    },
+                )
+            }
+            addPluginFromByteArray(
+                bytes = bytes,
+                allowReplacingInstalled = true,
+                expectedPluginId = expectedPluginId,
             )
+            UpdateResult.Installed
         }
-        if (!incoming.permissionChangesSince(installed).isEmpty) {
-            val pending = buildPendingPlugin(incoming, bytes)
-            // An INFO prompt (incompatible or invalid build) already says why it can't be installed.
-            return@withContext UpdateResult.NeedsPermissionReview(
-                if (pending.kind == InstallPromptKind.INFO) {
-                    pending
-                } else {
-                    pending.withMessage(getString(Res.string.plugin_permissions_update_adds))
-                })
-        }
-        addPluginFromByteArray(
-            bytes = bytes,
-            allowReplacingInstalled = true,
-            expectedPluginId = expectedPluginId,
-        )
-        UpdateResult.Installed
-    }
 
     /** Reads plugin.json straight from a plugin archive, without extracting anything else. */
     private suspend fun readPluginEntry(bytes: ByteArray): PluginEntry {
-        val pluginJson = try {
-            readZipEntryCapped(bytes, "plugin.json", MAX_PLUGIN_JSON_BYTES)?.decodeToString()
-        } catch (e: UnsafeZipException) {
-            throw IllegalArgumentException(unsafeArchiveMessage(e))
-        } ?: throw IllegalArgumentException(getString(Res.string.plugin_error_plugin_json_missing))
+        val pluginJson =
+            try {
+                readZipEntryCapped(bytes, "plugin.json", MAX_PLUGIN_JSON_BYTES)?.decodeToString()
+            } catch (e: UnsafeZipException) {
+                throw IllegalArgumentException(unsafeArchiveMessage(e))
+            } ?: throw IllegalArgumentException(getString(Res.string.plugin_error_plugin_json_missing))
         return decodePluginEntry(pluginJson)
     }
 
-    private suspend fun unsafeArchiveMessage(e: UnsafeZipException): String =
-        getString(Res.string.plugin_error_unsafe_archive, e.reason.name)
+    private suspend fun unsafeArchiveMessage(e: UnsafeZipException): String = getString(Res.string.plugin_error_unsafe_archive, e.reason.name)
 
-    private suspend fun decodePluginEntry(pluginJson: String): PluginEntry = try {
-        pluginJsonParser.decodeFromString<PluginEntry>(pluginJson)
-    } catch (e: Exception) {
-        throw IllegalArgumentException(getString(Res.string.plugin_error_invalid_plugin_json, e.message.orEmpty()))
-    }
+    private suspend fun decodePluginEntry(pluginJson: String): PluginEntry =
+        try {
+            pluginJsonParser.decodeFromString<PluginEntry>(pluginJson)
+        } catch (e: Exception) {
+            throw IllegalArgumentException(getString(Res.string.plugin_error_invalid_plugin_json, e.message.orEmpty()))
+        }
 
     /** Parses the zip, reads plugin.json, then surfaces a PendingPlugin for the UI to confirm. */
     suspend fun preparePlugin(bytes: ByteArray) {
@@ -522,23 +545,27 @@ class PluginManager(
                 }
 
                 val pluginJson =
-                    FileSystem.SYSTEM.source(pluginJsonPath).buffer().use { it.readUtf8() }
+                    FileSystem.SYSTEM
+                        .source(pluginJsonPath)
+                        .buffer()
+                        .use { it.readUtf8() }
                 val pluginEntry = decodePluginEntry(pluginJson)
 
                 // Stage logo.png in the cache dir so the permission dialog can preview it
                 // without touching pluginsDir before the user confirms installation.
                 val logoPngPath = tempDir / "logo.png".toPath()
-                val previewLogoPath = if (FileSystem.SYSTEM.exists(logoPngPath)) {
-                    if (FileSystem.SYSTEM.exists(pendingLogoDir)) {
-                        FileSystem.SYSTEM.deleteRecursively(pendingLogoDir)
+                val previewLogoPath =
+                    if (FileSystem.SYSTEM.exists(logoPngPath)) {
+                        if (FileSystem.SYSTEM.exists(pendingLogoDir)) {
+                            FileSystem.SYSTEM.deleteRecursively(pendingLogoDir)
+                        }
+                        FileSystem.SYSTEM.createDirectories(pendingLogoDir)
+                        val stagedLogo = pendingLogoDir / "${pluginEntry.id}.png".toPath()
+                        FileSystem.SYSTEM.copy(logoPngPath, stagedLogo)
+                        stagedLogo
+                    } else {
+                        null
                     }
-                    FileSystem.SYSTEM.createDirectories(pendingLogoDir)
-                    val stagedLogo = pendingLogoDir / "${pluginEntry.id}.png".toPath()
-                    FileSystem.SYSTEM.copy(logoPngPath, stagedLogo)
-                    stagedLogo
-                } else {
-                    null
-                }
 
                 pendingPlugin.value = buildPendingPlugin(pluginEntry, bytes, previewLogoPath)
             } catch (e: Exception) {
@@ -562,17 +589,33 @@ class PluginManager(
      */
     fun confirmInstall(): Job? {
         val pending = pendingPlugin.value ?: return null
-        val bytes = pending.bytes ?: run { dismissInstall(); return null }
-        val allowReplacingInstalled = when (pending.kind) {
-            InstallPromptKind.INSTALL -> false
-            InstallPromptKind.UPDATE, InstallPromptKind.REPLACE -> true
-            InstallPromptKind.INFO -> run { dismissInstall(); return null }
-        }
+        val bytes =
+            pending.bytes ?: run {
+                dismissInstall()
+                return null
+            }
+        val allowReplacingInstalled =
+            when (pending.kind) {
+                InstallPromptKind.INSTALL -> {
+                    false
+                }
+
+                InstallPromptKind.UPDATE, InstallPromptKind.REPLACE -> {
+                    true
+                }
+
+                InstallPromptKind.INFO -> {
+                    run {
+                        dismissInstall()
+                        return null
+                    }
+                }
+            }
         return scope.launch {
             try {
                 addPluginFromByteArray(
                     bytes = bytes,
-                    allowReplacingInstalled = allowReplacingInstalled
+                    allowReplacingInstalled = allowReplacingInstalled,
                 )
             } finally {
                 // Only close our own prompt; another plugin may have been queued meanwhile.
@@ -600,7 +643,8 @@ class PluginManager(
     suspend fun addPluginFromByteArray(
         bytes: ByteArray,
         allowReplacingInstalled: Boolean = false,
-        expectedPluginId: String? = null) {
+        expectedPluginId: String? = null,
+    ) {
         withContext(Dispatchers.IO) {
             if (!FileSystem.SYSTEM.exists(pluginsDir)) {
                 FileSystem.SYSTEM.createDirectories(pluginsDir)
@@ -629,16 +673,17 @@ class PluginManager(
                     throw IllegalArgumentException(getString(Res.string.plugin_error_zipline_manifest_missing))
                 }
 
-                val pluginJson = FileSystem.SYSTEM.source(pluginJsonPath).buffer().use { source ->
-                    source.readUtf8()
-                }
+                val pluginJson =
+                    FileSystem.SYSTEM.source(pluginJsonPath).buffer().use { source ->
+                        source.readUtf8()
+                    }
 
                 val pluginEntry = decodePluginEntry(pluginJson)
 
                 if (expectedPluginId != null && pluginEntry.id != expectedPluginId) {
                     val expectedName = findInstalledPlugin(expectedPluginId)?.name ?: expectedPluginId
                     throw IllegalArgumentException(
-                        getString(Res.string.plugin_error_update_identity_mismatch, expectedName, pluginEntry.name)
+                        getString(Res.string.plugin_error_update_identity_mismatch, expectedName, pluginEntry.name),
                     )
                 }
 
@@ -651,7 +696,7 @@ class PluginManager(
                         when (compareVersions(installedPlugin, pluginEntry)) {
                             VersionRelation.Update -> getString(Res.string.plugin_error_update_needs_confirmation, pluginEntry.name)
                             VersionRelation.Replace -> getString(Res.string.plugin_error_replace_needs_confirmation, pluginEntry.name)
-                        }
+                        },
                     )
                 }
 
@@ -692,7 +737,10 @@ class PluginManager(
         }
     }
 
-    private fun copyDirectory(source: Path, target: Path) {
+    private fun copyDirectory(
+        source: Path,
+        target: Path,
+    ) {
         if (!FileSystem.SYSTEM.exists(target)) {
             FileSystem.SYSTEM.createDirectories(target)
         }
@@ -721,11 +769,12 @@ class PluginManager(
                 currentState.selectedPlugins.mapValues { (_, selectedPlugin) ->
                     if (selectedPlugin.id == plugin.id) plugin else selectedPlugin
                 }
-            val newState = PluginManagerStates.Data(
-                plugins = updatedPlugins,
-                selectedPlugins = updatedSelectedPlugins,
-                generation = currentState.generation + 1
-            )
+            val newState =
+                PluginManagerStates.Data(
+                    plugins = updatedPlugins,
+                    selectedPlugins = updatedSelectedPlugins,
+                    generation = currentState.generation + 1,
+                )
             logger.d { "addPlugin: bumped generation to ${newState.generation} for plugin ${plugin.id}" }
             updatePluginsState(newState)
         }
@@ -741,11 +790,12 @@ class PluginManager(
             val updatedPlugins = currentState.plugins.filterNot { it.id == plugin.id }
             val updatedSelectedPlugins =
                 currentState.selectedPlugins.filterValues { it.id != plugin.id }
-            val newState = PluginManagerStates.Data(
-                plugins = updatedPlugins,
-                selectedPlugins = updatedSelectedPlugins,
-                generation = currentState.generation
-            )
+            val newState =
+                PluginManagerStates.Data(
+                    plugins = updatedPlugins,
+                    selectedPlugins = updatedSelectedPlugins,
+                    generation = currentState.generation,
+                )
 
             withContext(Dispatchers.IO) {
                 val pluginDir = resolvePluginDir(pluginsDir, plugin.id)
@@ -758,16 +808,21 @@ class PluginManager(
         }
     }
 
-    fun setSelectedPlugin(ability: PluginAbility, plugin: PluginEntry?) {
+    fun setSelectedPlugin(
+        ability: PluginAbility,
+        plugin: PluginEntry?,
+    ) {
         val currentState = state.value
         if (currentState is PluginManagerStates.Data) {
-            val newState = currentState.copy(
-                selectedPlugins = if (plugin == null) {
-                    currentState.selectedPlugins - ability
-                } else {
-                    currentState.selectedPlugins + (ability to plugin)
-                }
-            )
+            val newState =
+                currentState.copy(
+                    selectedPlugins =
+                        if (plugin == null) {
+                            currentState.selectedPlugins - ability
+                        } else {
+                            currentState.selectedPlugins + (ability to plugin)
+                        },
+                )
             scope.launch {
                 updatePluginsState(newState)
             }
@@ -791,7 +846,8 @@ class PluginManager(
                 kind = InstallPromptKind.INFO,
                 title = getString(Res.string.plugin_prompt_incompatible_title),
                 message = apiError,
-                previewLogoPath = previewLogoPath)
+                previewLogoPath = previewLogoPath,
+            )
         }
 
         val permissionError = getPluginPermissionError(pluginEntry)
@@ -801,76 +857,105 @@ class PluginManager(
                 kind = InstallPromptKind.INFO,
                 title = getString(Res.string.plugin_prompt_invalid_title),
                 message = permissionError,
-                previewLogoPath = previewLogoPath)
+                previewLogoPath = previewLogoPath,
+            )
         }
 
-        val installedPlugin = findInstalledPlugin(pluginEntry.id) ?: return PendingPlugin(
-            entry = pluginEntry,
-            kind = InstallPromptKind.INSTALL,
-            title = getString(Res.string.plugin_prompt_install_title),
-            message = getString(Res.string.plugin_prompt_install_message, pluginEntry.name),
-            bytes = bytes,
-            confirmLabel = getString(Res.string.plugin_action_install),
-            previewLogoPath = previewLogoPath)
+        val installedPlugin =
+            findInstalledPlugin(pluginEntry.id) ?: return PendingPlugin(
+                entry = pluginEntry,
+                kind = InstallPromptKind.INSTALL,
+                title = getString(Res.string.plugin_prompt_install_title),
+                message = getString(Res.string.plugin_prompt_install_message, pluginEntry.name),
+                bytes = bytes,
+                confirmLabel = getString(Res.string.plugin_action_install),
+                previewLogoPath = previewLogoPath,
+            )
 
         return when (compareVersions(installedPlugin, pluginEntry)) {
-            VersionRelation.Update -> PendingPlugin(
-                entry = pluginEntry,
-                kind = InstallPromptKind.UPDATE,
-                title = getString(Res.string.plugin_prompt_update_title),
-                message = getString(
-                    Res.string.plugin_prompt_update_message,
-                    installedPlugin.version,
-                    pluginEntry.version),
-                bytes = bytes,
-                existingEntry = installedPlugin,
-                confirmLabel = getString(Res.string.update_action_update),
-                permissionChanges = pluginEntry.permissionChangesSince(installedPlugin),
-                previewLogoPath = previewLogoPath)
+            VersionRelation.Update -> {
+                PendingPlugin(
+                    entry = pluginEntry,
+                    kind = InstallPromptKind.UPDATE,
+                    title = getString(Res.string.plugin_prompt_update_title),
+                    message =
+                        getString(
+                            Res.string.plugin_prompt_update_message,
+                            installedPlugin.version,
+                            pluginEntry.version,
+                        ),
+                    bytes = bytes,
+                    existingEntry = installedPlugin,
+                    confirmLabel = getString(Res.string.update_action_update),
+                    permissionChanges = pluginEntry.permissionChangesSince(installedPlugin),
+                    previewLogoPath = previewLogoPath,
+                )
+            }
 
-            VersionRelation.Replace -> PendingPlugin(
-                entry = pluginEntry,
-                kind = InstallPromptKind.REPLACE,
-                title = getString(Res.string.plugin_prompt_replace_title),
-                message = buildReplaceMessage(installedPlugin, pluginEntry),
-                bytes = bytes,
-                existingEntry = installedPlugin,
-                confirmLabel = getString(Res.string.plugin_action_replace),
-                permissionChanges = pluginEntry.permissionChangesSince(installedPlugin),
-                previewLogoPath = previewLogoPath)
+            VersionRelation.Replace -> {
+                PendingPlugin(
+                    entry = pluginEntry,
+                    kind = InstallPromptKind.REPLACE,
+                    title = getString(Res.string.plugin_prompt_replace_title),
+                    message = buildReplaceMessage(installedPlugin, pluginEntry),
+                    bytes = bytes,
+                    existingEntry = installedPlugin,
+                    confirmLabel = getString(Res.string.plugin_action_replace),
+                    permissionChanges = pluginEntry.permissionChangesSince(installedPlugin),
+                    previewLogoPath = previewLogoPath,
+                )
+            }
         }
     }
 
     private suspend fun buildReplaceMessage(
         installedPlugin: PluginEntry,
-        incomingPlugin: PluginEntry
+        incomingPlugin: PluginEntry,
     ): String {
         val incomingVersion = parseSemVerOrNull(incomingPlugin.version)
         val installedVersion = parseSemVerOrNull(installedPlugin.version)
 
         return when {
-            incomingVersion == null -> getString(
-                Res.string.plugin_prompt_replace_invalid_incoming,
-                incomingPlugin.name,
-                incomingPlugin.version)
-            installedVersion == null -> getString(
-                Res.string.plugin_prompt_replace_invalid_installed,
-                installedPlugin.version,
-                incomingPlugin.version)
-            incomingVersion == installedVersion -> getString(
-                Res.string.plugin_prompt_replace_same_version,
-                incomingPlugin.version)
-            incomingVersion < installedVersion -> getString(
-                Res.string.plugin_prompt_replace_downgrade,
-                installedPlugin.version,
-                incomingPlugin.version)
-            else -> getString(Res.string.plugin_prompt_replace_generic)
+            incomingVersion == null -> {
+                getString(
+                    Res.string.plugin_prompt_replace_invalid_incoming,
+                    incomingPlugin.name,
+                    incomingPlugin.version,
+                )
+            }
+
+            installedVersion == null -> {
+                getString(
+                    Res.string.plugin_prompt_replace_invalid_installed,
+                    installedPlugin.version,
+                    incomingPlugin.version,
+                )
+            }
+
+            incomingVersion == installedVersion -> {
+                getString(
+                    Res.string.plugin_prompt_replace_same_version,
+                    incomingPlugin.version,
+                )
+            }
+
+            incomingVersion < installedVersion -> {
+                getString(
+                    Res.string.plugin_prompt_replace_downgrade,
+                    installedPlugin.version,
+                    incomingPlugin.version,
+                )
+            }
+
+            else -> {
+                getString(Res.string.plugin_prompt_replace_generic)
+            }
         }
     }
 
     private fun compareVersions(
         installedPlugin: PluginEntry,
-        incomingPlugin: PluginEntry
+        incomingPlugin: PluginEntry,
     ): VersionRelation {
         val installedVersion = parseSemVerOrNull(installedPlugin.version)
         val incomingVersion = parseSemVerOrNull(incomingPlugin.version)
@@ -901,16 +986,19 @@ class PluginManager(
         if (invalid.isEmpty()) return null
         // Wildcards are only checkable against a downloaded list; say so instead of calling them invalid.
         if (!suffixes.isAvailable &&
-            PluginPermissionValidator.invalidCookieDomains(invalid, PublicSuffixList.TopLevelOnly).isEmpty()) {
+            PluginPermissionValidator.invalidCookieDomains(invalid, PublicSuffixList.TopLevelOnly).isEmpty()
+        ) {
             return getString(
                 Res.string.plugin_error_suffix_list_unavailable,
                 pluginEntry.name,
-                invalid.joinToString { "\"$it\"" })
+                invalid.joinToString { "\"$it\"" },
+            )
         }
         return getString(
             Res.string.plugin_error_invalid_cookie_domains,
             pluginEntry.name,
-            invalid.joinToString { "\"$it\"" })
+            invalid.joinToString { "\"$it\"" },
+        )
     }
 
     private suspend fun ensurePluginApiCompatible(pluginEntry: PluginEntry) {
@@ -920,34 +1008,49 @@ class PluginManager(
     }
 
     private suspend fun getPluginApiCompatibilityError(pluginEntry: PluginEntry): String? {
-        val pluginApiVersion = parseSemVerOrNull(pluginEntry.apiVersion)
-            ?: return getString(
-                Res.string.plugin_error_api_version_invalid,
-                pluginEntry.name,
-                pluginEntry.apiVersion,
-                PLUGIN_API_VERSION)
-        val appApiVersion = parseSemVerOrNull(PLUGIN_API_VERSION)
-            ?: return getString(Res.string.plugin_error_app_api_version_invalid, PLUGIN_API_VERSION)
+        val pluginApiVersion =
+            parseSemVerOrNull(pluginEntry.apiVersion)
+                ?: return getString(
+                    Res.string.plugin_error_api_version_invalid,
+                    pluginEntry.name,
+                    pluginEntry.apiVersion,
+                    PLUGIN_API_VERSION,
+                )
+        val appApiVersion =
+            parseSemVerOrNull(PLUGIN_API_VERSION)
+                ?: return getString(Res.string.plugin_error_app_api_version_invalid, PLUGIN_API_VERSION)
 
         // Only a major bump is breaking (0.x included): within a major, minor/patch
         // releases only add host APIs, so older plugins keep working and a plugin
         // built for a newer minor needs a newer app.
         return when {
-            pluginApiVersion.major != appApiVersion.major -> getString(
-                Res.string.plugin_error_api_incompatible,
-                pluginEntry.name,
-                pluginEntry.apiVersion,
-                PLUGIN_API_VERSION)
-            pluginApiVersion.minor > appApiVersion.minor -> getString(
-                Res.string.plugin_error_api_too_new,
-                pluginEntry.name,
-                pluginEntry.apiVersion,
-                PLUGIN_API_VERSION)
+            pluginApiVersion.major != appApiVersion.major -> {
+                getString(
+                    Res.string.plugin_error_api_incompatible,
+                    pluginEntry.name,
+                    pluginEntry.apiVersion,
+                    PLUGIN_API_VERSION,
+                )
+            }
+
+            pluginApiVersion.minor > appApiVersion.minor -> {
+                getString(
+                    Res.string.plugin_error_api_too_new,
+                    pluginEntry.name,
+                    pluginEntry.apiVersion,
+                    PLUGIN_API_VERSION,
+                )
+            }
+
             // 0.0.x predates cookie-domain declarations, so its webview can't be scoped.
             pluginApiVersion.major == 0 && pluginApiVersion.minor == 0 &&
-                PluginCapability.WEBVIEW in pluginEntry.capabilities ->
+                PluginCapability.WEBVIEW in pluginEntry.capabilities -> {
                 getString(Res.string.plugin_error_api_webview_outdated, pluginEntry.name, pluginEntry.apiVersion)
-            else -> null
+            }
+
+            else -> {
+                null
+            }
         }
     }
 }
