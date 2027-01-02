@@ -88,6 +88,8 @@ internal class StreamProxy(
     private val cacheWriters = mutableSetOf<String>()
     private val streamingMutex = Mutex()
 
+    private val manifestHosts = ManifestHosts()
+
     private val segmentCache =
         SegmentCache(
             fileSystem = fileSystem,
@@ -169,7 +171,7 @@ internal class StreamProxy(
             return
         }
 
-        proxyStream(call, streamInfo.url, trackId, requestMethod)
+        proxyStream(call, streamInfo, trackId, requestMethod)
     }
 
     suspend fun handleManifestRequest(call: ApplicationCall) {
@@ -279,13 +281,16 @@ internal class StreamProxy(
                         val playlist = parseHlsPlaylist(manifest.text) { resolveHlsUrl(manifest.url, it) }
                         // Players fetch the playlist they choose themselves; here that is up to us.
                         (playlist as? HlsPlaylist.Master)?.best?.let { url ->
-                            val pluginHeaders = pluginHeadersFor(trackId)
+                            val pluginHeaders = manifestHosts.headersFor(trackId, url).orEmpty()
                             val response =
                                 httpClient.request(url) {
                                     headers.applyPluginHeaders(pluginHeaders)
                                 }
                             if (response.status.value in 200..299) {
-                                cacheHlsPlaylist(response.bodyAsText(), url, response.request.url.toString(), trackId)
+                                val text = response.bodyAsText()
+                                val playlistUrl = response.request.url.toString()
+                                manifestHosts.allow(trackId, playlistUrl, text, pluginHeaders)
+                                cacheHlsPlaylist(text, url, playlistUrl, trackId)
                             }
                         }
                     }
@@ -347,7 +352,7 @@ internal class StreamProxy(
                 redirectToStream(call, trackId)
                 return null
             }
-            if (refreshed != null && refreshed.url != info.url) {
+            if (refreshed != null && refreshed.isRequestedDifferently(info)) {
                 info = refreshed
                 response = fetchManifest(call, info, trackId)
             }
@@ -362,6 +367,7 @@ internal class StreamProxy(
         // Relative URLs resolve against where redirects ended up.
         val manifestUrl = response.request.url.toString()
         val manifestText = response.bodyAsText()
+        manifestHosts.allow(trackId, manifestUrl, manifestText, info.headers)
         val serverUrl = "http://$HOST:${activePort() ?: 8080}"
         val rewrittenManifest =
             when (protocol) {
@@ -407,7 +413,6 @@ internal class StreamProxy(
         trackId: String,
     ): HttpResponse? {
         logger.d { "Proxying manifest for track $trackId (${info.protocol}): ${urlSummary(info.url)}" }
-        val pluginHeaders = pluginHeadersFor(trackId)
         return runCatching {
             httpClient.request(info.url) {
                 method = HttpMethod.Get
@@ -417,7 +422,7 @@ internal class StreamProxy(
                 }
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Accept)
                 call.forwardRequestHeaderIfPresent(headers, HttpHeaders.UserAgent)
-                headers.applyPluginHeaders(pluginHeaders)
+                headers.applyPluginHeaders(info.headers)
             }
         }.getOrElse { throwable ->
             if (throwable is CancellationException) throw throwable
@@ -431,6 +436,12 @@ internal class StreamProxy(
         segmentUrl: String,
         trackId: String,
     ) {
+        val pluginHeaders = manifestHosts.headersFor(trackId, segmentUrl)
+        if (pluginHeaders == null) {
+            logger.w { "No manifest of track $trackId mentions the host of this segment" }
+            call.respond(HttpStatusCode.Forbidden, "Not part of this track")
+            return
+        }
         logger.d { "Proxying segment for track $trackId" }
 
         val request =
@@ -450,7 +461,7 @@ internal class StreamProxy(
         val capture = (request as? SegmentCache.Request.Miss)?.capture
         var complete = false
         try {
-            complete = fetchSegment(call, segmentUrl, trackId, capture, pluginHeadersFor(trackId))
+            complete = fetchSegment(call, segmentUrl, trackId, capture, pluginHeaders)
         } finally {
             capture?.finish(complete)
         }
@@ -472,7 +483,7 @@ internal class StreamProxy(
                     call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Accept)
                     call.forwardRequestHeaderIfPresent(headers, HttpHeaders.UserAgent)
                     headers.applyPluginHeaders(pluginHeaders)
-                }.execute { response -> respondWithSegment(call, response, trackId, segmentUrl, capture) }
+                }.execute { response -> respondWithSegment(call, response, trackId, segmentUrl, capture, pluginHeaders) }
         }.onFailure { throwable ->
             if (throwable is CancellationException) throw throwable
             if (throwable.isClientDisconnect()) {
@@ -524,7 +535,7 @@ internal class StreamProxy(
         into: SegmentCache.Capture,
         onProgress: suspend () -> Unit,
     ) {
-        val pluginHeaders = pluginHeadersFor(into.trackId)
+        val pluginHeaders = manifestHosts.headersFor(into.trackId, url).orEmpty()
         httpClient
             .prepareRequest(url) {
                 method = HttpMethod.Get
@@ -540,17 +551,6 @@ internal class StreamProxy(
                     onProgress()
                 }
             }
-    }
-
-    /** Headers from the resolved stream, including after its track has left the queue. */
-    private suspend fun pluginHeadersFor(trackId: String): Map<String, String> {
-        streamingUrlRepository.getCachedStreamUrlEntry(trackId)?.let { return it.selectedStream?.headers.orEmpty() }
-        streamingUrlRepository.resolveStreamInfo(trackId)
-        return streamingUrlRepository
-            .getCachedStreamUrlEntry(trackId)
-            ?.selectedStream
-            ?.headers
-            .orEmpty()
     }
 
     private suspend fun SegmentCache.Capture.begin(response: HttpResponse) {
@@ -638,6 +638,7 @@ internal class StreamProxy(
         trackId: String,
         segmentUrl: String,
         capture: SegmentCache.Capture?,
+        pluginHeaders: Map<String, String>,
     ) {
         if (response.status.value >= 400) {
             logger.w { "Segment request failed for track $trackId with status ${response.status.value}" }
@@ -659,6 +660,7 @@ internal class StreamProxy(
             val playlistUrl = response.request.url.toString()
             val serverUrl = "http://$HOST:${activePort() ?: 8080}"
             val rewritten = rewriteHlsManifest(text, playlistUrl, serverUrl, trackId)
+            manifestHosts.allow(trackId, playlistUrl, text, pluginHeaders)
             cacheHlsPlaylist(text, segmentUrl, playlistUrl, trackId)
             val bytes = rewritten.encodeToByteArray()
             call.respond(
@@ -704,14 +706,13 @@ internal class StreamProxy(
 
     private suspend fun proxyStream(
         call: ApplicationCall,
-        streamUrl: String,
+        streamInfo: StreamInfo,
         trackId: String,
         requestMethod: HttpMethod,
     ) {
         logger.d { "Proxying stream for track $trackId using $requestMethod" }
 
-        var currentUrl = streamUrl
-        var currentHeaders = pluginHeadersFor(trackId)
+        var current = streamInfo
         var attemptedRefresh = false
         val upstreamStart = TimeSource.Monotonic.markNow()
 
@@ -719,18 +720,17 @@ internal class StreamProxy(
         // the full track is downloaded. `execute {}` hands over the response as soon as headers
         // arrive so the body can be streamed.
         while (true) {
-            var retryUrl: String? = null
-            var retryHeaders: Map<String, String>? = null
+            var retry: StreamInfo? = null
             val failure =
                 runCatching {
                     httpClient
-                        .prepareRequest(currentUrl) {
+                        .prepareRequest(current.url) {
                             method = requestMethod
                             call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Range)
                             call.forwardRequestHeaderIfPresent(headers, HttpHeaders.IfRange)
                             call.forwardRequestHeaderIfPresent(headers, HttpHeaders.Accept)
                             call.forwardRequestHeaderIfPresent(headers, HttpHeaders.UserAgent)
-                            headers.applyPluginHeaders(currentHeaders)
+                            headers.applyPluginHeaders(current.headers)
                         }.execute { response ->
                             logger.i {
                                 "[Req] upstream headers for $trackId after ${upstreamStart.elapsedNow()}: " +
@@ -744,18 +744,13 @@ internal class StreamProxy(
                             }
 
                             logger.w { "Upstream stream request failed for track $trackId with status ${response.status.value}" }
-                            streamingUrlRepository.invalidateCachedStreamUrl(trackId, currentUrl)
+                            streamingUrlRepository.invalidateCachedStreamUrl(trackId, current.url)
 
                             if (!attemptedRefresh) {
-                                val refreshedUrl =
-                                    streamingUrlRepository.resolveStreamInfo(trackId, forceRefresh = true)?.url
-                                if (!refreshedUrl.isNullOrBlank()) {
-                                    val refreshedHeaders = pluginHeadersFor(trackId)
-                                    if (refreshedUrl != currentUrl || refreshedHeaders != currentHeaders) {
-                                        retryUrl = refreshedUrl
-                                        retryHeaders = refreshedHeaders
-                                        return@execute
-                                    }
+                                val refreshed = streamingUrlRepository.resolveStreamInfo(trackId, forceRefresh = true)
+                                if (refreshed != null && refreshed.url.isNotBlank() && refreshed.isRequestedDifferently(current)) {
+                                    retry = refreshed
+                                    return@execute
                                 }
                             }
                             respondWithUpstream(call, response, trackId, requestMethod)
@@ -790,10 +785,9 @@ internal class StreamProxy(
                 return
             }
 
-            val next = retryUrl ?: return
+            val next = retry ?: return
             logger.d { "Retrying stream for track $trackId using refreshed URL" }
-            currentUrl = next
-            currentHeaders = retryHeaders.orEmpty()
+            current = next
             attemptedRefresh = true
         }
     }
@@ -1118,6 +1112,9 @@ internal class StreamProxy(
     }
 }
 
+/** Whether trying again with this can help where [other] was refused. */
+private fun StreamInfo.isRequestedDifferently(other: StreamInfo): Boolean = url != other.url || headers != other.headers
+
 /**
  * Adds the headers an audio plugin attached to its stream. Call after copying the player's
  * headers, so an allowed plugin header replaces the player's value (e.g. User-Agent), while
@@ -1126,7 +1123,7 @@ internal class StreamProxy(
  */
 internal fun HeadersBuilder.applyPluginHeaders(pluginHeaders: Map<String, String>) {
     pluginHeaders.forEach { (rawName, rawValue) ->
-        if (rawName.hasHeaderControlCharacters() || rawValue.hasHeaderControlCharacters()) return@forEach
+        if (!rawName.isPlainHeaderText() || !rawValue.isPlainHeaderText()) return@forEach
         val name = rawName.trim()
         val value = rawValue.trim()
         if (name.lowercase() !in PLUGIN_HTTP_HEADERS || value.isEmpty()) return@forEach
@@ -1144,7 +1141,8 @@ private val PLUGIN_HTTP_HEADERS =
         "user-agent",
     )
 
-private fun String.hasHeaderControlCharacters(): Boolean = any { (it.code < ' '.code && it != '\t') || it.code == '\u007F'.code }
+/** No line breaks, which would start another header, and nothing OkHttp refuses to send. */
+private fun String.isPlainHeaderText(): Boolean = all { it in ' '..'~' || it == '\t' }
 
 private val PLAYER_PASSTHROUGH_HEADERS =
     listOf(

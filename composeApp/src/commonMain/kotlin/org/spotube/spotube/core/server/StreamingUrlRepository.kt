@@ -18,18 +18,6 @@
 package org.spotube.spotube.core.server
 
 import io.github.reactivecircus.cache4k.Cache
-import org.spotube.spotube.core.diagnostics.Breadcrumbs
-import org.spotube.plugin_interfaces.plugin_apis.audio.AudioSource
-import org.spotube.plugin_interfaces.plugin_apis.audio.AudioFormat
-import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
-import org.spotube.plugin_interfaces.plugin_apis.audio.AudioStream
-import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
-import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
-import org.spotube.spotube.core.audioplayer.QueueEntry
-import org.spotube.spotube.core.di.injectLogger
-import org.spotube.spotube.modules.plugin.AudioPluginSource
-import org.spotube.spotube.modules.settings.UserSettingsSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,6 +28,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
+import org.spotube.plugin_interfaces.plugin_apis.audio.AudioFormat
+import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
+import org.spotube.plugin_interfaces.plugin_apis.audio.AudioSource
+import org.spotube.plugin_interfaces.plugin_apis.audio.AudioStream
+import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.di.injectLogger
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
+import org.spotube.spotube.modules.plugin.AudioPluginSource
+import org.spotube.spotube.modules.settings.UserSettingsSource
 import kotlin.math.abs
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -58,11 +58,13 @@ data class CachedStreamUrl(
     // The id of the audio plugin that produced this entry. Guards against a stale entry
     // (e.g. a YouTube video URL) being served after the user switches to a different
     // audio plugin, which would otherwise play back completely unrelated content.
-    val pluginId: String)
+    val pluginId: String,
+)
 
 private data class CachedAlternatives(
     val pluginId: String,
-    val sources: List<AudioSource>)
+    val sources: List<AudioSource>,
+)
 
 /**
  * Stream preferences for callers other than playback. The downloader passes the user's *download*
@@ -72,30 +74,35 @@ private data class CachedAlternatives(
 data class StreamRequest(
     val format: AudioFormat,
     val quality: AudioQuality,
-    val progressiveOnly: Boolean)
+    val progressiveOnly: Boolean,
+)
 
 data class StreamInfo(
     val url: String,
     val protocol: StreamProtocol,
     val codec: String,
-    val container: String)
+    val container: String,
+    /** What the plugin that made [url] wants sent with it; see [applyPluginHeaders]. */
+    val headers: Map<String, String> = emptyMap(),
+)
 
 class StreamingUrlRepository(
     private val pluginManager: AudioPluginSource,
     private val audioPlayerQueue: AudioPlayerQueue,
     private val matchedTracksRepository: TrackSourceRepository,
     private val settingsRepository: UserSettingsSource,
-    private val streamUrlCacheTtlMs: Long = 20.minutes.inWholeMilliseconds) : KoinComponent {
-
+    private val streamUrlCacheTtlMs: Long = 20.minutes.inWholeMilliseconds,
+) : KoinComponent {
     private data class InFlightKey(
         val trackId: String,
         val preferredFormat: AudioFormat,
         val preferredQuality: AudioQuality,
-        val pluginId: String
+        val pluginId: String,
     )
 
     private val logger by injectLogger<StreamingUrlRepository>()
     private val streamUrlCacheMutex = Mutex()
+
     // Keep hot playback and diagnostics entries without retaining every track played this session.
     private val streamUrlCache = Cache.Builder<String, CachedStreamUrl>().maximumCacheSize(128).build()
     private val alternativesCache = Cache.Builder<String, CachedAlternatives>().maximumCacheSize(64).build()
@@ -104,11 +111,12 @@ class StreamingUrlRepository(
 
     suspend fun resolveStreamInfo(
         trackId: String,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
     ): StreamInfo? {
-        val queueEntry = audioPlayerQueue.queueFlow.value.firstOrNull {
-            it is QueueEntry.StreamingTrack && it.track.id == trackId
-        } as QueueEntry.StreamingTrack?
+        val queueEntry =
+            audioPlayerQueue.queueFlow.value.firstOrNull {
+                it is QueueEntry.StreamingTrack && it.track.id == trackId
+            } as QueueEntry.StreamingTrack?
 
         if (queueEntry == null) {
             logger.v { "Track $trackId is not present in current queue" }
@@ -120,7 +128,7 @@ class StreamingUrlRepository(
     suspend fun resolveStreamInfo(
         track: MetadataTrack,
         forceRefresh: Boolean = false,
-        request: StreamRequest? = null
+        request: StreamRequest? = null,
     ): StreamInfo? {
         val trackId = track.id
         val settings = settingsRepository.userSettings.value
@@ -133,11 +141,12 @@ class StreamingUrlRepository(
         // A built-in audio plugin is always selected, so null means plugins are still loading.
         // The player requests the restored queue's track right at startup; failing that request
         // leaves the item permanently failed (AVPlayer), so wait for the plugin instead.
-        val audioPlugin = pluginManager.selectedAudioPlugin.value
-            ?: withTimeoutOrNull(AUDIO_PLUGIN_LOAD_TIMEOUT) {
-                logger.i { "[Resolve $trackId] waiting for the audio plugin to load" }
-                pluginManager.selectedAudioPlugin.filterNotNull().first()
-            }
+        val audioPlugin =
+            pluginManager.selectedAudioPlugin.value
+                ?: withTimeoutOrNull(AUDIO_PLUGIN_LOAD_TIMEOUT) {
+                    logger.i { "[Resolve $trackId] waiting for the audio plugin to load" }
+                    pluginManager.selectedAudioPlugin.filterNotNull().first()
+                }
         if (audioPlugin == null) {
             logger.w { "No audio plugin selected while resolving stream for track $trackId" }
             return null
@@ -148,17 +157,23 @@ class StreamingUrlRepository(
                 if (request == null) "(streaming settings)" else "(caller request, progressiveOnly=${request.progressiveOnly})"
         }
 
-        fun select(stream: AudioSource.Streamed, origin: String): AudioStream? {
-            val candidates = if (request?.progressiveOnly == true) {
-                stream.streams.filter { it.protocol == StreamProtocol.PROGRESSIVE }.also { kept ->
-                    if (kept.size != stream.streams.size) logger.i {
-                        "[Resolve $trackId] dropped ${stream.streams.size - kept.size} manifest (DASH/HLS) candidates; " +
-                            "caller needs a directly downloadable file"
+        fun select(
+            stream: AudioSource.Streamed,
+            origin: String,
+        ): AudioStream? {
+            val candidates =
+                if (request?.progressiveOnly == true) {
+                    stream.streams.filter { it.protocol == StreamProtocol.PROGRESSIVE }.also { kept ->
+                        if (kept.size != stream.streams.size) {
+                            logger.i {
+                                "[Resolve $trackId] dropped ${stream.streams.size - kept.size} manifest (DASH/HLS) candidates; " +
+                                    "caller needs a directly downloadable file"
+                            }
+                        }
                     }
+                } else {
+                    stream.streams
                 }
-            } else {
-                stream.streams
-            }
             return selectPreferredAudioStream(candidates, preferredFormat, preferredQuality)
                 .also { logSelection(trackId, origin, candidates, preferredFormat, preferredQuality, it) }
         }
@@ -202,13 +217,15 @@ class StreamingUrlRepository(
                 }
                 val deferred = created!!
                 try {
-                    val result = resolveUncached(
-                        track = track,
-                        audioPlugin = audioPlugin,
-                        preferredFormat = preferredFormat,
-                        preferredQuality = preferredQuality,
-                        useUrlCache = true,
-                        select = ::select)
+                    val result =
+                        resolveUncached(
+                            track = track,
+                            audioPlugin = audioPlugin,
+                            preferredFormat = preferredFormat,
+                            preferredQuality = preferredQuality,
+                            useUrlCache = true,
+                            select = ::select,
+                        )
                     noteResolved(trackId, audioPlugin.pluginId, result)
                     deferred.complete(result)
                     return result
@@ -234,15 +251,26 @@ class StreamingUrlRepository(
             preferredFormat = preferredFormat,
             preferredQuality = preferredQuality,
             useUrlCache = useUrlCache,
-            select = ::select).also { noteResolved(trackId, audioPlugin.pluginId, it) }
+            select = ::select,
+        ).also { noteResolved(trackId, audioPlugin.pluginId, it) }
     }
 
-    private fun noteResolved(trackId: String, pluginId: String, info: StreamInfo?) {
+    private fun noteResolved(
+        trackId: String,
+        pluginId: String,
+        info: StreamInfo?,
+    ) {
         if (info == null) {
             Breadcrumbs.playback("No stream found", "track" to trackId, "plugin" to pluginId)
         } else {
-            Breadcrumbs.playback("Stream resolved", "track" to trackId, "plugin" to pluginId,
-                "protocol" to info.protocol, "codec" to info.codec, "container" to info.container)
+            Breadcrumbs.playback(
+                "Stream resolved",
+                "track" to trackId,
+                "plugin" to pluginId,
+                "protocol" to info.protocol,
+                "codec" to info.codec,
+                "container" to info.container,
+            )
         }
     }
 
@@ -252,22 +280,24 @@ class StreamingUrlRepository(
         preferredFormat: AudioFormat,
         preferredQuality: AudioQuality,
         useUrlCache: Boolean,
-        select: (AudioSource.Streamed, String) -> AudioStream?
+        select: (AudioSource.Streamed, String) -> AudioStream?,
     ): StreamInfo? {
         val trackId = track.id
         val source = matchedTracksRepository.getTrackSource(track, audioPlugin.pluginId)
 
         if (source != null) {
             logger.d { "Attempting stream resolution for track $trackId using cached source" }
-            val stream = runCatching {
-                audioPlugin.use {
-                    audioAPI.getStreamsOfAudioSource(source)
-                        .firstOrNull()
+            val stream =
+                runCatching {
+                    audioPlugin.use {
+                        audioAPI
+                            .getStreamsOfAudioSource(source)
+                            .firstOrNull()
+                    }
+                }.getOrElse { throwable ->
+                    logger.w(throwable) { "Failed to resolve audio stream for track $trackId using matched source" }
+                    null
                 }
-            }.getOrElse { throwable ->
-                logger.w(throwable) { "Failed to resolve audio stream for track $trackId using matched source" }
-                null
-            }
 
             if (stream != null) {
                 logger.d { "Resolved stream for track $trackId using cached source" }
@@ -285,14 +315,15 @@ class StreamingUrlRepository(
         }
 
         logger.d { "Attempting stream resolution for track $trackId using track lookup" }
-        val sources = runCatching {
-            audioPlugin.use {
-                audioAPI.getStreamsByTrack(track)
+        val sources =
+            runCatching {
+                audioPlugin.use {
+                    audioAPI.getStreamsByTrack(track)
+                }
+            }.getOrElse { throwable ->
+                logger.w(throwable) { "Failed to resolve audio stream for track $trackId" }
+                return null
             }
-        }.getOrElse { throwable ->
-            logger.w(throwable) { "Failed to resolve audio stream for track $trackId" }
-            return null
-        }
 
         if (sources.isEmpty()) {
             logger.w { "No stream candidates found for track $trackId" }
@@ -301,27 +332,29 @@ class StreamingUrlRepository(
 
         cacheAlternatives(trackId, sources, audioPlugin.pluginId)
 
-        val stream = runCatching {
-            audioPlugin.use {
-                sources.firstNotNullOfOrNull { src ->
-                    when (src) {
-                        is AudioSource.Streamed -> {
-                            matchedTracksRepository.saveTrackSource(track, src.toBasic(), audioPlugin.pluginId)
-                            src
-                        }
+        val stream =
+            runCatching {
+                audioPlugin.use {
+                    sources.firstNotNullOfOrNull { src ->
+                        when (src) {
+                            is AudioSource.Streamed -> {
+                                matchedTracksRepository.saveTrackSource(track, src.toBasic(), audioPlugin.pluginId)
+                                src
+                            }
 
-                        is AudioSource.Basic -> {
-                            matchedTracksRepository.saveTrackSource(track, src, audioPlugin.pluginId)
-                            audioAPI.getStreamsOfAudioSource(src)
-                                .firstOrNull()
+                            is AudioSource.Basic -> {
+                                matchedTracksRepository.saveTrackSource(track, src, audioPlugin.pluginId)
+                                audioAPI
+                                    .getStreamsOfAudioSource(src)
+                                    .firstOrNull()
+                            }
                         }
                     }
                 }
+            }.getOrElse { throwable ->
+                logger.w(throwable) { "Failed to resolve audio stream for track $trackId" }
+                return null
             }
-        }.getOrElse { throwable ->
-            logger.w(throwable) { "Failed to resolve audio stream for track $trackId" }
-            return null
-        }
 
         if (stream == null) {
             logger.w { "No stream candidates found for track $trackId" }
@@ -347,7 +380,8 @@ class StreamingUrlRepository(
         streams: List<AudioStream>,
         preferredFormat: AudioFormat,
         preferredQuality: AudioQuality,
-        selected: AudioStream?) {
+        selected: AudioStream?,
+    ) {
         logger.i {
             "[Resolve $trackId] selecting from ${streams.size} candidates ($origin), " +
                 "want ${preferredFormat.codec}/${preferredFormat.container} $preferredQuality " +
@@ -362,28 +396,40 @@ class StreamingUrlRepository(
                 }
         }
         when {
-            selected == null -> logger.w { "[Resolve $trackId] no stream selected" }
-            formatMismatchCount(selected, preferredFormat) > 0 -> logger.w {
-                "[Resolve $trackId] FORMAT FALLBACK: wanted ${preferredFormat.codec}/${preferredFormat.container}, " +
-                    "got ${selected.codec}/${selected.container} (${selected.protocol})"
+            selected == null -> {
+                logger.w { "[Resolve $trackId] no stream selected" }
             }
-            selected.qualityDistance(preferredQuality) != 0L -> logger.w {
-                "[Resolve $trackId] QUALITY FALLBACK: wanted $preferredQuality, got ${selected.describeForLog()}"
+
+            formatMismatchCount(selected, preferredFormat) > 0 -> {
+                logger.w {
+                    "[Resolve $trackId] FORMAT FALLBACK: wanted ${preferredFormat.codec}/${preferredFormat.container}, " +
+                        "got ${selected.codec}/${selected.container} (${selected.protocol})"
+                }
+            }
+
+            selected.qualityDistance(preferredQuality) != 0L -> {
+                logger.w {
+                    "[Resolve $trackId] QUALITY FALLBACK: wanted $preferredQuality, got ${selected.describeForLog()}"
+                }
             }
         }
     }
 
-    private fun AudioStream.toStreamInfo() = StreamInfo(
-        url = normalizeManifestUrl(url, protocol),
-        protocol = protocol,
-        codec = codec,
-        container = container)
+    private fun AudioStream.toStreamInfo() =
+        StreamInfo(
+            url = normalizeManifestUrl(url, protocol),
+            protocol = protocol,
+            codec = codec,
+            container = container,
+            headers = headers,
+        )
 
     private suspend fun getCachedStreamUrl(
         trackId: String,
         preferredFormat: AudioFormat,
         preferredQuality: AudioQuality,
-        pluginId: String): StreamInfo? {
+        pluginId: String,
+    ): StreamInfo? {
         val now = Clock.System.now().toEpochMilliseconds()
         return streamUrlCacheMutex.withLock {
             val cached = streamUrlCache.get(trackId) ?: return@withLock null
@@ -398,7 +444,7 @@ class StreamingUrlRepository(
                 logger.v { "Cached stream URL expired for track $trackId" }
                 return@withLock null
             }
-            StreamInfo(cached.url, cached.protocol, cached.codec, cached.container)
+            StreamInfo(cached.url, cached.protocol, cached.codec, cached.container, cached.selectedStream?.headers.orEmpty())
         }
     }
 
@@ -409,31 +455,40 @@ class StreamingUrlRepository(
         preferredQuality: AudioQuality,
         source: AudioSource.Streamed,
         selectedStream: AudioStream,
-        pluginId: String) {
+        pluginId: String,
+    ) {
         val now = Clock.System.now().toEpochMilliseconds()
         val defaultExpiry = now + streamUrlCacheTtlMs
         val urlExpiry = extractStreamUrlExpiryMs(info.url)?.let { it - URL_EXPIRY_SAFETY_MARGIN_MS }
-        val expiresAtMs = if (urlExpiry != null && urlExpiry > now) {
-            minOf(defaultExpiry, urlExpiry)
-        } else {
-            defaultExpiry
-        }
+        val expiresAtMs =
+            if (urlExpiry != null && urlExpiry > now) {
+                minOf(defaultExpiry, urlExpiry)
+            } else {
+                defaultExpiry
+            }
         streamUrlCacheMutex.withLock {
-            streamUrlCache.put(trackId, CachedStreamUrl(
-                url = info.url,
-                protocol = info.protocol,
-                expiresAtMs = expiresAtMs,
-                container = info.container,
-                codec = info.codec,
-                source = source,
-                selectedStream = selectedStream,
-                preferredFormat = preferredFormat,
-                preferredQuality = preferredQuality,
-                pluginId = pluginId))
+            streamUrlCache.put(
+                trackId,
+                CachedStreamUrl(
+                    url = info.url,
+                    protocol = info.protocol,
+                    expiresAtMs = expiresAtMs,
+                    container = info.container,
+                    codec = info.codec,
+                    source = source,
+                    selectedStream = selectedStream,
+                    preferredFormat = preferredFormat,
+                    preferredQuality = preferredQuality,
+                    pluginId = pluginId,
+                ),
+            )
         }
     }
 
-    suspend fun invalidateCachedStreamUrl(trackId: String, url: String? = null) {
+    suspend fun invalidateCachedStreamUrl(
+        trackId: String,
+        url: String? = null,
+    ) {
         streamUrlCacheMutex.withLock {
             val cached = streamUrlCache.get(trackId) ?: return@withLock
             if (url == null || cached.url == url) {
@@ -445,7 +500,10 @@ class StreamingUrlRepository(
     }
 
     /** Returns cached alternatives only if they were produced by [pluginId]. */
-    suspend fun getCachedAlternatives(trackId: String, pluginId: String): List<AudioSource>? {
+    suspend fun getCachedAlternatives(
+        trackId: String,
+        pluginId: String,
+    ): List<AudioSource>? {
         val cached = alternativesCache.get(trackId) ?: return null
         if (cached.pluginId != pluginId) {
             logger.v { "Cached alternatives for track $trackId belong to a different plugin; ignoring" }
@@ -454,7 +512,11 @@ class StreamingUrlRepository(
         return cached.sources
     }
 
-    suspend fun cacheAlternatives(trackId: String, sources: List<AudioSource>, pluginId: String) {
+    suspend fun cacheAlternatives(
+        trackId: String,
+        sources: List<AudioSource>,
+        pluginId: String,
+    ) {
         alternativesCache.put(trackId, CachedAlternatives(pluginId, sources))
         logger.v { "Cached ${sources.size} alternative sources for track $trackId" }
     }
@@ -474,7 +536,6 @@ class StreamingUrlRepository(
     suspend fun invalidateCachedAlternatives(trackId: String) {
         alternativesCache.invalidate(trackId)
     }
-
 }
 
 /**
@@ -490,11 +551,19 @@ private val EXPIRE_QUERY_REGEX = Regex("""(?:[?&])expire=(\d{9,12})(?:&|$)""")
  * YouTube's `expire=1735689600`. Returns null if absent or unparsable.
  */
 internal fun extractStreamUrlExpiryMs(url: String): Long? {
-    val seconds = EXPIRE_QUERY_REGEX.find(url)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return null
+    val seconds =
+        EXPIRE_QUERY_REGEX
+            .find(url)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toLongOrNull() ?: return null
     return seconds * 1_000L
 }
 
-internal fun normalizeManifestUrl(url: String, protocol: StreamProtocol): String {
+internal fun normalizeManifestUrl(
+    url: String,
+    protocol: StreamProtocol,
+): String {
     if (url.startsWith("http")) return url
     return when (protocol) {
         StreamProtocol.DASH, StreamProtocol.HLS -> "https://www.youtube.com$url"
@@ -510,57 +579,78 @@ internal fun normalizeManifestUrl(url: String, protocol: StreamProtocol): String
 internal fun selectPreferredAudioStream(
     streams: List<AudioStream>,
     preferredFormat: AudioFormat,
-    preferredQuality: AudioQuality): AudioStream? = streams.minWithOrNull(
-    compareBy<AudioStream> { stream ->
-        formatMismatchCount(stream, preferredFormat)
-    }.thenBy { stream ->
-        if (stream.matchesQualityType(preferredQuality)) 0 else 1
-    }.thenBy { stream ->
-        stream.qualityDistance(preferredQuality)
-    }.thenBy { stream ->
-        stream.channelDistance(preferredQuality)
-    }
-)
+    preferredQuality: AudioQuality,
+): AudioStream? =
+    streams.minWithOrNull(
+        compareBy<AudioStream> { stream ->
+            formatMismatchCount(stream, preferredFormat)
+        }.thenBy { stream ->
+            if (stream.matchesQualityType(preferredQuality)) 0 else 1
+        }.thenBy { stream ->
+            stream.qualityDistance(preferredQuality)
+        }.thenBy { stream ->
+            stream.channelDistance(preferredQuality)
+        },
+    )
 
-private fun formatMismatchCount(stream: AudioStream, preferredFormat: AudioFormat): Int =
+private fun formatMismatchCount(
+    stream: AudioStream,
+    preferredFormat: AudioFormat,
+): Int =
     (if (stream.codec.equals(preferredFormat.codec, ignoreCase = true)) 0 else 1) +
         (if (stream.container.equals(preferredFormat.container, ignoreCase = true)) 0 else 1)
 
-private fun AudioStream.matchesQualityType(preferredQuality: AudioQuality): Boolean = when (this) {
-    is AudioStream.Lossy -> preferredQuality is AudioQuality.Lossy
-    is AudioStream.Lossless -> preferredQuality is AudioQuality.Lossless
-}
+private fun AudioStream.matchesQualityType(preferredQuality: AudioQuality): Boolean =
+    when (this) {
+        is AudioStream.Lossy -> preferredQuality is AudioQuality.Lossy
+        is AudioStream.Lossless -> preferredQuality is AudioQuality.Lossless
+    }
 
-private fun AudioStream.qualityDistance(preferredQuality: AudioQuality): Long = when {
-    this is AudioStream.Lossy && preferredQuality is AudioQuality.Lossy ->
-        abs(bitrate.toLong() - preferredQuality.bitrate.toLong())
+private fun AudioStream.qualityDistance(preferredQuality: AudioQuality): Long =
+    when {
+        this is AudioStream.Lossy && preferredQuality is AudioQuality.Lossy -> {
+            abs(bitrate.toLong() - preferredQuality.bitrate.toLong())
+        }
 
-    this is AudioStream.Lossless && preferredQuality is AudioQuality.Lossless ->
-        abs(sampleRate.toLong() - preferredQuality.sampleRate.toLong())
+        this is AudioStream.Lossless && preferredQuality is AudioQuality.Lossless -> {
+            abs(sampleRate.toLong() - preferredQuality.sampleRate.toLong())
+        }
 
-    else -> Long.MAX_VALUE
-}
+        else -> {
+            Long.MAX_VALUE
+        }
+    }
 
-private fun AudioStream.channelDistance(preferredQuality: AudioQuality): Int = when {
-    this is AudioStream.Lossless && preferredQuality is AudioQuality.Lossless ->
-        abs(channels - preferredQuality.channels)
+private fun AudioStream.channelDistance(preferredQuality: AudioQuality): Int =
+    when {
+        this is AudioStream.Lossless && preferredQuality is AudioQuality.Lossless -> {
+            abs(channels - preferredQuality.channels)
+        }
 
-    else -> 0
-}
+        else -> {
+            0
+        }
+    }
 
-internal fun AudioStream.describeForLog(): String = when (this) {
-    is AudioStream.Lossy -> "lossy codec=$codec container=$container bitrate=$bitrate protocol=$protocol"
-    is AudioStream.Lossless ->
-        "lossless codec=$codec container=$container sampleRate=$sampleRate channels=$channels protocol=$protocol"
-}
+internal fun AudioStream.describeForLog(): String =
+    when (this) {
+        is AudioStream.Lossy -> {
+            "lossy codec=$codec container=$container bitrate=$bitrate protocol=$protocol"
+        }
+
+        is AudioStream.Lossless -> {
+            "lossless codec=$codec container=$container sampleRate=$sampleRate channels=$channels protocol=$protocol"
+        }
+    }
 
 /**
  * Host plus the query params that identify a YouTube stream (itag, mime, clen = byte size, dur),
  * instead of the full signed URL.
  */
-internal fun urlSummary(url: String): String = runCatching {
-    val parsed = io.ktor.http.Url(url)
-    val keys = listOf("itag", "mime", "clen", "dur")
-    val params = keys.mapNotNull { key -> parsed.parameters[key]?.let { "$key=$it" } }
-    "url=${parsed.host}${parsed.encodedPath.take(40)}" + if (params.isEmpty()) "" else " ${params.joinToString(" ")}"
-}.getOrDefault("url=<unparseable ${url.substringBefore('?').take(60)}>")
+internal fun urlSummary(url: String): String =
+    runCatching {
+        val parsed = io.ktor.http.Url(url)
+        val keys = listOf("itag", "mime", "clen", "dur")
+        val params = keys.mapNotNull { key -> parsed.parameters[key]?.let { "$key=$it" } }
+        "url=${parsed.host}${parsed.encodedPath.take(40)}" + if (params.isEmpty()) "" else " ${params.joinToString(" ")}"
+    }.getOrDefault("url=<unparseable ${url.substringBefore('?').take(60)}>")

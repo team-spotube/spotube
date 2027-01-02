@@ -127,6 +127,7 @@ class StreamProxyHeadersTest {
                             "X-Evil\r\n" to "value",
                             "User-Agent" to "Mozilla/5.0\nInjected",
                             "Origin" to "   ",
+                            "Accept-Language" to "中文",
                         ),
                     )
                 }.build()
@@ -136,5 +137,6 @@ class StreamProxyHeadersTest {
         assertNull(request["X-Evil"])
         assertNull(request[HttpHeaders.UserAgent])
         assertNull(request[HttpHeaders.Origin])
+        assertNull(request[HttpHeaders.AcceptLanguage], "OkHttp refuses to send it")
     }
 }
