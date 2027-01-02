@@ -923,22 +923,28 @@ class DeviceAudioPlayerQueue(
         if (movedEntries.isEmpty()) return@withLock
 
         val now = currentPlayback()
-        // Only a player that gave up is taken back to where it was; a pause since then is the user's.
-        val playback =
-            beforeRestart
-                ?.takeIf { audioPlayer.playerStateFlow.value == PlayerState.IDLE && it.url == now.url }
-                ?: now
-        val index = playlist.indexOfFirst { it.url == now.url }.coerceAtLeast(0)
-        logger.i { "Moving ${movedEntries.size} queued tracks to proxy port $port, playing=${playback.isPlaying}" }
+        val gaveUp = audioPlayer.playerStateFlow.value == PlayerState.IDLE
+        // PlaybackRecoveryService may have started the track again from 0, and won't seek once its url changes.
+        val before = beforeRestart?.takeIf { it.url == now.url && (gaveUp || now.position == Duration.ZERO) }
+        // Only a player that gave up plays on by itself; a pause since then is the user's.
+        val isPlaying = if (gaveUp && before != null) before.isPlaying else now.isPlaying
+        logger.i { "Moving ${movedEntries.size} queued tracks to proxy port $port, playing=$isPlaying" }
         // The old urls stay known until the queue is replaced: observers may still hold an item with one.
         entryByMediaUrl.update { it + movedEntries }
         val completed = audioPlayer.playerStateFlow.value == PlayerState.COMPLETED
         audioPlayer.load(
             moved,
-            autoPlay = playback.isPlaying,
-            startPosition = index,
-            startAt = if (completed) Duration.ZERO else playback.position,
+            autoPlay = isPlaying,
+            startPosition = currentIndexIn(playlist) ?: 0,
+            startAt = if (completed) Duration.ZERO else (before ?: now).position,
         )
+    }
+
+    /** The player's own index tells copies of a repeated track apart; their urls are the same. */
+    private fun currentIndexIn(playlist: List<MediaItem>): Int? {
+        val url = audioPlayer.currentMediaItemFlow.value?.url ?: return null
+        return audioPlayer.currentIndexFlow?.value?.takeIf { playlist.getOrNull(it)?.url == url }
+            ?: playlist.indexOfFirst { it.url == url }.takeIf { it >= 0 }
     }
 
     /** First entry wins for a repeated url, as before. */
@@ -1001,11 +1007,7 @@ class DeviceAudioPlayerQueue(
         }
 
         val playlist = audioPlayer.playlistFlow.value
-        val currentMedia = audioPlayer.currentMediaItemFlow.value
-        val currentIndex =
-            currentMedia?.let { current ->
-                playlist.indexOfFirst { it.url == current.url }.takeIf { it >= 0 }
-            } ?: 0
+        val currentIndex = currentIndexIn(playlist) ?: 0
         val normalizedCurrentIndex = currentIndex.coerceIn(0, queueEntries.lastIndex)
 
         val (persistedEntries, persistedCurrentIndex) =

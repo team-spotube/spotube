@@ -1,8 +1,10 @@
 package org.spotube.spotube.core.audioplayer
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
@@ -17,11 +19,13 @@ class FakeAudioPlayer : AudioPlayerInterface {
     private val _positionFlow = MutableStateFlow(Duration.ZERO)
     override val positionFlow: StateFlow<Duration> = _positionFlow.asStateFlow()
 
-    override val bufferingPositionFlow: StateFlow<Duration>
-        get() = TODO("Not yet implemented")
+    override val bufferingPositionFlow: StateFlow<Duration> = MutableStateFlow(Duration.ZERO)
 
     private val _currentMediaItemFlow = MutableStateFlow<MediaItem?>(null)
     override val currentMediaItemFlow: StateFlow<MediaItem?> = _currentMediaItemFlow.asStateFlow()
+
+    private val currentIndex = MutableStateFlow(-1)
+    override val currentIndexFlow: StateFlow<Int> = currentIndex.asStateFlow()
 
     private val _loopStateFlow = MutableStateFlow(LoopState.NONE)
     override val loopStateFlow: StateFlow<LoopState> = _loopStateFlow.asStateFlow()
@@ -33,8 +37,8 @@ class FakeAudioPlayer : AudioPlayerInterface {
         get() = TODO("Not yet implemented")
     override val completionFlow: Flow<Unit>
         get() = TODO("Not yet implemented")
-    override val errorFlow: Flow<Throwable>
-        get() = TODO("Not yet implemented")
+    private val errors = MutableSharedFlow<Throwable>(extraBufferCapacity = 16)
+    override val errorFlow: Flow<Throwable> = errors.asSharedFlow()
 
     override suspend fun setVolume(volume: Float) {
         TODO("Not yet implemented")
@@ -99,6 +103,7 @@ class FakeAudioPlayer : AudioPlayerInterface {
         lastLoadAutoPlay = autoPlay
         lastLoadStartPosition = startPosition
         _playlistFlow.value = playlist.toList()
+        currentIndex.value = startPosition
         _currentMediaItemFlow.value = playlist.getOrNull(startPosition)
         _positionFlow.value = Duration.ZERO
     }
@@ -186,7 +191,20 @@ class FakeAudioPlayer : AudioPlayerInterface {
     override suspend fun jumpTo(index: Int) {
         jumpToCallCount++
         lastJumpToIndex = index
+        currentIndex.value = index
         _currentMediaItemFlow.value = _playlistFlow.value.getOrNull(index)
+        _positionFlow.value = Duration.ZERO
+    }
+
+    override suspend fun jumpTo(
+        index: Int,
+        autoPlay: Boolean,
+    ) {
+        jumpTo(index)
+        if (autoPlay) {
+            play()
+            _playerStateFlow.value = PlayerState.BUFFERING
+        }
     }
 
     private val _playerStateFlow = MutableStateFlow(PlayerState.IDLE)
@@ -206,6 +224,10 @@ class FakeAudioPlayer : AudioPlayerInterface {
 
     fun setPlayerState(state: PlayerState) {
         _playerStateFlow.value = state
+    }
+
+    fun emitError(error: Throwable) {
+        errors.tryEmit(error)
     }
 
     fun setPosition(position: Duration) {

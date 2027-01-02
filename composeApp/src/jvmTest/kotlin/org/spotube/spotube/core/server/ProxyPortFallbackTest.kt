@@ -25,6 +25,8 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -41,6 +43,9 @@ import org.spotube.spotube.core.audioplayer.FakeSettingsProvider
 import org.spotube.spotube.core.audioplayer.PersistedQueueState
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.core.audioplayer.recovery.PlaybackRecoveryService
+import org.spotube.spotube.core.network.connectivity.NetworkMonitor
+import org.spotube.spotube.core.network.connectivity.NetworkStatus
 import org.spotube.spotube.modules.settings.UserSettings
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -276,6 +281,54 @@ class ProxyPortFallbackTest {
         }
 
     @Test
+    fun `a track that recovery restarted while the server moved goes on where it was`() =
+        runBlocking {
+            playing("a")
+            restartedByRecovery {
+                proxyPort.update(ProxyPort.State.Bound(1))
+                eventually { player.lastLoadStartAt != null }
+            }
+
+            assertEquals(urlsOn(1, "a"), urls())
+            assertEquals(42.seconds, player.lastLoadStartAt)
+            assertTrue(player.lastLoadAutoPlay)
+        }
+
+    @Test
+    fun `a track paused after recovery restarted it stays paused where it was`() =
+        runBlocking {
+            playing("a")
+            restartedByRecovery {
+                player.setPlayerState(PlayerState.PAUSED)
+                proxyPort.update(ProxyPort.State.Bound(1))
+                eventually { player.lastLoadStartAt != null }
+            }
+
+            assertEquals(42.seconds, player.lastLoadStartAt)
+            assertFalse(player.lastLoadAutoPlay)
+        }
+
+    @Test
+    fun `the second copy of a repeated track stays current when the queue moves`() =
+        runBlocking {
+            playing("a", "b", "a", "c", index = 2)
+
+            proxyPort.update(ProxyPort.State.Bound(1))
+            eventually { player.lastLoadStartAt != null }
+
+            assertEquals(urlsOn(1, "a", "b", "a", "c"), urls())
+            assertEquals(2, player.lastLoadStartPosition)
+        }
+
+    @Test
+    fun `the second copy of a repeated track is saved as the current one`() =
+        runBlocking {
+            playing("a", "b", "a", "c", index = 2)
+
+            assertEquals(2, repository.getPersistedState()?.currentIndex)
+        }
+
+    @Test
     fun `tracks added while the queue moves are kept`() =
         runBlocking {
             val queue = playing("a", "b")
@@ -348,6 +401,36 @@ class ProxyPortFallbackTest {
         // The follower starts on another thread; it must have seen this port before it changes.
         delay(200.milliseconds)
         return queue
+    }
+
+    /** The player fails while the server restarts, and recovery starts the track again from 0 before [action]. */
+    private suspend fun restartedByRecovery(action: suspend () -> Unit) {
+        val recovery =
+            PlaybackRecoveryService(
+                audioPlayer = player,
+                networkMonitor = OnlineNetworkMonitor,
+                invalidateStreamUrl = {},
+                retryDelays = listOf(100.milliseconds),
+            )
+        try {
+            delay(200.milliseconds)
+            proxyPort.update(ProxyPort.State.Starting)
+            delay(200.milliseconds)
+            player.setPlayerState(PlayerState.IDLE)
+            player.emitError(IllegalStateException("Connection refused"))
+            eventually { player.playerStateFlow.value == PlayerState.BUFFERING }
+            assertEquals(0.seconds, player.positionFlow.value)
+            action()
+        } finally {
+            recovery.dispose()
+        }
+    }
+
+    private object OnlineNetworkMonitor : NetworkMonitor {
+        override val status = MutableStateFlow(NetworkStatus.Online)
+        override val networkChanges = emptyFlow<Unit>()
+
+        override fun refresh() = Unit
     }
 
     /** [action] waits for the new port, then goes on after the move has read the queue but before the player gets it. */
