@@ -102,6 +102,9 @@ interface AudioPlayerInterface {
     val playerStateFlow: StateFlow<PlayerState>
     val currentMediaItemFlow: StateFlow<MediaItem?>
     val playlistFlow: StateFlow<List<MediaItem>>
+
+    /** Where the current item is in the playlist, as the same track may be in it twice; null where the player can't tell. */
+    val currentIndexFlow: StateFlow<Int>? get() = null
     val durationFlow: StateFlow<Duration>
     val positionFlow: StateFlow<Duration>
     val bufferingPositionFlow: StateFlow<Duration>

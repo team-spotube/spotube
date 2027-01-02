@@ -342,19 +342,7 @@ fun AppShell(
                             // An in-window overlay (not a separate Dialog window) so the main window's
                             // desktop window controls stay visible and clickable; LyricsScreen draws
                             // its own ApplicationMainBar while onClose != null.
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .appBackground()
-                                        .pointerInput(Unit) {
-                                            awaitPointerEventScope {
-                                                while (true) {
-                                                    awaitPointerEvent().changes.forEach { it.consume() }
-                                                }
-                                            }
-                                        },
-                            ) {
+                            FullScreenOverlay {
                                 LyricsScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     onClose = { viewModel.hideLyricsOverlay() },
@@ -383,6 +371,26 @@ fun AppShell(
                         .padding(bottom = bottomOverlayInset + AppComponents.slot(ScreensSlots.AppShellRoot)[AppState.Default].snackbarOffset),
             )
         }
+    }
+}
+
+/**
+ * Covers the shell with [content] and keeps presses from reaching what lies underneath.
+ *
+ * The empty pointer input is enough for that: being hit, it ends the hit test before the siblings
+ * below. It must not consume events, since taps and drags inside [content] give up as soon as
+ * someone else consumes a move, and a finger on a touch screen always moves a little.
+ */
+@Composable
+internal fun FullScreenOverlay(content: @Composable () -> Unit) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .appBackground()
+                .pointerInput(Unit) {},
+    ) {
+        content()
     }
 }
 

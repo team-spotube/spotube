@@ -15,6 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+@file:Suppress("ktlint:standard:backing-property-naming")
+
 package org.spotube.spotube.core.audioplayer
 
 import android.content.Context
@@ -323,31 +325,33 @@ actual class AudioPlayer actual constructor(
     private var shuffleEnabled = false
     private val urlIndexMap = mutableMapOf<String, Int>()
 
-    private val mutablePlayerState = MutableStateFlow(PlayerState.IDLE)
-    private val mutableCurrentMediaItem = MutableStateFlow<MediaItem?>(null)
-    private val mutablePlaylist = MutableStateFlow<List<MediaItem>>(emptyList())
-    private val mutableDuration = MutableStateFlow(Duration.ZERO)
-    private val mutablePosition = MutableStateFlow(Duration.ZERO)
-    private val mutableBufferingPosition = MutableStateFlow(Duration.ZERO)
-    private val mutableLoopState = MutableStateFlow(LoopState.NONE)
-    private val mutableShuffleMode = MutableStateFlow(false)
-    private val mutablePlaybackSpeed = MutableStateFlow(1.0f)
-    private val mutableVolume = MutableStateFlow(1.0f)
-    private val mutableCompletion = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val mutableError = MutableSharedFlow<Throwable>(extraBufferCapacity = 1)
+    private val _playerState = MutableStateFlow(PlayerState.IDLE)
+    private val indexState = MutableStateFlow(-1)
+    override val currentIndexFlow: StateFlow<Int>? = indexState.asStateFlow()
+    private val _currentMediaItem = MutableStateFlow<MediaItem?>(null)
+    private val _playlist = MutableStateFlow<List<MediaItem>>(emptyList())
+    private val _duration = MutableStateFlow(Duration.ZERO)
+    private val _position = MutableStateFlow(Duration.ZERO)
+    private val _bufferingPosition = MutableStateFlow(Duration.ZERO)
+    private val _loopState = MutableStateFlow(LoopState.NONE)
+    private val _shuffleMode = MutableStateFlow(false)
+    private val _playbackSpeed = MutableStateFlow(1.0f)
+    private val _volume = MutableStateFlow(1.0f)
+    private val _completion = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _error = MutableSharedFlow<Throwable>(extraBufferCapacity = 1)
 
-    actual override val playerStateFlow: StateFlow<PlayerState> = mutablePlayerState.asStateFlow()
-    actual override val currentMediaItemFlow: StateFlow<MediaItem?> = mutableCurrentMediaItem.asStateFlow()
-    actual override val playlistFlow: StateFlow<List<MediaItem>> = mutablePlaylist.asStateFlow()
-    actual override val durationFlow: StateFlow<Duration> = mutableDuration.asStateFlow()
-    actual override val positionFlow: StateFlow<Duration> = mutablePosition.asStateFlow()
-    actual override val bufferingPositionFlow: StateFlow<Duration> = mutableBufferingPosition.asStateFlow()
-    actual override val loopStateFlow: StateFlow<LoopState> = mutableLoopState.asStateFlow()
-    actual override val shuffleModeFlow: StateFlow<Boolean> = mutableShuffleMode.asStateFlow()
-    actual override val playbackSpeedFlow: StateFlow<Float> = mutablePlaybackSpeed.asStateFlow()
-    actual override val volumeFlow: StateFlow<Float> = mutableVolume.asStateFlow()
-    actual override val completionFlow: Flow<Unit> = mutableCompletion.asSharedFlow()
-    actual override val errorFlow: Flow<Throwable> = mutableError.asSharedFlow()
+    actual override val playerStateFlow: StateFlow<PlayerState> = _playerState.asStateFlow()
+    actual override val currentMediaItemFlow: StateFlow<MediaItem?> = _currentMediaItem.asStateFlow()
+    actual override val playlistFlow: StateFlow<List<MediaItem>> = _playlist.asStateFlow()
+    actual override val durationFlow: StateFlow<Duration> = _duration.asStateFlow()
+    actual override val positionFlow: StateFlow<Duration> = _position.asStateFlow()
+    actual override val bufferingPositionFlow: StateFlow<Duration> = _bufferingPosition.asStateFlow()
+    actual override val loopStateFlow: StateFlow<LoopState> = _loopState.asStateFlow()
+    actual override val shuffleModeFlow: StateFlow<Boolean> = _shuffleMode.asStateFlow()
+    actual override val playbackSpeedFlow: StateFlow<Float> = _playbackSpeed.asStateFlow()
+    actual override val volumeFlow: StateFlow<Float> = _volume.asStateFlow()
+    actual override val completionFlow: Flow<Unit> = _completion.asSharedFlow()
+    actual override val errorFlow: Flow<Throwable> = _error.asSharedFlow()
 
     private var lastPlaybackState = Player.STATE_IDLE
 
@@ -381,14 +385,16 @@ actual class AudioPlayer actual constructor(
                     reason: Int,
                 ) {
                     refreshPeriodUrls(timeline)
+                    // Tracks added or moved before the current one.
+                    indexState.value = exoPlayer.currentMediaItemIndex
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    mutableError.tryEmit(error)
+                    _error.tryEmit(error)
                 }
 
                 override fun onRepeatModeChanged(repeatMode: Int) {
-                    mutableLoopState.tryEmit(
+                    _loopState.tryEmit(
                         when (repeatMode) {
                             Player.REPEAT_MODE_OFF -> LoopState.NONE
                             Player.REPEAT_MODE_ONE -> LoopState.ONE
@@ -402,7 +408,7 @@ actual class AudioPlayer actual constructor(
                     // Our own ducking isn't the user's volume.
                     if (!isDucked && volume != appliedVolume) {
                         userVolume = volume
-                        mutableVolume.tryEmit(volume)
+                        _volume.tryEmit(volume)
                     }
                 }
             },
@@ -410,11 +416,11 @@ actual class AudioPlayer actual constructor(
 
         scope.launch {
             while (isActive && !disposed) {
-                mutablePosition.tryEmit(exoPlayer.currentPosition.milliseconds)
-                mutableDuration.tryEmit(
+                _position.tryEmit(exoPlayer.currentPosition.milliseconds)
+                _duration.tryEmit(
                     if (exoPlayer.duration > 0) exoPlayer.duration.milliseconds else Duration.ZERO,
                 )
-                mutableBufferingPosition.tryEmit(exoPlayer.bufferedPosition.milliseconds)
+                _bufferingPosition.tryEmit(exoPlayer.bufferedPosition.milliseconds)
                 delay(250)
             }
         }
@@ -422,8 +428,8 @@ actual class AudioPlayer actual constructor(
 
     private fun syncPlaybackState(playbackState: Int) {
         if (playbackState == Player.STATE_ENDED && lastPlaybackState != Player.STATE_ENDED) {
-            mutableCompletion.tryEmit(Unit)
-            mutablePlayerState.tryEmit(PlayerState.COMPLETED)
+            _completion.tryEmit(Unit)
+            _playerState.tryEmit(PlayerState.COMPLETED)
         }
         lastPlaybackState = playbackState
         if (playbackState != Player.STATE_ENDED) {
@@ -446,12 +452,13 @@ actual class AudioPlayer actual constructor(
 
                 else -> PlayerState.PAUSED
             }
-        mutablePlayerState.tryEmit(state)
+        _playerState.tryEmit(state)
     }
 
     private fun syncCurrentItem() {
         val index = exoPlayer.currentMediaItemIndex
-        mutableCurrentMediaItem.tryEmit(
+        indexState.value = index
+        _currentMediaItem.tryEmit(
             if (index in currentPlaylist.indices) currentPlaylist[index] else null,
         )
     }
@@ -505,7 +512,7 @@ actual class AudioPlayer actual constructor(
         withContext(Dispatchers.Main) {
             exoPlayer.stop()
             abandonAudioFocus()
-            mutablePlayerState.tryEmit(PlayerState.IDLE)
+            _playerState.tryEmit(PlayerState.IDLE)
         }
     }
 
@@ -519,7 +526,7 @@ actual class AudioPlayer actual constructor(
                     position.inWholeMilliseconds.coerceAtLeast(0)
                 }
             exoPlayer.seekTo(targetMs)
-            mutablePosition.tryEmit(exoPlayer.currentPosition.milliseconds)
+            _position.tryEmit(exoPlayer.currentPosition.milliseconds)
         }
     }
 
@@ -532,7 +539,7 @@ actual class AudioPlayer actual constructor(
                     LoopState.ALL -> Player.REPEAT_MODE_ALL
                 }
             exoPlayer.repeatMode = repeatMode
-            mutableLoopState.tryEmit(state)
+            _loopState.tryEmit(state)
         }
     }
 
@@ -567,8 +574,8 @@ actual class AudioPlayer actual constructor(
             currentPlaylist.forEachIndexed { i, item -> urlIndexMap[item.url] = i }
 
             shuffleEnabled = enabled
-            mutableShuffleMode.tryEmit(enabled)
-            mutablePlaylist.tryEmit(currentPlaylist.toList())
+            _shuffleMode.tryEmit(enabled)
+            _playlist.tryEmit(currentPlaylist.toList())
             syncCurrentItem()
         }
     }
@@ -591,22 +598,22 @@ actual class AudioPlayer actual constructor(
             originalPlaylist.clear()
             originalPlaylist.addAll(playlist)
             shuffleEnabled = false
-            mutableShuffleMode.tryEmit(false)
+            _shuffleMode.tryEmit(false)
             urlIndexMap.clear()
             playlist.forEachIndexed { index, item ->
                 urlIndexMap[item.url] = index
             }
-            mutablePlaylist.tryEmit(currentPlaylist.toList())
+            _playlist.tryEmit(currentPlaylist.toList())
 
             if (playlist.isEmpty()) {
                 exoPlayer.stop()
                 exoPlayer.clearMediaItems()
                 abandonAudioFocus()
-                mutablePlayerState.tryEmit(PlayerState.IDLE)
-                mutableCurrentMediaItem.tryEmit(null)
-                mutablePosition.tryEmit(Duration.ZERO)
-                mutableDuration.tryEmit(Duration.ZERO)
-                mutableBufferingPosition.tryEmit(Duration.ZERO)
+                _playerState.tryEmit(PlayerState.IDLE)
+                _currentMediaItem.tryEmit(null)
+                _position.tryEmit(Duration.ZERO)
+                _duration.tryEmit(Duration.ZERO)
+                _bufferingPosition.tryEmit(Duration.ZERO)
                 return@withContext
             }
 
@@ -626,7 +633,7 @@ actual class AudioPlayer actual constructor(
                 }
             }
 
-            mutableCurrentMediaItem.tryEmit(playlist[safeIndex])
+            _currentMediaItem.tryEmit(playlist[safeIndex])
         }
     }
 
@@ -643,7 +650,7 @@ actual class AudioPlayer actual constructor(
             mediaItems.forEachIndexed { offset, item ->
                 urlIndexMap[item.url] = startIdx + offset
             }
-            mutablePlaylist.tryEmit(currentPlaylist.toList())
+            _playlist.tryEmit(currentPlaylist.toList())
             exoPlayer.addMediaItems(mediaItems.map { it.toExoMediaItem() })
         }
     }
@@ -665,7 +672,7 @@ actual class AudioPlayer actual constructor(
             currentPlaylist.forEachIndexed { index, item ->
                 urlIndexMap[item.url] = index
             }
-            mutablePlaylist.tryEmit(currentPlaylist.toList())
+            _playlist.tryEmit(currentPlaylist.toList())
 
             exoPlayer.addMediaItems(insertIndex, mediaItems.map { it.toExoMediaItem() })
         }
@@ -680,7 +687,7 @@ actual class AudioPlayer actual constructor(
             currentPlaylist.forEachIndexed { i, item ->
                 urlIndexMap[item.url] = i
             }
-            mutablePlaylist.tryEmit(currentPlaylist.toList())
+            _playlist.tryEmit(currentPlaylist.toList())
             exoPlayer.removeMediaItem(index)
         }
     }
@@ -701,7 +708,7 @@ actual class AudioPlayer actual constructor(
             currentPlaylist.forEachIndexed { i, it ->
                 urlIndexMap[it.url] = i
             }
-            mutablePlaylist.tryEmit(currentPlaylist.toList())
+            _playlist.tryEmit(currentPlaylist.toList())
 
             exoPlayer.moveMediaItem(fromIndex, toIndex)
         }
@@ -767,7 +774,7 @@ actual class AudioPlayer actual constructor(
             val clamped = volume.coerceIn(0f, 1f)
             userVolume = clamped
             applyVolume()
-            mutableVolume.tryEmit(clamped)
+            _volume.tryEmit(clamped)
         }
     }
 
@@ -775,7 +782,7 @@ actual class AudioPlayer actual constructor(
         withContext(Dispatchers.Main) {
             val clamped = speed.coerceIn(0.25f, 4f)
             exoPlayer.setPlaybackSpeed(clamped)
-            mutablePlaybackSpeed.tryEmit(clamped)
+            _playbackSpeed.tryEmit(clamped)
         }
     }
 
@@ -810,6 +817,7 @@ actual class AudioPlayer actual constructor(
              * ducks out while the tail ducks in over the same moment.
              */
             @OptIn(UnstableApi::class)
+            @Suppress("LongMethod")
             override suspend fun handOver(
                 tail: CrossfadeTailPlayer,
                 at: Duration,
@@ -1101,12 +1109,12 @@ actual class AudioPlayer actual constructor(
         originalPlaylist.clear()
         urlIndexMap.clear()
 
-        mutablePlayerState.tryEmit(PlayerState.IDLE)
-        mutableCurrentMediaItem.tryEmit(null)
-        mutablePlaylist.tryEmit(emptyList())
-        mutableDuration.tryEmit(Duration.ZERO)
-        mutablePosition.tryEmit(Duration.ZERO)
-        mutableBufferingPosition.tryEmit(Duration.ZERO)
+        _playerState.tryEmit(PlayerState.IDLE)
+        _currentMediaItem.tryEmit(null)
+        _playlist.tryEmit(emptyList())
+        _duration.tryEmit(Duration.ZERO)
+        _position.tryEmit(Duration.ZERO)
+        _bufferingPosition.tryEmit(Duration.ZERO)
     }
 
     private companion object {

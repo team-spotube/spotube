@@ -954,4 +954,9 @@
     <string name="media_browser_featured">Empfohlen</string>
     <string name="media_browser_saved_tracks">Gespeicherte Titel</string>
     <string name="media_browser_top_tracks">Top-Titel</string>
+    <string name="lyrics_option_canvas">Canvas-Video</string>
+    <string name="lyrics_option_canvas_desc">Ein kurzes Endlosvideo zum Song, wenn die Lyrics-Quelle eins hat</string>
+    <string name="lyrics_option_canvas_off">Aus</string>
+    <string name="lyrics_option_canvas_background">Dahinter</string>
+    <string name="lyrics_option_canvas_cover">Cover</string>
 </resources>

@@ -22,12 +22,16 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -38,6 +42,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
 import org.spotube.spotube.core.playback.PlayerEvent
 import org.spotube.spotube.core.ui.theming.SpotubeTheme
@@ -53,23 +58,58 @@ class SwipeToSkipTest {
         enabled: Boolean = true,
         direction: LayoutDirection = LayoutDirection.Ltr,
         private val lastTrack: Boolean = false,
+        private val previews: Boolean = true,
+        private val skip: (Rig.(PlayerEvent) -> Unit)? = null,
     ) {
         val events = mutableListOf<PlayerEvent>()
         var track by mutableIntStateOf(0)
         var isEnabled by mutableStateOf(enabled)
         var sheetDrag by mutableFloatStateOf(0f)
+
+        /** The tracks beside the current one, when not simply the numbers around it. */
+        var beside by mutableStateOf<Pair<Int?, Int?>?>(null)
+        var skippedBack by mutableStateOf(false)
+        var rotated by mutableStateOf(false)
         var x = 0f
+        var titleX = 0f
+        val besideX = mutableMapOf<Int, Float>()
         private var time = 0L
         val scene =
             ImageComposeScene(400, 400) {
                 SpotubeTheme(UserSettings()) {
                     CompositionLocalProvider(LocalLayoutDirection provides direction) {
                         Box(Modifier.fillMaxSize().draggable(rememberDraggableState { sheetDrag += it }, Orientation.Vertical)) {
-                            SwipeToSkip(track, isEnabled, {
-                                events += it
-                                if (!lastTrack) track++
-                            }, Modifier.fillMaxSize()) {
-                                Box(Modifier.fillMaxSize().onGloballyPositioned { x = it.positionInWindow().x })
+                            val showsNext = previews && !lastTrack
+                            val swipe =
+                                rememberSwipeToSkip(
+                                    current = track,
+                                    previous = if (beside != null) beside?.first else (track - 1).takeIf { previews },
+                                    next = if (beside != null) beside?.second else (track + 1).takeIf { showsNext },
+                                    key = { it },
+                                    enabled = isEnabled,
+                                    skippedBack = skippedBack,
+                                    onEvent = {
+                                        events += it
+                                        if (skip != null) {
+                                            skip(it)
+                                        } else if (!lastTrack) {
+                                            track += if (it == PlayerEvent.Next) 1 else -1
+                                        }
+                                    },
+                                )
+                            key(rotated) {
+                                SwipePager(swipe, Modifier.fillMaxSize()) { item ->
+                                    Box(
+                                        Modifier.fillMaxSize().onGloballyPositioned {
+                                            besideX[item!!] = it.positionInWindow().x
+                                            if (item == track) x = it.positionInWindow().x
+                                        },
+                                    )
+                                }
+                            }
+                            // Half as wide, like a title beside a button.
+                            SwipePager(swipe, Modifier.width(200.dp), accessibilityActions = false) { item ->
+                                Box(Modifier.size(50.dp, 20.dp).onGloballyPositioned { if (item == track) titleX = it.positionInWindow().x })
                             }
                         }
                     }
@@ -121,6 +161,143 @@ class SwipeToSkipTest {
             scene.sendPointerEvent(PointerEventType.Release, Offset(20f, 200f), type = PointerType.Touch, timeMillis = 2_000)
             frames(80)
             assertEquals(listOf<PlayerEvent>(PlayerEvent.Next), events)
+            assertEquals(0f, x, 0.5f)
+        }
+
+    @Test
+    fun theNextTrackSlidesInBesideTheCurrentOne() =
+        rig(Rig()) {
+            drag(-180f, release = false)
+            assertEquals(x + 400f, besideX.getValue(1), 1f)
+            assertEquals(x / 2, titleX, 1f, "parts of the same track move together")
+            scene.sendPointerEvent(PointerEventType.Release, Offset(20f, 200f), type = PointerType.Touch, timeMillis = 2_000)
+            var last = besideX.getValue(1)
+            repeat(80) {
+                frames(1)
+                val now = besideX.getValue(1)
+                assertTrue(now <= last + 0.5f, "the next track jumped back from $last to $now")
+                last = now
+            }
+            assertEquals(1, track)
+            assertEquals(0f, last, 0.5f)
+        }
+
+    @Test
+    fun thePreviousTrackSlidesInFromTheLeft() =
+        rig(Rig()) {
+            drag(180f, release = false)
+            assertEquals(x - 400f, besideX.getValue(-1), 1f)
+        }
+
+    @Test
+    fun skippingWithAButtonSlidesToo() =
+        rig(Rig()) {
+            track = 1
+            Snapshot.sendApplyNotifications()
+            frames(6)
+            assertTrue(x > 1f && x < 399f, "should be on its way in, is at $x")
+            assertEquals(x - 400f, besideX.getValue(0), 1f)
+            frames(40)
+            assertEquals(0f, x, 0.5f)
+            track = 0
+            Snapshot.sendApplyNotifications()
+            frames(6)
+            assertTrue(x < -1f && x > -399f, "should come from the left, is at $x")
+            frames(40)
+            assertEquals(0f, x, 0.5f)
+            track = 7
+            Snapshot.sendApplyNotifications()
+            frames(3)
+            assertEquals(0f, x, 0.5f, "a track from elsewhere in the queue just appears")
+            assertTrue(events.isEmpty())
+        }
+
+    private fun Rig.change(block: Rig.() -> Unit) {
+        block()
+        Snapshot.sendApplyNotifications()
+    }
+
+    @Test
+    fun skippingAgainGoesOnFromWhereTheTrackIs() =
+        rig(Rig()) {
+            change { track = 1 }
+            frames(5)
+            val before = besideX.getValue(1)
+            assertTrue(before > 20f, "should still be on its way in, is at $before")
+            change { track = 2 }
+            frames(1)
+            assertTrue(besideX.getValue(1) in before - 120f..before + 1f, "jumped from $before to ${besideX.getValue(1)}")
+            frames(60)
+            assertEquals(0f, x, 0.5f)
+        }
+
+    @Test
+    fun inALoopOfTwoThePreviousTrackComesFromTheLeft() =
+        rig(Rig()) {
+            change { beside = 1 to 1 }
+            frames(3)
+            change {
+                skippedBack = true
+                track = 1
+                beside = 0 to 0
+            }
+            frames(4)
+            assertTrue(x < -1f, "should come from the left, is at $x")
+            frames(60)
+            change {
+                skippedBack = false
+                track = 0
+                beside = 1 to 1
+            }
+            frames(4)
+            assertTrue(x > 1f, "should come from the right, is at $x")
+        }
+
+    /** Early in a crossfade the last track is still shown, and it is also the previous one. */
+    @Test
+    fun goingBackToTheTrackStillShownSettlesAtOnce() =
+        rig(Rig(skip = { beside = -1 to 1 })) {
+            change { beside = 0 to 2 }
+            frames(3)
+            drag(180f)
+            frames(30)
+            assertEquals(listOf<PlayerEvent>(PlayerEvent.Previous), events)
+            assertEquals(0f, x, 0.5f)
+        }
+
+    @Test
+    fun touchingAgainAfterAVainSwipeForgetsIt() =
+        rig(Rig(lastTrack = true)) {
+            drag(-180f)
+            frames(15)
+            drag(-30f)
+            Thread.sleep(1_000)
+            frames(80)
+            assertEquals(0f, x, 0.5f)
+            change { track = -1 }
+            frames(4)
+            assertTrue(x < -1f, "should come from the left, is at $x")
+        }
+
+    @Test
+    fun rotatingWhileDraggingNeverStaysHalfway() {
+        // Far enough to skip, and not.
+        for (dx in listOf(-180f, -60f)) {
+            rig(Rig()) {
+                drag(dx, release = false)
+                change { rotated = true }
+                frames(80)
+                assertEquals(0f, x, 0.5f)
+            }
+        }
+    }
+
+    @Test
+    fun anUnknownNextTrackStillComesIn() =
+        rig(Rig(previews = false)) {
+            drag(-180f)
+            frames(80)
+            assertEquals(1, track)
             assertEquals(0f, x, 0.5f)
         }
 

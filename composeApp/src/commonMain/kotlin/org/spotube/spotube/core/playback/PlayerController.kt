@@ -115,10 +115,12 @@ class PlayerController(
             }
 
             PlayerEvent.Next -> {
+                nowPlaying.onSkip(back = false)
                 queueControl { player.skipToNext() }
             }
 
             PlayerEvent.Previous -> {
+                nowPlaying.onSkip(back = true)
                 queueControl { player.skipToPrevious() }
             }
 

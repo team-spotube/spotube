@@ -17,32 +17,36 @@
 
 package org.spotube.spotube.modules.shell
 
-import org.koin.compose.koinInject
-import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.LoopState
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import org.jetbrains.compose.resources.stringResource
+import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
+import org.spotube.spotube.core.audioplayer.crossfade.QueueNeighbours
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.player_fallback_artists
 import spotube.composeapp.generated.resources.player_fallback_title
 import spotube.composeapp.generated.resources.player_unknown_album
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 internal data class PlayerArtist(
     val id: String?,
-    val name: String
+    val name: String,
 )
 
 internal data class PlayerUiState(
     val queue: List<QueueEntry> = emptyList(),
     val currentQueueEntry: QueueEntry? = null,
+    /** What skipping leads to, shown while swiping. */
+    val neighbours: QueueNeighbours = QueueNeighbours(),
+    val skippedBack: Boolean = false,
     val title: String = "No-op track title",
     val artists: String = "No-op artists",
     val artistList: List<PlayerArtist> = emptyList(),
@@ -54,7 +58,7 @@ internal data class PlayerUiState(
     val playerState: PlayerState = PlayerState.IDLE,
     val loopState: LoopState = LoopState.NONE,
     val isShuffling: Boolean = false,
-    val volume: Float = 0f
+    val volume: Float = 0f,
 ) {
     val isPlaying: Boolean get() = playerState == PlayerState.PLAYING
     val isBuffering: Boolean get() = playerState == PlayerState.BUFFERING
@@ -70,19 +74,23 @@ internal data class PlayerUiState(
         get() = playbackProgress(bufferingPosition, seekDuration)
 
     fun toDebugString(): String {
-        return """PlayerUiState(
-            queue=${queue.map { it.displayTitle() }},
-            currentQueueEntry=${currentQueueEntry?.displayTitle()},
-            title='$title', artists='$artists',
-            album='$album', coverModel=${coverModel?.let { it::class.simpleName }},
-            position=$position, actualDuration=$actualDuration, metadataDuration=$metadataDuration,
-            playerState=$playerState, loopState=$loopState, isShuffling=$isShuffling, volume=$volume
-          )
-           """.trimIndent()
+        return """
+            PlayerUiState(
+              queue=${queue.map { it.displayTitle() }},
+              currentQueueEntry=${currentQueueEntry?.displayTitle()},
+              title='$title', artists='$artists',
+              album='$album', coverModel=${coverModel?.let { it::class.simpleName }},
+              position=$position, actualDuration=$actualDuration, metadataDuration=$metadataDuration,
+              playerState=$playerState, loopState=$loopState, isShuffling=$isShuffling, volume=$volume
+            )
+            """.trimIndent()
     }
 }
 
-internal fun playbackProgress(position: Duration, duration: Duration): Float {
+internal fun playbackProgress(
+    position: Duration,
+    duration: Duration,
+): Float {
     val durationMs = duration.inWholeMilliseconds
     if (durationMs <= 0L) return 0f
     return (position.inWholeMilliseconds.toFloat() / durationMs).coerceIn(0f, 1f)
@@ -93,47 +101,57 @@ internal fun rememberPlayerUiState(
     audioPlayer: AudioPlayerInterface,
     audioPlayerQueue: AudioPlayerQueue,
     nowPlaying: NowPlayingDisplay = koinInject(),
-    observePosition: Boolean = true
+    observePosition: Boolean = true,
 ): PlayerUiState {
     val queue by audioPlayerQueue.queueFlow.collectAsState(initial = emptyList())
     // Track and progress as shown: a crossfade keeps the outgoing track up until its midpoint.
-    val currentQueueEntry by nowPlaying.entry.collectAsState()
+    val shown by nowPlaying.shown.collectAsState()
     val playerState by audioPlayer.playerStateFlow.collectAsState()
     val position = if (observePosition) nowPlaying.position.collectAsState().value else Duration.ZERO
-    val bufferingPosition = if (observePosition) {
-        audioPlayer.bufferingPositionFlow.collectAsState().value
-    } else {
-        Duration.ZERO
-    }
+    val bufferingPosition =
+        if (observePosition) {
+            audioPlayer.bufferingPositionFlow.collectAsState().value
+        } else {
+            Duration.ZERO
+        }
     val duration by nowPlaying.duration.collectAsState()
     val loopState by audioPlayer.loopStateFlow.collectAsState()
     val isShuffling by audioPlayer.shuffleModeFlow.collectAsState()
     val volume by audioPlayer.volumeFlow.collectAsState()
-    val metadataDuration = (currentQueueEntry?.durationInMilliseconds() ?: 0L).milliseconds
-    val fallbackTitle = stringResource(Res.string.player_fallback_title)
-    val fallbackArtists = stringResource(Res.string.player_fallback_artists)
-    val unknownAlbum = stringResource(Res.string.player_unknown_album)
 
-    val state = PlayerUiState(
-        queue = queue,
-        currentQueueEntry = currentQueueEntry,
-        title = currentQueueEntry?.displayTitle().orEmpty().ifBlank { fallbackTitle },
-        artists = currentQueueEntry?.displayArtists().orEmpty().ifBlank { fallbackArtists },
-        artistList = currentQueueEntry?.displayArtistList().orEmpty(),
-        album = currentQueueEntry?.displayAlbum(unknownAlbum).orEmpty(),
-        position = position,
-        bufferingPosition = bufferingPosition,
-        actualDuration = duration,
-        metadataDuration = metadataDuration,
-        playerState = playerState,
-        loopState = loopState,
-        isShuffling = isShuffling,
-        volume = volume
-    )
+    val state =
+        PlayerUiState(
+            queue = queue,
+            neighbours = shown.neighbours,
+            skippedBack = shown.skippedBack,
+            position = position,
+            bufferingPosition = bufferingPosition,
+            actualDuration = duration,
+            playerState = playerState,
+            loopState = loopState,
+            isShuffling = isShuffling,
+            volume = volume,
+        ).showing(shown.entry)
 
 //    val logger = rememberLogger<PlayerUiState>()
 //    logger.d { state.toDebugString() }
     return state
+}
+
+/** The same player with [entry]'s title, artists and artwork. */
+@Composable
+internal fun PlayerUiState.showing(entry: QueueEntry?): PlayerUiState {
+    val fallbackTitle = stringResource(Res.string.player_fallback_title)
+    val fallbackArtists = stringResource(Res.string.player_fallback_artists)
+    val unknownAlbum = stringResource(Res.string.player_unknown_album)
+    return copy(
+        currentQueueEntry = entry,
+        title = entry?.displayTitle().orEmpty().ifBlank { fallbackTitle },
+        artists = entry?.displayArtists().orEmpty().ifBlank { fallbackArtists },
+        artistList = entry?.displayArtistList().orEmpty(),
+        album = entry?.displayAlbum(unknownAlbum).orEmpty(),
+        metadataDuration = (entry?.durationInMilliseconds() ?: 0L).milliseconds,
+    )
 }
 
 private fun QueueEntry.displayTitle(): String {
@@ -153,6 +171,7 @@ private fun QueueEntry.displayArtists(): String {
 private fun QueueEntry.displayArtistList(): List<PlayerArtist> {
     return when (this) {
         is QueueEntry.StreamingTrack -> track.artists.map { PlayerArtist(it.id, it.name) }
+
         // Local tracks have no artist ids, so they are shown but not navigable.
         is QueueEntry.LocalTrack -> artists.map { PlayerArtist(id = null, name = it) }
     }

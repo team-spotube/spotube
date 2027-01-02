@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -95,6 +96,7 @@ import org.spotube.spotube.modules.downloads.DownloadProgressIcon
 import org.spotube.spotube.modules.shell.desktop.DesktopShellState
 import org.spotube.spotube.modules.shell.desktop.DesktopShellUiState
 import org.spotube.spotube.modules.shell.desktop.SidePanelTab
+import org.spotube.spotube.modules.shell.nowplaying.SwipePager
 import org.spotube.spotube.modules.shell.output.AudioOutputButton
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
@@ -312,6 +314,27 @@ private fun RowScope.NowPlayingInfo(
 ) {
     val art = AppComponents.slot(PlayersSlots.LargePlayerArtwork)[AppState.Default]
     val info = AppComponents.slot(PlayersSlots.LargePlayerInfo)[AppState.Default]
+    // Only the details move: the like button is the current track's.
+    SwipePager(
+        swipe = rememberPlayerSwipe(state, controls.canControlQueue && controls.hasTrack, onEvent),
+        modifier = Modifier.weight(1f, fill = false).clipToBounds(),
+        spacing = art.spacing,
+    ) { entry ->
+        TrackDetails(if (entry == state.currentQueueEntry) state else state.showing(entry), controls.hasTrack, onEvent)
+    }
+    Spacer(Modifier.width(info.heartSpacing))
+    // On-device tracks can't be liked.
+    if (controls.track != null) heart()
+}
+
+@Composable
+private fun TrackDetails(
+    state: PlayerUiState,
+    hasTrack: Boolean,
+    onEvent: (PlayerEvent) -> Unit,
+) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val art = AppComponents.slot(PlayersSlots.LargePlayerArtwork)[AppState.Default]
+    val info = AppComponents.slot(PlayersSlots.LargePlayerInfo)[AppState.Default]
     Box(Modifier.size(art.size).clip(art.shape).background(art.background)) {
         AsyncImage(
             model = state.coverModel,
@@ -321,7 +344,7 @@ private fun RowScope.NowPlayingInfo(
         )
     }
     Column(Modifier.weight(1f, fill = false).padding(start = art.spacing)) {
-        if (!controls.hasTrack) {
+        if (!hasTrack) {
             Text(
                 stringResource(Res.string.panel_nothing_playing),
                 style = info.artistStyle,
@@ -338,9 +361,6 @@ private fun RowScope.NowPlayingInfo(
             color = info.artistStyle.color,
         )
     }
-    Spacer(Modifier.width(info.heartSpacing))
-    // On-device tracks can't be liked.
-    if (controls.track != null) heart()
 }
 
 @Composable

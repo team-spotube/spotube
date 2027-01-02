@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
@@ -92,12 +93,14 @@ import org.spotube.spotube.modules.shell.nowplaying.NowPlayingTransport
 import org.spotube.spotube.modules.shell.nowplaying.NowPlayingUiState
 import org.spotube.spotube.modules.shell.nowplaying.NowPlayingViewModel
 import org.spotube.spotube.modules.shell.nowplaying.PlayingFromLabel
-import org.spotube.spotube.modules.shell.nowplaying.SwipeToSkip
+import org.spotube.spotube.modules.shell.nowplaying.SwipePager
+import org.spotube.spotube.modules.shell.nowplaying.SwipeToSkipState
 import org.spotube.spotube.modules.shell.nowplaying.artworkBackdrop
 import org.spotube.spotube.modules.shell.nowplaying.nowPlayingMenuItems
 import org.spotube.spotube.modules.shell.nowplaying.nowPlayingOptions
 import org.spotube.spotube.modules.shell.nowplaying.overhang
 import org.spotube.spotube.modules.shell.nowplaying.rememberHapticPlayerEvents
+import org.spotube.spotube.modules.shell.nowplaying.rememberSwipeToSkip
 import org.spotube.spotube.modules.shell.output.AudioOutputButton
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxArrowDown4
@@ -224,14 +227,17 @@ internal fun ExpandedPlayerContent(
     val transport = AppComponents.slot(PlayersSlots.ExpandedPlayerTransport)[AppState.Default]
     val lyricsLook = AppComponents.slot(PlayersSlots.ExpandedPlayerLyrics)[AppState.Default]
 
+    // The artwork and the title below it move together.
+    val swipe = rememberPlayerSwipe(player, uiState.controls.canControlQueue && uiState.controls.hasTrack, onEvent)
     val artwork: @Composable (Modifier) -> Unit = { artworkModifier ->
-        SwipeToSkip(
-            trackKey = player.currentQueueEntry?.swipeKey,
-            enabled = uiState.controls.canControlQueue && uiState.controls.hasTrack,
-            onEvent = onEvent,
-            modifier = artworkModifier,
-        ) {
-            NowPlayingArtwork(player, canvasUrl, art.shape, art.background)
+        SwipePager(swipe, artworkModifier, spacing = layout.paneSpacing) { entry ->
+            val isCurrent = entry == player.currentQueueEntry
+            NowPlayingArtwork(
+                player = if (isCurrent) player else player.showing(entry),
+                canvasUrl = canvasUrl.takeIf { isCurrent },
+                shape = art.shape,
+                background = art.background,
+            )
         }
     }
     val controls: @Composable ColumnScope.(titleLines: Int) -> Unit = { titleLines ->
@@ -239,14 +245,22 @@ internal fun ExpandedPlayerContent(
             modifier = Modifier.fillMaxWidth().overhang(0.dp, layout.iconOverhang).padding(info.rowPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(player.title, style = info.titleStyle, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
-                PlayerArtistsText(
-                    artists = player.artistList,
-                    onArtistClick = onArtist,
-                    style = info.artistStyle,
-                    color = info.artistStyle.color,
-                )
+            SwipePager(
+                swipe = swipe,
+                modifier = Modifier.weight(1f).clipToBounds(),
+                spacing = layout.paneSpacing,
+                accessibilityActions = false,
+            ) { entry ->
+                val shown = if (entry == player.currentQueueEntry) player else player.showing(entry)
+                Column {
+                    Text(shown.title, style = info.titleStyle, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+                    PlayerArtistsText(
+                        artists = shown.artistList,
+                        onArtistClick = onArtist,
+                        style = info.artistStyle,
+                        color = info.artistStyle.color,
+                    )
+                }
             }
             heart()
         }
@@ -336,6 +350,23 @@ internal fun ExpandedPlayerContent(
         }
     }
 }
+
+/** Swiping between the shown track and the ones around it in the queue. */
+@Composable
+internal fun rememberPlayerSwipe(
+    player: PlayerUiState,
+    enabled: Boolean,
+    onEvent: (PlayerEvent) -> Unit,
+): SwipeToSkipState<QueueEntry?> =
+    rememberSwipeToSkip(
+        current = player.currentQueueEntry,
+        previous = player.neighbours.previous,
+        next = player.neighbours.next,
+        key = { it.swipeKey },
+        skippedBack = player.skippedBack,
+        enabled = enabled,
+        onEvent = onEvent,
+    )
 
 /** What tells one queue entry from the next while swiping; streamed ones may not have a url yet. */
 internal val QueueEntry.swipeKey: String
