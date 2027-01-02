@@ -17,21 +17,8 @@
 
 package org.spotube.spotube.modules.downloads
 
-import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
-import org.spotube.spotube.core.paths.Paths
-import org.spotube.spotube.modules.library.local_tracks.media.LocalTrackTags
-import org.spotube.spotube.modules.library.local_tracks.media.saveDownloadedTrackTags
 import io.github.vinceglb.filekit.PlatformFile
-import org.spotube.spotube.core.server.StreamInfo
-import org.spotube.spotube.core.server.StreamRequest
-import org.spotube.spotube.core.server.StreamingUrlRepository
-import org.spotube.spotube.core.server.urlSummary
-import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
-import org.spotube.spotube.modules.settings.SettingsRepository
-import org.spotube.spotube.modules.settings.DownloadFolderLocation
-import org.spotube.spotube.modules.settings.downloadFolderPath
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.head
@@ -68,11 +55,24 @@ import okio.Path.Companion.toPath
 import okio.SYSTEM
 import okio.buffer
 import okio.use
+import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.i18n.getString
+import org.spotube.spotube.core.network.HttpClientFactory
+import org.spotube.spotube.core.paths.Paths
+import org.spotube.spotube.core.server.StreamInfo
+import org.spotube.spotube.core.server.StreamRequest
+import org.spotube.spotube.core.server.StreamingUrlRepository
+import org.spotube.spotube.core.server.urlSummary
+import org.spotube.spotube.modules.library.local_tracks.media.LocalTrackTags
+import org.spotube.spotube.modules.library.local_tracks.media.saveDownloadedTrackTags
+import org.spotube.spotube.modules.settings.DownloadFolderLocation
+import org.spotube.spotube.modules.settings.UserSettingsSource
+import org.spotube.spotube.modules.settings.downloadFolderPath
+import spotube.composeapp.generated.resources.*
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Clock
-import org.spotube.spotube.core.i18n.getString
-import spotube.composeapp.generated.resources.*
 
 data class DownloadItem(
     val id: String,
@@ -84,38 +84,46 @@ data class DownloadItem(
     val totalBytes: Long = 0L,
     val downloadedBytes: Long = 0L,
     val errorMessage: String? = null,
-    val track: MetadataTrack? = null)
+    val track: MetadataTrack? = null,
+)
 
 sealed interface DownloadStatus {
     data object Queued : DownloadStatus
+
     data object Downloading : DownloadStatus
+
     data object Completed : DownloadStatus
-    data class Failed(val error: String) : DownloadStatus
+
+    data class Failed(
+        val error: String,
+    ) : DownloadStatus
+
     data object Cancelled : DownloadStatus
 }
 
-internal fun DownloadStatus.sortOrder(): Int = when (this) {
-    DownloadStatus.Downloading -> 0
-    DownloadStatus.Queued -> 1
-    is DownloadStatus.Failed -> 2
-    DownloadStatus.Cancelled -> 3
-    DownloadStatus.Completed -> 4
-}
+internal fun DownloadStatus.sortOrder(): Int =
+    when (this) {
+        DownloadStatus.Downloading -> 0
+        DownloadStatus.Queued -> 1
+        is DownloadStatus.Failed -> 2
+        DownloadStatus.Cancelled -> 3
+        DownloadStatus.Completed -> 4
+    }
 
 internal val DownloadItemComparator: Comparator<DownloadItem> =
     compareBy<DownloadItem>(
         { it.status.sortOrder() },
         { it.title.lowercase() },
         { it.artists.lowercase() },
-        { it.id }
+        { it.id },
     )
 
 class DownloadManager(
-    private val settingsRepository: SettingsRepository,
+    private val settingsRepository: UserSettingsSource,
     private val paths: Paths,
     private val streamingUrlRepository: StreamingUrlRepository,
     private val httpClientFactory: HttpClientFactory,
-    private val onDownloadSaved: () -> Unit
+    private val onDownloadSaved: () -> Unit,
 ) {
     companion object {
         const val MAX_CONCURRENT_DOWNLOADS = 4
@@ -143,14 +151,16 @@ class DownloadManager(
 
     private val downloadsMap = MutableStateFlow<Map<String, DownloadItem>>(emptyMap())
 
-    val downloadsFlow: StateFlow<List<DownloadItem>> = downloadsMap
-        .map { map -> map.values.toList() }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val downloadsFlow: StateFlow<List<DownloadItem>> =
+        downloadsMap
+            .map { map -> map.values.toList() }
+            .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Where downloads are saved right now, including private app storage when selected. */
-    val downloadFolder: StateFlow<String> = settingsRepository.userSettings
-        .map { it.downloadFolderPath(paths) }
-        .stateIn(scope, SharingStarted.Eagerly, paths.getUserDownloadsDirPath())
+    val downloadFolder: StateFlow<String> =
+        settingsRepository.userSettings
+            .map { it.downloadFolderPath(paths) }
+            .stateIn(scope, SharingStarted.Eagerly, paths.getUserDownloadsDirPath())
 
     private val activeJobs = mutableMapOf<String, Job>()
 
@@ -161,12 +171,14 @@ class DownloadManager(
         val id = "${track.id}_${timestamp}_$seq"
         val artistNames = track.artists.joinToString(", ") { it.name }
 
-        val item = DownloadItem(
-            id = id,
-            title = track.title,
-            artists = artistNames,
-            album = track.album?.title,
-            track = track)
+        val item =
+            DownloadItem(
+                id = id,
+                title = track.title,
+                artists = artistNames,
+                album = track.album?.title,
+                track = track,
+            )
 
         downloadsMap.update { it + (id to item) }
         val settings = settingsRepository.userSettings.value
@@ -199,11 +211,15 @@ class DownloadManager(
         if (item.status !is DownloadStatus.Failed && item.status != DownloadStatus.Cancelled) return
 
         downloadsMap.update { map ->
-            map + (id to item.copy(
-                status = DownloadStatus.Queued,
-                progress = 0f,
-                downloadedBytes = 0L,
-                errorMessage = null))
+            map + (
+                id to
+                    item.copy(
+                        status = DownloadStatus.Queued,
+                        progress = 0f,
+                        downloadedBytes = 0L,
+                        errorMessage = null,
+                    )
+            )
         }
         scope.launch { processQueue() }
     }
@@ -242,37 +258,50 @@ class DownloadManager(
 
     private suspend fun executeDownload(item: DownloadItem) {
         try {
-            val track = item.track ?: run {
-                logger.e { "Download item has no track metadata" }
-                val noMetadataMessage = getString(Res.string.downloads_error_no_metadata)
-                downloadsMap.update { map ->
-                    map[item.id]?.let {
-                        map + (item.id to it.copy(
-                            status = DownloadStatus.Failed(noMetadataMessage),
-                            errorMessage = noMetadataMessage))
-                    } ?: map
+            val track =
+                item.track ?: run {
+                    logger.e { "Download item has no track metadata" }
+                    val noMetadataMessage = getString(Res.string.downloads_error_no_metadata)
+                    downloadsMap.update { map ->
+                        map[item.id]?.let {
+                            map + (
+                                item.id to
+                                    it.copy(
+                                        status = DownloadStatus.Failed(noMetadataMessage),
+                                        errorMessage = noMetadataMessage,
+                                    )
+                            )
+                        } ?: map
+                    }
+                    return
                 }
-                return
-            }
 
             logger.i { "[Download ${item.id}] resolving stream for '${track.title}'" }
             val settings = settingsRepository.userSettings.value
-            val streamInfo = streamingUrlRepository.resolveStreamInfo(
-                track,
-                request = StreamRequest(
-                    format = settings.downloadMusicFormat,
-                    quality = settings.downloadMusicQuality,
-                    // A manifest URL would be saved as-is instead of the audio it points to.
-                    progressiveOnly = true))
+            val streamInfo =
+                streamingUrlRepository.resolveStreamInfo(
+                    track,
+                    request =
+                        StreamRequest(
+                            format = settings.downloadMusicFormat,
+                            quality = settings.downloadMusicQuality,
+                            // A manifest URL would be saved as-is instead of the audio it points to.
+                            progressiveOnly = true,
+                        ),
+                )
             if (streamInfo == null) {
                 logger.w { "Could not resolve stream URL for ${track.title}" }
                 val unresolvedStatus = getString(Res.string.downloads_error_stream_unresolved_short)
                 val unresolvedMessage = getString(Res.string.downloads_error_stream_unresolved)
                 downloadsMap.update { map ->
                     map[item.id]?.let {
-                        map + (item.id to it.copy(
-                            status = DownloadStatus.Failed(unresolvedStatus),
-                            errorMessage = unresolvedMessage))
+                        map + (
+                            item.id to
+                                it.copy(
+                                    status = DownloadStatus.Failed(unresolvedStatus),
+                                    errorMessage = unresolvedMessage,
+                                )
+                        )
                     } ?: map
                 }
                 return
@@ -287,7 +316,7 @@ class DownloadManager(
 
             val tempDir = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "spotube_downloads".toPath()
             fileSystem.createDirectories(tempDir)
-            val stagedPath = tempDir / "${item.id}_staged.$extension".toPath()
+            val stagedPath = tempDir / "${tempName(item.id)}_staged.$extension".toPath()
 
             val (totalSize, supportsRanges) = probeUrl(item.id, url)
 
@@ -309,12 +338,13 @@ class DownloadManager(
             // destination so SAF content:// folders on Android also receive embedded tags (#3238, #3243).
             applyMetadata(item, stagedPath.name, tempDir)
 
-            val savedLocation = saveDownloadFile(
-                sourceFile = stagedPath,
-                targetFolder = targetFolder,
-                filename = filename,
-                mimeType = mimeTypeForExtension(extension)
-            )
+            val savedLocation =
+                saveDownloadFile(
+                    sourceFile = stagedPath,
+                    targetFolder = targetFolder,
+                    filename = filename,
+                    mimeType = mimeTypeForExtension(extension),
+                )
             // If native tagging fell back to a sidecar on a regular filesystem destination, move it too.
             val stagedSidecar = tempDir / ".${stagedPath.name}.spotube-tags.json".toPath()
             if (fileSystem.exists(stagedSidecar)) {
@@ -330,9 +360,12 @@ class DownloadManager(
 
             // Publish public/custom downloads to Android's media library. App-private downloads
             // are indexed by Spotube's own local media scanner and should stay out of public media.
-            val appPrivateDownload = settings.overloadedDownloadFolder.isNullOrBlank() &&
-                (settings.downloadFolderLocation == DownloadFolderLocation.APP_DATA ||
-                    settings.downloadFolderLocation == DownloadFolderLocation.APP_CACHE)
+            val appPrivateDownload =
+                settings.overloadedDownloadFolder.isNullOrBlank() &&
+                    (
+                        settings.downloadFolderLocation == DownloadFolderLocation.APP_DATA ||
+                            settings.downloadFolderLocation == DownloadFolderLocation.APP_CACHE
+                    )
             if (appPrivateDownload || savedLocation.startsWith("content:")) {
                 onDownloadSaved()
             } else {
@@ -358,9 +391,13 @@ class DownloadManager(
             val failureMessage = e.message ?: getString(Res.string.common_unknown_error)
             downloadsMap.update { map ->
                 map[item.id]?.let {
-                    map + (item.id to it.copy(
-                        status = DownloadStatus.Failed(failureMessage),
-                        errorMessage = e.message))
+                    map + (
+                        item.id to
+                            it.copy(
+                                status = DownloadStatus.Failed(failureMessage),
+                                errorMessage = e.message,
+                            )
+                    )
                 } ?: map
             }
         } finally {
@@ -377,24 +414,28 @@ class DownloadManager(
         outputPath: Path,
         item: DownloadItem,
         tempDir: Path,
-        totalSize: Long) {
+        totalSize: Long,
+    ) {
         val segmentSize = totalSize / SEGMENT_COUNT
-        val segments = (0 until SEGMENT_COUNT).map { i ->
-            val start = i * segmentSize
-            val end = if (i == SEGMENT_COUNT - 1) totalSize - 1 else (i + 1) * segmentSize - 1
-            Segment(index = i, start = start, end = end)
-        }
+        val segments =
+            (0 until SEGMENT_COUNT).map { i ->
+                val start = i * segmentSize
+                val end = if (i == SEGMENT_COUNT - 1) totalSize - 1 else (i + 1) * segmentSize - 1
+                Segment(index = i, start = start, end = end)
+            }
 
-        val segmentFiles = segments.map { segment ->
-            tempDir / "${item.id}_seg${segment.index}.tmp"
-        }
+        val segmentFiles =
+            segments.map { segment ->
+                tempDir / "${tempName(item.id)}_seg${segment.index}.tmp"
+            }
 
         coroutineScope {
-            segments.mapIndexed { index, segment ->
-                async {
-                    downloadSegment(url, item, segment, segmentFiles[index], totalSize)
-                }
-            }.awaitAll()
+            segments
+                .mapIndexed { index, segment ->
+                    async {
+                        downloadSegment(url, item, segment, segmentFiles[index], totalSize)
+                    }
+                }.awaitAll()
         }
 
         fileSystem.sink(outputPath).buffer().use { sink ->
@@ -413,35 +454,38 @@ class DownloadManager(
         item: DownloadItem,
         segment: Segment,
         outputPath: Path,
-        totalSize: Long) {
-        httpClient.prepareGet(url) {
-            headers {
-                append(HttpHeaders.Range, "bytes=${segment.start}-${segment.end}")
+        totalSize: Long,
+    ) {
+        httpClient
+            .prepareGet(url) {
+                headers {
+                    append(HttpHeaders.Range, "bytes=${segment.start}-${segment.end}")
+                }
+            }.execute { response ->
+                logger.d {
+                    "[Download ${item.id}] segment ${segment.index} bytes=${segment.start}-${segment.end} -> " +
+                        "HTTP ${response.status.value} type=${response.headers[HttpHeaders.ContentType]} " +
+                        "range=${response.headers[HttpHeaders.ContentRange]}"
+                }
+                // expectSuccess = false, so without these checks an error page, or the whole file once per
+                // segment (a 200 to a range request), would be written into the "audio" file.
+                if (!response.status.isSuccess()) {
+                    logger.w { "[Download ${item.id}] segment ${segment.index} got HTTP ${response.status}; failing download" }
+                    throw DownloadException(getString(Res.string.downloads_error_http, response.status.value))
+                }
+                if (response.status != HttpStatusCode.PartialContent) {
+                    logger.w { "[Download ${item.id}] segment ${segment.index} got ${response.status} instead of 206; range ignored" }
+                    throw DownloadException(getString(Res.string.downloads_error_range_ignored))
+                }
+                streamChannelToFile(response.bodyAsChannel(), outputPath, item.id, totalSize)
             }
-        }.execute { response ->
-            logger.d {
-                "[Download ${item.id}] segment ${segment.index} bytes=${segment.start}-${segment.end} -> " +
-                    "HTTP ${response.status.value} type=${response.headers[HttpHeaders.ContentType]} " +
-                    "range=${response.headers[HttpHeaders.ContentRange]}"
-            }
-            // expectSuccess = false, so without these checks an error page, or the whole file once per
-            // segment (a 200 to a range request), would be written into the "audio" file.
-            if (!response.status.isSuccess()) {
-                logger.w { "[Download ${item.id}] segment ${segment.index} got HTTP ${response.status}; failing download" }
-                throw DownloadException(getString(Res.string.downloads_error_http, response.status.value))
-            }
-            if (response.status != HttpStatusCode.PartialContent) {
-                logger.w { "[Download ${item.id}] segment ${segment.index} got ${response.status} instead of 206; range ignored" }
-                throw DownloadException(getString(Res.string.downloads_error_range_ignored))
-            }
-            streamChannelToFile(response.bodyAsChannel(), outputPath, item.id, totalSize)
-        }
     }
 
     private suspend fun executeSingleConnectionDownload(
         url: String,
         outputPath: Path,
-        item: DownloadItem) {
+        item: DownloadItem,
+    ) {
         httpClient.prepareGet(url).execute { response ->
             val totalSize = response.contentLength() ?: 0L
             logger.i {
@@ -461,7 +505,7 @@ class DownloadManager(
         channel: io.ktor.utils.io.ByteReadChannel,
         outputPath: Path,
         itemId: String,
-        totalSize: Long
+        totalSize: Long,
     ) {
         val buffer = ByteArray(CHUNK_SIZE)
         fileSystem.sink(outputPath).buffer().use { sink ->
@@ -475,22 +519,36 @@ class DownloadManager(
         }
     }
 
-    private fun updateProgress(id: String, bytesJustRead: Long, totalSize: Long) {
+    private fun updateProgress(
+        id: String,
+        bytesJustRead: Long,
+        totalSize: Long,
+    ) {
         downloadsMap.update { map ->
             map[id]?.let { current ->
                 val newDownloaded = current.downloadedBytes + bytesJustRead
-                val progress = if (totalSize > 0) {
-                    (newDownloaded.toFloat() / totalSize.toFloat()).coerceIn(0f, 1f)
-                } else 0f
-                map + (id to current.copy(
-                    progress = progress,
-                    downloadedBytes = newDownloaded,
-                    totalBytes = totalSize))
+                val progress =
+                    if (totalSize > 0) {
+                        (newDownloaded.toFloat() / totalSize.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                map + (
+                    id to
+                        current.copy(
+                            progress = progress,
+                            downloadedBytes = newDownloaded,
+                            totalBytes = totalSize,
+                        )
+                )
             } ?: map
         }
     }
 
-    private suspend fun probeUrl(id: String, url: String): Pair<Long, Boolean> {
+    private suspend fun probeUrl(
+        id: String,
+        url: String,
+    ): Pair<Long, Boolean> {
         return try {
             val response = httpClient.head(url)
             val contentLength = response.contentLength() ?: 0L
@@ -515,14 +573,20 @@ class DownloadManager(
      * Some sources only offer muxed video (e.g. NewPipe falls back to video streams when a video
      * has no audio-only ones). Saving that as a "song" is worse than failing with a clear reason.
      */
-    private suspend fun rejectVideo(id: String, contentType: String?) {
+    private suspend fun rejectVideo(
+        id: String,
+        contentType: String?,
+    ) {
         if (contentType?.startsWith("video/", ignoreCase = true) == true) {
             logger.w { "[Download $id] server says this is VIDEO ($contentType), not audio; failing download" }
             throw DownloadException(getString(Res.string.downloads_error_video_only))
         }
     }
 
-    private fun logResolvedStream(item: DownloadItem, info: StreamInfo) {
+    private fun logResolvedStream(
+        item: DownloadItem,
+        info: StreamInfo,
+    ) {
         val settings = settingsRepository.userSettings.value
         val wanted = settings.downloadMusicFormat
         logger.i {
@@ -542,7 +606,11 @@ class DownloadManager(
         }
     }
 
-    private suspend fun applyMetadata(item: DownloadItem, filename: String, downloadDir: Path) {
+    private suspend fun applyMetadata(
+        item: DownloadItem,
+        filename: String,
+        downloadDir: Path,
+    ) {
         val filePath = downloadDir / filename.toPath()
         if (!fileSystem.exists(filePath)) {
             logger.w { "[Download ${item.id}] skipping metadata: $filePath does not exist" }
@@ -552,38 +620,56 @@ class DownloadManager(
 
         val track = item.track ?: return
 
-        val coverBytes = try {
-            val thumbnail = (track.thumbnails.orEmpty().ifEmpty { track.album?.thumbnails.orEmpty() })
-                .maxByOrNull { it.width.toLong() * it.height }
-            if (thumbnail != null) {
-                httpClient.prepareGet(thumbnail.url).execute { response ->
-                    if (!response.status.isSuccess()) return@execute null
-                    val maxCoverBytes = 8L * 1024 * 1024
-                    val packet = response.bodyAsChannel().readRemaining(maxCoverBytes + 1)
-                    try {
-                        packet.readByteArray().takeIf { it.size <= maxCoverBytes }
-                    } finally {
-                        packet.close()
+        val coverBytes =
+            try {
+                val thumbnail =
+                    (track.thumbnails.orEmpty().ifEmpty { track.album?.thumbnails.orEmpty() })
+                        .maxByOrNull { it.width.toLong() * it.height }
+                if (thumbnail != null) {
+                    httpClient.prepareGet(thumbnail.url).execute { response ->
+                        if (!response.status.isSuccess()) return@execute null
+                        val maxCoverBytes = 8L * 1024 * 1024
+                        val packet = response.bodyAsChannel().readRemaining(maxCoverBytes + 1)
+                        try {
+                            packet.readByteArray().takeIf { it.size <= maxCoverBytes }
+                        } finally {
+                            packet.close()
+                        }
                     }
+                } else {
+                    null
                 }
-            } else {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.w(e) { "Failed to download cover art for ${item.title}" }
                 null
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logger.w(e) { "Failed to download cover art for ${item.title}" }
-            null
-        }
 
-        val releaseYear = track.album?.releaseDate?.let { raw ->
-            Regex("""\b(\d{4})\b""").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
-        }
+        val releaseYear =
+            track.album?.releaseDate?.let { raw ->
+                Regex("""\b(\d{4})\b""")
+                    .find(raw)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toIntOrNull()
+            }
 
         try {
-            saveDownloadedTrackTags(PlatformFile(downloadDir.toString()), PlatformFile(filePath.toString()),
-                LocalTrackTags(item.title, track.artists.joinToString("; ") { it.name },
-                    item.album.orEmpty(), track.durationMs, track.trackNumber, track.discNumber, coverBytes, releaseYear))
+            saveDownloadedTrackTags(
+                PlatformFile(downloadDir.toString()),
+                PlatformFile(filePath.toString()),
+                LocalTrackTags(
+                    item.title,
+                    track.artists.joinToString("; ") { it.name },
+                    item.album.orEmpty(),
+                    track.durationMs,
+                    track.trackNumber,
+                    track.discNumber,
+                    coverBytes,
+                    releaseYear,
+                ),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -596,7 +682,7 @@ class DownloadManager(
             val tempDir = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "spotube_downloads".toPath()
             if (fileSystem.exists(tempDir)) {
                 fileSystem.list(tempDir).forEach { file ->
-                    if (file.name.startsWith(id)) {
+                    if (file.name.startsWith("${tempName(id)}_")) {
                         fileSystem.delete(file)
                     }
                 }
@@ -606,7 +692,10 @@ class DownloadManager(
         }
     }
 
-    private fun buildFilename(downloadItem: DownloadItem, streamInfo: StreamInfo): String {
+    private fun buildFilename(
+        downloadItem: DownloadItem,
+        streamInfo: StreamInfo,
+    ): String {
         val safeTitle = downloadItem.title.sanitizeFilename()
         val safeArtist = downloadItem.artists.sanitizeFilename()
         val extension = fileExtension(streamInfo)
@@ -615,26 +704,49 @@ class DownloadManager(
 
     /** AAC in an MP4 container is audio-only, so give it the audio extension players expect. */
     private fun fileExtension(info: StreamInfo): String =
-        if (info.codec.equals("aac", ignoreCase = true) && info.container.equals("mp4", ignoreCase = true)) "m4a"
-        else info.container
+        if (info.codec.equals("aac", ignoreCase = true) && info.container.equals("mp4", ignoreCase = true)) {
+            "m4a"
+        } else {
+            safeAudioExtension(info.container)
+        }
 
-    private fun mimeTypeForExtension(extension: String): String = when (extension.lowercase()) {
-        "m4a", "mp4" -> "audio/mp4"
-        "mp3" -> "audio/mpeg"
-        "webm" -> "audio/webm"
-        "ogg", "opus" -> "audio/ogg"
-        "flac" -> "audio/flac"
-        "wav" -> "audio/wav"
-        "aac" -> "audio/aac"
-        else -> "audio/*"
-    }
+    /**
+     * Start of the temporary files of download [id], in characters every file system takes. The end
+     * of the id is what makes it unique.
+     */
+    private fun tempName(id: String): String = id.replace(Regex("[^a-zA-Z0-9_-]"), "_").takeLast(100)
+
+    private fun mimeTypeForExtension(extension: String): String =
+        when (extension.lowercase()) {
+            "m4a", "mp4" -> "audio/mp4"
+            "mp3" -> "audio/mpeg"
+            "webm" -> "audio/webm"
+            "ogg", "opus" -> "audio/ogg"
+            "flac" -> "audio/flac"
+            "wav" -> "audio/wav"
+            "aac" -> "audio/aac"
+            else -> "audio/*"
+        }
 
     private fun String.sanitizeFilename(): String {
         return this.replace(Regex("[^a-zA-Z0-9.\\-_' ]"), "_").take(200)
     }
 
-    private data class Segment(val index: Int, val start: Long, val end: Long)
+    private data class Segment(
+        val index: Int,
+        val start: Long,
+        val end: Long,
+    )
 }
 
+/** The containers that are also used as a file extension. */
+private val AUDIO_EXTENSIONS =
+    setOf("aac", "aif", "aiff", "flac", "m4a", "m4b", "mka", "mp3", "mp4", "oga", "ogg", "opus", "wav", "weba", "webm")
+
+/** [container] as a file extension; `dat` for an unknown one, like in the music cache. */
+internal fun safeAudioExtension(container: String): String = container.lowercase().takeIf { it in AUDIO_EXTENSIONS } ?: "dat"
+
 /** A download failure whose [message] is already localized and safe to show the user. */
-private class DownloadException(message: String) : Exception(message)
+private class DownloadException(
+    message: String,
+) : Exception(message)
