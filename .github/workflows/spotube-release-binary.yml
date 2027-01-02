@@ -254,6 +254,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Before the Android SDK: sdkmanager needs JDK 17+, and the 22.04 image defaults to 11
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
       # The arm64 runner image ships without an Android SDK/NDK, but :composeApp configuration needs both
       # (Gobley's cargo plugin resolves the NDK directory for the Android Rust targets)
       - name: Set up Android SDK
@@ -265,12 +272,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y rpm fuse build-essential zlib1g-dev patchelf zstd libasound2-dev pkg-config
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@1.99.1
