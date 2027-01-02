@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use cpal::traits::{DeviceTrait, HostTrait};
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, Stream, StreamConfig, I24, U24};
 
 use super::engine::Shared;
@@ -12,8 +12,29 @@ pub struct OutputDeviceInfo {
     pub name: String,
 }
 
+/// Active desktop output stream. On Linux PulseAudio/PipeWire, the "System default" stream is
+/// opened directly with `sink_index = None` / `sink_name = None` so the sound server routes and
+/// migrates it automatically whenever the user changes the OS default output (cpal's PulseAudio
+/// backend pins streams to a fixed `sink_index`). WASAPI and CoreAudio already follow the OS
+/// default natively inside cpal.
+pub enum OutputStream {
+    Cpal(Stream),
+    #[cfg(target_os = "linux")]
+    PulseDefault(PulseDefaultStream),
+}
+
+impl OutputStream {
+    pub fn play(&self) -> Result<(), String> {
+        match self {
+            Self::Cpal(stream) => stream.play().map_err(|e| e.to_string()),
+            #[cfg(target_os = "linux")]
+            Self::PulseDefault(stream) => stream.play(),
+        }
+    }
+}
+
 pub struct BuiltStream {
-    pub stream: Stream,
+    pub stream: OutputStream,
     pub sample_rate: u32,
     pub device_id: Option<String>,
     pub stream_id: u64,
@@ -21,6 +42,13 @@ pub struct BuiltStream {
 
 fn device_stable_id(device: &cpal::Device) -> Option<String> {
     device.id().ok().map(|id| id.id().to_string())
+}
+
+/// Stable id of [host]'s current default output device, if any.
+pub fn default_output_device_id(host: &cpal::Host) -> Option<String> {
+    host.default_output_device()
+        .as_ref()
+        .and_then(device_stable_id)
 }
 
 /// All output devices on [host] (PulseAudio/PipeWire when available on Linux, otherwise ALSA;
@@ -133,6 +161,14 @@ pub fn build_output_stream(
     device_id: Option<&str>,
     shared: &Arc<Shared>,
 ) -> Result<BuiltStream, String> {
+    #[cfg(target_os = "linux")]
+    if device_id.is_none()
+        && host.id().name() == "PulseAudio"
+        && let Ok(built) = build_pulse_default_stream(host, shared)
+    {
+        return Ok(built);
+    }
+
     let (device, resolved_id) = find_device(host, device_id)?;
     let mut candidates: Vec<(SampleFormat, StreamConfig)> = Vec::new();
     let mut last_err = "No default output config".to_string();
@@ -199,7 +235,7 @@ pub fn build_output_stream(
         match build_with_format(&device, &config, format, shared, stream_id) {
             Ok(stream) => {
                 return Ok(BuiltStream {
-                    stream,
+                    stream: OutputStream::Cpal(stream),
                     sample_rate: config.sample_rate,
                     device_id: resolved_id,
                     stream_id,
@@ -209,6 +245,182 @@ pub fn build_output_stream(
         }
     }
     Err(last_err)
+}
+
+#[cfg(target_os = "linux")]
+pub struct PulseDefaultStream {
+    stream: Option<pulseaudio::PlaybackStream>,
+    cancelled: Arc<std::sync::atomic::AtomicBool>,
+    watcher: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(target_os = "linux")]
+impl PulseDefaultStream {
+    fn play(&self) -> Result<(), String> {
+        let Some(stream) = self.stream.as_ref() else {
+            return Err("PulseAudio stream is closed".to_string());
+        };
+        block_on(stream.uncork()).map_err(|e| format!("Cannot start PulseAudio stream: {e}"))
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for PulseDefaultStream {
+    fn drop(&mut self) {
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        // Explicitly delete the stream on the server (the watcher thread holds an Arc clone, so
+        // simply dropping `self.stream` wouldn't trigger InnerPlaybackStream::drop). Deleting it
+        // causes the reactor to drop eof_tx, which wakes `source_eof` on the watcher thread.
+        if let Some(stream) = self.stream.take() {
+            let _ = block_on(stream.delete());
+        }
+        if let Some(handle) = self.watcher.take()
+            && handle.thread().id() != std::thread::current().id()
+        {
+            let _ = handle.join();
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    use std::pin::pin;
+    use std::task::{Context, Poll, Wake, Waker};
+
+    struct ThreadWaker(std::thread::Thread);
+    impl Wake for ThreadWaker {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark();
+        }
+        fn wake_by_ref(self: &Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+
+    let waker = Waker::from(Arc::new(ThreadWaker(std::thread::current())));
+    let mut cx = Context::from_waker(&waker);
+    let mut fut = pin!(future);
+    loop {
+        match fut.as_mut().poll(&mut cx) {
+            Poll::Ready(out) => return out,
+            Poll::Pending => std::thread::park(),
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn build_pulse_default_stream(
+    host: &cpal::Host,
+    shared: &Arc<Shared>,
+) -> Result<BuiltStream, String> {
+    use pulseaudio::{protocol, AsPlaybackSource};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let client = pulseaudio::Client::from_env(c"Spotube")
+        .map_err(|e| format!("Cannot connect to PulseAudio: {e}"))?;
+
+    let sample_rate = host
+        .default_output_device()
+        .and_then(|d| d.default_output_config().ok())
+        .map(|c| c.sample_rate())
+        .filter(|&r| r > 0)
+        .unwrap_or(48_000);
+
+    let frame_count = 1024u32;
+    let bytes_per_frame = 2u32 * 4u32;
+    let period_bytes = frame_count * bytes_per_frame;
+    let double_bytes = period_bytes * 2;
+
+    let mut props = protocol::Props::new();
+    props.set(protocol::Prop::MediaRole, c"music");
+    props.set(protocol::Prop::ApplicationName, c"Spotube");
+
+    let params = protocol::PlaybackStreamParams {
+        sample_spec: protocol::SampleSpec {
+            format: protocol::SampleFormat::Float32Le,
+            channels: 2,
+            sample_rate,
+        },
+        channel_map: protocol::ChannelMap::new([
+            protocol::ChannelPosition::FrontLeft,
+            protocol::ChannelPosition::FrontRight,
+        ]),
+        // Leaving both None tells PulseAudio / PipeWire-Pulse to route to the system default
+        // sink and move this stream automatically whenever the default sink changes.
+        sink_index: None,
+        sink_name: None,
+        buffer_attr: protocol::stream::BufferAttr {
+            max_length: double_bytes,
+            target_length: double_bytes,
+            minimum_request_length: period_bytes,
+            ..Default::default()
+        },
+        flags: protocol::stream::StreamFlags {
+            start_corked: true,
+            adjust_latency: true,
+            ..Default::default()
+        },
+        props,
+        ..Default::default()
+    };
+
+    let render_shared = Arc::clone(shared);
+    let callback = move |buf: &mut [u8]| {
+        let frames = buf.len() / 8;
+        let mut scratch = [0.0f32; 512 * 2];
+        let mut done = 0usize;
+        while done < frames {
+            let n = (frames - done).min(512);
+            render_shared.render_stereo(&mut scratch[..n * 2], n);
+            let out = &mut buf[done * 8..(done + n) * 8];
+            for (i, sample) in scratch[..n * 2].iter().enumerate() {
+                out[i * 4..(i + 1) * 4].copy_from_slice(&sample.to_le_bytes());
+            }
+            done += n;
+        }
+        frames * 8
+    };
+
+    let stream = block_on(client.create_playback_stream(params, callback.as_playback_source()))
+        .map_err(|e| format!("Cannot create PulseAudio stream: {e}"))?;
+
+    let actual_rate = stream.sample_spec().sample_rate;
+    let stream_id = shared.alloc_stream_id();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let watch_cancelled = Arc::clone(&cancelled);
+    let watch_shared = Arc::clone(shared);
+    let watch_stream = stream.clone();
+    let watcher = std::thread::Builder::new()
+        .name("audio-pulse-watch".to_string())
+        .spawn(move || {
+            let _ = block_on(watch_stream.source_eof());
+            if !watch_cancelled.load(Ordering::Relaxed) {
+                watch_shared.report_stream_error(
+                    stream_id,
+                    cpal::Error::with_message(
+                        cpal::ErrorKind::DeviceNotAvailable,
+                        "PulseAudio stream disconnected",
+                    ),
+                );
+            }
+        })
+        .ok();
+
+    Ok(BuiltStream {
+        stream: OutputStream::PulseDefault(PulseDefaultStream {
+            stream: Some(stream),
+            cancelled,
+            watcher,
+        }),
+        sample_rate: if actual_rate > 0 {
+            actual_rate
+        } else {
+            sample_rate
+        },
+        device_id: default_output_device_id(host),
+        stream_id,
+    })
 }
 
 fn build_typed<T>(

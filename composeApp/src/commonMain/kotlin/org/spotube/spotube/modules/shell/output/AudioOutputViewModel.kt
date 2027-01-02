@@ -34,9 +34,10 @@ data class AudioOutputItem(
     val id: String,
     val name: String,
     val kind: AudioOutputKind,
-    /** The "follow the system" entry (Android). */
+    /** The "follow the system" entry (desktop, Android). */
     val isSystemDefault: Boolean,
-    val selected: Boolean)
+    val selected: Boolean,
+)
 
 data class AudioOutputUiState(
     val items: List<AudioOutputItem> = emptyList(),
@@ -47,33 +48,43 @@ data class AudioOutputUiState(
     val usesSystemPicker: Boolean = false,
     /** Whether there is anything to pick (hide the button otherwise). */
     val available: Boolean = false,
-    val isMenuOpen: Boolean = false)
+    val isMenuOpen: Boolean = false,
+)
 
-class AudioOutputViewModel(private val service: AudioOutputService) : ViewModel() {
+class AudioOutputViewModel(
+    private val service: AudioOutputService,
+) : ViewModel() {
     private val menuOpen = MutableStateFlow(false)
 
-    val uiState: StateFlow<AudioOutputUiState> = combine(
-        service.outputs, service.current, service.selectedId, menuOpen
-    ) { outputs, current, selectedId, open ->
-        // Nothing picked in the app: the system default entry (Android), or else the routed device.
-        val selected = selectedId ?: outputs.firstOrNull { it.id == AudioOutput.SYSTEM_DEFAULT_ID }?.id ?: current?.id
-        val items = outputs.map { output ->
-            AudioOutputItem(
-                id = output.id,
-                name = output.name,
-                kind = output.kind,
-                isSystemDefault = output.id == AudioOutput.SYSTEM_DEFAULT_ID,
-                selected = output.id == selected)
-        }
-        AudioOutputUiState(
-            items = items,
-            currentKind = current?.kind,
-            currentName = current?.name,
-            usesSystemPicker = service.usesSystemPicker,
-            // One real device (plus "Automatic") leaves nothing to choose.
-            available = service.usesSystemPicker || items.count { !it.isSystemDefault } > 1,
-            isMenuOpen = open && !service.usesSystemPicker)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioOutputUiState(usesSystemPicker = service.usesSystemPicker))
+    val uiState: StateFlow<AudioOutputUiState> =
+        combine(
+            service.outputs,
+            service.current,
+            service.selectedId,
+            menuOpen,
+        ) { outputs, current, selectedId, open ->
+            // Nothing picked in the app: the system default entry, or else the routed device.
+            val selected = selectedId ?: outputs.firstOrNull { it.id == AudioOutput.SYSTEM_DEFAULT_ID }?.id ?: current?.id
+            val items =
+                outputs.map { output ->
+                    AudioOutputItem(
+                        id = output.id,
+                        name = output.name,
+                        kind = output.kind,
+                        isSystemDefault = output.id == AudioOutput.SYSTEM_DEFAULT_ID,
+                        selected = output.id == selected,
+                    )
+                }
+            AudioOutputUiState(
+                items = items,
+                currentKind = current?.kind,
+                currentName = current?.name,
+                usesSystemPicker = service.usesSystemPicker,
+                // One real device (plus "System default") leaves nothing to choose.
+                available = service.usesSystemPicker || items.count { !it.isSystemDefault } > 1,
+                isMenuOpen = open && !service.usesSystemPicker,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioOutputUiState(usesSystemPicker = service.usesSystemPicker))
 
     fun setMenuOpen(open: Boolean) {
         menuOpen.value = open

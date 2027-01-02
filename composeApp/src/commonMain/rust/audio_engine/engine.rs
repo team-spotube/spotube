@@ -12,7 +12,6 @@ use std::sync::{Arc, LazyLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use cpal::traits::StreamTrait;
 use crossbeam_channel::{bounded, select, unbounded, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use parking_lot::Mutex;
 use symphonia::core::codecs::audio::AudioDecoderOptions;
@@ -844,7 +843,7 @@ fn switch_output(
     host: &cpal::Host,
     shared: &Arc<Shared>,
     device_id: Option<String>,
-    stream: &mut Option<cpal::Stream>,
+    stream: &mut Option<output::OutputStream>,
     current_id: &mut Option<String>,
     current_stream_id: &mut u64,
 ) -> Result<u32, String> {
@@ -949,9 +948,10 @@ fn output_thread_main(
     // One host for the thread's lifetime: creating one per call spawns a fresh PulseAudio
     // client/reactor (and thread) on Linux.
     let host = cpal::default_host();
-    let mut stream: Option<cpal::Stream> = None;
+    let mut stream: Option<output::OutputStream> = None;
     let mut current_id: Option<String> = None;
     let mut current_stream_id: u64 = 0;
+    let mut follow_default = true;
 
     match output::build_output_stream(&host, None, &shared) {
         Ok(built) => {
@@ -992,17 +992,34 @@ fn output_thread_main(
         if stream.is_some() {
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(OutputCmd::Select { device_id, reply }) => {
-                    let result = switch_output(
-                        &host,
-                        &shared,
-                        device_id,
-                        &mut stream,
-                        &mut current_id,
-                        &mut current_stream_id,
-                    );
+                    let was_following = follow_default;
+                    follow_default = device_id.is_none();
+                    let result = if was_following && follow_default {
+                        // Already on an unpinned system-default stream; keep it running.
+                        Ok(shared.output_sample_rate())
+                    } else {
+                        switch_output(
+                            &host,
+                            &shared,
+                            device_id,
+                            &mut stream,
+                            &mut current_id,
+                            &mut current_stream_id,
+                        )
+                    };
                     let _ = reply.send(result);
                 }
                 Ok(OutputCmd::List { reply }) => {
+                    // Audio itself follows the OS default natively on all desktop backends
+                    // (PulseAudio/PipeWire unpinned stream, WASAPI, CoreAudio); just keep the
+                    // reported current device id in sync for the UI icon and per-output EQ.
+                    if follow_default
+                        && let Some(default_id) = output::default_output_device_id(&host)
+                        && current_id.as_deref() != Some(default_id.as_str())
+                    {
+                        current_id = Some(default_id);
+                        shared.set_current_output(current_id.clone());
+                    }
                     let _ = reply.send(output::list_output_devices(&host));
                 }
                 Ok(OutputCmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
@@ -1020,6 +1037,7 @@ fn output_thread_main(
         } else {
             match rx.recv_timeout(Duration::from_millis(10)) {
                 Ok(OutputCmd::Select { device_id, reply }) => {
+                    follow_default = device_id.is_none();
                     let result = switch_output(
                         &host,
                         &shared,

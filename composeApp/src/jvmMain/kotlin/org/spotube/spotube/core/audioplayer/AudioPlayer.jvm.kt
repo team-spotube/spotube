@@ -681,7 +681,7 @@ actual class AudioPlayer actual constructor(
                         audioOutputKind(it.kind),
                     )
                 }
-        _outputs.value = devices
+        _outputs.value = listOf(AudioOutput(AudioOutput.SYSTEM_DEFAULT_ID, "", AudioOutputKind.OTHER)) + devices
         val currentId = runCatching { engine.currentOutputId() }.getOrNull() ?: _selectedOutputId.value
         _currentOutput.value =
             if (currentId != null) {
@@ -700,11 +700,12 @@ actual class AudioPlayer actual constructor(
 
             override suspend fun select(id: String?) {
                 if (disposed) return
-                _selectedOutputId.value = id
+                val chosen = id?.takeIf { it != AudioOutput.SYSTEM_DEFAULT_ID }
+                _selectedOutputId.value = chosen
                 withContext(Dispatchers.IO) {
-                    val result = runCatching { engine.selectOutput(id) }
+                    val result = runCatching { engine.selectOutput(chosen) }
                     result.onFailure { error ->
-                        logger.w(error) { "Could not switch audio output to $id" }
+                        logger.w(error) { "Could not switch audio output to $chosen" }
                     }
                     // Device enumeration also crosses the engine command channel; keep it off Main.
                     refreshOutputs()

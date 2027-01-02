@@ -381,6 +381,7 @@ dependencies = [
  "matroska-demuxer",
  "mpeg2ts-reader",
  "parking_lot 0.13.0",
+ "pulseaudio",
  "rav1d-safe",
  "roxmltree",
  "rust_h264",

@@ -1218,7 +1218,7 @@
     <string name="player_more_options_content_description">More options</string>
     <string name="player_options_content_description">Player options</string>
     <string name="player_audio_output_content_description">Audio output</string>
-    <string name="audio_output_automatic">Automatic</string>
+    <string name="audio_output_system_default">System default</string>
     <string name="audio_output_kind_speaker">Speaker</string>
     <string name="audio_output_kind_wired">Headphones</string>
     <string name="audio_output_kind_bluetooth">Bluetooth</string>

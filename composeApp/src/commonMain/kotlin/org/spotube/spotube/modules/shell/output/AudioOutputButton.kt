@@ -44,7 +44,6 @@ import org.spotube.spotube.resources.iconsax.IconsaxMonitor
 import org.spotube.spotube.resources.iconsax.IconsaxSound
 import org.spotube.spotube.resources.iconsax.IconsaxSpeaker
 import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.audio_output_automatic
 import spotube.composeapp.generated.resources.audio_output_kind_airplay
 import spotube.composeapp.generated.resources.audio_output_kind_bluetooth
 import spotube.composeapp.generated.resources.audio_output_kind_hdmi
@@ -52,6 +51,7 @@ import spotube.composeapp.generated.resources.audio_output_kind_other
 import spotube.composeapp.generated.resources.audio_output_kind_speaker
 import spotube.composeapp.generated.resources.audio_output_kind_usb
 import spotube.composeapp.generated.resources.audio_output_kind_wired
+import spotube.composeapp.generated.resources.audio_output_system_default
 import spotube.composeapp.generated.resources.player_audio_output_content_description
 
 /**
@@ -64,7 +64,8 @@ fun AudioOutputButton(
     style: MillenniumIconButtonStyle = MillenniumIconButtonStyle.Quiet,
     side: AnchorSide = AnchorSide.Bottom,
     alignment: AnchorAlignment = AnchorAlignment.Start,
-    viewModel: AudioOutputViewModel = koinViewModel()) {
+    viewModel: AudioOutputViewModel = koinViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     if (!state.available) return
     val description = stringResource(Res.string.player_audio_output_content_description)
@@ -72,7 +73,7 @@ fun AudioOutputButton(
         SystemAudioRoutePicker(contentDescription = description, modifier = modifier)
         return
     }
-    val automatic = stringResource(Res.string.audio_output_automatic)
+    val systemDefault = stringResource(Res.string.audio_output_system_default)
     val kindLabels = AudioOutputKind.entries.associateWith { stringResource(it.label) }
     val hasSystemDefaultFirst = state.items.firstOrNull()?.isSystemDefault == true
     AdaptiveDropdownBottomSheet(
@@ -83,51 +84,66 @@ fun AudioOutputButton(
         side = side,
         alignment = alignment,
         header = { MillenniumDropdownMenuLabel(description) },
-        items = state.items.mapIndexed { index, item ->
-            AdaptiveMenuItem(
-                icon = if (item.isSystemDefault) Iconsax.IconsaxSound else item.kind.icon,
-                label = when {
-                    item.isSystemDefault -> automatic
-                    item.name.isBlank() -> kindLabels.getValue(item.kind)
-                    else -> item.name
-                },
-                subtitle = if (item.isSystemDefault || item.name.isBlank()) null else kindLabels.getValue(item.kind),
-                selected = item.selected,
-                dividerBefore = hasSystemDefaultFirst && index == 1,
-                onClick = { viewModel.select(item.id) })
-        },
+        items =
+            state.items.mapIndexed { index, item ->
+                AdaptiveMenuItem(
+                    icon = if (item.isSystemDefault) Iconsax.IconsaxSound else item.kind.icon,
+                    label =
+                        when {
+                            item.isSystemDefault -> systemDefault
+                            item.name.isBlank() -> kindLabels.getValue(item.kind)
+                            else -> item.name
+                        },
+                    subtitle =
+                        when {
+                            item.isSystemDefault -> state.currentName?.takeIf { item.selected && it.isNotBlank() }
+                            item.name.isBlank() -> null
+                            else -> kindLabels.getValue(item.kind)
+                        },
+                    selected = item.selected,
+                    dividerBefore = hasSystemDefaultFirst && index == 1,
+                    onClick = { viewModel.select(item.id) },
+                )
+            },
         trigger = { open ->
             MillenniumIconButton(style = style, onClick = open) {
                 AppIcon(
                     imageVector = (state.currentKind ?: AudioOutputKind.OTHER).icon,
-                    contentDescription = state.currentName?.takeIf { it.isNotBlank() }?.let { "$description: $it" } ?: description)
+                    contentDescription = state.currentName?.takeIf { it.isNotBlank() }?.let { "$description: $it" } ?: description,
+                )
             }
-        })
+        },
+    )
 }
 
 /** iOS: Apple's AirPlay/Bluetooth route picker. Never shown elsewhere (apps there pick outputs themselves). */
 @Composable
-internal expect fun SystemAudioRoutePicker(contentDescription: String, modifier: Modifier)
+internal expect fun SystemAudioRoutePicker(
+    contentDescription: String,
+    modifier: Modifier,
+)
 
 private val AUDIO_OUTPUT_MENU_WIDTH = 300.dp
 
 internal val AudioOutputKind.icon: ImageVector
-    get() = when (this) {
-        AudioOutputKind.SPEAKER, AudioOutputKind.OTHER -> Iconsax.IconsaxSpeaker
-        AudioOutputKind.WIRED -> Iconsax.IconsaxHeadphone
-        AudioOutputKind.BLUETOOTH -> Iconsax.IconsaxBluetooth
-        AudioOutputKind.USB -> Iconsax.IconsaxExternalDrive
-        AudioOutputKind.HDMI -> Iconsax.IconsaxMonitor
-        AudioOutputKind.AIRPLAY -> Iconsax.IconsaxAirdrop
-    }
+    get() =
+        when (this) {
+            AudioOutputKind.SPEAKER, AudioOutputKind.OTHER -> Iconsax.IconsaxSpeaker
+            AudioOutputKind.WIRED -> Iconsax.IconsaxHeadphone
+            AudioOutputKind.BLUETOOTH -> Iconsax.IconsaxBluetooth
+            AudioOutputKind.USB -> Iconsax.IconsaxExternalDrive
+            AudioOutputKind.HDMI -> Iconsax.IconsaxMonitor
+            AudioOutputKind.AIRPLAY -> Iconsax.IconsaxAirdrop
+        }
 
 internal val AudioOutputKind.label: StringResource
-    get() = when (this) {
-        AudioOutputKind.SPEAKER -> Res.string.audio_output_kind_speaker
-        AudioOutputKind.WIRED -> Res.string.audio_output_kind_wired
-        AudioOutputKind.BLUETOOTH -> Res.string.audio_output_kind_bluetooth
-        AudioOutputKind.USB -> Res.string.audio_output_kind_usb
-        AudioOutputKind.HDMI -> Res.string.audio_output_kind_hdmi
-        AudioOutputKind.AIRPLAY -> Res.string.audio_output_kind_airplay
-        AudioOutputKind.OTHER -> Res.string.audio_output_kind_other
-    }
+    get() =
+        when (this) {
+            AudioOutputKind.SPEAKER -> Res.string.audio_output_kind_speaker
+            AudioOutputKind.WIRED -> Res.string.audio_output_kind_wired
+            AudioOutputKind.BLUETOOTH -> Res.string.audio_output_kind_bluetooth
+            AudioOutputKind.USB -> Res.string.audio_output_kind_usb
+            AudioOutputKind.HDMI -> Res.string.audio_output_kind_hdmi
+            AudioOutputKind.AIRPLAY -> Res.string.audio_output_kind_airplay
+            AudioOutputKind.OTHER -> Res.string.audio_output_kind_other
+        }

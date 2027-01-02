@@ -43,6 +43,7 @@ rav1d-safe = "0.8.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+pulseaudio = "0.3.2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
